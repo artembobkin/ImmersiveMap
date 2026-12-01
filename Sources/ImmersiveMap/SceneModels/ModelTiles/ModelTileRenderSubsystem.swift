@@ -24,7 +24,11 @@ import simd
 /// What is in view is the map's own answer. The frame's coverage lists the
 /// map tiles it draws, and a model tile is wanted when a map tile of its
 /// zoom or deeper lies in it, so the models follow the camera exactly as the
-/// map does and need no second notion of visibility. The tiles next to
+/// map does and need no second notion of visibility. A level may be finer
+/// than the finest map tiles of the frame (the models of zoom 16 under the
+/// map's tiles of 15, the archive's deepest, or the middle level kept a
+/// little under its zoom), and a map tile of the frame's base zoom stands
+/// for its ground at any zoom: it wants the model tiles under it. The tiles next to
 /// those are wanted too: a model reaches over its tile's edge, and its
 /// shadow further still.
 ///
@@ -67,6 +71,9 @@ final class ModelTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPro
     /// The level of detail the last frame showed
     /// (`ModelTilePlanner.detail`).
     private var detail: ModelTileDetail?
+    /// The tiles the last frame drew, which stay on screen while the
+    /// tiles of another level load (`ModelTilePlanner.plan`).
+    private var shownTiles: Set<WantedTile> = []
 
     /// `store` is nil for a map without a model archive: the subsystem then
     /// does nothing.
@@ -98,8 +105,14 @@ final class ModelTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPro
 
         let detail = ModelTilePlanner.detail(atZoom: frameContext.planningZoom, current: self.detail, settings: settings)
         self.detail = detail
+        // Below the models' zoom the map's base tiles are coarser than
+        // every level and want none: nothing is loaded ahead.
+        let baseMapZoom = isRaised ? frameContext.visibleContent.tileZoomLevel : Int.max
+        frameContext.state[ModelTileFrameState.self].baseMapZoom = baseMapZoom
         let wanted = ModelTilePlanner.tileZoom(of: detail, missingZooms: store.missingZooms).map { zoom in
-            Self.wantedTiles(visibleTiles: frameContext.visibleContent.visibleTiles, zoom: zoom)
+            Self.wantedTiles(visibleTiles: frameContext.visibleContent.visibleTiles,
+                             zoom: zoom,
+                             baseMapZoom: baseMapZoom)
         } ?? []
         var tiles: [Tile] = []
         var seenTiles = Set<Tile>()
@@ -125,7 +138,8 @@ final class ModelTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPro
                                              guard let mesh = store.heldMesh(of: tile) else { return false }
                                              meshesByTile[tile] = mesh
                                              return true
-                                         })
+                                         },
+                                         shown: shownTiles)
         // The buildings of these tiles wait for them: a model may stand in
         // for some of them, and they are left out from their first frame.
         frameContext.state[ModelTileFrameState.self].pendingTiles = plan.waiting
@@ -134,6 +148,7 @@ final class ModelTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPro
         // stand in for no building: the buildings, if they draw there,
         // stay whole.
         let drawnTiles = isRaised ? plan.drawn : []
+        shownTiles = Set(drawnTiles)
         rise.advance(keys: drawnTiles, time: time, seconds: riseSeconds, overlaps: Self.overlap)
         frameContext.state[ExtrusionRiseFrameState.self].isRising = frameContext.state[ExtrusionRiseFrameState.self].isRising || rise.isAnimating
         guard drawnTiles.isEmpty == false else { return }
@@ -219,19 +234,39 @@ final class ModelTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPro
     /// tile the frame draws at that zoom or deeper, in the
     /// coverage's own order (finest first, which is nearest first), and
     /// after them the ring of tiles around those. A map tile coarser than a
-    /// model tile is far from the camera, and its models are not asked for.
+    /// model tile is far from the camera, and its models are not asked for,
+    /// unless it is of `baseMapZoom`, the zoom of the frame's finest map
+    /// tiles (`VisibleContentState.tileZoomLevel`): the map shows no finer
+    /// tile there, so that tile stands for the ground under the camera and
+    /// wants every model tile under it.
     /// A tile keeps the copy of the world its map tile draws in, and a
     /// neighbour across the world's seam is in the copy next to it.
-    static func wantedTiles(visibleTiles: [VisibleTile], zoom: Int) -> [WantedTile] {
+    static func wantedTiles(visibleTiles: [VisibleTile], zoom: Int, baseMapZoom: Int) -> [WantedTile] {
         let side = 1 << zoom
         var wanted: [WantedTile] = []
         var seen = Set<WantedTile>()
-        for visibleTile in visibleTiles where visibleTile.z >= zoom {
-            let shift = visibleTile.z - zoom
-            let tile = WantedTile(tile: Tile(x: visibleTile.x >> shift, y: visibleTile.y >> shift, z: zoom),
-                                  worldWrap: visibleTile.worldWrap)
-            if seen.insert(tile).inserted {
-                wanted.append(tile)
+        for visibleTile in visibleTiles {
+            if visibleTile.z >= zoom {
+                let shift = visibleTile.z - zoom
+                let tile = WantedTile(tile: Tile(x: visibleTile.x >> shift, y: visibleTile.y >> shift, z: zoom),
+                                      worldWrap: visibleTile.worldWrap)
+                if seen.insert(tile).inserted {
+                    wanted.append(tile)
+                }
+            } else if visibleTile.z >= baseMapZoom {
+                let shift = zoom - visibleTile.z
+                let count = 1 << shift
+                for dy in 0..<count {
+                    for dx in 0..<count {
+                        let tile = WantedTile(tile: Tile(x: (visibleTile.x << shift) + dx,
+                                                         y: (visibleTile.y << shift) + dy,
+                                                         z: zoom),
+                                              worldWrap: visibleTile.worldWrap)
+                        if seen.insert(tile).inserted {
+                            wanted.append(tile)
+                        }
+                    }
+                }
             }
         }
         let ring = neighbourRing

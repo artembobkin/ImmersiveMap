@@ -2213,15 +2213,16 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
     /// the memory budget is passed.
     ///
     /// The archive holds its models at up to three levels of detail, each
-    /// in the tiles of one zoom: the lightest in the zoom 12 tiles, the
-    /// middle ones in zoom 13, the models in full in zoom 14. The map shows
+    /// in the tiles of one zoom: the lightest in the zoom 14 tiles, the
+    /// middle ones in zoom 15, the models in full in zoom 16, deeper than
+    /// the map's own tiles go. The map shows
     /// one level at a time, by the camera zoom: the lightest from
     /// `minimumZoom`, the middle one from `mediumDetailZoom`, the full one
     /// from `highDetailZoom`. Crossing a zoom, the level on screen stays
     /// until the tiles of the next one are loaded over the same ground,
     /// and is swapped for them in one frame. An archive baked without a
     /// level shows the nearest one it has in its place, so an archive of
-    /// zoom 14 tiles alone shows them at every zoom.
+    /// zoom 16 tiles alone shows them at every zoom.
     public struct ModelArchiveSettings: Equatable, Sendable {
         public static let defaultMemoryBudgetInBytes: Int = 128 * 1_024 * 1_024
         public static let defaultDiskCacheSizeInBytes: Int = 512 * 1_024 * 1_024
@@ -2278,7 +2279,7 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         /// building, and reaching it they rise out of the ground
         /// (`ExtrusionSettings.riseSeconds`). A level shows where the map
         /// draws tiles of the level's zoom or deeper, and the lightest is
-        /// in the zoom 12 tiles, so a zoom below that draws none whatever
+        /// in the zoom 14 tiles, so a zoom below that draws none whatever
         /// this says. Applies live.
         public var minimumZoom: Double
         /// The camera zoom the middle level of detail shows from. Raise it
@@ -2302,9 +2303,9 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
                     memoryBudgetInBytes: Int = ModelArchiveSettings.defaultMemoryBudgetInBytes,
                     diskCacheSizeInBytes: Int = ModelArchiveSettings.defaultDiskCacheSizeInBytes,
                     depthBias: ImmersiveMapZoomCurve = ModelArchiveSettings.defaultDepthBias,
-                    minimumZoom: Double = 12,
-                    mediumDetailZoom: Double = 14,
-                    highDetailZoom: Double = 15.5,
+                    minimumZoom: Double = 14,
+                    mediumDetailZoom: Double = 15,
+                    highDetailZoom: Double = 16,
                     detailSwitchMargin: Double = 0.15) {
             self.archiveURL = archiveURL
             self.requestHeaders = requestHeaders

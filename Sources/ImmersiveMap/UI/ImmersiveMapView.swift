@@ -1095,12 +1095,12 @@ public extension ImmersiveMapView {
     /// live:
     ///
     ///     ImmersiveMapView()
-    ///         .modelArchiveSettings(minimumZoom: 12.5, mediumDetailZoom: 14.5, highDetailZoom: 16)
+    ///         .modelArchiveSettings(minimumZoom: 14.5, mediumDetailZoom: 15.5, highDetailZoom: 16.5)
     ///
     /// `minimumZoom` is the camera zoom the models draw from, at the
-    /// lightest level, 12 by default. `mediumDetailZoom` is the zoom the
-    /// middle level shows from, 14 by default, and `highDetailZoom` the
-    /// zoom the models show in full from, 15.5 by default.
+    /// lightest level, 14 by default. `mediumDetailZoom` is the zoom the
+    /// middle level shows from, 15 by default, and `highDetailZoom` the
+    /// zoom the models show in full from, 16 by default.
     /// `detailSwitchMargin` is how far back under a level's zoom the
     /// camera goes before the level before it returns, 0.15 of a zoom
     /// level by default, so a camera resting on a level's zoom does not

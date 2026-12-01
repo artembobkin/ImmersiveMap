@@ -113,10 +113,10 @@ public enum ModelTileFormatError: Error, Equatable, Sendable {
 /// A position is a place in the tile's bounding box, the header's: 0 on an
 /// axis is the box's minimum there and 65535 its maximum, so a position in
 /// tile space is `minimum + stored / 65535 * (maximum - minimum)`
-/// (`positionMatrix`). Across a tile of zoom 14 with the models reaching
-/// over its edges a step is two to three centimeters on the ground, and
-/// finer in height. A tile of a coarser level is twice as wide per zoom,
-/// and its step with it: about a decimeter at zoom 12, where the models
+/// (`positionMatrix`). Across a tile of zoom 16 with the models reaching
+/// over its edges a step is under a centimeter on the ground, and finer
+/// in height. A tile of a coarser level is twice as wide per zoom, and its
+/// step with it: two to three centimeters at zoom 14, where the models
 /// are the lightest ones and seen from far. The stride is a multiple of four bytes, which some
 /// GPUs ask of a vertex. Version 5 kept a position as three floats in a
 /// vertex of 20 bytes.

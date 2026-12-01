@@ -11,11 +11,11 @@ final class ModelTilePlannerTests: XCTestCase {
     private typealias Wanted = ModelTileRenderSubsystem.WantedTile
     private typealias Archive = ImmersiveMapSettings.ModelArchiveSettings
 
-    /// A zoom 12 tile, its four zoom 13 tiles and the zoom 14 tiles of the
+    /// A zoom 14 tile, its four zoom 15 tiles and the zoom 16 tiles of the
     /// first of them.
-    private static let coarse = Tile(x: 2476, y: 1280, z: 12)
-    private static let middle = (0..<4).map { Tile(x: 4952 + $0 % 2, y: 2560 + $0 / 2, z: 13) }
-    private static let fine = (0..<4).map { Tile(x: 9904 + $0 % 2, y: 5120 + $0 / 2, z: 14) }
+    private static let coarse = Tile(x: 9904, y: 5120, z: 14)
+    private static let middle = (0..<4).map { Tile(x: 19808 + $0 % 2, y: 10240 + $0 / 2, z: 15) }
+    private static let fine = (0..<4).map { Tile(x: 39616 + $0 % 2, y: 20480 + $0 / 2, z: 16) }
 
     private func wanted(_ tiles: [Tile], wrap: Int8 = 0) -> [Wanted] {
         tiles.map { Wanted(tile: $0, worldWrap: wrap) }
@@ -33,12 +33,12 @@ final class ModelTilePlannerTests: XCTestCase {
     // MARK: - The level
 
     func testTheLevelIsTheCameraZooms() {
-        let settings = Archive(minimumZoom: 12, mediumDetailZoom: 14, highDetailZoom: 15.5)
+        let settings = Archive()
 
-        XCTAssertEqual(ModelTilePlanner.detail(atZoom: 12.5, current: nil, settings: settings), .low)
-        XCTAssertEqual(ModelTilePlanner.detail(atZoom: 14, current: nil, settings: settings), .medium)
-        XCTAssertEqual(ModelTilePlanner.detail(atZoom: 15.4, current: nil, settings: settings), .medium)
-        XCTAssertEqual(ModelTilePlanner.detail(atZoom: 15.5, current: nil, settings: settings), .high)
+        XCTAssertEqual(ModelTilePlanner.detail(atZoom: 14.5, current: nil, settings: settings), .low)
+        XCTAssertEqual(ModelTilePlanner.detail(atZoom: 15, current: nil, settings: settings), .medium)
+        XCTAssertEqual(ModelTilePlanner.detail(atZoom: 15.9, current: nil, settings: settings), .medium)
+        XCTAssertEqual(ModelTilePlanner.detail(atZoom: 16, current: nil, settings: settings), .high)
         XCTAssertEqual(ModelTilePlanner.detail(atZoom: 19, current: nil, settings: settings), .high)
     }
 
@@ -64,12 +64,14 @@ final class ModelTilePlannerTests: XCTestCase {
 
     /// An archive baked without a level shows the nearest it has.
     func testAMissingLevelIsTheNearestTheArchiveHolds() {
-        XCTAssertEqual(ModelTilePlanner.tileZoom(of: .low, missingZooms: []), 12)
-        XCTAssertEqual(ModelTilePlanner.tileZoom(of: .low, missingZooms: [12, 13]), 14, "An archive of zoom 14 alone")
-        XCTAssertEqual(ModelTilePlanner.tileZoom(of: .medium, missingZooms: [13]), 14, "A finer one before a coarser")
-        XCTAssertEqual(ModelTilePlanner.tileZoom(of: .high, missingZooms: [14]), 13)
-        XCTAssertEqual(ModelTilePlanner.tileZoom(of: .high, missingZooms: [13, 14]), 12)
-        XCTAssertNil(ModelTilePlanner.tileZoom(of: .medium, missingZooms: [12, 13, 14]))
+        XCTAssertEqual(ModelTilePlanner.tileZoom(of: .low, missingZooms: []), 14)
+        XCTAssertEqual(ModelTilePlanner.tileZoom(of: .medium, missingZooms: []), 15)
+        XCTAssertEqual(ModelTilePlanner.tileZoom(of: .high, missingZooms: []), 16)
+        XCTAssertEqual(ModelTilePlanner.tileZoom(of: .low, missingZooms: [14, 15]), 16, "An archive of zoom 16 alone")
+        XCTAssertEqual(ModelTilePlanner.tileZoom(of: .medium, missingZooms: [15]), 16, "A finer one before a coarser")
+        XCTAssertEqual(ModelTilePlanner.tileZoom(of: .high, missingZooms: [16]), 15)
+        XCTAssertEqual(ModelTilePlanner.tileZoom(of: .high, missingZooms: [15, 16]), 14)
+        XCTAssertNil(ModelTilePlanner.tileZoom(of: .medium, missingZooms: [14, 15, 16]))
     }
 
     // MARK: - The draws
@@ -95,14 +97,47 @@ final class ModelTilePlannerTests: XCTestCase {
 
     /// The nearest loaded level stands in, and only over its own ground.
     func testTheNearestCoarserTileStandsInOverItsOwnGround() {
-        let other = Tile(x: 9906, y: 5120, z: 14)
+        let other = Tile(x: 39618, y: 20480, z: 16)
         let result = plan(Self.fine + [other],
                           ready: [Self.fine[0], other],
                           pending: [Self.fine[1]],
                           loaded: [Self.middle[0]])
 
         XCTAssertEqual(result.drawn, wanted([Self.middle[0], other]),
-                       "The loaded tile under another zoom 13 tile draws as itself")
+                       "The loaded tile under another zoom 15 tile draws as itself")
+    }
+
+    /// Zooming in from the middle level: its tiles on screen stand in for
+    /// the full ones, not the lightest tile over them, loaded as it is.
+    func testTheLevelOnScreenStandsInBeforeACoarserOne() {
+        let result = ModelTilePlanner.plan(wanted: wanted(Self.fine),
+                                           state: { _ in .pending },
+                                           holdIfLoaded: { $0 == Self.coarse || $0 == Self.middle[0] },
+                                           shown: Set(wanted([Self.middle[0]])))
+
+        XCTAssertEqual(result.drawn, wanted([Self.middle[0]]))
+        XCTAssertTrue(result.waiting.isEmpty)
+    }
+
+    /// Zooming out from the full level: its tiles on screen stand in for
+    /// the middle one, not the lightest tile over them.
+    func testTheFinerTilesOnScreenStandInBeforeACoarserOne() {
+        let result = ModelTilePlanner.plan(wanted: wanted([Self.middle[0]]),
+                                           state: { _ in .pending },
+                                           holdIfLoaded: { $0 == Self.coarse || Self.fine.contains($0) },
+                                           shown: Set(wanted(Self.fine)))
+
+        XCTAssertEqual(Set(result.drawn), Set(wanted(Self.fine)))
+    }
+
+    /// The coarser tile on screen stays while the tiles under it load.
+    func testACoarserTileOnScreenStays() {
+        let result = ModelTilePlanner.plan(wanted: wanted(Self.fine),
+                                           state: { _ in .pending },
+                                           holdIfLoaded: { $0 == Self.coarse || $0 == Self.middle[0] },
+                                           shown: Set(wanted([Self.coarse])))
+
+        XCTAssertEqual(result.drawn, wanted([Self.coarse]))
     }
 
     /// Zooming out: the finer tiles on screen stay inside a wanted tile

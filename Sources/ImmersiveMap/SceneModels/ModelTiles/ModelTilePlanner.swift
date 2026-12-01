@@ -13,6 +13,10 @@ import ModelTileFormat
 /// way is drawn as the loaded tile of a coarser level it lies in, or as
 /// the loaded tiles of a finer level that lie in it, and the swap is one
 /// frame, with no frame of bare ground and none of a model drawn twice.
+/// What the last frame showed stays: a coarser tile stands in only where
+/// it was on screen, or where nothing under it was, so the camera going
+/// from the middle level to the full one keeps the middle level's models
+/// meanwhile, never the lightest ones.
 ///
 /// No ground is drawn twice because the levels are a pyramid: a tile holds
 /// the models of the tiles under it and no others (`ModelTileDetail`). So
@@ -83,14 +87,27 @@ enum ModelTilePlanner {
     /// for, all of one level's zoom, and `state` the store's answer for
     /// each. `holdIfLoaded` says whether a tile of another level is on the
     /// GPU, and holds it for the frame if so (`ModelTileStore.heldMesh`):
-    /// nothing is loaded for a stand-in.
+    /// nothing is loaded for a stand-in. `shown` is what the last frame
+    /// drew (`Plan.drawn`): a coarser tile does not take the place of the
+    /// finer ones on screen.
     static func plan(wanted: [WantedTile],
                      state: (Tile) -> TileState,
-                     holdIfLoaded: (Tile) -> Bool) -> Plan {
+                     holdIfLoaded: (Tile) -> Bool,
+                     shown: Set<WantedTile> = []) -> Plan {
         var plan = Plan()
         guard let zoom = wanted.first?.tile.z else { return plan }
         let coarsestZoom = min(ModelTileDetail.low.tileZoom, zoom)
         let finestZoom = max(ModelTileDetail.high.tileZoom, zoom)
+
+        /// Whether the last frame showed a tile finer than `node` on its
+        /// ground, in its copy of the world.
+        func hasShownTile(under node: WantedTile) -> Bool {
+            shown.contains { tile in
+                tile.worldWrap == node.worldWrap
+                    && tile.tile.z > node.tile.z
+                    && tile.tile.findParentTile(atZoom: node.tile.z) == node.tile
+            }
+        }
 
         /// The loaded tiles of the finer levels inside a tile that is not
         /// loaded, the nearest level first. False when there are none.
@@ -134,7 +151,10 @@ enum ModelTilePlanner {
                 plan.drawn.append(contentsOf: members.filter { state($0.tile) == .ready })
                 return
             }
-            if holdIfLoaded(node.tile) {
+            // The tile on screen stays. A finer one on screen under it
+            // stays too, the coarser tile standing in only on ground
+            // nothing was shown on.
+            if shown.contains(node) || hasShownTile(under: node) == false, holdIfLoaded(node.tile) {
                 plan.drawn.append(node)
                 return
             }

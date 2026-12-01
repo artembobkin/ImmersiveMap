@@ -100,15 +100,27 @@ struct ModelTileFrameState: FrameState {
     /// another level's tiles draw meanwhile is not here: those models have
     /// the buildings out already.
     var pendingTiles: Set<Tile> = []
+    /// The zoom of the frame's finest map tiles
+    /// (`VisibleContentState.tileZoomLevel`), `Int.max` while the models are
+    /// not raised: a map tile of it stands for its ground at the finer
+    /// levels' zooms too.
+    var baseMapZoom: Int = .max
     /// What changes while the models rise: the shadow map is drawn again
     /// while it does.
     var riseSignature: Float = 0
 
-    /// Whether a model tile a map tile lies in is still on its way. A map
-    /// tile coarser than the model tile does not wait for it, as a map
+    /// Whether a model tile over a map tile's ground is still on its way:
+    /// the one the map tile lies in, of any level of detail, or, for a map
+    /// tile of the frame's base zoom, one of the finer model tiles
+    /// under it, which that map tile asked for (`wantedTiles`). Any other
+    /// map tile coarser than the model tile does not wait for it, as a map
     /// tile coarser than every level never did.
     func isPending(over mapTile: Tile) -> Bool {
         guard pendingTiles.isEmpty == false else { return false }
+        if mapTile.z >= baseMapZoom,
+           pendingTiles.contains(where: { $0.z > mapTile.z && $0.findParentTile(atZoom: mapTile.z) == mapTile }) {
+            return true
+        }
         return ModelTileDetail.allCases.contains { detail in
             mapTile.findParentTile(atZoom: detail.tileZoom).map(pendingTiles.contains) ?? false
         }

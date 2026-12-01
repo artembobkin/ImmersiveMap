@@ -8,7 +8,10 @@
 /// the models of the four tiles under it in the next one, made lighter.
 ///
 /// A map shows one level at a time, chosen by the camera's zoom, and asks
-/// for the tiles of that level's zoom alone. A baker writes a model into
+/// for the tiles of that level's zoom alone. The levels go deeper than the
+/// map's own tiles may: the models of zoom 16 lie under map tiles of zoom
+/// 15, the deepest a map archive usually holds, and the map asks for them
+/// under its deepest tiles all the same. A baker writes a model into
 /// each level it has a mesh for, with the same id, the same origin and the
 /// same replaced buildings in every one: the map swaps a tile for the
 /// tiles over the same ground and expects the same models there.
@@ -27,9 +30,9 @@ public enum ModelTileDetail: Int, CaseIterable, Comparable, Sendable {
     /// The zoom of the archive's tiles that hold the level.
     public var tileZoom: Int {
         switch self {
-        case .low: return 12
-        case .medium: return 13
-        case .high: return 14
+        case .low: return 14
+        case .medium: return 15
+        case .high: return 16
         }
     }
 
