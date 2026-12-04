@@ -139,11 +139,21 @@ package final class ImmersiveMapCameraRuntime {
         let cameraState = renderCamera.currentCameraState()
         let position = overridePosition ?? renderCamera.currentCameraPosition()
         let constraints = currentCameraConstraints(cameraState: cameraState)
+        let viewHeight = Double(viewportRuntime.bounds.height)
+        let metersPerPoint: Double? = viewHeight > 0
+            ? CameraGroundScale.metresPerPoint(
+                zoom: position.zoom,
+                latitude: position.latitudeDegrees * .pi / 180,
+                viewHeight: viewHeight,
+                globeRadiusScale: settings.presentation.globeRadiusScale,
+                transition: presentationStateResolver.resolve(cameraState: cameraState).presentationState.transition)
+            : nil
         return ImmersiveMapCameraSnapshotResolver.resolve(
             position: position,
             constraints: constraints,
             isSphericalSurfaceActive: presentationStateResolver.isSphericalSurfaceActive(cameraState: cameraState),
-            planningZoom: renderCamera.planningZoom
+            planningZoom: renderCamera.planningZoom,
+            metersPerPoint: metersPerPoint
         )
     }
 

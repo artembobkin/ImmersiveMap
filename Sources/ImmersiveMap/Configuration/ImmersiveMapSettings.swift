@@ -538,6 +538,11 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
     }
 
     public struct PresentationSettings: Equatable, Sendable {
+        /// `globeRadiusScale` as the default settings have it: what the
+        /// scale helpers of `ImmersiveMapCameraPosition` assume when they
+        /// are given none.
+        public static let defaultGlobeRadiusScale: Double = 0.14
+
         public var automaticTransitionStartZoom: Double
         public var automaticTransitionSpan: Double
         public var globeRadiusScale: Double
@@ -2607,7 +2612,7 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
                                globePanInertiaMaxInitialVelocity: 7000.0),
         presentation: PresentationSettings(automaticTransitionStartZoom: 6.0,
                                            automaticTransitionSpan: 1.0,
-                                           globeRadiusScale: 0.14),
+                                           globeRadiusScale: PresentationSettings.defaultGlobeRadiusScale),
         mapStyle: AnyImmersiveMapMapStyle(ProtomapsBasemapMapStyle()),
         tiles: TileSettings(coverage: TileSettings.CoverageSettings(),
                             network: TileSettings.NetworkSettings(maxConcurrentFetches: 5,

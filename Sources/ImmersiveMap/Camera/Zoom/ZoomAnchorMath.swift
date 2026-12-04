@@ -9,10 +9,7 @@ import simd
 /// the cursor (the gesture point) stays put on screen, i.e. the camera pulls
 /// toward the cursor when zooming in and away from it when zooming out.
 ///
-/// The screen model mirrors the renderer: a perspective camera with fov π/4 at
-/// distance `1 - 0.5·frac(zoom)` times the globe proximity
-/// (`GlobeCameraProximity`) and a world of size `2π·globeRadiusScale·2^floor(zoom)`
-/// (`RenderCameraPoseResolver` + `PresentationStateResolver`). In the globe phase
+/// The screen model is the renderer's (`CameraGroundScale`). In the globe phase
 /// the sphere locally compresses the world near the screen center by `cos(latitude)`,
 /// so a linear approximation is used: anchoring is approximate near the globe edges.
 /// Camera tilt (pitch) is not modeled.
@@ -33,9 +30,6 @@ enum ZoomAnchorMath {
         /// Compensation fraction: 0 zooms into the screen center, 1 keeps the point under the cursor fixed.
         let anchorFactor: Double
     }
-
-    /// tan(fov/2) for the fov π/4 from `RenderCamera.recalculateProjection`.
-    private static let halfFovTangent = tan(Double.pi / 8.0)
 
     static func compensatedCenterWorldMercator(_ input: Input) -> SIMD2<Double> {
         let width = Double(input.viewportSize.width)
@@ -65,15 +59,15 @@ enum ZoomAnchorMath {
                                            anchorFromCenter.x * sinBearing + anchorFromCenter.y * cosBearing)
 
         let latitude = ImmersiveMapProjection.latitude(fromNormalizedWorldY: center.y)
-        let unitsPerPointBefore = normalizedWorldUnitsPerPoint(zoom: input.zoomBefore,
+        let unitsPerPointBefore = CameraGroundScale.normalizedWorldUnitsPerPoint(zoom: input.zoomBefore,
                                                                transition: input.transitionBefore,
                                                                latitude: latitude,
-                                                               viewportHeight: height,
+                                                               viewHeight: height,
                                                                globeRadiusScale: input.globeRadiusScale)
-        let unitsPerPointAfter = normalizedWorldUnitsPerPoint(zoom: input.zoomAfter,
+        let unitsPerPointAfter = CameraGroundScale.normalizedWorldUnitsPerPoint(zoom: input.zoomAfter,
                                                               transition: input.transitionAfter,
                                                               latitude: latitude,
-                                                              viewportHeight: height,
+                                                              viewHeight: height,
                                                               globeRadiusScale: input.globeRadiusScale)
         let unitsPerPointDelta = unitsPerPointBefore - unitsPerPointAfter
         guard unitsPerPointDelta.isFinite, unitsPerPointDelta != 0 else {
@@ -88,23 +82,5 @@ enum ZoomAnchorMath {
                                         center.y - worldDirection.y * shift)
         return SIMD2<Double>(ImmersiveMapProjection.wrapNormalizedWorldX(compensated.x),
                              ImmersiveMapProjection.clampNormalizedWorldY(compensated.y))
-    }
-
-    /// Normalized-world units per screen point along the horizontal at the screen center:
-    /// q(z) = 2·d(z)·proximity·tan(fov/2) / (H·mapSize(z)·surfaceScale).
-    /// `surfaceScale` is the local surface scale at the centre (cos(lat) on the
-    /// sphere, 1 on the plane, the morph's curve between) and `proximity` the
-    /// camera's globe move-in by that same scale, so once the move-in is fully
-    /// active the two cancel and the globe zooms like the plane.
-    private static func normalizedWorldUnitsPerPoint(zoom: Double,
-                                                     transition: Float,
-                                                     latitude: Double,
-                                                     viewportHeight: Double,
-                                                     globeRadiusScale: Double) -> Double {
-        let cameraDistance = 1.0 - 0.5 * zoom.truncatingRemainder(dividingBy: 1.0)
-        let proximity = GlobeCameraProximity.distanceFactor(latitude: latitude, transition: transition, zoom: zoom)
-        let renderMapSize = 2.0 * Double.pi * globeRadiusScale * pow(2.0, floor(zoom))
-        let surfaceScale = SurfaceScaleMath.surfaceScale(latitude: latitude, transition: transition)
-        return (2.0 * cameraDistance * proximity * halfFovTangent) / (viewportHeight * renderMapSize * surfaceScale)
     }
 }

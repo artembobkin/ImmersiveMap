@@ -48,17 +48,24 @@ public struct ImmersiveMapCameraSnapshot: Equatable, Sendable {
     /// camera's own, also follows the ground relief under the point the
     /// camera looks at through a drag. Equal to it off the relief.
     public let planningZoom: Double
+    /// How many metres of ground one point of the map view spans at the
+    /// point the camera looks at, as the frame draws it, on the globe and
+    /// on the flat map alike: the scale across the view through its
+    /// centre. Nil while the map view has no size.
+    public let metersPerPoint: Double?
 
     public init(position: ImmersiveMapCameraPosition,
                 bearingLimits: ImmersiveMapCameraBearingLimits,
                 pitchLimits: ImmersiveMapCameraAngleLimits,
                 isSphericalSurfaceActive: Bool,
-                planningZoom: Double? = nil) {
+                planningZoom: Double? = nil,
+                metersPerPoint: Double? = nil) {
         self.position = position
         self.bearingLimits = bearingLimits
         self.pitchLimits = pitchLimits
         self.isSphericalSurfaceActive = isSphericalSurfaceActive
         self.planningZoom = planningZoom ?? position.zoom
+        self.metersPerPoint = metersPerPoint
     }
 
     public func clampedPosition(_ position: ImmersiveMapCameraPosition) -> ImmersiveMapCameraPosition {
