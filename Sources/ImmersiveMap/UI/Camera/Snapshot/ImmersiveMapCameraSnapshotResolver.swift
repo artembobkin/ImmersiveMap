@@ -6,7 +6,8 @@ enum ImmersiveMapCameraSnapshotResolver {
                         constraints: CameraConstraints,
                         isSphericalSurfaceActive: Bool,
                         planningZoom: Double? = nil,
-                        metersPerPoint: Double? = nil) -> ImmersiveMapCameraSnapshot {
+                        metersPerPoint: Double? = nil,
+                        padding: ImmersiveMapCameraPadding = .zero) -> ImmersiveMapCameraSnapshot {
         let bearingLimits = ImmersiveMapCameraBearingLimits(maximumAbsoluteBearing: constraints.bearing.maximumAbsoluteBearing ?? .pi)
         let pitchLimits = ImmersiveMapCameraAngleLimits(minimum: constraints.pitch.clampedMinimumPitch,
                                                         maximum: constraints.pitch.clampedMaximumPitch)
@@ -19,6 +20,7 @@ enum ImmersiveMapCameraSnapshotResolver {
                                           pitchLimits: pitchLimits,
                                           isSphericalSurfaceActive: isSphericalSurfaceActive,
                                           planningZoom: planningZoom,
-                                          metersPerPoint: metersPerPoint)
+                                          metersPerPoint: metersPerPoint,
+                                          padding: padding)
     }
 }

@@ -29,6 +29,10 @@ enum ZoomAnchorMath {
         let globeRadiusScale: Double
         /// Compensation fraction: 0 zooms into the screen center, 1 keeps the point under the cursor fixed.
         let anchorFactor: Double
+        /// Where the point the camera looks at is drawn from the middle of
+        /// the view, in points, x right and y down: the camera padding's
+        /// offset (`ImmersiveMapCameraPadding`), zero without one.
+        var centerOffset: SIMD2<Double> = .zero
     }
 
     static func compensatedCenterWorldMercator(_ input: Input) -> SIMD2<Double> {
@@ -42,10 +46,11 @@ enum ZoomAnchorMath {
             return center
         }
 
-        // Anchor offset from the screen center; the screen Y axis (down) is
-        // converted to the render axis (up).
-        let anchorFromCenter = SIMD2<Double>(Double(input.anchorPoint.x) - width * 0.5,
-                                             height * 0.5 - Double(input.anchorPoint.y))
+        // Anchor offset from the point the camera looks at, the screen
+        // center moved by the padding; the screen Y axis (down) is converted
+        // to the render axis (up).
+        let anchorFromCenter = SIMD2<Double>(Double(input.anchorPoint.x) - width * 0.5 - input.centerOffset.x,
+                                             height * 0.5 + input.centerOffset.y - Double(input.anchorPoint.y))
         guard anchorFromCenter != .zero else {
             return center
         }

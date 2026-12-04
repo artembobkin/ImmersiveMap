@@ -42,6 +42,11 @@ final class FrameCameraStateResolver {
     private let screenMatrix: ScreenMatrix
     private let presentationSettings: ImmersiveMapSettings.PresentationSettings
     private var lastDrawableSize: CGSize = .zero
+    private var lastCenterOffsetNDC: SIMD2<Float> = .zero
+    /// The part of the view the camera leaves out when it centres
+    /// (`ImmersiveMapCameraPadding`): the frames draw the point the camera
+    /// looks at in the middle of what it leaves.
+    private(set) var cameraPadding: ImmersiveMapCameraPadding
     /// How many times the camera was set outright (a position or a whole
     /// state, by a command, a flight's step or a path's): the animated
     /// zoom snaps to such a camera instead of following it
@@ -54,6 +59,7 @@ final class FrameCameraStateResolver {
         self.cameraPoseResolver = RenderCameraPoseResolver()
         self.screenMatrix = ScreenMatrix()
         self.presentationSettings = settings.presentation
+        self.cameraPadding = settings.camera.padding
         RendererSetup.configureCamera(cameraStateController)
         requestRenderCameraUpdate()
     }
@@ -62,16 +68,26 @@ final class FrameCameraStateResolver {
     /// resolved it (the forced surface included); nil resolves the automatic
     /// phase from the settings, which is what a caller without a
     /// presentation controller gets.
-    func makeFrameState(drawSize: CGSize, diagnostics: FrameDiagnostics, transition: Float? = nil) -> CameraFrameState? {
+    ///
+    /// `pixelsPerPoint` is the scale of `drawSize` to the view's points,
+    /// in which the camera's padding is given.
+    func makeFrameState(drawSize: CGSize,
+                        pixelsPerPoint: CGFloat = 1,
+                        diagnostics: FrameDiagnostics,
+                        transition: Float? = nil) -> CameraFrameState? {
         guard drawSize.width > 0, drawSize.height > 0 else {
             diagnostics.recordSkipReason(.zeroDrawableSize)
             return nil
         }
 
-        if drawSize != lastDrawableSize {
+        let centerOffsetNDC = Self.centerOffsetNDC(padding: cameraPadding,
+                                                   drawSize: drawSize,
+                                                   pixelsPerPoint: pixelsPerPoint)
+        if drawSize != lastDrawableSize || centerOffsetNDC != lastCenterOffsetNDC {
             let aspect = Float(drawSize.width) / Float(drawSize.height)
-            camera.recalculateProjection(aspect: aspect)
+            camera.recalculateProjection(aspect: aspect, centerOffsetNDC: centerOffsetNDC)
             lastDrawableSize = drawSize
+            lastCenterOffsetNDC = centerOffsetNDC
         }
 
         screenMatrix.update(drawSize)
@@ -93,7 +109,8 @@ final class FrameCameraStateResolver {
 
         let matrices = FrameCameraMatrices(projectionView: cameraMatrix,
                                            view: cameraView,
-                                           screen: screenMatrixValue)
+                                           screen: screenMatrixValue,
+                                           centerOffsetNDC: centerOffsetNDC)
 
         return CameraFrameState(drawSize: drawSize,
                                 viewport: SIMD2<Float>(Float(drawSize.width), Float(drawSize.height)),
@@ -102,6 +119,23 @@ final class FrameCameraStateResolver {
                                 cameraFrustum: camera.frustrum,
                                 mapCameraState: cameraStateController.cameraState,
                                 planningZoom: cameraStateController.planningZoom)
+    }
+
+    /// Where a padding puts the point the camera looks at from the middle
+    /// of a drawable, in normalized device coordinates (y up): the
+    /// padding's offset in points over half the view's size in points.
+    static func centerOffsetNDC(padding: ImmersiveMapCameraPadding,
+                                drawSize: CGSize,
+                                pixelsPerPoint: CGFloat) -> SIMD2<Float> {
+        let scale = Double(pixelsPerPoint)
+        guard drawSize.width > 0, drawSize.height > 0, scale > 0 else { return .zero }
+        let offset = padding.centerOffset
+        return SIMD2<Float>(Float(2.0 * offset.x * scale / Double(drawSize.width)),
+                            Float(-2.0 * offset.y * scale / Double(drawSize.height)))
+    }
+
+    func setCameraPadding(_ padding: ImmersiveMapCameraPadding) {
+        cameraPadding = padding
     }
 
     func rotateCameraYaw(delta: Float) {

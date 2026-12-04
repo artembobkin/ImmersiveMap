@@ -63,6 +63,7 @@ final class StarfieldRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPro
                                globe: frameContext.globeRenderUniform,
                                cameraView: frameContext.cameraMatrices.view,
                                cameraEye: frameContext.cameraEye,
+                               centerOffsetNDC: frameContext.cameraMatrices.centerOffsetNDC,
                                drawSize: frameContext.drawSize,
                                nowTime: Float(frameContext.time))
         // Back to the encoder's neutral state, so no later layer inherits

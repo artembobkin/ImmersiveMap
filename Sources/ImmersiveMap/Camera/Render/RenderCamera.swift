@@ -73,12 +73,29 @@ class RenderCamera {
 
     init() {}
 
-    func recalculateProjection(aspect: Float) {
+    /// The matrix that moves the picture of a projection by `offset`, in
+    /// normalized device coordinates (the view is two across and two up, y
+    /// up): applied after the projection, it puts the point the camera
+    /// looks at that far from the middle of the view and leaves the depth
+    /// as it was. The camera's padding (`ImmersiveMapCameraPadding`) is
+    /// drawn by it, an off-axis frustum: the eye and the view matrix stay
+    /// where they are, so nothing that reads them changes.
+    static func centerShift(_ offset: SIMD2<Float>) -> matrix_float4x4 {
+        var shift = matrix_identity_float4x4
+        shift[3][0] = offset.x
+        shift[3][1] = offset.y
+        return shift
+    }
+
+    /// `centerOffsetNDC` is where the point the camera looks at is drawn
+    /// from the middle of the view (`centerShift`).
+    func recalculateProjection(aspect: Float, centerOffsetNDC: SIMD2<Float> = .zero) {
         // The far plane is far past the visible ground (farPlane): the far
         // clip line would otherwise be a visible "horizon" whose position
         // depends on the zoom, since the render world's scale doubles with
         // the zoom while the clip stays at the same distance.
-        self.projection = Matrix.perspectiveMatrix(fovRadians: Self.verticalFovRadians, aspect: aspect, near: Self.nearPlane, far: Self.farPlane)
+        self.projection = Self.centerShift(centerOffsetNDC)
+            * Matrix.perspectiveMatrix(fovRadians: Self.verticalFovRadians, aspect: aspect, near: Self.nearPlane, far: Self.farPlane)
         recalculateMatrix()
     }
 

@@ -18,7 +18,7 @@ final class ImmersiveMapCameraCommandHandler {
 
     func handle(_ command: ImmersiveMapCameraCommand) {
         switch command {
-        case .jump(let position):
+        case .jump(let position, let padding):
             // The controller's jump goes where it says, every time: also
             // back to the position of the previous jump after a gesture
             // moved the camera away. The dedup against the last declared
@@ -29,10 +29,14 @@ final class ImmersiveMapCameraCommandHandler {
             // itself, the jump keeps the display link running the way a
             // gesture does, or every frame would pause and resume the link.
             cameraAnimationRuntime.cancelAnimations()
+            if let padding {
+                cameraRuntime.setCameraPadding(padding)
+            }
             cameraRuntime.setCameraPosition(position)
             cameraRuntime.noteExternalCameraDrive()
-        case .fly(let position, let options, let completion):
+        case .fly(let position, let padding, let options, let completion):
             cameraAnimationRuntime.startCameraFlight(to: position,
+                                                     padding: padding,
                                                      options: options,
                                                      completion: completion,
                                                      currentTime: CACurrentMediaTime())

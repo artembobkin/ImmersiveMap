@@ -363,6 +363,7 @@ final class RenderFrameEngine {
         // globe proximity), so the presentation resolves first.
         let resolvedPresentation = presentationStateResolver.resolve(cameraState: renderCamera.currentCameraState())
         guard let cameraFrameState = renderCamera.makeFrameState(drawSize: drawSize,
+                                                                 pixelsPerPoint: pixelsPerPoint,
                                                                  diagnostics: diagnostics,
                                                                  transition: resolvedPresentation.presentationState.transition) else {
             currentDiagnostics = diagnostics

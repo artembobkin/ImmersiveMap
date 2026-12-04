@@ -74,6 +74,7 @@ final class StarfieldRenderer {
               globe: GlobeUniform,
               cameraView: matrix_float4x4,
               cameraEye: SIMD3<Float>,
+              centerOffsetNDC: SIMD2<Float> = .zero,
               drawSize: CGSize,
               nowTime: Float) {
         guard let verticesBuffer, verticesCount > 0 else {
@@ -90,7 +91,8 @@ final class StarfieldRenderer {
         guard let starProjection = cachedProjection else {
             return
         }
-        let starCameraMatrix = starProjection * cameraView
+        // The stars follow the camera's padding with the rest of the frame.
+        let starCameraMatrix = RenderCamera.centerShift(centerOffsetNDC) * starProjection * cameraView
         var starCameraUniform = CameraUniform(matrix: starCameraMatrix,
                                               eye: cameraEye,
                                               padding: 0)

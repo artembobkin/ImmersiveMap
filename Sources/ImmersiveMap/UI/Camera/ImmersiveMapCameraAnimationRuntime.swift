@@ -124,10 +124,12 @@ package final class ImmersiveMapCameraAnimationRuntime {
     }
 
     func startCameraFlight(to cameraPosition: ImmersiveMapCameraPosition,
+                           padding: ImmersiveMapCameraPadding? = nil,
                            options: CameraFlightOptions,
                            completion: ((Bool) -> Void)?,
                            currentTime: CFTimeInterval) {
         flightController.start(to: cameraPosition,
+                               padding: padding,
                                options: options,
                                completion: completion,
                                currentTime: currentTime)

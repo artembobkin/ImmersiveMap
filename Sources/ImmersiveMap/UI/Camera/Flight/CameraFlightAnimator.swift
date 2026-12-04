@@ -14,12 +14,17 @@ final class CameraFlightAnimator {
 
     struct Step {
         let cameraState: ImmersiveMapCameraState
+        /// The camera's padding at the step, on its way from the flight's
+        /// first to its last by the flight's own easing.
+        let padding: ImmersiveMapCameraPadding
         let didFinish: Bool
     }
 
     private struct Flight {
         let startState: ImmersiveMapCameraState
         let targetState: ImmersiveMapCameraState
+        let startPadding: ImmersiveMapCameraPadding
+        let targetPadding: ImmersiveMapCameraPadding
         let duration: TimeInterval
         let routeStyle: ResolvedRouteStyle
         /// nil means direct zoom interpolation (`.direct` or a degenerate route).
@@ -36,18 +41,25 @@ final class CameraFlightAnimator {
     @discardableResult
     func start(from startState: ImmersiveMapCameraState,
                to targetState: ImmersiveMapCameraState,
+               startPadding: ImmersiveMapCameraPadding = .zero,
+               targetPadding: ImmersiveMapCameraPadding = .zero,
                duration: TimeInterval,
                routeStyle: ResolvedRouteStyle,
                altitudeStyle: CameraFlightAltitudeStyle,
                currentTime: CFTimeInterval) -> Bool {
         let sanitizedDuration = max(CameraFlightMath.minimumDuration, duration.isFinite ? duration : 0)
-        guard CameraFlightMath.hasMeaningfulDelta(from: startState, to: targetState) else {
+        // A flight that changes the padding alone is a flight too: the
+        // camera stays and the picture moves under it.
+        guard CameraFlightMath.hasMeaningfulDelta(from: startState, to: targetState)
+                || startPadding != targetPadding else {
             cancel()
             return false
         }
 
         flight = Flight(startState: startState,
                         targetState: targetState,
+                        startPadding: startPadding,
+                        targetPadding: targetPadding,
                         duration: sanitizedDuration,
                         routeStyle: routeStyle,
                         overviewProfile: Self.makeOverviewProfile(from: startState,
@@ -125,6 +137,7 @@ final class CameraFlightAnimator {
         }
 
         return Step(cameraState: nextState,
+                    padding: flight.startPadding.interpolated(to: flight.targetPadding, progress: easedProgress),
                     didFinish: didFinish)
     }
 

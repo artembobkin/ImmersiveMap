@@ -19,6 +19,9 @@ package final class ImmersiveMapCameraRuntime {
     private var settings: ImmersiveMapSettings
     private var appliedCameraPosition: ImmersiveMapCameraPosition?
     private var cameraNotificationGeneration = 0
+    /// The camera's padding as the frames draw it: the settings' own, or
+    /// what a jump or a flight of the controller has set since.
+    private(set) var cameraPadding: ImmersiveMapCameraPadding
 
     init(settings: ImmersiveMapSettings,
          initialCameraPosition: ImmersiveMapCameraPosition?,
@@ -26,6 +29,7 @@ package final class ImmersiveMapCameraRuntime {
          controlsRuntime: ImmersiveMapControlsRuntime,
          viewportRuntime: ImmersiveMapViewportRuntime) {
         self.settings = settings
+        self.cameraPadding = settings.camera.padding
         self.initialCameraPosition = initialCameraPosition
         self.presentationStateResolver = MapPresentationStateController(settings: settings)
         self.renderRuntime = renderRuntime
@@ -46,13 +50,37 @@ package final class ImmersiveMapCameraRuntime {
     /// `updateUIView` calls do not re-snap the camera, but it must not survive
     /// adoption: a new screen declaring the same position as the previous one
     /// expects the camera to actually move there.
+    ///
+    /// The padding goes back to the settings' own for the same reason: one
+    /// a controller of the last screen flew to is not the next screen's.
     func clearAppliedCameraPositionForReuse() {
         appliedCameraPosition = nil
+        setCameraPadding(settings.camera.padding)
+    }
+
+    /// Sets the camera's padding (`ImmersiveMapCameraPadding`) and asks
+    /// for a frame.
+    func setCameraPadding(_ padding: ImmersiveMapCameraPadding) {
+        guard cameraPadding != padding else {
+            return
+        }
+
+        cameraPadding = padding
+        renderCamera?.setCameraPadding(padding)
+        notifyCameraPositionChanged()
+        renderRuntime.requestFrame()
     }
 
     func updateSettings(_ settings: ImmersiveMapSettings,
                         notifiesCameraPositionChanged: Bool = true) {
+        // The settings' padding applies when it changes, and not on every
+        // update: one the controller has set since would be undone.
+        let declaredPadding = settings.camera.padding
+        let paddingChanged = declaredPadding != self.settings.camera.padding
         self.settings = settings
+        if paddingChanged {
+            setCameraPadding(declaredPadding)
+        }
         presentationStateResolver.applySettings(settings)
         renderCamera?.applyCameraSettings(settings.camera)
         applyCurrentCameraConstraints()
@@ -86,6 +114,7 @@ package final class ImmersiveMapCameraRuntime {
                           cameraPosition: ImmersiveMapCameraPosition?) -> FrameCameraStateResolver {
         self.settings = settings
         let renderCamera = FrameCameraStateResolver(settings: settings)
+        renderCamera.setCameraPadding(cameraPadding)
         self.renderCamera = renderCamera
         if let cameraPosition {
             renderCamera.setCameraPosition(cameraPosition)
@@ -153,7 +182,8 @@ package final class ImmersiveMapCameraRuntime {
             constraints: constraints,
             isSphericalSurfaceActive: presentationStateResolver.isSphericalSurfaceActive(cameraState: cameraState),
             planningZoom: renderCamera.planningZoom,
-            metersPerPoint: metersPerPoint
+            metersPerPoint: metersPerPoint,
+            padding: cameraPadding
         )
     }
 
@@ -364,7 +394,8 @@ package final class ImmersiveMapCameraRuntime {
             transitionBefore: presentationStateResolver.resolve(cameraState: stateBefore).presentationState.transition,
             transitionAfter: presentationStateResolver.resolve(cameraState: stateAfter).presentationState.transition,
             globeRadiusScale: settings.presentation.globeRadiusScale,
-            anchorFactor: settings.camera.zoomAnchorFactor
+            anchorFactor: settings.camera.zoomAnchorFactor,
+            centerOffset: cameraPadding.centerOffset
         )
         return ZoomAnchorMath.compensatedCenterWorldMercator(input)
     }

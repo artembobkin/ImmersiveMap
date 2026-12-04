@@ -280,6 +280,16 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         /// The region the camera is held to, `nil` (the default) for the
         /// whole world.
         public var bounds: Bounds?
+        /// The part of the map view the camera leaves out when it
+        /// centres, in points (`ImmersiveMapCameraPadding`), none by
+        /// default: the point the camera looks at is the centre of the
+        /// view inset by it. Set it for a map under a sheet or a panel,
+        /// or to place the globe off the middle of the view. A change
+        /// applies at once. A flight of the camera controller animates it
+        /// (`ImmersiveMapCameraController.fly(to:padding:options:completion:)`),
+        /// and the padding a controller has set stays until this one
+        /// changes.
+        public var padding: ImmersiveMapCameraPadding
         public var highZoomPitchExtension: Float
         public var highZoomPitchExtensionStartZoom: Double
         public var highZoomPitchExtensionEndZoom: Double
@@ -367,6 +377,7 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
                     globeBearingLimit: GlobeBearingLimit? = nil,
                     globeUprightPull: GlobeUprightPull? = GlobeUprightPull(),
                     bounds: Bounds? = nil,
+                    padding: ImmersiveMapCameraPadding = .zero,
                     highZoomPitchExtension: Float = 0,
                     highZoomPitchExtensionStartZoom: Double = 15.0,
                     highZoomPitchExtensionEndZoom: Double = 16.0,
@@ -407,6 +418,7 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
             self.globeBearingLimit = globeBearingLimit
             self.globeUprightPull = globeUprightPull
             self.bounds = bounds
+            self.padding = padding
             self.highZoomPitchExtension = highZoomPitchExtension
             self.highZoomPitchExtensionStartZoom = highZoomPitchExtensionStartZoom
             self.highZoomPitchExtensionEndZoom = highZoomPitchExtensionEndZoom
@@ -2745,6 +2757,13 @@ public extension ImmersiveMapSettings {
     func cameraBounds(_ bounds: CameraSettings.Bounds?) -> ImmersiveMapSettings {
         var settings = self
         settings.camera.bounds = bounds
+        return settings
+    }
+
+    /// See `ImmersiveMapView.cameraPadding(_:)`.
+    func cameraPadding(_ padding: ImmersiveMapCameraPadding) -> ImmersiveMapSettings {
+        var settings = self
+        settings.camera.padding = padding
         return settings
     }
 

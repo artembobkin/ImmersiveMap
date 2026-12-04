@@ -53,19 +53,25 @@ public struct ImmersiveMapCameraSnapshot: Equatable, Sendable {
     /// on the flat map alike: the scale across the view through its
     /// centre. Nil while the map view has no size.
     public let metersPerPoint: Double?
+    /// The part of the map view the camera leaves out when it centres
+    /// (`ImmersiveMapCameraPadding`), as the frame draws it: through a
+    /// flight, the padding of the moment.
+    public let padding: ImmersiveMapCameraPadding
 
     public init(position: ImmersiveMapCameraPosition,
                 bearingLimits: ImmersiveMapCameraBearingLimits,
                 pitchLimits: ImmersiveMapCameraAngleLimits,
                 isSphericalSurfaceActive: Bool,
                 planningZoom: Double? = nil,
-                metersPerPoint: Double? = nil) {
+                metersPerPoint: Double? = nil,
+                padding: ImmersiveMapCameraPadding = .zero) {
         self.position = position
         self.bearingLimits = bearingLimits
         self.pitchLimits = pitchLimits
         self.isSphericalSurfaceActive = isSphericalSurfaceActive
         self.planningZoom = planningZoom ?? position.zoom
         self.metersPerPoint = metersPerPoint
+        self.padding = padding
     }
 
     public func clampedPosition(_ position: ImmersiveMapCameraPosition) -> ImmersiveMapCameraPosition {

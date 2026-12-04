@@ -14,6 +14,7 @@ final class ImmersiveMapCameraFlightController {
     private weak var cameraAnimationRuntime: ImmersiveMapCameraAnimationRuntime?
     private let animator = CameraFlightAnimator()
     private var targetPosition: ImmersiveMapCameraPosition?
+    private var targetPadding: ImmersiveMapCameraPadding?
     private var completion: ((Bool) -> Void)?
 
     init(cameraRuntime: ImmersiveMapCameraRuntime,
@@ -30,7 +31,10 @@ final class ImmersiveMapCameraFlightController {
         animator.isActive
     }
 
+    /// `padding` is the camera padding the flight ends with, nil to keep
+    /// the one the camera has.
     func start(to cameraPosition: ImmersiveMapCameraPosition,
+               padding: ImmersiveMapCameraPadding? = nil,
                options: CameraFlightOptions,
                completion: ((Bool) -> Void)?,
                currentTime: CFTimeInterval) {
@@ -42,7 +46,12 @@ final class ImmersiveMapCameraFlightController {
         cameraAnimationRuntime?.cancelAnimations()
         let targetState = ImmersiveMapCameraState(cameraPosition: cameraPosition,
                                                   cameraSettings: cameraRuntime.currentSettings.camera)
-        if CameraFlightMath.hasMeaningfulDelta(from: startState, to: targetState) == false || options.duration <= 0 {
+        let startPadding = cameraRuntime.cameraPadding
+        let endPadding = padding ?? startPadding
+        let hasDelta = CameraFlightMath.hasMeaningfulDelta(from: startState, to: targetState)
+            || startPadding != endPadding
+        if hasDelta == false || options.duration <= 0 {
+            cameraRuntime.setCameraPadding(endPadding)
             applyFinalCameraPosition(cameraPosition)
             completion?(true)
             return
@@ -53,17 +62,21 @@ final class ImmersiveMapCameraFlightController {
                                                    targetState: targetState)
         let didStart = animator.start(from: startState,
                                       to: targetState,
+                                      startPadding: startPadding,
+                                      targetPadding: endPadding,
                                       duration: options.duration,
                                       routeStyle: resolvedRouteStyle,
                                       altitudeStyle: options.altitudeStyle,
                                       currentTime: currentTime)
         guard didStart else {
+            cameraRuntime.setCameraPadding(endPadding)
             applyFinalCameraPosition(cameraPosition)
             completion?(true)
             return
         }
 
         targetPosition = cameraPosition
+        targetPadding = endPadding
         self.completion = completion
         refreshCameraAnimationRenderingState()
         renderRuntime.requestFrame()
@@ -81,6 +94,7 @@ final class ImmersiveMapCameraFlightController {
         } else {
             completion = nil
             targetPosition = nil
+            targetPadding = nil
             refreshCameraAnimationRenderingState()
         }
     }
@@ -102,6 +116,7 @@ final class ImmersiveMapCameraFlightController {
             return
         }
 
+        cameraRuntime.setCameraPadding(step.padding)
         cameraRuntime.setCameraState(step.cameraState)
 
         guard step.didFinish else {
@@ -109,6 +124,9 @@ final class ImmersiveMapCameraFlightController {
             return
         }
 
+        if let targetPadding {
+            cameraRuntime.setCameraPadding(targetPadding)
+        }
         if let targetPosition {
             applyFinalCameraPosition(targetPosition)
         }
@@ -119,6 +137,7 @@ final class ImmersiveMapCameraFlightController {
         animator.cancel()
         completion = nil
         targetPosition = nil
+        targetPadding = nil
         refreshCameraAnimationRenderingState()
     }
 
@@ -146,6 +165,7 @@ final class ImmersiveMapCameraFlightController {
         let completion = completion
         self.completion = nil
         targetPosition = nil
+        targetPadding = nil
         refreshCameraAnimationRenderingState()
         completion?(success)
     }

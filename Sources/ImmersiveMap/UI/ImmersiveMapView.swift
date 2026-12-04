@@ -473,6 +473,32 @@ public extension ImmersiveMapView {
         return view
     }
 
+    /// Moves the point the camera looks at off the middle of the view: it
+    /// is the centre of the view's bounds inset by `padding`, in points.
+    /// The globe's centre on the sphere and the camera's target on the
+    /// flat map sit there, and the gestures turn, tilt and zoom about it.
+    /// The whole view is still drawn. For a map under a sheet, give the
+    /// sheet's height as the bottom:
+    ///
+    ///     ImmersiveMapView()
+    ///         .cameraPadding(ImmersiveMapCameraPadding(bottom: sheetHeight))
+    ///
+    /// A padding larger than the view puts the centre outside it, which
+    /// shows the planet rising from an edge:
+    ///
+    ///     ImmersiveMapView()
+    ///         .cameraPosition(ImmersiveMapCameraPosition(latitudeDegrees: 8, longitudeDegrees: 18, zoom: 2))
+    ///         .cameraPadding(ImmersiveMapCameraPadding(top: 900))
+    ///
+    /// A change here applies at once. To animate it, fly the camera
+    /// (`ImmersiveMapCameraController.fly(to:padding:options:completion:)`).
+    /// A padding the controller has set stays until this one changes.
+    func cameraPadding(_ padding: ImmersiveMapCameraPadding) -> ImmersiveMapView {
+        var view = self
+        view.settings = view.settings.cameraPadding(padding)
+        return view
+    }
+
     /// Sets how fast a tilt drag tilts, and which way: the multiple of the
     /// pitch range that a drag across the full view height sweeps. Applies to
     /// the two-finger vertical drag on touch platforms and to the tilt drag

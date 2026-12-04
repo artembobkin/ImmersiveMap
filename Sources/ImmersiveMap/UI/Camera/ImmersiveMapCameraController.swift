@@ -4,8 +4,8 @@
 import Foundation
 
 enum ImmersiveMapCameraCommand {
-    case jump(ImmersiveMapCameraPosition)
-    case fly(ImmersiveMapCameraPosition, CameraFlightOptions, ((Bool) -> Void)?)
+    case jump(ImmersiveMapCameraPosition, ImmersiveMapCameraPadding?)
+    case fly(ImmersiveMapCameraPosition, ImmersiveMapCameraPadding?, CameraFlightOptions, ((Bool) -> Void)?)
     case cancelFlight
     case follow(ImmersiveMapGeoPath, TimeInterval, ImmersiveMapPathAnimationCurve,
                 ImmersiveMapCameraFollowOptions, ((Bool) -> Void)?)
@@ -36,15 +36,33 @@ public final class ImmersiveMapCameraController {
 
     public init() {}
 
-    public func jump(to position: ImmersiveMapCameraPosition) {
+    /// Sets the camera at `position` at once. `padding` sets the camera's
+    /// padding with it (`ImmersiveMapCameraPadding`), and nil leaves the
+    /// padding as it is.
+    public func jump(to position: ImmersiveMapCameraPosition,
+                     padding: ImmersiveMapCameraPadding? = nil) {
         updateCurrentCameraPosition(position)
-        enqueue(.jump(position))
+        enqueue(.jump(position, padding))
     }
 
+    /// Flies the camera to `position`. `padding` is the camera's padding
+    /// at the end of the flight (`ImmersiveMapCameraPadding`), which the
+    /// flight reaches together with the position, by the same easing: nil
+    /// leaves the padding as it is. A flight to the position the camera
+    /// already has, with another padding, moves the picture alone.
+    ///
+    ///     // The planet rising from the bottom edge becomes the whole globe.
+    ///     camera.fly(to: ImmersiveMapCameraPosition(latitudeDegrees: 8, longitudeDegrees: 18, zoom: 0.8),
+    ///                padding: .zero)
+    ///
+    /// `completion` is called once: `true` when the flight landed, `false`
+    /// when another camera command, a cancel or the user's gesture ended
+    /// it, in which case the padding stays where the flight left it.
     public func fly(to position: ImmersiveMapCameraPosition,
+                    padding: ImmersiveMapCameraPadding? = nil,
                     options: CameraFlightOptions = .default,
                     completion: ((Bool) -> Void)? = nil) {
-        enqueue(.fly(position, options, completion))
+        enqueue(.fly(position, padding, options, completion))
     }
 
     public func cancelFlight() {
