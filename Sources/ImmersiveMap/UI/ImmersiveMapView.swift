@@ -1842,6 +1842,11 @@ public extension ImmersiveMapView {
     /// `respectsBottomSafeArea: true` keeps a bottom badge above the home
     /// indicator of a map that runs under the safe area. By default it sits
     /// at the very bottom (`AttributionSettings.respectsBottomSafeArea`).
+    ///
+    /// A line wider than the map scrolls along the edge to show every
+    /// credit. `scrollsWhenOverflowing: false` cuts it with an ellipsis
+    /// instead, and `scrollSpeed` (points a second) and
+    /// `scrollPauseSeconds` (the rest at each end) set its pace.
     func attributionSettings(isVisible: Bool? = nil,
                              size: ImmersiveMapSettings.AttributionSettings.Size? = nil,
                              position: ImmersiveMapSettings.AttributionSettings.Position? = nil,
@@ -1850,7 +1855,10 @@ public extension ImmersiveMapView {
                              textColor: SIMD4<Float>? = nil,
                              emphasizesLeadingCredit: Bool? = nil,
                              isProvidedExternally: Bool? = nil,
-                             showsEngineCredit: Bool? = nil) -> ImmersiveMapView {
+                             showsEngineCredit: Bool? = nil,
+                             scrollsWhenOverflowing: Bool? = nil,
+                             scrollSpeed: Double? = nil,
+                             scrollPauseSeconds: Double? = nil) -> ImmersiveMapView {
         var view = self
         view.settings = view.settings.attributionSettings(isVisible: isVisible,
                                                           size: size,
@@ -1860,7 +1868,10 @@ public extension ImmersiveMapView {
                                                           textColor: textColor,
                                                           emphasizesLeadingCredit: emphasizesLeadingCredit,
                                                           isProvidedExternally: isProvidedExternally,
-                                                          showsEngineCredit: showsEngineCredit)
+                                                          showsEngineCredit: showsEngineCredit,
+                                                          scrollsWhenOverflowing: scrollsWhenOverflowing,
+                                                          scrollSpeed: scrollSpeed,
+                                                          scrollPauseSeconds: scrollPauseSeconds)
         return view
     }
 

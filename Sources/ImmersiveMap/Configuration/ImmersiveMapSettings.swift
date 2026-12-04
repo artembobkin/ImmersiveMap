@@ -2098,6 +2098,23 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         /// On by default. A courtesy, not a license term: off leaves the
         /// data's credits alone.
         public var showsEngineCredit: Bool
+        /// Whether a line wider than the map view scrolls along the edge
+        /// to show every credit, a marquee: it runs from its start to its
+        /// end and back, resting at each (`scrollPauseSeconds`), at
+        /// `scrollSpeed`, with its ends fading out at the badge's edges.
+        /// On by default, since the credits at the end of a line are ones
+        /// the data's licences ask to show. A line that fits never moves.
+        /// Off, or with Reduce Motion on in the system's accessibility
+        /// settings, a line that does not fit is shrunk a little and then
+        /// cut with an ellipsis.
+        public var scrollsWhenOverflowing: Bool
+        /// How fast an overflowing line scrolls, in points a second. 30 by
+        /// default, slow enough to read. Zero or less leaves the line
+        /// still, as `scrollsWhenOverflowing` off does.
+        public var scrollSpeed: Double
+        /// How long an overflowing line rests at its start and at its end
+        /// before it turns back, in seconds. 2 by default.
+        public var scrollPauseSeconds: Double
         public var attributionOverride: ImmersiveMapAttribution?
 
         public init(isVisible: Bool = true,
@@ -2109,6 +2126,9 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
                     emphasizesLeadingCredit: Bool = false,
                     isProvidedExternally: Bool = false,
                     showsEngineCredit: Bool = true,
+                    scrollsWhenOverflowing: Bool = true,
+                    scrollSpeed: Double = 30,
+                    scrollPauseSeconds: Double = 2,
                     attributionOverride: ImmersiveMapAttribution? = nil) {
             self.isVisible = isVisible
             self.size = size
@@ -2119,6 +2139,9 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
             self.emphasizesLeadingCredit = emphasizesLeadingCredit
             self.isProvidedExternally = isProvidedExternally
             self.showsEngineCredit = showsEngineCredit
+            self.scrollsWhenOverflowing = scrollsWhenOverflowing
+            self.scrollSpeed = scrollSpeed
+            self.scrollPauseSeconds = scrollPauseSeconds
             self.attributionOverride = attributionOverride
         }
     }
@@ -3616,8 +3639,20 @@ public extension ImmersiveMapSettings {
                              textColor: SIMD4<Float>? = nil,
                              emphasizesLeadingCredit: Bool? = nil,
                              isProvidedExternally: Bool? = nil,
-                             showsEngineCredit: Bool? = nil) -> ImmersiveMapSettings {
+                             showsEngineCredit: Bool? = nil,
+                             scrollsWhenOverflowing: Bool? = nil,
+                             scrollSpeed: Double? = nil,
+                             scrollPauseSeconds: Double? = nil) -> ImmersiveMapSettings {
         var attribution = self.attribution
+        if let scrollsWhenOverflowing {
+            attribution.scrollsWhenOverflowing = scrollsWhenOverflowing
+        }
+        if let scrollSpeed {
+            attribution.scrollSpeed = scrollSpeed
+        }
+        if let scrollPauseSeconds {
+            attribution.scrollPauseSeconds = scrollPauseSeconds
+        }
         if let showsEngineCredit {
             attribution.showsEngineCredit = showsEngineCredit
         }

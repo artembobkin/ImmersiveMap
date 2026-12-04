@@ -146,4 +146,71 @@ enum AttributionBadgeLayoutMath {
     static func labelFrame(badgeBounds: CGRect, metrics: Metrics) -> CGRect {
         badgeBounds.insetBy(dx: metrics.horizontalInset, dy: metrics.verticalInset)
     }
+
+    /// The scroll of a line wider than the room it has: from its start to
+    /// its end and back, resting at each.
+    struct Marquee: Equatable {
+        /// How far the line moves to show its end, in points.
+        let overflow: CGFloat
+        /// The seconds of one way.
+        let travelSeconds: Double
+        /// The seconds of rest at each end.
+        let pauseSeconds: Double
+
+        /// The seconds of one round: a rest, the way out, a rest, the way
+        /// back.
+        var cycleSeconds: Double {
+            2 * (pauseSeconds + travelSeconds)
+        }
+
+        /// The line's offsets along its scroll at `keyTimes`, as shares of
+        /// `overflow`: at rest at the start, at rest at the end, back.
+        static let keyOffsets: [Double] = [0, 0, 1, 1, 0]
+
+        /// When in the round, as shares of it, the line is at each of
+        /// `keyOffsets`.
+        var keyTimes: [Double] {
+            let cycle = cycleSeconds
+            guard cycle > 0 else { return [0, 0, 0.5, 0.5, 1] }
+            return [0,
+                    pauseSeconds / cycle,
+                    (pauseSeconds + travelSeconds) / cycle,
+                    (2 * pauseSeconds + travelSeconds) / cycle,
+                    1]
+        }
+    }
+
+    /// A line under this much wider than its room is left still: the
+    /// measured widths differ by a fraction of a point.
+    static let minimumMarqueeOverflow: CGFloat = 1
+
+    /// The scroll of a line of `textWidth` in a room of `visibleWidth`,
+    /// nil for a line that fits or a speed that moves nothing.
+    static func marquee(textWidth: CGFloat,
+                        visibleWidth: CGFloat,
+                        speed: Double,
+                        pauseSeconds: Double) -> Marquee? {
+        let overflow = textWidth - visibleWidth
+        guard visibleWidth > 0, overflow >= minimumMarqueeOverflow, speed > 0, speed.isFinite else {
+            return nil
+        }
+        return Marquee(overflow: overflow,
+                       travelSeconds: Double(overflow) / speed,
+                       pauseSeconds: pauseSeconds.isFinite ? max(pauseSeconds, 0) : 0)
+    }
+
+    /// The frame of a scrolling line inside the badge: the whole line at
+    /// its own width, its start at the start of the room (the right end
+    /// in a right-to-left layout), the rest of it past the other end until
+    /// the scroll brings it in.
+    static func marqueeLabelFrame(badgeBounds: CGRect,
+                                  metrics: Metrics,
+                                  textWidth: CGFloat,
+                                  isRightToLeft: Bool) -> CGRect {
+        let room = labelFrame(badgeBounds: badgeBounds, metrics: metrics)
+        return CGRect(x: isRightToLeft ? room.maxX - textWidth : room.minX,
+                      y: room.minY,
+                      width: textWidth,
+                      height: room.height)
+    }
 }

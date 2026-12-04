@@ -12,6 +12,9 @@ import UIKit
 /// (`ImmersiveMapAttribution.credits(atZoom:)`), set the same way in the
 /// settings' colour with a dot between them, or the first one bold and
 /// the rest a shade dimmer (`AttributionSettings.emphasizesLeadingCredit`).
+/// A line wider than the map scrolls along the edge to show every credit
+/// (`AttributionSettings.scrollsWhenOverflowing`, `AttributionBadgeMarquee`),
+/// and is shrunk and cut with an ellipsis where it may not move.
 /// Owns only the badge label, styling, and layout; map state stays in the
 /// surrounding runtimes. Size, position and text color come from
 /// `AttributionSettings`; the geometry lives in `AttributionBadgeLayoutMath`.
@@ -37,6 +40,17 @@ final class AttributionBadgeView: UIView {
     /// The last layout the runtime asked for, so a zoom that changes the
     /// line can lay the badge out again without waiting for the next pass.
     private var lastLayout: (bounds: CGRect, safeAreaInsets: UIEdgeInsets)?
+    private let marquee = AttributionBadgeMarquee()
+    /// Counts the lines rendered: a new line starts its scroll anew.
+    private var lineNumber = 0
+    /// The line's width at its own size, uncut.
+    private var naturalTextWidth: CGFloat = 0
+
+    /// Whether a line that does not fit scrolls: the setting, unless
+    /// Reduce Motion is on.
+    private var scrollsOverflow: Bool {
+        settings.scrollsWhenOverflowing && settings.scrollSpeed > 0 && UIAccessibility.isReduceMotionEnabled == false
+    }
 
     convenience init(attribution: ImmersiveMapAttribution,
                      settings: ImmersiveMapSettings.AttributionSettings) {
@@ -57,6 +71,31 @@ final class AttributionBadgeView: UIView {
 
         addGestureRecognizer(UITapGestureRecognizer(target: self,
                                                     action: #selector(handleTap)))
+
+        // Reduce Motion decides whether the line may scroll, and an app
+        // back from the background has lost its layers' animations.
+        NotificationCenter.default.addObserver(self,
+                                               selector: #selector(scrollConditionsChanged),
+                                               name: UIAccessibility.reduceMotionStatusDidChangeNotification,
+                                               object: nil)
+        NotificationCenter.default.addObserver(self,
+                                               selector: #selector(scrollConditionsChanged),
+                                               name: UIApplication.willEnterForegroundNotification,
+                                               object: nil)
+    }
+
+    @objc private func scrollConditionsChanged() {
+        render()
+        if let lastLayout {
+            layout(in: lastLayout.bounds, safeAreaInsets: lastLayout.safeAreaInsets)
+        }
+    }
+
+    /// A view put back on a window has lost its scroll: the next layout
+    /// starts it again.
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        setNeedsLayout()
     }
 
     required init?(coder: NSCoder) {
@@ -99,6 +138,13 @@ final class AttributionBadgeView: UIView {
                                              fontSize: metrics.fontSize,
                                              color: settings.textColor ?? SIMD4<Float>(1, 1, 1, 1),
                                              emphasizesLeading: settings.emphasizesLeadingCredit)
+        // A line that scrolls keeps its size and is clipped by the badge.
+        // One that may not is shrunk a little and then cut.
+        let scrolls = scrollsOverflow
+        label.adjustsFontSizeToFitWidth = scrolls == false
+        label.lineBreakMode = scrolls ? .byClipping : .byTruncatingTail
+        naturalTextWidth = ceil(label.attributedText?.size().width ?? 0)
+        lineNumber += 1
         setNeedsLayout()
     }
 
@@ -184,7 +230,11 @@ final class AttributionBadgeView: UIView {
             return .zero
         }
 
-        let maximumTextWidth = max(0, size.width - metrics.horizontalInset * 2)
+        // A scrolling line is measured whole: the badge is then as wide
+        // as the room it is given, and the line moves inside it.
+        let maximumTextWidth = scrollsOverflow
+            ? CGFloat.greatestFiniteMagnitude
+            : max(0, size.width - metrics.horizontalInset * 2)
         let textSize = label.sizeThatFits(CGSize(width: maximumTextWidth, height: .greatestFiniteMagnitude))
 
         return AttributionBadgeLayoutMath.badgeSize(textSize: textSize,
@@ -194,7 +244,26 @@ final class AttributionBadgeView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        label.frame = AttributionBadgeLayoutMath.labelFrame(badgeBounds: bounds, metrics: metrics)
+        let room = AttributionBadgeLayoutMath.labelFrame(badgeBounds: bounds, metrics: metrics)
+        let isRightToLeft = effectiveUserInterfaceLayoutDirection == .rightToLeft
+        let scroll = scrollsOverflow && isHidden == false && window != nil
+            ? AttributionBadgeLayoutMath.marquee(textWidth: naturalTextWidth,
+                                                 visibleWidth: room.width,
+                                                 speed: settings.scrollSpeed,
+                                                 pauseSeconds: settings.scrollPauseSeconds)
+            : nil
+        label.frame = scroll == nil
+            ? room
+            : AttributionBadgeLayoutMath.marqueeLabelFrame(badgeBounds: bounds,
+                                                           metrics: metrics,
+                                                           textWidth: naturalTextWidth,
+                                                           isRightToLeft: isRightToLeft)
+        marquee.update(scroll,
+                       labelLayer: label.layer,
+                       badgeLayer: layer,
+                       fadeWidth: metrics.horizontalInset,
+                       isRightToLeft: isRightToLeft,
+                       line: lineNumber)
     }
 }
 

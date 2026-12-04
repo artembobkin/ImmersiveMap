@@ -179,6 +179,84 @@ final class AttributionBadgeLayoutMathTests: XCTestCase {
     }
 
     /// The line sits inside the insets.
+    // MARK: - The scroll of a line that does not fit
+
+    func testALineThatFitsDoesNotScroll() {
+        XCTAssertNil(AttributionBadgeLayoutMath.marquee(textWidth: 200, visibleWidth: 300, speed: 30, pauseSeconds: 2))
+        XCTAssertNil(AttributionBadgeLayoutMath.marquee(textWidth: 300.4, visibleWidth: 300, speed: 30, pauseSeconds: 2),
+                     "A fraction of a point over is the measure's noise")
+    }
+
+    func testNoSpeedLeavesTheLineStill() {
+        XCTAssertNil(AttributionBadgeLayoutMath.marquee(textWidth: 500, visibleWidth: 300, speed: 0, pauseSeconds: 2))
+        XCTAssertNil(AttributionBadgeLayoutMath.marquee(textWidth: 500, visibleWidth: 0, speed: 30, pauseSeconds: 2))
+    }
+
+    func testAnOverflowingLineScrollsItsOverflowAtTheSpeed() throws {
+        let marquee = try XCTUnwrap(AttributionBadgeLayoutMath.marquee(textWidth: 450,
+                                                                       visibleWidth: 300,
+                                                                       speed: 30,
+                                                                       pauseSeconds: 2))
+
+        XCTAssertEqual(marquee.overflow, 150)
+        XCTAssertEqual(marquee.travelSeconds, 5)
+        XCTAssertEqual(marquee.cycleSeconds, 14, "A rest, the way out, a rest, the way back")
+    }
+
+    func testTheLineRestsAtBothEndsOfItsScroll() throws {
+        let marquee = try XCTUnwrap(AttributionBadgeLayoutMath.marquee(textWidth: 450,
+                                                                       visibleWidth: 300,
+                                                                       speed: 30,
+                                                                       pauseSeconds: 2))
+        let times = marquee.keyTimes
+
+        XCTAssertEqual(AttributionBadgeLayoutMath.Marquee.keyOffsets, [0, 0, 1, 1, 0])
+        XCTAssertEqual(times.count, AttributionBadgeLayoutMath.Marquee.keyOffsets.count)
+        XCTAssertEqual(times[0], 0)
+        XCTAssertEqual(times[1], 2.0 / 14, accuracy: 1e-12)
+        XCTAssertEqual(times[2], 7.0 / 14, accuracy: 1e-12)
+        XCTAssertEqual(times[3], 9.0 / 14, accuracy: 1e-12)
+        XCTAssertEqual(times[4], 1)
+    }
+
+    func testANegativePauseIsNoPause() throws {
+        let marquee = try XCTUnwrap(AttributionBadgeLayoutMath.marquee(textWidth: 330,
+                                                                       visibleWidth: 300,
+                                                                       speed: 30,
+                                                                       pauseSeconds: -1))
+        XCTAssertEqual(marquee.pauseSeconds, 0)
+        XCTAssertEqual(marquee.keyTimes, [0, 0, 0.5, 0.5, 1])
+    }
+
+    func testAScrollingLineStartsAtTheStartOfItsRoom() {
+        let badge = CGRect(x: 0, y: 0, width: 320, height: 30)
+
+        let leftToRight = AttributionBadgeLayoutMath.marqueeLabelFrame(badgeBounds: badge,
+                                                                       metrics: metrics,
+                                                                       textWidth: 450,
+                                                                       isRightToLeft: false)
+        XCTAssertEqual(leftToRight, CGRect(x: 10, y: 7, width: 450, height: 16))
+
+        let rightToLeft = AttributionBadgeLayoutMath.marqueeLabelFrame(badgeBounds: badge,
+                                                                       metrics: metrics,
+                                                                       textWidth: 450,
+                                                                       isRightToLeft: true)
+        XCTAssertEqual(rightToLeft.maxX, 310, "The line's start is at the right end of the room")
+        XCTAssertEqual(rightToLeft.width, 450)
+    }
+
+    func testTheScrollIsOnByDefaultAndTheModifierSetsIt() {
+        let defaults = ImmersiveMapSettings.AttributionSettings()
+        XCTAssertTrue(defaults.scrollsWhenOverflowing)
+        XCTAssertEqual(defaults.scrollSpeed, 30)
+        XCTAssertEqual(defaults.scrollPauseSeconds, 2)
+
+        let settings = ImmersiveMapSettings.default.attributionSettings(scrollsWhenOverflowing: false, scrollSpeed: 45)
+        XCTAssertFalse(settings.attribution.scrollsWhenOverflowing)
+        XCTAssertEqual(settings.attribution.scrollSpeed, 45)
+        XCTAssertEqual(settings.attribution.scrollPauseSeconds, 2, "An omitted value is left as configured")
+    }
+
     func testLabelFrameIsTheBadgeLessItsInsets() {
         let badgeBounds = CGRect(x: 0, y: 0, width: 150, height: 40)
 
