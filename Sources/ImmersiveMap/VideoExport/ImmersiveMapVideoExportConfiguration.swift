@@ -37,8 +37,9 @@ public struct ImmersiveMapVideoExportConfiguration: Sendable, Equatable {
     /// the frame geometry: 0.10 bits/pixel for HEVC, 0.20 for H.264
     /// (~12 / ~25 Mbit/s at 1080p60).
     public var averageBitRate: Int?
-    /// How long a single frame may wait for outstanding tiles before it is
-    /// captured with whatever has loaded. Also caps the pre-roll that settles
+    /// How long a single frame may wait for outstanding tiles, the map's
+    /// and the model archive's, before it is captured with whatever has
+    /// loaded. Also caps the pre-roll that settles
     /// the scene before the first frame.
     public var tileReadinessTimeout: TimeInterval
     /// Wall date used for the earth scene (sun position) across the whole

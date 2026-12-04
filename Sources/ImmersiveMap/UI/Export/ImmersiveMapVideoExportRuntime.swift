@@ -211,8 +211,9 @@ final class ImmersiveMapVideoExportRuntime {
 
     /// Settles the scene before the first captured frame: renders discarded
     /// frames with advancing scene time (label fades and pin appear-fades
-    /// need time to converge) until tiles, fades, the label visibility cycle,
-    /// and pin animations are quiet, or the readiness timeout expires.
+    /// need time to converge) until tiles, the model archive's included,
+    /// fades, the label visibility cycle, and pin animations are quiet, or
+    /// the readiness timeout expires.
     /// Pin state is a detached copy, so its animations are finite by
     /// construction and cannot stall the pre-roll.
     private func preroll(driver: TourVideoTimelineDriver) async throws {
@@ -228,7 +229,7 @@ final class ImmersiveMapVideoExportRuntime {
 
             // The layers are built before the first frame is written, so
             // none appears partway through the video.
-            let hasPendingTiles = requestedTilesCount > 0 || pendingLayerMeshCount > 0
+            let hasPendingTiles = hasOutstandingTiles || pendingLayerMeshCount > 0
             let activity = eventSink.activityState
             let isSettled = hasPendingTiles == false
                 && activity.labelFadeRenderingActive == false
@@ -249,17 +250,17 @@ final class ImmersiveMapVideoExportRuntime {
 
     /// Renders the current frame, then (with scene time held, so fades and
     /// retention don't progress) re-renders whenever freshly materialized
-    /// tiles arrive, until the viewport has no outstanding tiles or the
-    /// per-frame readiness timeout expires.
+    /// tiles arrive, until the viewport has no outstanding tiles, the map's
+    /// or the model archive's, or the per-frame readiness timeout expires.
     private func renderSettledFrame(into texture: MTLTexture) async throws {
         try await renderOnce(into: texture)
-        guard requestedTilesCount > 0 else {
+        guard hasOutstandingTiles else {
             return
         }
 
         let deadline = Date().addingTimeInterval(configuration.tileReadinessTimeout)
         var didRerender = false
-        while requestedTilesCount > 0, Date() < deadline {
+        while hasOutstandingTiles, Date() < deadline {
             try checkCancelled()
             if eventSink.consumePendingInvalidation() {
                 try await renderOnce(into: texture)
@@ -315,6 +316,22 @@ final class ImmersiveMapVideoExportRuntime {
 
     private var requestedTilesCount: Int {
         engine.currentDiagnostics?.counterValue(.requestedTiles) ?? 0
+    }
+
+    /// Tiles of the model archive the frame wants that are not loaded
+    /// yet. The buildings they stand in for are drawn until then, so a
+    /// frame written early shows the plain buildings and the models jump
+    /// in a few frames later. A tile whose load failed waits out its retry
+    /// uncounted (`ModelTileStore.meshes(for:)`), so an archive that cannot
+    /// be reached does not hold every frame to the timeout.
+    private var pendingModelTileCount: Int {
+        engine.currentDiagnostics?.counterValue(.pendingModelTiles) ?? 0
+    }
+
+    /// Whether the frame still waits for a tile, of the map or of the
+    /// model archive: what a frame is held for before it is written.
+    private var hasOutstandingTiles: Bool {
+        requestedTilesCount > 0 || pendingModelTileCount > 0
     }
 
     private func advanceSceneTime() {
