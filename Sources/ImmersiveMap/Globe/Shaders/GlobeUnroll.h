@@ -48,12 +48,19 @@ constant float kGlobeUnrollCutTravel = 0.25;
 /// The azimuthal-equidistant image of a sphere position about the view
 /// centre: arc times departure bearing. Wrapping it back onto the sphere of
 /// radius R is the identity.
+///
+/// The angle from the view centre is taken as an arctangent of the
+/// direction's two parts, never as the arccosine of z over the radius:
+/// near the centre that cosine is all but 1, where a float has steps of
+/// 6e-8 and the arccosine turns each into a ring, so the vertices within a
+/// few points of the centre were placed at the centre itself and the ones
+/// around them on rings, which showed as a ground that shook under a
+/// moving camera. Mirrored by GlobeUnrollMath.chartAE.
 static inline float2 globeUnrollChartAE(float3 sphereWorldPosition, float radius) {
     float3 fromCenter = sphereWorldPosition - float3(0.0, 0.0, -radius);
-    float cosTheta = clamp(fromCenter.z / max(radius, 1e-6), -1.0, 1.0);
-    float arcSphere = radius * acos(cosTheta);
     float2 dirSphere = fromCenter.xy;
     float dirSphereLength = length(dirSphere);
+    float arcSphere = radius * atan2(dirSphereLength, fromCenter.z);
     return dirSphereLength > 1e-6 ? dirSphere * (arcSphere / dirSphereLength) : float2(0.0, 0.0);
 }
 

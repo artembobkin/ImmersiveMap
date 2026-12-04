@@ -76,6 +76,30 @@ final class GlobeUnrollFoldTests: XCTestCase {
         return (position, flat.x)
     }
 
+    /// The chart keeps its precision at the view centre: a point a few
+    /// screen points from it lands where it is, not at the centre and not
+    /// on a ring around it, as it did while the angle was an arccosine of
+    /// a cosine a float cannot tell from 1.
+    func testTheChartIsExactAtTheViewCentre() {
+        // The render world at zoom 6: the globe's radius in render units,
+        // and a screen point of a view 900 points high seen from 48° N.
+        let radius: Float = 8.96
+        let unitsPerPoint = 0.000524
+        for points in [0.5, 1, 2, 3, 5, 6, 8, 10, 14, 20, 50, 100] {
+            let arc = points * unitsPerPoint
+            let theta = arc / Double(radius)
+            let sphere = SIMD3<Float>(Float(Double(radius) * sin(theta)),
+                                      0,
+                                      Float(Double(radius) * cos(theta) - Double(radius)))
+
+            let chart = GlobeUnrollMath.chartAE(sphereWorldPosition: sphere, radius: radius)
+
+            XCTAssertEqual(Double(chart.x) / unitsPerPoint, points, accuracy: 0.01,
+                           "\(points) points from the centre")
+            XCTAssertEqual(chart.y, 0)
+        }
+    }
+
     func testTheCutTravelMirrorsTheShader() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()

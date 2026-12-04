@@ -26,13 +26,14 @@ enum GlobeUnrollMath {
     static let cutTravelFraction: Float = 0.25
 
     /// The azimuthal-equidistant image of a sphere position about the view
-    /// centre, mirroring `globeUnrollChartAE`.
+    /// centre, mirroring `globeUnrollChartAE`: the angle as an arctangent,
+    /// which keeps its precision at the centre where an arccosine has
+    /// none (see the shader's comment).
     static func chartAE(sphereWorldPosition: SIMD3<Float>, radius: Float) -> SIMD2<Float> {
         let fromCenter = sphereWorldPosition - SIMD3<Float>(0.0, 0.0, -radius)
-        let cosTheta = simd_clamp(fromCenter.z / max(radius, 1e-6), -1.0, 1.0)
-        let arcSphere = radius * acos(cosTheta)
         let dirSphere = SIMD2<Float>(fromCenter.x, fromCenter.y)
         let dirSphereLength = simd_length(dirSphere)
+        let arcSphere = radius * atan2(dirSphereLength, fromCenter.z)
         return dirSphereLength > 1e-6 ? dirSphere * (arcSphere / dirSphereLength) : SIMD2<Float>(0.0, 0.0)
     }
 
