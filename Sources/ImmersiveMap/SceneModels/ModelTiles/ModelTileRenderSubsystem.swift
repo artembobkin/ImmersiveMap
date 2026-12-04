@@ -120,8 +120,11 @@ final class ModelTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPro
             tiles.append(wantedTile.tile)
         }
         let (ready, pending) = store.meshes(for: tiles)
-        // Added to the scene models' own count: a capture waits for both.
-        frameContext.services.diagnostics.incrementCounter(.pendingSceneModelMeshes, by: pending.count)
+        // Counted apart from the scene models' own meshes: a capture
+        // waits for both, and an app tells the city's tiles from its own
+        // models.
+        frameContext.services.diagnostics.setCounter(.modelTiles, value: tiles.count)
+        frameContext.services.diagnostics.setCounter(.pendingModelTiles, value: pending.count)
 
         var meshesByTile: [Tile: ModelTileMesh] = [:]
         for mesh in ready {

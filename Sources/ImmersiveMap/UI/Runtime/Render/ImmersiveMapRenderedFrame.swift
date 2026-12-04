@@ -35,17 +35,31 @@ public struct ImmersiveMapRenderedFrame: Equatable, Sendable {
     /// tile is placed with its terrain or not at all, so the ground is empty
     /// where terrain waits.
     public let pendingTerrainTileCount: Int
-    /// Scene models whose mesh has not finished loading.
+    /// Scene models whose mesh has not finished loading: the models the
+    /// app placed itself (`ImmersiveMapSceneModelsController`). The tiles
+    /// of a model archive are counted apart, in `pendingModelTileCount`.
     public let pendingSceneModelMeshCount: Int
+    /// Tiles of the model archive the frame wants (`modelArchive`): those
+    /// under the map tiles in view, at the level of detail the frame
+    /// shows. Zero on a map without an archive, on the globe and below
+    /// the zoom the models appear at.
+    public let modelTileCount: Int
+    /// Those of `modelTileCount` that are not loaded yet. The buildings
+    /// their models stand in for are drawn until they are, so the frame
+    /// has no hole there, but the city is not yet the one the archive
+    /// holds. `1 - pendingModelTileCount / modelTileCount` is the share of
+    /// the models that are in.
+    public let pendingModelTileCount: Int
     /// App layers whose mesh is not built yet.
     public let pendingLayerMeshCount: Int
 
     /// Whether anything the frame wants is still on its way: map tiles,
-    /// terrain, scene model meshes or layer meshes. This is the still
+    /// terrain, scene model meshes, model tiles or layer meshes. This is the still
     /// recorder's settle condition without its animation flags.
     public var hasPendingWork: Bool {
         pendingTileCount > 0 || pendingTerrainTileCount > 0
-            || pendingSceneModelMeshCount > 0 || pendingLayerMeshCount > 0
+            || pendingSceneModelMeshCount > 0 || pendingModelTileCount > 0
+            || pendingLayerMeshCount > 0
     }
 
     public init(frameIndex: UInt64,
@@ -55,6 +69,8 @@ public struct ImmersiveMapRenderedFrame: Equatable, Sendable {
                 pendingTileCount: Int = 0,
                 pendingTerrainTileCount: Int = 0,
                 pendingSceneModelMeshCount: Int = 0,
+                modelTileCount: Int = 0,
+                pendingModelTileCount: Int = 0,
                 pendingLayerMeshCount: Int = 0) {
         self.frameIndex = frameIndex
         self.cpuDuration = cpuDuration
@@ -63,6 +79,8 @@ public struct ImmersiveMapRenderedFrame: Equatable, Sendable {
         self.pendingTileCount = pendingTileCount
         self.pendingTerrainTileCount = pendingTerrainTileCount
         self.pendingSceneModelMeshCount = pendingSceneModelMeshCount
+        self.modelTileCount = modelTileCount
+        self.pendingModelTileCount = pendingModelTileCount
         self.pendingLayerMeshCount = pendingLayerMeshCount
     }
 }

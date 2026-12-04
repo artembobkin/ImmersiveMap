@@ -20,6 +20,15 @@ final class FrameDiagnostics: FrameDiagnosticsService {
         /// activity, so without this counter nothing downstream can tell
         /// "there are no models" from "the models are not here yet".
         case pendingSceneModelMeshes
+        /// The tiles of the model archive the frame wants under the map
+        /// tiles in view, at the level of detail it shows
+        /// (`ModelTileRenderSubsystem`). Zero on a map without an archive
+        /// and below the models' zoom.
+        case modelTiles
+        /// Those of `modelTiles` that are not loaded yet. A model tile
+        /// loads off the main thread and raises no animation activity, so
+        /// a capture reads this to know the city's models are in.
+        case pendingModelTiles
         /// The terrain tiles the frame wants that are not in yet, on the
         /// relief (`GroundReliefStore.pendingWantedCount`): a tile is
         /// placed with its terrain or not at all, so a frame whose terrain

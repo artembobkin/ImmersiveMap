@@ -314,6 +314,7 @@ final class ImmersiveMapStillRuntime {
 
             let hasPendingWork = requestedTilesCount > 0
                 || pendingSceneModelMeshCount > 0
+                || pendingModelTileCount > 0
                 || pendingTerrainTileCount > 0
                 || pendingLayerMeshCount > 0
             let activity = eventSink.activityState
@@ -408,6 +409,14 @@ final class ImmersiveMapStillRuntime {
     /// export sidesteps the same hazard by refusing scene models outright.
     private var pendingSceneModelMeshCount: Int {
         engine.currentDiagnostics?.counterValue(.pendingSceneModelMeshes) ?? 0
+    }
+
+    /// Tiles of the model archive the frame wants that are not loaded
+    /// yet. They load off the main thread as the models' meshes do, and
+    /// the buildings they stand in for are drawn until then, so a capture
+    /// taken early would show the plain buildings in the models' place.
+    private var pendingModelTileCount: Int {
+        engine.currentDiagnostics?.counterValue(.pendingModelTiles) ?? 0
     }
 
     /// Terrain tiles the frame wants that have not arrived. On the relief

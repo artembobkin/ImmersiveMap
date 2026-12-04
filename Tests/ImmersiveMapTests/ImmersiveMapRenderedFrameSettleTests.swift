@@ -5,11 +5,13 @@ import XCTest
 @testable import ImmersiveMap
 
 final class ImmersiveMapRenderedFrameSettleTests: XCTestCase {
-    private func frame(visible: Int = 12, tiles: Int = 0, terrain: Int = 0, models: Int = 0, layers: Int = 0)
+    private func frame(visible: Int = 12, tiles: Int = 0, terrain: Int = 0, models: Int = 0,
+                       modelTiles: Int = 0, pendingModelTiles: Int = 0, layers: Int = 0)
         -> ImmersiveMapRenderedFrame {
         ImmersiveMapRenderedFrame(frameIndex: 1, cpuDuration: 0.002, targetPresentationTimestamp: 0,
                                   visibleTileCount: visible, pendingTileCount: tiles,
                                   pendingTerrainTileCount: terrain, pendingSceneModelMeshCount: models,
+                                  modelTileCount: modelTiles, pendingModelTileCount: pendingModelTiles,
                                   pendingLayerMeshCount: layers)
     }
 
@@ -22,6 +24,14 @@ final class ImmersiveMapRenderedFrameSettleTests: XCTestCase {
         XCTAssertTrue(frame(terrain: 1).hasPendingWork)
         XCTAssertTrue(frame(models: 1).hasPendingWork)
         XCTAssertTrue(frame(layers: 1).hasPendingWork)
+        XCTAssertTrue(frame(modelTiles: 4, pendingModelTiles: 1).hasPendingWork)
+    }
+
+    func testModelTilesThatAreAllInAreNoPendingWork() {
+        let loaded = frame(modelTiles: 9)
+        XCTAssertEqual(loaded.modelTileCount, 9)
+        XCTAssertEqual(loaded.pendingModelTileCount, 0)
+        XCTAssertFalse(loaded.hasPendingWork)
     }
 
     func testTheOriginalInitStillWorks() {
