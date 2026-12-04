@@ -211,8 +211,8 @@ final class ImmersiveMapVideoExportRuntime {
 
     /// Settles the scene before the first captured frame: renders discarded
     /// frames with advancing scene time (label fades and pin appear-fades
-    /// need time to converge) until tiles, the model archive's included,
-    /// fades, the label visibility cycle, and pin animations are quiet, or
+    /// need time to converge) until tiles, the terrain's and the model
+    /// archive's included, fades, the label visibility cycle, and pin animations are quiet, or
     /// the readiness timeout expires.
     /// Pin state is a detached copy, so its animations are finite by
     /// construction and cannot stall the pre-roll.
@@ -250,8 +250,9 @@ final class ImmersiveMapVideoExportRuntime {
 
     /// Renders the current frame, then (with scene time held, so fades and
     /// retention don't progress) re-renders whenever freshly materialized
-    /// tiles arrive, until the viewport has no outstanding tiles, the map's
-    /// or the model archive's, or the per-frame readiness timeout expires.
+    /// tiles arrive, until the viewport has no outstanding tiles, the map's,
+    /// the terrain's or the model archive's, or the per-frame readiness
+    /// timeout expires.
     private func renderSettledFrame(into texture: MTLTexture) async throws {
         try await renderOnce(into: texture)
         guard hasOutstandingTiles else {
@@ -328,10 +329,21 @@ final class ImmersiveMapVideoExportRuntime {
         engine.currentDiagnostics?.counterValue(.pendingModelTiles) ?? 0
     }
 
-    /// Whether the frame still waits for a tile, of the map or of the
-    /// model archive: what a frame is held for before it is written.
+    /// Terrain tiles the frame wants that have not arrived. On the relief
+    /// a map tile is placed with its terrain or not at all, so with the
+    /// terrain on its way the ground keeps what stood there, and the map
+    /// tiles alone, which may all be in, would say the frame is ready. A
+    /// tile the source does not have, or one waiting out its retry after a
+    /// failure, is not counted (`GroundReliefLoadStates.pendingCount`).
+    private var pendingTerrainTileCount: Int {
+        engine.currentDiagnostics?.counterValue(.pendingTerrainTiles) ?? 0
+    }
+
+    /// Whether the frame still waits for a tile, of the map, of the
+    /// terrain or of the model archive: what a frame is held for before it
+    /// is written.
     private var hasOutstandingTiles: Bool {
-        requestedTilesCount > 0 || pendingModelTileCount > 0
+        requestedTilesCount > 0 || pendingTerrainTileCount > 0 || pendingModelTileCount > 0
     }
 
     private func advanceSceneTime() {
