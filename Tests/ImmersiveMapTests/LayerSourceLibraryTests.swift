@@ -56,6 +56,23 @@ final class LayerSourceLibraryTests: XCTestCase {
         XCTAssertEqual(library.loadedBytes, 10 * Self.pointSize)
     }
 
+    /// A map view handed on warm keeps its meshes and is given the next
+    /// screen's library: a source of the same name there must not carry
+    /// the revision the meshes were made for.
+    func testTwoLibrariesNeverGiveASourceTheSameRevision() {
+        let first = LayerSourceLibrary(limitBytes: 1_000_000)
+        let second = LayerSourceLibrary(limitBytes: 1_000_000)
+        first.register("zone", Self.points(1))
+        second.register("zone", Self.points(2))
+
+        let firstRevision = Self.frame(first, client: Client(), drawing: ["zone"])["zone"]?.revision
+        let secondRevision = Self.frame(second, client: Client(), drawing: ["zone"])["zone"]?.revision
+
+        XCTAssertNotNil(firstRevision)
+        XCTAssertNotNil(secondRevision)
+        XCTAssertNotEqual(firstRevision, secondRevision)
+    }
+
     func testRegisteringTheSameDataAgainChangesNothing() async {
         let library = LayerSourceLibrary(limitBytes: 1_000_000)
         let client = Client()

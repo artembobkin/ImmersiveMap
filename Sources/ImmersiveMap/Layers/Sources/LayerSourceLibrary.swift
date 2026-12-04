@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import Foundation
+import os
 
 /// The sources an app registered with a layers controller, and the ones
 /// that are read. A source costs nothing until its shapes are needed: to
@@ -59,7 +60,13 @@ final class LayerSourceLibrary: @unchecked Sendable {
     private let lock = NSLock()
     private var wantsShapes = false
     private var entries: [String: Entry] = [:]
-    private var nextRevision: UInt64 = 1
+    /// The revision the next registered source takes, one count for every
+    /// library of the process. A map view handed on warm keeps its meshes
+    /// and meets the next screen's library, and a count of each library's
+    /// own would give that library's first source the revision of the one
+    /// before it, so a mesh of the old shapes would pass for the new
+    /// (`LayerMeshKey`).
+    private static let nextRevision = OSAllocatedUnfairLock<UInt64>(initialState: 1)
     private var clients: [ObjectIdentifier: Client] = [:]
     private var failureHandler: (@Sendable (String, ImmersiveMapLayerSourceError) -> Void)?
 
@@ -94,8 +101,11 @@ final class LayerSourceLibrary: @unchecked Sendable {
             lock.unlock()
             return
         }
-        entries[name] = Entry(data: data, revision: nextRevision)
-        nextRevision += 1
+        let revision = Self.nextRevision.withLock { next in
+            defer { next += 1 }
+            return next
+        }
+        entries[name] = Entry(data: data, revision: revision)
         retryRefused()
         let handlers = changeHandlers()
         lock.unlock()
