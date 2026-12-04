@@ -47,9 +47,13 @@ import os
 /// (`ProtomapsBasemapDefaultMapStyle.biomeStyle`), and a style that does not
 /// name them draws nothing of them.
 ///
-/// The archive is baked by `Tools/Overview/bake_overview.sh` (mapshaper and
-/// tippecanoe over the published RESOLVE and Natural Earth files, outside
-/// the SwiftPM build) and is a contract
+/// The archive is one file for every port of the engine. It is baked in
+/// ImmersiveMapCore, by `crates/map-assets/overview/bake/bake_overview.sh`
+/// (mapshaper and tippecanoe over the published RESOLVE and Natural Earth
+/// files), and the file here is a copy of the core's, which
+/// `OverviewTileSourceTests` checks by its size and SHA-256: a new archive
+/// is baked there, copied here, and the test's two values change with it.
+/// It is a contract
 /// with the style: its layer names and kinds are the style's rules. A new
 /// archive bumps `PreparedTileDiskCaching.preparedFormatVersion`, since
 /// the prepared tiles bake its polygons, and the setting

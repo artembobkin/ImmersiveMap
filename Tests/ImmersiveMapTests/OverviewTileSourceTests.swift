@@ -1,6 +1,7 @@
 // Copyright (c) 2025-2026 Artem Bobkin.
 // SPDX-License-Identifier: MIT
 
+import CryptoKit
 import XCTest
 @testable import ImmersiveMap
 import Mvt
@@ -23,6 +24,25 @@ final class OverviewTileSourceTests: XCTestCase {
 
     override func tearDownWithError() throws {
         try? FileManager.default.removeItem(at: baseDirectory)
+    }
+
+    /// The archive is one file for every port of the engine. Its bake and
+    /// the copy the other ports read are ImmersiveMapCore's
+    /// (`crates/map-assets/overview`, whose README records this digest and
+    /// this size), and the package ships a copy of that file, since SwiftPM
+    /// takes its resources from the package alone. A new archive changes
+    /// the core's file and README first, then this copy and these two
+    /// values together, so a copy that drifted from the core's fails here.
+    func testBundledArchiveIsTheOneImmersiveMapCoreRecords() throws {
+        let archiveURL = try XCTUnwrap(ImmersiveMapResourceBundle.bundle().url(forResource: "overview",
+                                                                               withExtension: "pmtiles"),
+                                       "The package must ship the overview archive")
+        let bytes = try Data(contentsOf: archiveURL)
+
+        let digest = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+
+        XCTAssertEqual(bytes.count, 5_554_160)
+        XCTAssertEqual(digest, "14ee3851c8e13700402f51e01ea276ab0a1871e34795e9c4c1cd5706aa9d54b2")
     }
 
     func testBundledArchiveCarriesTheBiomesAndTheZoomZeroLakes() async throws {
