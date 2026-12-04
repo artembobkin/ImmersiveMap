@@ -30,6 +30,25 @@ struct GeoPathMetrics {
     /// margin, and a pole-to-pole path still fits in 721 samples.
     static let angularStepRadians = 0.25 * Double.pi / 180.0
     static let maximumSampleCount = 2048
+    /// The arm of the central difference for the heading and the pitch, as
+    /// a share of the path's length, between `minimumDerivativeArmMeters`
+    /// and half a sample step.
+    ///
+    /// Half a sample step alone (13.9 km) is too long for a short path: on
+    /// a path shorter than one step the whole path is one step, and the arm
+    /// reached halfway across it, so the heading of a street-level path was
+    /// the chord toward its middle (on a loop, across the loop), not the
+    /// course along the street. A fixed short arm instead would turn a
+    /// model on a long flight round its corners at once, where it banks
+    /// round them over the arm. A share of the length does both: a model or
+    /// the camera turns round a corner over the same share of the path
+    /// whatever its length, a street-level path reads its own legs, and a
+    /// path of 50 sample steps or more (about 1,390 km) keeps the half step
+    /// it always had.
+    static let derivativeArmShare = 0.01
+    /// The shortest arm, in meters of ground: below it, a path of a few
+    /// hundred meters would read the noise of its waypoints.
+    static let minimumDerivativeArmMeters = 50.0
     private static let degenerateSegmentAngleRadians = 1e-9
 
     private static let groundRadiusMeters = ImmersiveMapProjection.earthCircumferenceMeters / (2.0 * Double.pi)
@@ -80,10 +99,17 @@ struct GeoPathMetrics {
         return min(max(stepped, 2), Self.maximumSampleCount)
     }
 
-    /// Half a sample step: the arm of the central difference used for heading
-    /// and pitch, shared by the ribbon and the animated model so both agree.
+    /// The arm of the central difference used for heading and pitch: a share
+    /// of the path (`derivativeArmShare`), at least
+    /// `minimumDerivativeArmMeters` of ground, at most half a sample step.
+    /// Shared by the ribbon, the animated model and the camera's follow, so
+    /// they agree.
     var derivativeFraction: Double {
-        0.5 / Double(sampleCount - 1)
+        let halfStep = 0.5 / Double(sampleCount - 1)
+        let pathMeters = totalAngleRadians * Self.groundRadiusMeters
+        guard pathMeters > 0 else { return halfStep }
+        let arm = max(Self.derivativeArmShare, Self.minimumDerivativeArmMeters / pathMeters)
+        return min(halfStep, arm)
     }
 
     func coordinate(atFraction fraction: Double) -> GeoCoordinate {

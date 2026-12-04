@@ -125,6 +125,77 @@ final class GeoPathSamplerTests: XCTestCase {
         }
     }
 
+    /// A heading as degrees either side of north, so that a course a hair
+    /// west of north reads as near 0 and not as near 360.
+    private static func offNorth(_ headingDegrees: Double) -> Double {
+        headingDegrees > 180 ? headingDegrees - 360 : headingDegrees
+    }
+
+    func testHeadingOfAStreetLevelPathFollowsItsOwnLegs() throws {
+        // About 1.1 km east, then 1.1 km north: one sample step of 0.25
+        // degrees (27.8 km) is longer than the whole path.
+        let metrics = try XCTUnwrap(GeoPathMetrics(path: ImmersiveMapGeoPath(
+            waypoints: [GeoCoordinate(latitude: 46.5, longitude: 11.8),
+                        GeoCoordinate(latitude: 46.5, longitude: 11.8145),
+                        GeoCoordinate(latitude: 46.51, longitude: 11.8145)])))
+
+        XCTAssertEqual(metrics.sample(atFraction: 0.25).headingDegrees, 90, accuracy: 0.05)
+        XCTAssertEqual(Self.offNorth(metrics.sample(atFraction: 0.75).headingDegrees), 0, accuracy: 0.05)
+        // The arm is short (50 m, the minimum, on a 2.2 km path): it crosses
+        // the corner only within 50 m of it, and 0.47 and 0.53 are some 67 m
+        // away.
+        XCTAssertEqual(metrics.sample(atFraction: 0.47).headingDegrees, 90, accuracy: 0.05)
+        XCTAssertEqual(Self.offNorth(metrics.sample(atFraction: 0.53).headingDegrees), 0, accuracy: 0.05)
+    }
+
+    func testHeadingOfAShortLoopGoesRoundWithTheLoop() throws {
+        // A circle of about 1.1 km radius, drawn by 72 waypoints.
+        let waypoints = (0...72).map { index -> GeoCoordinate in
+            let angle = Double(index) / 72 * 2 * Double.pi
+            return GeoCoordinate(latitude: 46.5 + 0.01 * cos(angle),
+                                 longitude: 11.8 + 0.01 * sin(angle) / cos(46.5 * Double.pi / 180))
+        }
+        let metrics = try XCTUnwrap(GeoPathMetrics(path: ImmersiveMapGeoPath(waypoints: waypoints)))
+
+        // From the north point the loop runs clockwise: east at the top,
+        // south at the right.
+        XCTAssertEqual(metrics.sample(atFraction: 0.01).headingDegrees, 90 + 3.6, accuracy: 3)
+        XCTAssertEqual(metrics.sample(atFraction: 0.26).headingDegrees, 180 + 3.6, accuracy: 3)
+    }
+
+    func testLongFlightKeepsTheHalfStepArm() throws {
+        // Paris to New York, 5,840 km: 1% of it is longer than half a step,
+        // so the arm is the half step, as before the arm took a share of
+        // the path.
+        let metrics = try XCTUnwrap(GeoPathMetrics(path: ImmersiveMapGeoPath(
+            waypoints: [GeoCoordinate(latitude: 48.8566, longitude: 2.3522),
+                        GeoCoordinate(latitude: 40.7128, longitude: -74.006)])))
+
+        XCTAssertEqual(metrics.derivativeFraction, 0.5 / Double(metrics.sampleCount - 1), accuracy: 1e-15)
+    }
+
+    func testAModelTurnsRoundACornerOverTheSameShareOfAnyPath() throws {
+        // The share of the path over which the heading swings from one
+        // leg's course to the other's: 2% (1% either side), for a 300 km
+        // flight and a 30 km ride alike. A fixed 50 m arm would snap the
+        // flight round at once.
+        for legDegrees in [1.35, 0.135] {
+            let metrics = try XCTUnwrap(GeoPathMetrics(path: ImmersiveMapGeoPath(
+                waypoints: [GeoCoordinate(latitude: 0, longitude: 0),
+                            GeoCoordinate(latitude: 0, longitude: legDegrees),
+                            GeoCoordinate(latitude: legDegrees, longitude: legDegrees)])))
+            let steps = 4000
+            var turning = 0
+            for step in 0...steps {
+                let heading = metrics.sample(atFraction: Double(step) / Double(steps)).headingDegrees
+                if heading > 1, heading < 89 {
+                    turning += 1
+                }
+            }
+            XCTAssertEqual(Double(turning) / Double(steps), 0.02, accuracy: 0.002)
+        }
+    }
+
     func testPitchClimbsOnTheFirstHalfAndDescendsOnTheSecond() throws {
         let metrics = try XCTUnwrap(GeoPathMetrics(path: ImmersiveMapGeoPath(
             waypoints: [GeoCoordinate(latitude: 0, longitude: 0),
