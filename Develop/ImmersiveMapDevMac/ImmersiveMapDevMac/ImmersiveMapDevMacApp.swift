@@ -10,7 +10,7 @@ struct ImmersiveMapDevMacApp: App {
         WindowGroup("ImmersiveMap Dev") {
             ImmersiveMapView()
                 .modelArchive(ImmersiveMapTilesService.modelArchiveURL)
-                .cameraPosition(.city(.moscow))
-        }
+                .cameraPosition(.city(.newYork))
+        }.windowFormat(.threadsVideo)
     }
 }
