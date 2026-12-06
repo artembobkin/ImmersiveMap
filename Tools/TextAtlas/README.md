@@ -1,120 +1,38 @@
 # Text Atlas Tooling
 
-This directory contains the reproducible tooling for regenerating ImmersiveMap's
-MSDF text atlases:
+The text atlases are baked in ImmersiveMapCore, in
+`crates/map-assets/labels/bake/`, the one bake every port of the engine reads.
+The README beside it (`crates/map-assets/labels/README.md`) is the reference
+for the fonts, the tools and their versions, the charset and the licences.
+Nothing is baked in this repository.
 
-- `ImmersiveMap/Text/Resources/atlas.json`
-- `ImmersiveMap/Text/Resources/atlas.png`
-- `ImmersiveMap/Text/Resources/atlas_thin.json`
-- `ImmersiveMap/Text/Resources/atlas_thin.png`
+This package ships a copy of the result in `Sources/ImmersiveMap/Text/Resources`,
+since SwiftPM takes a package's resources from the package alone:
 
-The generated files are committed to the package, but the font files are not.
-Use locally installed `.ttf` or `.otf` files.
+- `atlas.json` and `atlas.bgra`, the bold atlas (Noto Sans Bold)
+- `atlas_thin.json` and `atlas_thin.bgra`, the thin atlas (Noto Sans Regular)
 
-The committed atlas resources are generated from:
+The JSON files are the core's, byte for byte. A `.bgra` file is the pixels of
+the core's `atlas.webp` or `atlas_thin.webp` as they go to the GPU: BGRA8,
+straight alpha, the top row first, `width * height * 4` bytes with no header
+(the JSON carries the dimensions).
 
-- `NotoSans-Bold.ttf` for `atlas.json` and `atlas.png`
-- `NotoSans-Regular.ttf` for `atlas_thin.json` and `atlas_thin.png`
+## Taking a new bake
 
-Noto Sans is distributed by the Noto Project under the SIL Open Font License
-1.1. Download the fonts from `https://github.com/googlefonts/noto-fonts` and
-keep the font files outside this repository.
-
-## Install msdf-atlas-gen
-
-Install Viktor Chlumsky's `msdf-atlas-gen` command line tool before running the
-script.
-
-Homebrew may provide a package on some systems:
+A new atlas starts in the core. Once it is committed there, bring it here from
+a checkout of the core:
 
 ```sh
-brew install msdf-atlas-gen
+Tools/TextAtlas/import_text_atlases.sh /path/to/ImmersiveMapCore
 ```
 
-If it is not available from your package manager, build the upstream project from
-source:
+The script decodes each WebP losslessly with `dwebp` (`brew install webp`),
+swaps the red and blue channels with `python3`, and writes the four files.
 
-```sh
-git clone https://github.com/Chlumsky/msdf-atlas-gen.git
-cd msdf-atlas-gen
-git submodule update --init --recursive
-cmake -S . -B build
-cmake --build build --config Release
-```
+Then update `TextAtlasRawResourceTests` with the digests from the core's
+README: the SHA-256 of each JSON file and of each image's decoded RGBA pixels.
+The test fails while the copy here and the core's files differ, so the files
+and the test's values change in one commit.
 
-Then pass the built binary with `--msdf-atlas-gen`.
-
-## Font Input
-
-The script requires a primary label font:
-
-```sh
---font /path/to/PrimaryLabelFont.ttf
-```
-
-For production atlas regeneration, also pass a thin-weight face:
-
-```sh
---thin-font /path/to/ThinLabelFont.ttf
-```
-
-If `--thin-font` is omitted, the script uses `--font` for both outputs. That is
-useful for smoke testing the pipeline, but it will not preserve a visually thin
-atlas unless the primary font is already the intended thin face.
-
-Do not commit font files into this repository. When changing the atlas font,
-document the exact font family, weights, source, and license in this README
-before committing regenerated PNG/JSON resources.
-
-## Charset
-
-The default charset is:
-
-```text
-Tools/TextAtlas/charsets/labels-basic.txt
-```
-
-It covers printable ASCII, the Cyrillic glyphs already used by the current
-resources, and Latin Extended characters used by common European map labels.
-The charset file may contain comments; the script strips comments before passing
-the cleaned charset to `msdf-atlas-gen`.
-
-## Output
-
-By default, generated resources are written to:
-
-```text
-ImmersiveMap/Text/Resources
-```
-
-The generator settings match the current renderer-compatible atlas metadata:
-
-- atlas type: `mtsdf`
-- image format: `png`
-- glyph size: `64`
-- distance range: `24`
-- dimensions: `2048 x 2048`
-- Y origin: `bottom`
-
-If an expanded charset no longer fits in `2048 x 2048`, rerun with larger fixed
-dimensions and commit the generated JSON and PNG resources together.
-
-## Example
-
-From any working directory:
-
-```sh
-/path/to/ImmersiveMap/Tools/TextAtlas/generate_text_atlas.sh \
-  --font "$HOME/Library/Fonts/NotoSans-Bold.ttf" \
-  --thin-font "$HOME/Library/Fonts/NotoSans-Regular.ttf"
-```
-
-With an upstream build:
-
-```sh
-Tools/TextAtlas/generate_text_atlas.sh \
-  --msdf-atlas-gen /path/to/msdf-atlas-gen/build/bin/msdf-atlas-gen \
-  --font /path/to/PrimaryLabelFont.otf \
-  --thin-font /path/to/ThinLabelFont.otf \
-  --pxrange 24
-```
+A pair is always taken together. A JSON from one bake with the pixels of
+another makes the shader sample glyphs where they are not.
