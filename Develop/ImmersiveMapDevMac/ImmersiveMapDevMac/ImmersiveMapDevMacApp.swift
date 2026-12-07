@@ -11,8 +11,9 @@ struct ImmersiveMapDevMacApp: App {
             ImmersiveMapView()
                 .modelArchive(ImmersiveMapTilesService.modelArchiveURL)
                 .cameraPosition(.city(.newYork))
-                // Chinese names, to look at the system's glyphs.
-                .labelSettings(language: .chineseSimplified)
+                // Chinese names, and the local name where there is none,
+                // to look at the system's glyphs in every script.
+                .labelSettings(language: .chineseSimplified, fallbackPolicy: .localFirst)
         }
         // A laptop's landscape window, 16:10. Every launch opens at it:
         // a size restored from the last run would win over the default.
