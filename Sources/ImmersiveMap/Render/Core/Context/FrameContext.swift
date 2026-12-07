@@ -51,6 +51,15 @@ struct FrameContext {
                       padding: 0)
     }
 
+    /// The frame's projection from a place on the map to a pixel of the
+    /// screen (`GeoScreenProjectionMath`), which every feature that
+    /// projects on the CPU reads.
+    var screenProjection: GeoScreenProjectionMath.FrameConstants {
+        GeoScreenProjectionMath.FrameConstants(drawSize: drawSize,
+                                               cameraUniform: cameraUniform,
+                                               resolvedPresentation: resolvedPresentation)
+    }
+
     /// `pixelsPerPoint` in the form the label, marker and collision code takes
     /// it: the single conversion from the points a style is authored in to the
     /// pixels a frame is rasterized in.

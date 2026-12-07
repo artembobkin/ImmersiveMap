@@ -109,6 +109,45 @@ public final class ImmersiveMapCameraController {
         return currentSnapshot
     }
 
+    /// The coordinate under a point of the map view, in the view's own
+    /// points with the origin at its top left corner, the space a tap and
+    /// `ImmersiveMapSelectionController.onMapBackgroundTap` hand a point
+    /// in. It answers for any point, tapped or not: the centre of the
+    /// view, where a reticle stands, as well as a tap.
+    ///
+    ///     selection.onMapBackgroundTap = { point in
+    ///         if let coordinate = camera.coordinate(at: point) {
+    ///             dropPin(at: coordinate)
+    ///         }
+    ///     }
+    ///
+    /// Nil where the point is not on the map: outside the globe's disc,
+    /// above the horizon of a tilted map. Nil too while the controller is
+    /// attached to no map view, and before the map has drawn its first
+    /// frame.
+    ///
+    /// The answer is by the frame last drawn, on the globe, the flat map
+    /// and the transition between them alike: a jump made in the same
+    /// turn of the run loop shows in it only after the next frame. With
+    /// the ground relief on, the place is the one on the ground's base
+    /// plane and not on the risen ground, so under a tilted camera it is
+    /// off by the parallax of the height there.
+    @MainActor
+    public func coordinate(at point: CGPoint) -> GeoCoordinate? {
+        (runtimeOwner as? ImmersiveMapCameraRuntime)?.coordinate(at: point)
+    }
+
+    /// The point of the map view a coordinate is drawn at, in the view's
+    /// own points with the origin at its top left corner: the inverse of
+    /// `coordinate(at:)`, by the same frame and with the same limits. Nil
+    /// where the map does not show the coordinate (the far side of the
+    /// globe, behind the camera). A point outside the view's bounds is
+    /// still a point: the place is on the map and off the screen.
+    @MainActor
+    public func point(for coordinate: GeoCoordinate) -> CGPoint? {
+        (runtimeOwner as? ImmersiveMapCameraRuntime)?.point(for: coordinate)
+    }
+
     /// Attaches the controller to the map runtime and replays the accumulated commands.
     /// `owner` is remembered so detaching is strictly owner-scoped.
     func attachRuntime(owner: AnyObject,

@@ -355,9 +355,7 @@ struct TilePointScreenProjector {
                               horizonVisibility: inout [Bool],
                               perspectiveScales: inout [Float],
                               worldPositions: inout [SIMD4<Float>]) {
-        let constants = GeoScreenProjectionMath.FrameConstants(drawSize: frameContext.drawSize,
-                                                               cameraUniform: frameContext.cameraUniform,
-                                                               resolvedPresentation: frameContext.resolvedPresentation)
+        let constants = frameContext.screenProjection
 
         let count = snapshot.pointInputs.count
         for span in spans {

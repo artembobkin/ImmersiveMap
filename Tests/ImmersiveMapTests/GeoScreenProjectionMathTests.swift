@@ -281,6 +281,86 @@ final class GeoScreenProjectionMathTests: XCTestCase {
         XCTAssertEqual(point.visibilityAlpha, 1.0)
     }
 
+    // MARK: - The view's points
+
+    /// The view of an 800 by 600 drawable at two pixels a point is 400 by
+    /// 300 points, and the camera looks at its centre.
+    func testTheCentreOfTheViewIsWhereTheCameraLooks() throws {
+        let environment = try makeEnvironment(
+            cameraState: makeCameraState(latitude: 55.75, longitude: 37.61, zoom: 15.0))
+
+        let coordinate = try XCTUnwrap(GeoScreenPlaceMath.coordinate(underViewPoint: CGPoint(x: 200, y: 150),
+                                                                     constants: environment.constants,
+                                                                     contentsScale: 2))
+
+        XCTAssertEqual(coordinate.latitude, 55.75, accuracy: 1e-5)
+        XCTAssertEqual(coordinate.longitude, 37.61, accuracy: 1e-5)
+    }
+
+    /// The view's origin is its top left corner: with north up, a point
+    /// above the centre is north of it and a point to its right is east.
+    func testTheViewsPointsStartAtTheTopLeft() throws {
+        let environment = try makeEnvironment(
+            cameraState: makeCameraState(latitude: 55.75, longitude: 37.61, zoom: 15.0))
+
+        let above = try XCTUnwrap(GeoScreenPlaceMath.coordinate(underViewPoint: CGPoint(x: 200, y: 50),
+                                                                constants: environment.constants,
+                                                                contentsScale: 2))
+        let right = try XCTUnwrap(GeoScreenPlaceMath.coordinate(underViewPoint: CGPoint(x: 300, y: 150),
+                                                                constants: environment.constants,
+                                                                contentsScale: 2))
+
+        XCTAssertGreaterThan(above.latitude, 55.75)
+        XCTAssertEqual(above.longitude, 37.61, accuracy: 1e-5)
+        XCTAssertGreaterThan(right.longitude, 37.61)
+        XCTAssertEqual(right.latitude, 55.75, accuracy: 1e-5)
+    }
+
+    func testAPointOfTheViewAndItsCoordinateAreEachOthersInverseOnTheTiltedFlatMap() throws {
+        let environment = try makeEnvironment(
+            cameraState: makeCameraState(latitude: 55.75, longitude: 37.61, zoom: 15.0, bearing: 0.6, pitch: 0.7))
+        XCTAssertEqual(environment.constants.mode, .flat)
+
+        try assertRoundTrip(of: CGPoint(x: 120, y: 220), constants: environment.constants)
+    }
+
+    func testAPointOfTheViewAndItsCoordinateAreEachOthersInverseOnTheGlobe() throws {
+        let environment = try makeEnvironment(
+            cameraState: makeCameraState(latitude: 20.0, longitude: 10.0, zoom: 2.0))
+        XCTAssertEqual(environment.constants.mode, .globe)
+
+        try assertRoundTrip(of: CGPoint(x: 215, y: 140), constants: environment.constants)
+    }
+
+    func testAViewWithoutAScaleAnswersNothing() throws {
+        let environment = try makeEnvironment(
+            cameraState: makeCameraState(latitude: 55.75, longitude: 37.61, zoom: 15.0))
+
+        XCTAssertNil(GeoScreenPlaceMath.coordinate(underViewPoint: CGPoint(x: 200, y: 150),
+                                                   constants: environment.constants,
+                                                   contentsScale: 0))
+        XCTAssertNil(GeoScreenPlaceMath.viewPoint(of: GeoCoordinate(latitude: 55.75, longitude: 37.61),
+                                                  constants: environment.constants,
+                                                  contentsScale: 0))
+    }
+
+    private func assertRoundTrip(of point: CGPoint,
+                                 constants: GeoScreenProjectionMath.FrameConstants,
+                                 file: StaticString = #filePath,
+                                 line: UInt = #line) throws {
+        let coordinate = try XCTUnwrap(GeoScreenPlaceMath.coordinate(underViewPoint: point,
+                                                                     constants: constants,
+                                                                     contentsScale: 2),
+                                       file: file, line: line)
+        let back = try XCTUnwrap(GeoScreenPlaceMath.viewPoint(of: coordinate,
+                                                              constants: constants,
+                                                              contentsScale: 2),
+                                 file: file, line: line)
+        // The search for a place stops within a quarter of a pixel.
+        XCTAssertEqual(back.x, point.x, accuracy: 0.25, file: file, line: line)
+        XCTAssertEqual(back.y, point.y, accuracy: 0.25, file: file, line: line)
+    }
+
     // MARK: - Helpers
 
     private struct Environment {

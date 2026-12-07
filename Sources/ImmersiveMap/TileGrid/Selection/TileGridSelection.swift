@@ -68,7 +68,7 @@ final class TileGridSelection: SelectableMapFeature {
 
     func hitTest(at point: CGPoint, contentsScale: CGFloat) -> SelectionHit? {
         guard source.tileGridController != nil, snapshot.drawSize.height > 0 else { return nil }
-        let pixelPoint = SelectionPointMath.pixelPoint(from: point,
+        let pixelPoint = GeoScreenPlaceMath.pixelPoint(from: point,
                                                        drawSize: snapshot.drawSize,
                                                        contentsScale: contentsScale)
         guard let hit = snapshot.hitTest(point: pixelPoint) else { return nil }

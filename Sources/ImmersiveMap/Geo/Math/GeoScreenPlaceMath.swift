@@ -109,7 +109,13 @@ enum GeoScreenPlaceMath {
     /// show it.
     static func project(_ world: SIMD2<Double>,
                         _ projection: GeoScreenProjectionMath.FrameConstants) -> SIMD2<Double>? {
-        let coordinate = coordinate(ofWorld: world)
+        project(coordinate(ofWorld: world), projection)
+    }
+
+    /// The pixel a coordinate is drawn at, nil where the map does not show
+    /// it.
+    static func project(_ coordinate: GeoCoordinate,
+                        _ projection: GeoScreenProjectionMath.FrameConstants) -> SIMD2<Double>? {
         let output = GeoScreenProjectionMath.project(basis: GeoProjectionBasis(coordinate: coordinate),
                                                      constants: projection)
         guard output.visible != 0, output.visibilityAlpha > 0,
@@ -117,5 +123,48 @@ enum GeoScreenPlaceMath {
             return nil
         }
         return SIMD2(Double(output.position.x), Double(output.position.y))
+    }
+
+    // MARK: - The view's points
+
+    /// View points to drawable pixels with the y axis flipped: the renderer
+    /// projects with the origin bottom-left, UIKit and AppKit hand taps over
+    /// top-left.
+    static func pixelPoint(from point: CGPoint, drawSize: CGSize, contentsScale: CGFloat) -> CGPoint {
+        CGPoint(x: point.x * contentsScale,
+                y: drawSize.height - point.y * contentsScale)
+    }
+
+    /// Drawable pixels back to view points, the inverse of
+    /// `pixelPoint(from:drawSize:contentsScale:)`.
+    static func viewPoint(fromPixel pixel: CGPoint, drawSize: CGSize, contentsScale: CGFloat) -> CGPoint {
+        CGPoint(x: pixel.x / contentsScale,
+                y: (drawSize.height - pixel.y) / contentsScale)
+    }
+
+    /// The coordinate under a point of the view by the projection of a
+    /// frame, nil where the point is not on the map.
+    static func coordinate(underViewPoint point: CGPoint,
+                           constants: GeoScreenProjectionMath.FrameConstants,
+                           contentsScale: CGFloat) -> GeoCoordinate? {
+        guard contentsScale > 0 else { return nil }
+        let pixel = pixelPoint(from: point, drawSize: constants.drawSize, contentsScale: contentsScale)
+        guard let place = place(under: SIMD2(Double(pixel.x), Double(pixel.y)), constants: constants) else {
+            return nil
+        }
+        return coordinate(ofWorld: place.world)
+    }
+
+    /// The point of the view a coordinate is drawn at by the projection of
+    /// a frame, nil where the map does not show it. A point outside the
+    /// view's bounds is still a point: the place is on the map, off the
+    /// screen.
+    static func viewPoint(of coordinate: GeoCoordinate,
+                          constants: GeoScreenProjectionMath.FrameConstants,
+                          contentsScale: CGFloat) -> CGPoint? {
+        guard contentsScale > 0, let pixel = project(coordinate, constants) else { return nil }
+        return viewPoint(fromPixel: CGPoint(x: pixel.x, y: pixel.y),
+                         drawSize: constants.drawSize,
+                         contentsScale: contentsScale)
     }
 }

@@ -139,10 +139,7 @@ final class TileGridRenderSubsystem: RenderSubsystem, RenderPassAvailabilityProv
                                  settings: ImmersiveMapSettings.TileGridSettings,
                                  frameContext: FrameContext) {
         let takesTaps = resolution != nil && settings.isTapSelectionEnabled
-        let projection = takesTaps ? GeoScreenProjectionMath.FrameConstants(
-            drawSize: frameContext.drawSize,
-            cameraUniform: frameContext.cameraUniform,
-            resolvedPresentation: frameContext.resolvedPresentation) : nil
+        let projection = takesTaps ? frameContext.screenProjection : nil
         frameContext.state[SelectionFrameState.self].pickData.append(TileGridSelectionSnapshot(
             frameIndex: frameContext.frameIndex,
             drawSize: frameContext.drawSize,

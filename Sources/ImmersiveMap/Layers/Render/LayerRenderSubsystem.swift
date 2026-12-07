@@ -82,10 +82,7 @@ final class LayerRenderSubsystem: RenderSubsystem, RenderPassAvailabilityProvide
             guard layer.draws(atZoom: zoom), meshes[index] != nil, let content = contents[index] else { continue }
             entries.append(LayerSelectionSnapshot.Entry(layer: layer, content: content))
         }
-        let projection = entries.isEmpty ? nil : GeoScreenProjectionMath.FrameConstants(
-            drawSize: frameContext.drawSize,
-            cameraUniform: frameContext.cameraUniform,
-            resolvedPresentation: frameContext.resolvedPresentation)
+        let projection = entries.isEmpty ? nil : frameContext.screenProjection
         // An empty snapshot too: a layer that stops being drawn stops
         // being tappable.
         frameContext.state[SelectionFrameState.self].pickData.append(LayerSelectionSnapshot(frameIndex: frameContext.frameIndex,

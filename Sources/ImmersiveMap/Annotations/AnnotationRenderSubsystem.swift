@@ -24,10 +24,7 @@ final class AnnotationRenderSubsystem: RenderSubsystem {
             return
         }
 
-        let constants = GeoScreenProjectionMath.FrameConstants(
-            drawSize: frameContext.drawSize,
-            cameraUniform: frameContext.cameraUniform,
-            resolvedPresentation: frameContext.resolvedPresentation)
+        let constants = frameContext.screenProjection
 
         var entries: [AnnotationProjectedEntry] = []
         entries.reserveCapacity(input.entries.count)

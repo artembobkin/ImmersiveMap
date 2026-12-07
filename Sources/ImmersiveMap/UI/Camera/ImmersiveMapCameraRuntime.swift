@@ -232,6 +232,28 @@ package final class ImmersiveMapCameraRuntime {
         return presentationStateResolver.isSphericalSurfaceActive(cameraState: cameraState)
     }
 
+    /// The coordinate under a point of the view, by the frame last drawn
+    /// (`ImmersiveMapCameraController.coordinate(at:)`).
+    func coordinate(at point: CGPoint) -> GeoCoordinate? {
+        guard let projection = renderRuntime.currentScreenProjection else {
+            return nil
+        }
+        return GeoScreenPlaceMath.coordinate(underViewPoint: point,
+                                             constants: projection,
+                                             contentsScale: viewportRuntime.contentsScale)
+    }
+
+    /// The point of the view a coordinate is drawn at, by the frame last
+    /// drawn (`ImmersiveMapCameraController.point(for:)`).
+    func point(for coordinate: GeoCoordinate) -> CGPoint? {
+        guard let projection = renderRuntime.currentScreenProjection else {
+            return nil
+        }
+        return GeoScreenPlaceMath.viewPoint(of: coordinate,
+                                            constants: projection,
+                                            contentsScale: viewportRuntime.contentsScale)
+    }
+
     /// Whether SwiftUI declares a position other than the one it declared
     /// last.
     func needsCameraPositionUpdate(_ cameraPosition: ImmersiveMapCameraPosition?) -> Bool {

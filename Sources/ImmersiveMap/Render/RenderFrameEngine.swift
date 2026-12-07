@@ -78,6 +78,10 @@ final class RenderFrameEngine {
     /// reading, which the render runtime hands to the app.
     private var groundReliefSurroundings = GroundReliefSurroundings()
     private(set) var currentTerrainSurroundings: ImmersiveMapTerrainSurroundings?
+    /// The projection of the last frame handed to the GPU: what a point of
+    /// the view is turned into a place on the map by, and back, between
+    /// frames.
+    private(set) var currentScreenProjection: GeoScreenProjectionMath.FrameConstants?
     private let clock: RenderFrameClock
     /// The loader's status last written to the tile trace: the trace takes
     /// a status once per change, not once per frame.
@@ -342,6 +346,9 @@ final class RenderFrameEngine {
 
         currentDiagnostics = frameContext.diagnostics
         currentTerrainSurroundings = frameContext.terrainSurroundings
+        if didSchedule {
+            currentScreenProjection = frameContext.screenProjection
+        }
         return didSchedule
     }
 

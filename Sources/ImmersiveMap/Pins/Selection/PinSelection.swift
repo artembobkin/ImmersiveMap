@@ -55,7 +55,7 @@ final class PinSelection: SelectableMapFeature {
             return nil
         }
 
-        let pixelPoint = SelectionPointMath.pixelPoint(from: point,
+        let pixelPoint = GeoScreenPlaceMath.pixelPoint(from: point,
                                                        drawSize: snapshot.drawSize,
                                                        contentsScale: contentsScale)
         guard case .pin(let pinID) = snapshot.hitTest(point: pixelPoint) else {

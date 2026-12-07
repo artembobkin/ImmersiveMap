@@ -88,9 +88,7 @@ final class SceneModelRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPr
             return
         }
 
-        let constants = GeoScreenProjectionMath.FrameConstants(drawSize: frameContext.drawSize,
-                                                               cameraUniform: frameContext.cameraUniform,
-                                                               resolvedPresentation: frameContext.resolvedPresentation)
+        let constants = frameContext.screenProjection
         let frustum = Frustum(pv: frameContext.cameraMatrices.projectionView)
         // The shadow passes cull with the LIGHT frustum (the far window's,
         // which holds the near one) and without the horizon gate: a model

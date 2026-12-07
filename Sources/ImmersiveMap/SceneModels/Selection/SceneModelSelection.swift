@@ -55,7 +55,7 @@ final class SceneModelSelection: SelectableMapFeature {
             return nil
         }
 
-        let pixelPoint = SelectionPointMath.pixelPoint(from: point,
+        let pixelPoint = GeoScreenPlaceMath.pixelPoint(from: point,
                                                        drawSize: snapshot.drawSize,
                                                        contentsScale: contentsScale)
         guard let entry = snapshot.hitTest(

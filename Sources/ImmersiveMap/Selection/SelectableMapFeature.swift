@@ -108,13 +108,3 @@ protocol SelectionPickData: Sendable {
     /// The frame that drew it.
     var frameIndex: UInt64 { get }
 }
-
-enum SelectionPointMath {
-    /// View points to drawable pixels with the y axis flipped: the renderer
-    /// projects with the origin bottom-left, UIKit and AppKit hand taps over
-    /// top-left.
-    static func pixelPoint(from point: CGPoint, drawSize: CGSize, contentsScale: CGFloat) -> CGPoint {
-        CGPoint(x: point.x * contentsScale,
-                y: drawSize.height - point.y * contentsScale)
-    }
-}

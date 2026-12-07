@@ -51,6 +51,11 @@ enum GeoScreenProjectionMath {
                                         panLongitude: panLongitude))
         }
 
+        /// The size of the drawable the frame drew into, in pixels.
+        var drawSize: CGSize {
+            CGSize(width: CGFloat(viewport.x), height: CGFloat(viewport.y))
+        }
+
         func rotatedSphereWorldPosition(sphereUnit: SIMD3<Float>) -> SIMD3<Float> {
             let scaled = sphereUnit * globe.radius
             let rotated = globeTransposedRotationMatrix * SIMD4<Float>(scaled, 1.0)

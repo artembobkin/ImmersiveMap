@@ -70,7 +70,7 @@ final class LayerSelection: SelectableMapFeature {
             return nil
         }
 
-        let pixelPoint = SelectionPointMath.pixelPoint(from: point,
+        let pixelPoint = GeoScreenPlaceMath.pixelPoint(from: point,
                                                        drawSize: snapshot.drawSize,
                                                        contentsScale: contentsScale)
         guard let hit = snapshot.hitTest(point: pixelPoint, pixelsPerPoint: contentsScale) else {

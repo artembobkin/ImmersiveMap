@@ -24,6 +24,12 @@ package final class ImmersiveMapRenderRuntime {
         self.driver = ImmersiveMapRenderDriver(configuration: configuration)
     }
 
+    /// The projection of the last frame the engine drew, nil before the
+    /// first one.
+    var currentScreenProjection: GeoScreenProjectionMath.FrameConstants? {
+        renderer?.currentScreenProjection
+    }
+
     var cameraAnimationRenderingActive: Bool {
         driver.cameraAnimationRenderingActive
     }
