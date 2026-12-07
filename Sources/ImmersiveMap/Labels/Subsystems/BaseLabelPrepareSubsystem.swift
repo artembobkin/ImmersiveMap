@@ -110,6 +110,10 @@ final class BaseLabelPrepareSubsystem: RenderSubsystem {
     private var roadPlacerScratch = RoadLabelPlacer.Scratch()
 
     private var latestRoadLabelNearCameraCullCounts = (path: 0, anchor: 0)
+    /// Labels off (`LabelSettings.isEnabled`) and every label faded out:
+    /// the working set is let go and the frames do nothing until the
+    /// labels are on again.
+    private var isReleasedWhileHidden = false
 
     private let roadPriorityBase: Int = 1_000_000_000
     private let debugOverlayControls: DebugOverlayControlState?
@@ -140,6 +144,17 @@ final class BaseLabelPrepareSubsystem: RenderSubsystem {
     }
 
     func update(frameContext: FrameContext) {
+        // Labels off: every label wants to be hidden, so the ones on
+        // screen go out by their fades, and once the last is dark the
+        // frames keep no working set and do no work. Labels on again
+        // packs the set anew and the labels fade in.
+        let labelsShown = frameContext.services.settings.labels.isEnabled
+        if labelsShown {
+            isReleasedWhileHidden = false
+        } else if isReleasedWhileHidden {
+            return
+        }
+
         // A placement whose rules draw no labels (`TileDrawRules`) offers
         // none: a tile keeps its labels while any placement of it draws
         // them, as a tile keeps its lines.
@@ -242,6 +257,11 @@ final class BaseLabelPrepareSubsystem: RenderSubsystem {
                                                      cameraZoom: cameraZoom,
                                                      spans: spans,
                                                      into: &baseTargetVisible)
+        if labelsShown == false {
+            for index in baseTargetVisible.indices {
+                baseTargetVisible[index] = false
+            }
+        }
         let baseFadesActive = baseFade.advance(targetVisibility: baseTargetVisible,
                                                time: frameContext.time,
                                                fadeInSeconds: fadeInSeconds,
@@ -267,8 +287,13 @@ final class BaseLabelPrepareSubsystem: RenderSubsystem {
         publishBaseLabelState(frameContext: frameContext,
                               hasActiveFadeAnimations: baseFadesActive)
 
-        let roadState = buildRoadLabelState(frameContext: frameContext)
+        let roadState = buildRoadLabelState(frameContext: frameContext, labelsShown: labelsShown)
         frameContext.state[RoadLabelState.self] = roadState
+
+        if labelsShown == false, baseFadesActive == false, roadState.hasActiveFadeAnimations == false {
+            releaseWhileHidden(frameContext: frameContext)
+            return
+        }
 
         frameContext.services.diagnostics.setCounter(.baseLabelCount, value: baseLabelCache.labelInputsCount)
         frameContext.services.diagnostics.setCounter(.baseLabelActiveCount, value: activeSpans.count)
@@ -278,6 +303,23 @@ final class BaseLabelPrepareSubsystem: RenderSubsystem {
                                                      value: latestRoadLabelNearCameraCullCounts.path)
         frameContext.services.diagnostics.setCounter(.roadLabelNearCameraCulledAnchorCount,
                                                      value: latestRoadLabelNearCameraCullCounts.anchor)
+    }
+
+    /// The labels are off and the last of them has faded out: lets the
+    /// working set go, as a memory warning does, and tells the draws
+    /// there is nothing.
+    private func releaseWhileHidden(frameContext: FrameContext) {
+        reset()
+        isReleasedWhileHidden = true
+        frameContext.state[BaseLabelState.self] = .empty
+        frameContext.state[RoadLabelState.self] = .empty
+        frameContext.state[BaseLabelDebugBoxesState.self] = .empty
+        frameContext.services.diagnostics.setCounter(.baseLabelCount, value: 0)
+        frameContext.services.diagnostics.setCounter(.baseLabelActiveCount, value: 0)
+        frameContext.services.diagnostics.setCounter(.roadLabelGlyphCount, value: 0)
+        frameContext.services.diagnostics.setCounter(.roadLabelInstanceCount, value: 0)
+        frameContext.services.diagnostics.setCounter(.roadLabelNearCameraCulledPathCount, value: 0)
+        frameContext.services.diagnostics.setCounter(.roadLabelNearCameraCulledAnchorCount, value: 0)
     }
 
     /// The labels are drawn by `BaseLabelDrawSubsystem`.
@@ -657,7 +699,7 @@ final class BaseLabelPrepareSubsystem: RenderSubsystem {
     /// Advances the road fades and hands the frame's placements and fades
     /// to the road text shader: every record's glyph placement and
     /// instance meta into the frame's slot, one draw batch per record.
-    private func buildRoadLabelState(frameContext: FrameContext) -> RoadLabelState {
+    private func buildRoadLabelState(frameContext: FrameContext, labelsShown: Bool) -> RoadLabelState {
         guard let roadLabelCache,
               frameContext.renderSurfaceMode == .flat,
               roadLabelCache.instanceKeys.isEmpty == false else {
@@ -674,7 +716,7 @@ final class BaseLabelPrepareSubsystem: RenderSubsystem {
             roadCollisionVisible.withUnsafeBufferPointer { collision in
                 var index = 0
                 while index < visibleCount {
-                    target[index] = collision[index]
+                    target[index] = labelsShown && collision[index]
                     index += 1
                 }
                 while index < instanceCount {

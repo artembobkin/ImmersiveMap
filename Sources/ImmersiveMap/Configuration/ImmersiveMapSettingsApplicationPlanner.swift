@@ -116,10 +116,15 @@ public enum ImmersiveMapSettingsApplicationPlanner {
             mark(.tiles, actions: [.invalidateCaches, .rebuildPreparedData, .recreateRenderer])
         }
 
-        // Every label field, the on/off switch included, changes what a
-        // prepared tile carries: with labels off the parser bakes no text.
-        if oldValue.labels != newValue.labels {
+        // Whether the labels show is read every frame. Every other label
+        // field changes what a prepared tile carries, `isPrepared` among
+        // them: without it the parser bakes no text.
+        var shownAsBefore = newValue.labels
+        shownAsBefore.isEnabled = oldValue.labels.isEnabled
+        if oldValue.labels != shownAsBefore {
             mark(.labels, actions: [.invalidateCaches, .rebuildPreparedData, .recreateRenderer])
+        } else if oldValue.labels.isEnabled != newValue.labels.isEnabled {
+            mark(.labels, actions: [.liveApply])
         }
         if oldValue.pins != newValue.pins {
             mark(.pins, actions: [.rebuildGPUResources, .recreateRenderer])

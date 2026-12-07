@@ -1455,14 +1455,33 @@ public extension ImmersiveMapView {
         return view
     }
 
-    /// Turns map labels on or off: place names, points of interest, house
-    /// numbers and road names alike. Off skips the label layer and the
-    /// placement and collision work behind it. It applies live and never
-    /// re-prepares a tile, so a control the user scrubs can drive it,
-    /// unlike the other label settings. On by default.
-    func labels(isEnabled: Bool = true) -> ImmersiveMapView {
+    /// The map's labels, place names, points of interest, house numbers
+    /// and road names alike: whether they show, and whether the tiles
+    /// carry them at all. Adjusts only the provided fields. Nil leaves a
+    /// field unchanged.
+    ///
+    /// `isEnabled` hides and shows the labels in place. Off, they fade
+    /// out and the label layer and the placement and collision work
+    /// behind it are skipped. It applies live and never re-prepares a
+    /// tile, so a control the user flips, or the end of a camera flight,
+    /// can drive it:
+    ///
+    /// ```swift
+    /// ImmersiveMapView()
+    ///     .labels(isEnabled: showsLabels)
+    /// ```
+    ///
+    /// `isPrepared` is for a map that never shows a label. Off, the tiles
+    /// are prepared without their text, which loads them for less, and
+    /// the map has no labels whatever `isEnabled` says. It is baked into
+    /// the prepared tiles, so a change re-prepares them and rebuilds the
+    /// renderer: set it once, not from a control.
+    ///
+    /// Both are on by default.
+    func labels(isEnabled: Bool? = nil,
+                isPrepared: Bool? = nil) -> ImmersiveMapView {
         var view = self
-        view.settings = view.settings.labels(isEnabled: isEnabled)
+        view.settings = view.settings.labels(isEnabled: isEnabled, isPrepared: isPrepared)
         return view
     }
 

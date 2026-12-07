@@ -14,8 +14,10 @@ import Foundation
 /// it there too. The label policy (language, fallback chain, the style's
 /// name fields) is not here: it comes in as `TileLabelDecisions`.
 struct TileParseOptions: Equatable {
-    /// Whether point and road labels are resolved and baked. Off, point
-    /// features are skipped whole and no road name is looked up.
+    /// Whether point and road labels are resolved and baked
+    /// (`LabelSettings.isPrepared`). Off, point features are skipped
+    /// whole and no road name is looked up. Whether the labels show
+    /// (`LabelSettings.isEnabled`) is the frame's and no part of a parse.
     var labelsEnabled: Bool
     /// Debug: a one-unit frame around every tile.
     var addTestBorders: Bool
@@ -124,7 +126,7 @@ struct TileParseOptions: Equatable {
     /// (`TileBuildingRange`), and the frame leaves out the ones a model
     /// names.
     init(settings: ImmersiveMapSettings) {
-        self.init(labelsEnabled: settings.labels.isEnabled,
+        self.init(labelsEnabled: settings.labels.isPrepared,
                   addTestBorders: settings.tiles.parsing.addTestBorders,
                   buildingMinimumSourceZoom: BuildingCoveragePlanner.minimumDrawZoom(settings: settings),
                   buildingDeepestSourceZoom: settings.tiles.coverage.resolvedMaximumZoomLevel,

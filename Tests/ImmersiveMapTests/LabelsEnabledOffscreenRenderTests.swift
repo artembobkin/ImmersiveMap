@@ -4,7 +4,7 @@
 @testable import ImmersiveMap
 import XCTest
 
-/// `.labels(isEnabled:)` end to end: the same fixture tiles, carrying one
+/// `.labels(isPrepared:)` end to end: the same fixture tiles, carrying one
 /// named peak, are fed to an engine with labels on and to one with labels
 /// off. The first draws the label; the second, whose parser baked no text,
 /// counts no label content, plans the label layer out, and paints the bare
@@ -46,7 +46,7 @@ final class LabelsEnabledOffscreenRenderTests: XCTestCase {
     @MainActor
     private func renderPeak(labelsEnabled: Bool) async throws -> PeakRender {
         let harness = try OffscreenFrameHarness.makeOrSkip(
-            settings: ImmersiveMapSettings.default.labels(isEnabled: labelsEnabled))
+            settings: ImmersiveMapSettings.default.labels(isPrepared: labelsEnabled))
         harness.setCameraPosition(Self.camera)
         let bare = try await harness.renderFrame(at: OffscreenFrameHarness.frameTime(0))
         try await loadPeakTiles(into: harness)

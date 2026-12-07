@@ -123,18 +123,41 @@ final class ImmersiveMapSettingsApplicationPlannerTests: XCTestCase {
         XCTAssertTrue(plan.requiresRendererRecreation)
     }
 
-    /// With labels off the parser bakes no text, so the switch is a
-    /// prepared-data change like every other label field: caches go,
-    /// tiles re-prepare, the renderer is rebuilt.
-    func testLabelsEnabledChangeRebuildsPreparedData() {
+    /// Whether the labels show is read every frame: the tiles keep their
+    /// text and the renderer stays.
+    func testLabelsEnabledChangeAppliesLive() {
         let oldSettings = ImmersiveMapSettings.default
         let newSettings = oldSettings.labels(isEnabled: false)
 
         let plan = ImmersiveMapSettingsApplicationPlanner.makePlan(from: oldSettings, to: newSettings)
 
         XCTAssertEqual(plan.changedDomains, [.labels])
+        XCTAssertEqual(plan.actions, [.liveApply])
+        XCTAssertFalse(plan.requiresRendererRecreation)
+    }
+
+    /// Without `isPrepared` the parser bakes no text, so it is a
+    /// prepared-data change like every other label field: caches go,
+    /// tiles re-prepare, the renderer is rebuilt.
+    func testLabelsPreparedChangeRebuildsPreparedData() {
+        let oldSettings = ImmersiveMapSettings.default
+        let newSettings = oldSettings.labels(isPrepared: false)
+
+        let plan = ImmersiveMapSettingsApplicationPlanner.makePlan(from: oldSettings, to: newSettings)
+
+        XCTAssertEqual(plan.changedDomains, [.labels])
         XCTAssertEqual(plan.actions, [.invalidateCaches, .rebuildPreparedData, .recreateRenderer])
         XCTAssertTrue(plan.requiresRendererRecreation)
+    }
+
+    /// A change of both in one update is the heavier of the two.
+    func testLabelsEnabledChangeBesideAnotherLabelFieldRebuildsPreparedData() {
+        let oldSettings = ImmersiveMapSettings.default
+        let newSettings = oldSettings.labels(isEnabled: false, isPrepared: false)
+
+        let plan = ImmersiveMapSettingsApplicationPlanner.makePlan(from: oldSettings, to: newSettings)
+
+        XCTAssertEqual(plan.actions, [.invalidateCaches, .rebuildPreparedData, .recreateRenderer])
     }
 
     func testLabelFallbackPolicyChangeRebuildsPreparedData() {

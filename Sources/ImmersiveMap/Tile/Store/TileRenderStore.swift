@@ -43,7 +43,7 @@ final class TileRenderStore: @unchecked Sendable {
             smallSettlementMaximumZoom: UInt32(max(0, config.labels.settlementVisibility.smallSettlementMaximumZoom)),
             landmarkMinimumZoom: UInt32(max(0, config.labels.landmarks.minimumZoom)),
             addTestBorders: config.tiles.parsing.addTestBorders,
-            labelsEnabled: config.labels.isEnabled,
+            labelsEnabled: config.labels.isPrepared,
             groundFlatteningFromTileZoom: parseOptions.groundFlatteningFromTileZoom,
             groundFlatteningGrid: parseOptions.groundFlatteningGrid,
             groundFlatteningGridByTileZoomKey: parseOptions.groundFlatteningGridByTileZoomKey,

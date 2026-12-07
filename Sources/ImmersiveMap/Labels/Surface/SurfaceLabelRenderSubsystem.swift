@@ -36,6 +36,12 @@ final class SurfaceLabelRenderSubsystem: RenderSubsystem {
     }
 
     func update(frameContext: FrameContext) {
+        // Labels off (`LabelSettings.isEnabled`): none is picked, so none
+        // draws.
+        guard frameContext.services.settings.labels.isEnabled else {
+            drawItems.removeAll(keepingCapacity: true)
+            return
+        }
         let placements = frameContext.state[TilePlacementState.self].placeTilesContext.tilePlacements
         // One source per tile and world copy. The sphere has one world, so
         // its placements' wrap is not part of a source there.

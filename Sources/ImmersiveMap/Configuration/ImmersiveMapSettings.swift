@@ -1295,14 +1295,23 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
             }
         }
 
-        /// Whether the map has labels at all: place names, points of
-        /// interest and road names alike. Off, the parser
-        /// bakes no text into the prepared tiles (no name resolution, no
-        /// shaping, no glyph runs on the GPU), and with nothing to place
-        /// the label layer and the per-frame placement and collision work
-        /// behind it are skipped. Baked at parse time: toggling re-parses
-        /// the tiles, like any other label setting. On by default.
+        /// Whether the labels show: place names, points of interest,
+        /// house numbers and road names alike. Off, they fade out and the
+        /// label layer and the per-frame placement and collision work
+        /// behind it are skipped, while the tiles keep their text, so on
+        /// brings the labels back in place. Read every frame: a change
+        /// re-prepares no tile and keeps the renderer. A map that never
+        /// shows a label turns `isPrepared` off instead. On by default.
         public var isEnabled: Bool
+        /// Whether the tiles are prepared with their labels. Off, the
+        /// parser bakes no text into the prepared tiles (no name
+        /// resolution, no shaping, no glyph runs on the GPU), so the map
+        /// has no labels whatever `isEnabled` says, and loads its tiles
+        /// for less. Turn it off for a map that never shows a label, and
+        /// leave it on where the labels are only hidden for a while.
+        /// Baked at parse time: a change re-prepares the tiles, like any
+        /// other label setting but `isEnabled`. On by default.
+        public var isPrepared: Bool
         public var language: LabelLanguage
         public var fallbackPolicy: LabelFallbackPolicy
         public var settlementVisibility: SettlementVisibilitySettings
@@ -1311,6 +1320,7 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         public var road: RoadSettings
 
         public init(isEnabled: Bool = true,
+                    isPrepared: Bool = true,
                     language: LabelLanguage,
                     fallbackPolicy: LabelFallbackPolicy = .international,
                     settlementVisibility: SettlementVisibilitySettings = SettlementVisibilitySettings(),
@@ -1318,6 +1328,7 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
                     base: BaseSettings,
                     road: RoadSettings) {
             self.isEnabled = isEnabled
+            self.isPrepared = isPrepared
             self.language = language
             self.fallbackPolicy = fallbackPolicy
             self.settlementVisibility = settlementVisibility
@@ -3189,11 +3200,16 @@ public extension ImmersiveMapSettings {
         return settings
     }
 
-    /// Labels on or off: place names, points of interest, house numbers
-    /// and road names. Applies live, the prepared tiles keep their text.
-    func labels(isEnabled: Bool = true) -> ImmersiveMapSettings {
+    /// See `ImmersiveMapView.labels(isEnabled:isPrepared:)`.
+    func labels(isEnabled: Bool? = nil,
+                isPrepared: Bool? = nil) -> ImmersiveMapSettings {
         var settings = self
-        settings.labels.isEnabled = isEnabled
+        if let isEnabled {
+            settings.labels.isEnabled = isEnabled
+        }
+        if let isPrepared {
+            settings.labels.isPrepared = isPrepared
+        }
         return settings
     }
 

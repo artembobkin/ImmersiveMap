@@ -4,15 +4,16 @@
 @testable import ImmersiveMap
 import XCTest
 
-/// The label switch (`LabelSettings.isEnabled`) at parse time: off, the
-/// parser bakes no text label and no road label into the tile. The flag is
-/// prepared-cache identity, pinned alongside.
+/// The labels' parse switch (`LabelSettings.isPrepared`): off, the parser
+/// bakes no text label and no road label into the tile. The flag is
+/// prepared-cache identity, pinned alongside. Whether the labels show
+/// (`LabelSettings.isEnabled`) is no part of a parse.
 final class LabelsEnabledParseTests: XCTestCase {
     private static let tile = Tile(x: 9908, y: 5140, z: 14)
 
     private func makeParser(labelsEnabled: Bool) -> TileMvtParser {
         var config = ImmersiveMapSettings.defaultWithoutRelief
-        config.labels.isEnabled = labelsEnabled
+        config.labels.isPrepared = labelsEnabled
         return TileMvtParser.forTests(settings: config,
                                       mapStyle: ProtomapsBasemapDefaultMapStyle())
     }
@@ -57,7 +58,15 @@ final class LabelsEnabledParseTests: XCTestCase {
                           "A tile prepared without labels must not answer a map that wants them")
     }
 
+    func testHiddenLabelsAreStillBaked() {
+        let shown = TileParseOptions(settings: ImmersiveMapSettings.defaultWithoutRelief)
+        let hidden = TileParseOptions(settings: ImmersiveMapSettings.defaultWithoutRelief.labels(isEnabled: false))
+        XCTAssertTrue(hidden.labelsEnabled, "Labels that are only hidden stay in the tiles")
+        XCTAssertEqual(shown, hidden, "Hiding the labels changes nothing a parse depends on")
+    }
+
     func testLabelsAreOnByDefault() {
         XCTAssertTrue(ImmersiveMapSettings.default.labels.isEnabled)
+        XCTAssertTrue(ImmersiveMapSettings.default.labels.isPrepared)
     }
 }
