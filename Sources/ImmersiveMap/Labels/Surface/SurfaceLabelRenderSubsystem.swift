@@ -49,9 +49,10 @@ final class SurfaceLabelRenderSubsystem: RenderSubsystem {
         var seen = Set<FlatGroundSourceKey>()
         var sourceTiles: [(metalTile: MetalTile, worldWrap: Int8)] = []
         // A placement whose rules draw no labels offers none
-        // (`TileDrawRules`).
+        // (`TileDrawRules`), nor does a tile whose glyphs are still being
+        // drawn (`MetalTile.isTextReady`).
         for placement in placements where placement.metalTile.tileBuffers.surfaceLabels.labels.isEmpty == false
-            && placement.rules.drawsLabels {
+            && placement.rules.drawsLabels && placement.metalTile.isTextReady {
             let worldWrap = wrapsWorld ? placement.placeIn.worldWrap : 0
             if seen.insert(FlatGroundSourceKey(tile: placement.metalTile.tile, worldWrap: worldWrap)).inserted {
                 sourceTiles.append((placement.metalTile, worldWrap))

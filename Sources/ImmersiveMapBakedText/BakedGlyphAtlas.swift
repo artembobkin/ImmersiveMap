@@ -39,6 +39,11 @@ final class BakedGlyphAtlas: GlyphAtlas, @unchecked Sendable {
         keys.map { source.origin(of: $0) }
     }
 
+    /// Every glyph is baked: there is never one to draw.
+    func holdIfPresent(_ keys: [GlyphKey]) -> [SIMD2<Float>?]? {
+        hold(keys)
+    }
+
     func release(_ keys: [GlyphKey]) {}
 
     private static func makeFallbackTexture(device: MTLDevice) -> MTLTexture {

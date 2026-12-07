@@ -35,12 +35,11 @@ final class DynamicGlyphAtlasTests: XCTestCase {
         }
     }
 
-    private func makeAtlas(side: Int, maximumSide: Int, glyphSide: Int) throws -> (DynamicGlyphAtlas, Rasterizer) {
+    private func makeAtlas(side: Int, glyphSide: Int) throws -> (DynamicGlyphAtlas, Rasterizer) {
         let device = try MetalTestEnvironment.requireDevice(needsReadback: true)
         let rasterizer = Rasterizer(side: glyphSide)
         let atlas = DynamicGlyphAtlas(device: device,
-                                      initialSide: side,
-                                      maximumSide: maximumSide,
+                                      side: side,
                                       rasterize: { rasterizer.draw($0) })
         return (atlas, rasterizer)
     }
@@ -55,7 +54,7 @@ final class DynamicGlyphAtlasTests: XCTestCase {
     }
 
     func testAGlyphIsDrawnOnceAndKeepsItsPlace() throws {
-        let (atlas, rasterizer) = try makeAtlas(side: 64, maximumSide: 64, glyphSide: 10)
+        let (atlas, rasterizer) = try makeAtlas(side: 64, glyphSide: 10)
         let key = GlyphKey(face: 0, glyph: 200)
 
         let first = try XCTUnwrap(atlas.hold([key])[0])
@@ -68,14 +67,14 @@ final class DynamicGlyphAtlasTests: XCTestCase {
     }
 
     func testTheCornerForAMissingGlyphIsEmpty() throws {
-        let (atlas, _) = try makeAtlas(side: 64, maximumSide: 64, glyphSide: 10)
+        let (atlas, _) = try makeAtlas(side: 64, glyphSide: 10)
         _ = atlas.hold([GlyphKey(face: 0, glyph: 255)])
 
         XCTAssertEqual(texel(of: atlas, at: .zero), 0)
     }
 
     func testAGlyphWithNothingToDrawIsAskedForOnce() throws {
-        let (atlas, rasterizer) = try makeAtlas(side: 64, maximumSide: 64, glyphSide: 10)
+        let (atlas, rasterizer) = try makeAtlas(side: 64, glyphSide: 10)
         let blank = GlyphKey(face: 0, glyph: 0)
 
         XCTAssertNil(atlas.hold([blank])[0])
@@ -84,23 +83,95 @@ final class DynamicGlyphAtlasTests: XCTestCase {
         XCTAssertEqual(rasterizer.drawn, [blank])
     }
 
-    func testTheAtlasGrowsAndWhatWasPlacedStaysWhereItWas() throws {
-        let (atlas, _) = try makeAtlas(side: 32, maximumSide: 128, glyphSide: 10)
-        let keys = (1...30).map { GlyphKey(face: 0, glyph: UInt32($0)) }
+    func testTheTextureKeepsItsSideHoweverManyGlyphsCome() throws {
+        let (atlas, _) = try makeAtlas(side: 32, glyphSide: 10)
+        let texture = atlas.texture(for: .bold)
 
-        let origins = atlas.hold(keys)
+        let origins = atlas.hold((1...30).map { GlyphKey(face: 0, glyph: UInt32($0)) })
 
-        XCTAssertGreaterThan(atlas.side, 32)
-        XCTAssertEqual(atlas.texture(for: .bold).width, atlas.side)
-        for (key, origin) in zip(keys, origins) {
-            let origin = try XCTUnwrap(origin)
-            XCTAssertEqual(texel(of: atlas, at: origin), UInt8(key.glyph), "Glyph \(key.glyph) after the atlas grew")
+        XCTAssertTrue(atlas.texture(for: .bold) === texture)
+        XCTAssertEqual(atlas.side, 32)
+        XCTAssertTrue(origins.contains { $0 == nil }, "What does not fit is not shown")
+        XCTAssertNotNil(origins[0])
+    }
+
+    func testOnlyGlyphsAlreadyDrawnAreHeldWithoutDrawing() throws {
+        let (atlas, rasterizer) = try makeAtlas(side: 64, glyphSide: 10)
+        let drawn = GlyphKey(face: 0, glyph: 7)
+        let blank = GlyphKey(face: 0, glyph: 0)
+        let new = GlyphKey(face: 0, glyph: 8)
+        let origin = atlas.hold([drawn, blank])[0]
+
+        XCTAssertNil(atlas.holdIfPresent([drawn, new]), "One glyph is still to be drawn")
+        XCTAssertEqual(rasterizer.drawn, [drawn, blank], "Asking drew nothing")
+        XCTAssertEqual(atlas.holdIfPresent([drawn, blank]), [origin, nil])
+    }
+
+    /// The frame releases a tile's glyphs while another tile's are being
+    /// drawn: it must not wait for the picture.
+    func testAReleaseDoesNotWaitForAGlyphBeingDrawn() throws {
+        let device = try MetalTestEnvironment.requireDevice(needsReadback: true)
+        let drawingStarted = DispatchSemaphore(value: 0)
+        let mayFinishDrawing = DispatchSemaphore(value: 0)
+        let slow = GlyphKey(face: 0, glyph: 9)
+        let atlas = DynamicGlyphAtlas(device: device, side: 64, rasterize: { key in
+            if key == slow {
+                drawingStarted.signal()
+                mayFinishDrawing.wait()
+            }
+            return GlyphBitmap(width: 10, height: 10, pixels: [UInt8](repeating: 1, count: 100))
+        })
+        let held = GlyphKey(face: 0, glyph: 1)
+        _ = atlas.hold([held])
+
+        let drawn = expectation(description: "The slow glyph is in")
+        DispatchQueue.global().async {
+            XCTAssertNotNil(atlas.hold([slow])[0])
+            drawn.fulfill()
         }
-        XCTAssertEqual(texel(of: atlas, at: .zero), 0)
+        drawingStarted.wait()
+        // The slow glyph is being drawn now, and these return.
+        atlas.release([held])
+        XCTAssertNotNil(atlas.holdIfPresent([held]))
+        XCTAssertNil(atlas.holdIfPresent([slow]))
+        mayFinishDrawing.signal()
+        wait(for: [drawn], timeout: 30)
+        XCTAssertNotNil(atlas.holdIfPresent([slow]))
+    }
+
+    func testTwoThreadsThatAskForOneGlyphDrawItOnce() throws {
+        let (atlas, rasterizer) = try makeAtlas(side: 64, glyphSide: 10)
+        let keys = (1...12).map { GlyphKey(face: 0, glyph: UInt32($0)) }
+        let origins = OriginsBox()
+
+        DispatchQueue.concurrentPerform(iterations: 8) { _ in
+            origins.append(atlas.hold(keys))
+        }
+
+        XCTAssertEqual(Set(origins.values).count, 1, "Every thread was told the same places")
+        XCTAssertEqual(rasterizer.drawn.count, keys.count)
+        XCTAssertEqual(Set(rasterizer.drawn), Set(keys))
+    }
+
+    private final class OriginsBox: @unchecked Sendable {
+        private let lock = NSLock()
+        private var all: [[SIMD2<Float>?]] = []
+
+        func append(_ origins: [SIMD2<Float>?]) {
+            lock.lock()
+            all.append(origins)
+            lock.unlock()
+        }
+
+        var values: [[SIMD2<Float>?]] {
+            lock.lock()
+            defer { lock.unlock() }
+            return all
+        }
     }
 
     func testAFullAtlasGivesUpOnlyTheGlyphsNothingHolds() throws {
-        let (atlas, rasterizer) = try makeAtlas(side: 32, maximumSide: 32, glyphSide: 10)
+        let (atlas, rasterizer) = try makeAtlas(side: 32, glyphSide: 10)
         var held: [GlyphKey] = []
         var number: UInt32 = 1
         while true {

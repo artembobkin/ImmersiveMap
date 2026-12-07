@@ -22,101 +22,126 @@ package struct GlyphBitmap: Sendable {
 }
 
 /// An atlas that draws a glyph when it is first held: one square texture
-/// of one channel for every face and weight, which starts small and
-/// doubles its side as the glyphs come, to `maximumSide`.
+/// of one channel for every face and weight, of one side from its first
+/// glyph to its last, so the memory it takes never changes.
 ///
 /// A glyph nothing holds any more stays where it is, so a tile that comes
-/// back finds it. Its cell is given up only when the atlas is full at its
-/// largest side: then every glyph nothing holds goes at once. A glyph
-/// there is still no room for is not shown (`hold` answers nil for it).
+/// back finds it. Its cell is given up only when the atlas is full: then
+/// every glyph nothing holds goes at once. A glyph there is still no room
+/// for is not shown (`hold` answers nil for it).
 ///
 /// The texture reads as the baked atlases do: its one channel answers for
 /// all four (the swizzle), so the fragment stages that take the fill from
 /// the colour channels and the halo from the alpha draw from it unchanged.
-/// A glyph's vertices keep their place in texels, which growing does not
-/// change, since the old square is the top left corner of the new one.
 ///
-/// The tiles hold and release from their own threads, serialized by one
-/// lock. The frame reads the texture under a lock of its own, never
-/// waiting for a glyph to be drawn.
+/// The glyphs are held and released from many threads, the frame's among
+/// them, so the lock guards the bookkeeping alone, the cells and the
+/// holds, and is never held while a glyph is drawn: a release never waits
+/// for a picture. Two threads that ask for one glyph draw it once, the
+/// second waiting for the first.
 package final class DynamicGlyphAtlas: GlyphAtlas, @unchecked Sendable {
     private struct Entry {
         var cell: GlyphAtlasAllocator.Cell
         var holds: Int
     }
 
-    private let device: MTLDevice
-    private let commandQueue: MTLCommandQueue?
+    private let texture: MTLTexture
     private let rasterize: @Sendable (GlyphKey) -> GlyphBitmap?
-    private let lock = NSLock()
+    /// The lock of everything below, and the signal that the glyphs a
+    /// thread was drawing are in.
+    private let state = NSCondition()
     private var allocator: GlyphAtlasAllocator
     private var entries: [GlyphKey: Entry] = [:]
     /// The glyphs nothing holds, which a full atlas gives up.
     private var idle: Set<GlyphKey> = []
     /// The glyphs their source draws nothing for.
     private var blank: Set<GlyphKey> = []
-    private let textureLock = NSLock()
-    private var currentTexture: MTLTexture
+    /// The glyphs a thread is drawing now.
+    private var drawing: Set<GlyphKey> = []
 
     /// - Parameter rasterize: draws a glyph's picture, nil for a glyph
-    ///   with nothing to draw. Called under the atlas's lock, one glyph
-    ///   at a time.
+    ///   with nothing to draw. Called from the thread that holds the
+    ///   glyph, outside the atlas's lock, from several threads at once.
     package init(device: MTLDevice,
-                 initialSide: Int,
-                 maximumSide: Int,
+                 side: Int,
                  rasterize: @escaping @Sendable (GlyphKey) -> GlyphBitmap?) {
-        self.device = device
-        self.commandQueue = device.makeCommandQueue()
         self.rasterize = rasterize
-        let allocator = GlyphAtlasAllocator(side: initialSide, maximumSide: maximumSide)
+        let allocator = GlyphAtlasAllocator(side: side)
         self.allocator = allocator
-        self.currentTexture = Self.makeTexture(device: device, side: allocator.side)
+        self.texture = Self.makeTexture(device: device, side: allocator.side)
     }
 
     package func texture(for weight: LabelFontWeight) -> MTLTexture {
-        textureLock.lock()
-        defer { textureLock.unlock() }
-        return currentTexture
+        texture
     }
 
-    /// The side of the texture now, in texels.
+    /// The side of the texture, in texels.
     package var side: Int {
-        lock.lock()
-        defer { lock.unlock() }
-        return allocator.side
+        texture.width
     }
 
     package func hold(_ keys: [GlyphKey]) -> [SIMD2<Float>?] {
-        lock.lock()
-        defer { lock.unlock() }
-        return keys.map { key in
-            if var entry = entries[key] {
-                entry.holds += 1
-                entries[key] = entry
-                idle.remove(key)
-                return SIMD2<Float>(Float(entry.cell.x), Float(entry.cell.y))
+        state.lock()
+        defer { state.unlock() }
+        var origins = keys.map { holdLocked($0) }
+        /// The glyphs drawn here that found no room: asked for once.
+        var withoutRoom: Set<GlyphKey> = []
+        // What is not in goes round until it is: drawn here, or by the
+        // thread that was already drawing it.
+        while true {
+            var mine: [GlyphKey] = []
+            var awaitsAnother = false
+            for (index, key) in keys.enumerated() where origins[index] == nil {
+                if let origin = holdLocked(key) {
+                    origins[index] = origin
+                } else if blank.contains(key) || withoutRoom.contains(key) {
+                    continue
+                } else if drawing.contains(key) {
+                    // Another thread's, or this call's own a moment ago.
+                    awaitsAnother = awaitsAnother || mine.contains(key) == false
+                } else {
+                    drawing.insert(key)
+                    mine.append(key)
+                }
             }
-            guard blank.contains(key) == false else {
-                return nil
+            if mine.isEmpty == false {
+                state.unlock()
+                let bitmaps = mine.map(rasterize)
+                state.lock()
+                for (key, bitmap) in zip(mine, bitmaps) {
+                    drawing.remove(key)
+                    guard place(bitmap, for: key) else {
+                        withoutRoom.insert(key)
+                        continue
+                    }
+                    // Held at once, before the next glyph's room is made
+                    // out of the glyphs nothing holds.
+                    for index in keys.indices where origins[index] == nil && keys[index] == key {
+                        origins[index] = holdLocked(key)
+                    }
+                }
+                state.broadcast()
+            } else if awaitsAnother {
+                state.wait()
+            } else {
+                break
             }
-            guard let bitmap = rasterize(key),
-                  bitmap.width > 0, bitmap.height > 0,
-                  bitmap.pixels.count == bitmap.width * bitmap.height else {
-                blank.insert(key)
-                return nil
-            }
-            guard let cell = makeRoom(width: bitmap.width, height: bitmap.height) else {
-                return nil
-            }
-            upload(bitmap, to: cell)
-            entries[key] = Entry(cell: cell, holds: 1)
-            return SIMD2<Float>(Float(cell.x), Float(cell.y))
         }
+        return origins
+    }
+
+    package func holdIfPresent(_ keys: [GlyphKey]) -> [SIMD2<Float>?]? {
+        state.lock()
+        defer { state.unlock() }
+        guard keys.allSatisfy({ entries[$0] != nil || blank.contains($0) }) else {
+            return nil
+        }
+        return keys.map { holdLocked($0) }
     }
 
     package func release(_ keys: [GlyphKey]) {
-        lock.lock()
-        defer { lock.unlock() }
+        state.lock()
+        defer { state.unlock() }
         for key in keys {
             guard var entry = entries[key], entry.holds > 0 else {
                 continue
@@ -129,16 +154,45 @@ package final class DynamicGlyphAtlas: GlyphAtlas, @unchecked Sendable {
         }
     }
 
-    /// A cell for a picture: at the side the atlas has, then at each
-    /// larger side, then in the room of the glyphs nothing holds.
+    /// One more hold of a glyph that is in, nil for one that is not.
+    private func holdLocked(_ key: GlyphKey) -> SIMD2<Float>? {
+        guard var entry = entries[key] else {
+            return nil
+        }
+        entry.holds += 1
+        entries[key] = entry
+        idle.remove(key)
+        return SIMD2<Float>(Float(entry.cell.x), Float(entry.cell.y))
+    }
+
+    /// Takes a picture just drawn in, held by nothing yet. A glyph with
+    /// no picture is remembered as blank.
+    /// - Returns: false for a picture the atlas has no room for now. It
+    ///   is not blank: the next tile asks for it again, once something
+    ///   was released.
+    private func place(_ bitmap: GlyphBitmap?, for key: GlyphKey) -> Bool {
+        guard entries[key] == nil else {
+            return true
+        }
+        guard let bitmap, bitmap.width > 0, bitmap.height > 0,
+              bitmap.pixels.count == bitmap.width * bitmap.height else {
+            blank.insert(key)
+            return true
+        }
+        guard let cell = makeRoom(width: bitmap.width, height: bitmap.height) else {
+            return false
+        }
+        upload(bitmap, to: cell)
+        entries[key] = Entry(cell: cell, holds: 0)
+        idle.insert(key)
+        return true
+    }
+
+    /// A cell for a picture: in the room the atlas has, then in the room
+    /// of the glyphs nothing holds.
     private func makeRoom(width: Int, height: Int) -> GlyphAtlasAllocator.Cell? {
         if let cell = allocator.allocate(width: width, height: height) {
             return cell
-        }
-        while grow() {
-            if let cell = allocator.allocate(width: width, height: height) {
-                return cell
-            }
         }
         guard idle.isEmpty == false else {
             return nil
@@ -152,44 +206,9 @@ package final class DynamicGlyphAtlas: GlyphAtlas, @unchecked Sendable {
         return allocator.allocate(width: width, height: height)
     }
 
-    /// Doubles the texture: a new one with the old one copied into its
-    /// top left corner. The frames draw from the old texture until the
-    /// copy is done, and no tile whose glyphs are in the new part is
-    /// handed over before that, since `hold` returns after it.
-    private func grow() -> Bool {
-        let oldSide = allocator.side
-        guard let commandQueue,
-              oldSide * 2 <= allocator.maximumSide,
-              let commandBuffer = commandQueue.makeCommandBuffer(),
-              let blit = commandBuffer.makeBlitCommandEncoder() else {
-            return false
-        }
-        let old = currentTexture
-        let grown = Self.makeTexture(device: device, side: oldSide * 2)
-        blit.copy(from: old,
-                  sourceSlice: 0,
-                  sourceLevel: 0,
-                  sourceOrigin: MTLOrigin(x: 0, y: 0, z: 0),
-                  sourceSize: MTLSize(width: oldSide, height: oldSide, depth: 1),
-                  to: grown,
-                  destinationSlice: 0,
-                  destinationLevel: 0,
-                  destinationOrigin: MTLOrigin(x: 0, y: 0, z: 0))
-        blit.endEncoding()
-        commandBuffer.commit()
-        commandBuffer.waitUntilCompleted()
-        guard commandBuffer.status == .completed, allocator.grow() else {
-            return false
-        }
-        textureLock.lock()
-        currentTexture = grown
-        textureLock.unlock()
-        return true
-    }
-
     private func upload(_ bitmap: GlyphBitmap, to cell: GlyphAtlasAllocator.Cell) {
         bitmap.pixels.withUnsafeBytes { bytes in
-            currentTexture.replace(region: MTLRegionMake2D(cell.x, cell.y, bitmap.width, bitmap.height),
+            texture.replace(region: MTLRegionMake2D(cell.x, cell.y, bitmap.width, bitmap.height),
                                    mipmapLevel: 0,
                                    withBytes: bytes.baseAddress!,
                                    bytesPerRow: bitmap.width)

@@ -32,6 +32,11 @@ package final class CoreTextGlyphSource: GlyphSource, @unchecked Sendable {
     /// outside a glyph, which is how wide a halo can be drawn: a third of
     /// the text's size.
     package static let distanceRange: CGFloat = 16
+    /// The side of the atlas's texture, in texels: 16 MB of one channel,
+    /// made once and never resized, so the text's memory is the same
+    /// from the first glyph to the last. About three thousand pictures
+    /// of an ideograph fit, more of smaller letters.
+    package static let atlasSide = 4096
     /// The texels a picture reaches past the glyph's ink on every side:
     /// the outer half of the range.
     private static let margin = distanceRange / 2
@@ -202,8 +207,7 @@ package final class CoreTextGlyphSource: GlyphSource, @unchecked Sendable {
 
     package func makeAtlas(device: MTLDevice) -> any GlyphAtlas {
         DynamicGlyphAtlas(device: device,
-                          initialSide: 1024,
-                          maximumSide: 4096,
+                          side: Self.atlasSide,
                           rasterize: { [self] key in bitmap(of: key) })
     }
 

@@ -26,8 +26,23 @@ final class MetalTileFactory: @unchecked Sendable {
     /// The atlas the tiles' label glyphs are placed in, nil for a factory
     /// whose tiles are never drawn.
     private let glyphAtlas: (any GlyphAtlas)?
+    /// Draws the glyphs the tiles wait for, a few tiles at a time, away
+    /// from the uploads and the frames.
+    private let glyphDrawingQueue: OperationQueue = {
+        let queue = OperationQueue()
+        queue.name = "ImmersiveMap.TileGlyphDrawing"
+        queue.qualityOfService = .userInitiated
+        queue.maxConcurrentOperationCount = 3
+        return queue
+    }()
+    /// Called, from any thread, when a tile's text became ready after
+    /// the tile was handed over: a frame is due.
+    private let onTextReady: @Sendable () -> Void
 
-    init(metalDevice: MTLDevice, glyphAtlas: (any GlyphAtlas)? = nil) {
+    init(metalDevice: MTLDevice,
+         glyphAtlas: (any GlyphAtlas)? = nil,
+         onTextReady: @escaping @Sendable () -> Void = {}) {
+        self.onTextReady = onTextReady
         self.metalDevice = metalDevice
         self.glyphAtlas = glyphAtlas
 #if !targetEnvironment(simulator)
@@ -104,7 +119,7 @@ final class MetalTileFactory: @unchecked Sendable {
         }
         return MetalTile(tile: preparedTile.tile,
                          tileBuffers: tileBuffers,
-                         glyphLease: placeGlyphs(of: tileBuffers, faces: nil))
+                         glyphs: placeGlyphs(of: tileBuffers, faces: nil))
     }
 
     /// Outcome of materializing a disk-cached arena image. The split matters
@@ -203,19 +218,43 @@ final class MetalTileFactory: @unchecked Sendable {
         }
         return .tile(MetalTile(tile: image.tile,
                                tileBuffers: tileBuffers,
-                               glyphLease: placeGlyphs(of: tileBuffers, faces: image.glyphFaces)))
+                               glyphs: placeGlyphs(of: tileBuffers, faces: image.glyphFaces)))
     }
 
     /// Places the label glyphs of a tile just laid into its buffer in the
     /// atlas: the vertices of the three label sets, in place
-    /// (`GlyphAtlasPlacement`).
-    private func placeGlyphs(of tileBuffers: TileBuffers, faces: [TileGlyphFace]?) -> GlyphLease? {
+    /// (`GlyphAtlasPlacement`). At once when the atlas has every glyph.
+    /// Otherwise the tile goes on with its text not ready, and the
+    /// glyphs are drawn and the vertices placed behind it, which no
+    /// frame reads until then (`TileGlyphs`).
+    private func placeGlyphs(of tileBuffers: TileBuffers, faces: [TileGlyphFace]?) -> TileGlyphs? {
         guard let glyphAtlas else {
             return nil
         }
+        let spans = Self.labelVertexSpans(of: tileBuffers)
+        switch GlyphAtlasPlacement.placeIfPresent(spans, faces: faces, in: glyphAtlas) {
+        case .placed(let lease):
+            return TileGlyphs(lease: lease)
+        case .awaitsDrawing:
+            let glyphs = TileGlyphs()
+            // The job keeps the buffers its spans point into. A tile
+            // that went before its turn has nothing to place.
+            glyphDrawingQueue.addOperation { [weak glyphs, onTextReady] in
+                guard let glyphs else {
+                    return
+                }
+                let spans = Self.labelVertexSpans(of: tileBuffers)
+                glyphs.finish(lease: GlyphAtlasPlacement.place(spans, faces: faces, in: glyphAtlas))
+                onTextReady()
+            }
+            return glyphs
+        }
+    }
+
+    private static func labelVertexSpans(of tileBuffers: TileBuffers) -> [UnsafeMutableBufferPointer<LabelVertex>] {
         let views = tileBuffers.textLabels.labelsByStyleRuns.map(\.localGlyphVertices)
             + [tileBuffers.roadLabels.localGlyphVertices, tileBuffers.surfaceLabels.vertices]
-        let spans = views.compactMap { view -> UnsafeMutableBufferPointer<LabelVertex>? in
+        return views.compactMap { view -> UnsafeMutableBufferPointer<LabelVertex>? in
             guard let view, view.count > 0 else {
                 return nil
             }
@@ -223,7 +262,6 @@ final class MetalTileFactory: @unchecked Sendable {
                                                                           capacity: view.count)
             return UnsafeMutableBufferPointer(start: start, count: view.count)
         }
-        return GlyphAtlasPlacement.place(spans, faces: faces, in: glyphAtlas)
     }
 
     // MARK: - Shared structure builder

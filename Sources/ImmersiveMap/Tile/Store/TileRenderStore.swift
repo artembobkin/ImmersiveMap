@@ -19,7 +19,13 @@ final class TileRenderStore: @unchecked Sendable {
     private let metalTileFactory: MetalTileFactory
     private let tileTraceRecorder: TileTraceRecorder
 
-    weak var eventSink: RenderFrameEventSink?
+    weak var eventSink: RenderFrameEventSink? {
+        didSet { textReadySignal.setSink(eventSink) }
+    }
+    /// Asks for a frame when a tile's text became ready behind the tile
+    /// (`TileGlyphs`): the tile was on screen already, so nothing else
+    /// would draw its labels in.
+    private let textReadySignal = TextReadySignal()
 
     init(
         styleRuntime: MapStyleRuntime,
@@ -68,7 +74,9 @@ final class TileRenderStore: @unchecked Sendable {
                                                            textLabelsBuilder: textLabelsBuilder,
                                                            roadLabelsBuilder: roadLabelsBuilder,
                                                            surfaceLabelsBuilder: TileSurfaceLabelsBuilder(textLayout: textLayout))
-        self.metalTileFactory = MetalTileFactory(metalDevice: metalDevice, glyphAtlas: glyphAtlas)
+        self.metalTileFactory = MetalTileFactory(metalDevice: metalDevice,
+                                                 glyphAtlas: glyphAtlas,
+                                                 onTextReady: { [textReadySignal] in textReadySignal.fire() })
         workingSet = TileWorkingSetStore(tileTraceRecorder: tileTraceRecorder)
         // The factory owns the MTLIO capability decision: the transport that
         // writes file entries is selected only when the queue that loads them
@@ -238,4 +246,29 @@ final class TileRenderStore: @unchecked Sendable {
         workingSet.releaseUndemandedTiles()
     }
 
+}
+
+/// The way from the glyph drawing's threads to the frame's event sink,
+/// which the store learns of after the factory is made.
+private final class TextReadySignal: @unchecked Sendable {
+    private let lock = NSLock()
+    private weak var sink: RenderFrameEventSink?
+
+    func setSink(_ sink: RenderFrameEventSink?) {
+        lock.lock()
+        self.sink = sink
+        lock.unlock()
+    }
+
+    func fire() {
+        lock.lock()
+        let sink = self.sink
+        lock.unlock()
+        guard let sink else {
+            return
+        }
+        DispatchQueue.main.async {
+            sink.invalidate(.tileAvailable)
+        }
+    }
 }

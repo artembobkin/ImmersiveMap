@@ -18,11 +18,19 @@ final class GlyphAtlasPlacementTests: XCTestCase {
         }
 
         func hold(_ keys: [GlyphKey]) -> [SIMD2<Float>?] {
-            keys.map { key in
+            undrawn.subtract(keys)
+            return keys.map { key in
                 guard let origin = origins[key] else { return nil }
                 holds[key, default: 0] += 1
                 return origin
             }
+        }
+
+        /// The glyphs of `origins` the atlas has yet to draw.
+        var undrawn: Set<GlyphKey> = []
+
+        func holdIfPresent(_ keys: [GlyphKey]) -> [SIMD2<Float>?]? {
+            keys.contains(where: undrawn.contains) ? nil : hold(keys)
         }
 
         func release(_ keys: [GlyphKey]) {
@@ -107,6 +115,50 @@ final class GlyphAtlasPlacementTests: XCTestCase {
         XCTAssertEqual(vertices[6].uv, SIMD2(8, 12))
         XCTAssertNil(atlas.holds[missing])
         withExtendedLifetime(lease) {}
+    }
+
+    func testVerticesWithAGlyphStillToBeDrawnAreLeftAsTheyAre() {
+        let atlas = RecordingAtlas()
+        let drawn = GlyphKey(face: 0, glyph: 65)
+        let undrawn = GlyphKey(face: 0, glyph: 66)
+        atlas.origins = [drawn: SIMD2(100, 40), undrawn: SIMD2(200, 40)]
+        atlas.undrawn = [undrawn]
+        var vertices = quad(drawn, size: SIMD2(12, 20)) + quad(undrawn, size: SIMD2(12, 20))
+        let untouched = vertices.map(\.uv)
+
+        let waiting = vertices.withUnsafeMutableBufferPointer { span in
+            GlyphAtlasPlacement.placeIfPresent([span], faces: nil, in: atlas)
+        }
+
+        guard case .awaitsDrawing = waiting else {
+            return XCTFail("A glyph is still to be drawn")
+        }
+        XCTAssertEqual(vertices.map(\.uv), untouched)
+        XCTAssertTrue(atlas.holds.isEmpty, "Nothing is held by a placement that did not happen")
+
+        // Drawn on the caller's thread, the same vertices are placed.
+        let lease = place(&vertices, in: atlas)
+        XCTAssertNotNil(lease)
+        XCTAssertEqual(vertices[0].uv, SIMD2(100, 60))
+        XCTAssertEqual(vertices[6].uv, SIMD2(200, 60))
+        let placed = vertices.withUnsafeMutableBufferPointer { span in
+            GlyphAtlasPlacement.placeIfPresent([span], faces: nil, in: atlas)
+        }
+        guard case .placed = placed else {
+            return XCTFail("Every glyph is in")
+        }
+    }
+
+    func testATilesGlyphsAreReadyOnceTheirPlacementIsFinished() {
+        let atlas = RecordingAtlas()
+        let key = GlyphKey(face: 0, glyph: 65)
+        let waiting = TileGlyphs()
+        XCTAssertFalse(waiting.isReady)
+
+        waiting.finish(lease: GlyphLease(atlas: atlas, keys: [key]))
+
+        XCTAssertTrue(waiting.isReady)
+        XCTAssertTrue(TileGlyphs(lease: nil).isReady, "A tile with no glyph to place is ready")
     }
 
     func testTheFacesOfATileFromDiskAreNumberedAgain() throws {

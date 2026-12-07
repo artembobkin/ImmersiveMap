@@ -137,6 +137,38 @@ final class TileArenaImageMaterializeTests: XCTestCase {
         return result
     }
 
+    /// A tile goes to the frames without waiting for a glyph to be drawn,
+    /// and its text is ready once the glyph is in.
+    func testATileIsMadeBeforeItsGlyphsAreDrawnAndItsTextComesAfter() throws {
+        let device = try makeDevice()
+        guard device.hasUnifiedMemory else {
+            throw XCTSkip("Unified-memory GPU is required for direct buffer readback")
+        }
+        let mayDraw = DispatchSemaphore(value: 0)
+        let atlas = DynamicGlyphAtlas(device: device, side: 64, rasterize: { _ in
+            mayDraw.wait()
+            mayDraw.signal()
+            return GlyphBitmap(width: 10, height: 10, pixels: [UInt8](repeating: 1, count: 100))
+        })
+        let textReady = expectation(description: "The first tile's text is ready")
+        let factory = MetalTileFactory(metalDevice: device, glyphAtlas: atlas, onTextReady: { textReady.fulfill() })
+
+        let first = try XCTUnwrap(factory.makeTile(from: makeRichPreparedTile(tile: Tile(x: 1, y: 2, z: 12))))
+        XCTAssertFalse(first.isTextReady, "The glyph is still being drawn, and the tile is here")
+
+        mayDraw.signal()
+        wait(for: [textReady], timeout: 30)
+        XCTAssertTrue(first.isTextReady)
+        let view = try XCTUnwrap(first.tileBuffers.textLabels.labelsByStyleRuns.first?.localGlyphVertices)
+        let vertex = (view.buffer.contents() + view.offset).load(as: LabelVertex.self)
+        let origin = try XCTUnwrap(atlas.holdIfPresent([GlyphKey(rawValue: 0)])?.first ?? nil)
+        XCTAssertEqual(vertex.uv, SIMD2<Float>(0.5, 0.5) + origin, "The vertices were placed behind the tile")
+
+        // The glyph is in: the next tile's text is ready as it is made.
+        let second = try XCTUnwrap(factory.makeTile(from: makeRichPreparedTile(tile: Tile(x: 2, y: 2, z: 12))))
+        XCTAssertTrue(second.isTextReady)
+    }
+
     func testFactoryArenaMatchesImagePlanBlobByteForByte() throws {
         let device = try makeDevice()
         guard device.hasUnifiedMemory else {

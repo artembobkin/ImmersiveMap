@@ -213,15 +213,21 @@ extension GlyphSource {
 /// its release (`GlyphLease`), so an atlas that draws glyphs on demand
 /// knows which it may give up.
 package protocol GlyphAtlas: AnyObject, Sendable {
-    /// The texture the glyphs of `weight` are sampled from this frame. An
-    /// atlas that grows hands out a new texture after it grew, so a draw
-    /// asks each frame.
+    /// The texture the glyphs of `weight` are sampled from.
     func texture(for weight: LabelFontWeight) -> MTLTexture
 
     /// Holds every glyph of `keys` once and tells where each one's
     /// picture starts, in texels from the atlas's top left corner. Nil
-    /// for a glyph the atlas cannot show, which is not held.
+    /// for a glyph the atlas cannot show, which is not held. An atlas
+    /// that draws on demand draws the missing glyphs here, on the
+    /// caller's thread, so the frame's thread calls it only for the few
+    /// glyphs of its own text.
     func hold(_ keys: [GlyphKey]) -> [SIMD2<Float>?]
+
+    /// `hold` when it has nothing to draw. Nil, holding nothing, when a
+    /// glyph of `keys` is still to be drawn: what a tile asks first, so
+    /// its upload never waits for a picture (`TileGlyphs`).
+    func holdIfPresent(_ keys: [GlyphKey]) -> [SIMD2<Float>?]?
 
     /// Gives back one hold of every glyph of `keys`.
     func release(_ keys: [GlyphKey])

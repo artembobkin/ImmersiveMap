@@ -157,9 +157,11 @@ final class BaseLabelPrepareSubsystem: RenderSubsystem {
 
         // A placement whose rules draw no labels (`TileDrawRules`) offers
         // none: a tile keeps its labels while any placement of it draws
-        // them, as a tile keeps its lines.
+        // them, as a tile keeps its lines. Nor does a tile whose glyphs
+        // are still being drawn (`MetalTile.isTextReady`): its labels
+        // arrive, and fade in, when they are.
         let placeTiles = frameContext.state[TilePlacementState.self].placeTilesContext.tilePlacements
-            .filter(\.rules.drawsLabels)
+            .filter { $0.rules.drawsLabels && $0.metalTile.isTextReady }
         let projectionIndexState = frameContext.state[TileProjectionIndexState.self]
         let sourceEntries = BaseLabelSourceEntry.build(from: placeTiles)
         latestCameraFingerprint = makeVisibilityCameraFingerprint(frameContext: frameContext)

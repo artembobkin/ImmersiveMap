@@ -48,11 +48,60 @@ final class GlyphLease: @unchecked Sendable {
     }
 }
 
+/// A tile's label glyphs in the atlas: whether they are placed yet, and
+/// the hold of them once they are.
+///
+/// A tile whose glyphs are all in the atlas is placed as it is uploaded.
+/// One with a glyph still to be drawn is handed to the frames at once
+/// with its text not ready, so the ground never waits for a picture, and
+/// a background job draws the glyphs, places the vertices and marks the
+/// text ready (`MetalTileFactory`). The frames offer a tile's labels only
+/// once it is ready (`MetalTile.isTextReady`), since until then its
+/// vertices name no place in the atlas.
+final class TileGlyphs: @unchecked Sendable {
+    private let lock = NSLock()
+    private var lease: GlyphLease?
+    private var ready = false
+
+    /// Glyphs still to be placed.
+    init() {}
+
+    /// Glyphs placed already.
+    init(lease: GlyphLease?) {
+        self.lease = lease
+        self.ready = true
+    }
+
+    var isReady: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return ready
+    }
+
+    func finish(lease: GlyphLease?) {
+        lock.lock()
+        self.lease = lease
+        ready = true
+        lock.unlock()
+    }
+}
+
 /// The step between the layout and a draw: the glyphs the vertices name
 /// are held in the atlas, and each vertex's `uv` moves from its picture's
 /// own texels to the picture's place in the atlas (`GlyphQuadVertex`). A
 /// set of vertices takes the step once.
 enum GlyphAtlasPlacement {
+    /// What a try at placing came to.
+    enum Outcome {
+        /// The vertices are placed. The hold is nil when they name no
+        /// glyph the atlas shows.
+        case placed(GlyphLease?)
+        /// A glyph is still to be drawn, and nothing was changed.
+        case awaitsDrawing
+    }
+
+    /// Places the vertices, drawing the glyphs the atlas does not have
+    /// on this thread.
     /// - Parameter faces: the faces the vertices' numbers stand for, for
     ///   vertices another process wrote. Nil for vertices of this
     ///   process, whose numbers are its own.
@@ -60,6 +109,24 @@ enum GlyphAtlasPlacement {
     static func place<Vertex: GlyphQuadVertex>(_ spans: [UnsafeMutableBufferPointer<Vertex>],
                                                faces: [TileGlyphFace]?,
                                                in atlas: any GlyphAtlas) -> GlyphLease? {
+        guard case .placed(let lease) = place(spans, faces: faces, in: atlas, drawsMissingGlyphs: true) else {
+            return nil
+        }
+        return lease
+    }
+
+    /// Places the vertices if every glyph they name is in the atlas
+    /// already, and changes nothing otherwise.
+    static func placeIfPresent<Vertex: GlyphQuadVertex>(_ spans: [UnsafeMutableBufferPointer<Vertex>],
+                                                        faces: [TileGlyphFace]?,
+                                                        in atlas: any GlyphAtlas) -> Outcome {
+        place(spans, faces: faces, in: atlas, drawsMissingGlyphs: false)
+    }
+
+    private static func place<Vertex: GlyphQuadVertex>(_ spans: [UnsafeMutableBufferPointer<Vertex>],
+                                                       faces: [TileGlyphFace]?,
+                                                       in atlas: any GlyphAtlas,
+                                                       drawsMissingGlyphs: Bool) -> Outcome {
         var faceNumbers: [UInt32: UInt32]?
         if let faces {
             var numbers: [UInt32: UInt32] = [:]
@@ -89,11 +156,18 @@ enum GlyphAtlasPlacement {
             }
         }
         guard keys.isEmpty == false else {
-            return nil
+            return .placed(nil)
         }
 
         let known = keys.compactMap { $0 }
-        let knownOrigins = atlas.hold(known)
+        let knownOrigins: [SIMD2<Float>?]
+        if drawsMissingGlyphs {
+            knownOrigins = atlas.hold(known)
+        } else if let present = atlas.holdIfPresent(known) {
+            knownOrigins = present
+        } else {
+            return .awaitsDrawing
+        }
         var origins: [SIMD2<Float>?] = []
         origins.reserveCapacity(keys.count)
         var held: [GlyphKey] = []
@@ -126,6 +200,6 @@ enum GlyphAtlasPlacement {
                 }
             }
         }
-        return held.isEmpty ? nil : GlyphLease(atlas: atlas, keys: held)
+        return .placed(held.isEmpty ? nil : GlyphLease(atlas: atlas, keys: held))
     }
 }

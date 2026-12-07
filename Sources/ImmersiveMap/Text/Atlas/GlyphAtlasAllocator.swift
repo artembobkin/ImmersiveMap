@@ -1,15 +1,14 @@
 // Copyright (c) 2025-2026 Artem Bobkin.
 // SPDX-License-Identifier: MIT
 
-/// Where the pictures of a growing atlas go: a square of texels laid out
-/// in shelves, each shelf a row of cells of one height. Arithmetic alone,
-/// with no texture, so the packing is tested on its own.
+/// Where the pictures of an atlas that draws on demand go: a square of
+/// texels of one side, laid out in shelves, each shelf a row of cells of
+/// one height. Arithmetic alone, with no texture, so the packing is
+/// tested on its own.
 ///
 /// A cell is the picture and a texel of gutter, rounded up to the
 /// granule, so the pictures fall into few sizes and a cell given back is
-/// taken again by the next picture of its size. The square doubles its
-/// side when asked (`grow`): the shelves keep their places and gain the
-/// new width, so nothing already placed moves.
+/// taken again by the next picture of its size.
 package struct GlyphAtlasAllocator {
     /// A cell: its top left corner and its size, in texels.
     package struct Cell: Equatable, Sendable {
@@ -30,19 +29,17 @@ package struct GlyphAtlasAllocator {
     /// cannot show (`GlyphAtlasEmptyTexel`).
     package static let granule = 4
 
-    package private(set) var side: Int
-    package let maximumSide: Int
+    package let side: Int
     private var shelves: [Shelf] = []
     private var nextY = GlyphAtlasAllocator.granule
     private var freeCells: [SIMD2<Int32>: [SIMD2<Int32>]] = [:]
 
-    package init(side: Int, maximumSide: Int) {
+    package init(side: Int) {
         self.side = max(side, Self.granule * 4)
-        self.maximumSide = max(maximumSide, self.side)
     }
 
     /// A cell for a picture of `width` by `height` texels, nil when the
-    /// square has no room for it at its side.
+    /// square has no room for it.
     package mutating func allocate(width: Int, height: Int) -> Cell? {
         guard width > 0, height > 0 else {
             return nil
@@ -71,15 +68,6 @@ package struct GlyphAtlasAllocator {
     package mutating func release(_ cell: Cell) {
         freeCells[SIMD2<Int32>(Int32(cell.width), Int32(cell.height)), default: []]
             .append(SIMD2<Int32>(Int32(cell.x), Int32(cell.y)))
-    }
-
-    /// Doubles the side. False at the largest side.
-    package mutating func grow() -> Bool {
-        guard side * 2 <= maximumSide else {
-            return false
-        }
-        side *= 2
-        return true
     }
 
     private static func rounded(_ value: Int) -> Int {
