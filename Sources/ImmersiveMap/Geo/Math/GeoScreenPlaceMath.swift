@@ -45,11 +45,20 @@ enum GeoScreenPlaceMath {
         // The step the slope is measured over, kept near a few pixels.
         var step = 1e-3
         for _ in 0 ..< 32 {
-            guard let here = project(world),
-                  let east = project(world + SIMD2(step, 0)),
-                  let south = project(world + SIMD2(0, step)) else {
-                return nil
+            guard let here = project(world) else { return nil }
+            // The slope is measured to the east and to the south of the
+            // place, and both ends must be on the map: under a tilted
+            // camera at a street zoom the first step reaches behind the
+            // camera, so it is shortened until it does not.
+            var east = project(world + SIMD2(step, 0))
+            var south = project(world + SIMD2(0, step))
+            while east == nil || south == nil {
+                step /= 8
+                guard step >= 1e-13 else { return nil }
+                east = project(world + SIMD2(step, 0))
+                south = project(world + SIMD2(0, step))
             }
+            guard let east, let south else { return nil }
             let jacobian = simd_double2x2(columns: ((east - here) / step, (south - here) / step))
             guard abs(jacobian.determinant) > .leastNonzeroMagnitude else { return nil }
             let residual = pixel - here

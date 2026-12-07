@@ -320,7 +320,9 @@ final class GeoScreenProjectionMathTests: XCTestCase {
         let environment = try makeEnvironment(
             cameraState: makeCameraState(latitude: 55.75, longitude: 37.61, zoom: 15.0, bearing: 0.6, pitch: 0.7))
         XCTAssertEqual(environment.constants.mode, .flat)
-
+        // The place the camera looks at, too: the search starts there, and
+        // its first step reaches behind a tilted camera at this zoom.
+        try assertRoundTrip(of: CGPoint(x: 200, y: 150), constants: environment.constants)
         try assertRoundTrip(of: CGPoint(x: 120, y: 220), constants: environment.constants)
     }
 
