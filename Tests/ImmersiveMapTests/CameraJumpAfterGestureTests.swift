@@ -69,6 +69,65 @@ final class CameraJumpAfterGestureTests: XCTestCase {
         XCTAssertEqual(after.longitudeDegrees, panned.longitudeDegrees, accuracy: 1e-9)
     }
 
+    /// The controller's jump is not a declaration: the next update of the
+    /// view, declaring the position it declared before, leaves the camera
+    /// where the jump put it.
+    func testDeclaredPositionRepeatedAfterAJumpDoesNotSnapBack() throws {
+        try skipUnlessMetalAvailable()
+        let controller = ImmersiveMapCameraController()
+        let view = makeHostView(cameraController: controller)
+        defer { view.dismantle() }
+        declare(home, on: view, cameraController: controller)
+        let away = ImmersiveMapCameraPosition(latitudeDegrees: 48.8584,
+                                              longitudeDegrees: 2.2945,
+                                              zoom: 14,
+                                              bearing: 0,
+                                              pitch: 0)
+
+        controller.jump(to: away)
+        declare(home, on: view, cameraController: controller)
+
+        let after = try XCTUnwrap(view.cameraRuntime.currentCameraPosition())
+        XCTAssertEqual(after.latitudeDegrees, away.latitudeDegrees, accuracy: 1e-6)
+        XCTAssertEqual(after.longitudeDegrees, away.longitudeDegrees, accuracy: 1e-6)
+    }
+
+    /// A declaration that changes still moves the camera, also back to
+    /// where a jump has just put it.
+    func testADeclaredPositionThatChangesAfterAJumpMovesTheCamera() throws {
+        try skipUnlessMetalAvailable()
+        let controller = ImmersiveMapCameraController()
+        let view = makeHostView(cameraController: controller)
+        defer { view.dismantle() }
+        let away = ImmersiveMapCameraPosition(latitudeDegrees: 48.8584,
+                                              longitudeDegrees: 2.2945,
+                                              zoom: 14,
+                                              bearing: 0,
+                                              pitch: 0)
+        declare(away, on: view, cameraController: controller)
+
+        controller.jump(to: home)
+        view.cameraRuntime.panCamera(deltaX: 200, deltaY: 120)
+        declare(home, on: view, cameraController: controller)
+
+        let after = try XCTUnwrap(view.cameraRuntime.currentCameraPosition())
+        XCTAssertEqual(after.latitudeDegrees, home.latitudeDegrees, accuracy: 1e-6)
+        XCTAssertEqual(after.longitudeDegrees, home.longitudeDegrees, accuracy: 1e-6)
+    }
+
+    /// One update of the view by SwiftUI, declaring `position`.
+    private func declare(_ position: ImmersiveMapCameraPosition,
+                         on view: ImmersiveMapNSView,
+                         cameraController: ImmersiveMapCameraController?) {
+        view.update(settings: FixtureTiles.tilelessSettings(),
+                    pinsController: nil,
+                    cameraController: cameraController,
+                    selectionController: nil,
+                    pinTapAction: nil,
+                    annotationContent: nil,
+                    cameraPosition: position)
+    }
+
     private func makeHostView(cameraController: ImmersiveMapCameraController?) -> ImmersiveMapNSView {
         ImmersiveMapNSView(frame: NSRect(x: 0, y: 0, width: 320, height: 240),
                            settings: FixtureTiles.tilelessSettings(),

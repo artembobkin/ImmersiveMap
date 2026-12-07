@@ -17,7 +17,16 @@ package final class ImmersiveMapCameraRuntime {
     private weak var controller: ImmersiveMapCameraController?
     private(set) var renderCamera: FrameCameraStateResolver?
     private var settings: ImmersiveMapSettings
+    /// The position the camera was last set to, by whoever set it: what
+    /// the camera's position reads as while there is no render camera.
     private var appliedCameraPosition: ImmersiveMapCameraPosition?
+    /// The position SwiftUI last declared (`cameraPosition(_:)`), and
+    /// nothing else: a jump or a flight of the controller, a gesture and
+    /// a renderer made anew leave it alone. SwiftUI declares the same
+    /// position again on every update, and only a declaration that
+    /// differs from this one moves the camera, so none of them is undone
+    /// by the next update of the view.
+    private var declaredCameraPosition: ImmersiveMapCameraPosition?
     private var cameraNotificationGeneration = 0
     /// The camera's padding as the frames draw it: the settings' own, or
     /// what a jump or a flight of the controller has set since.
@@ -31,6 +40,7 @@ package final class ImmersiveMapCameraRuntime {
         self.settings = settings
         self.cameraPadding = settings.camera.padding
         self.initialCameraPosition = initialCameraPosition
+        self.declaredCameraPosition = initialCameraPosition
         self.presentationStateResolver = MapPresentationStateController(settings: settings)
         self.renderRuntime = renderRuntime
         self.controlsRuntime = controlsRuntime
@@ -46,7 +56,7 @@ package final class ImmersiveMapCameraRuntime {
     }
 
     /// Forgets the last SwiftUI-declared camera position when the view parks
-    /// for reuse. The dedup against `appliedCameraPosition` exists so live
+    /// for reuse. The dedup against `declaredCameraPosition` exists so live
     /// `updateUIView` calls do not re-snap the camera, but it must not survive
     /// adoption: a new screen declaring the same position as the previous one
     /// expects the camera to actually move there.
@@ -55,6 +65,7 @@ package final class ImmersiveMapCameraRuntime {
     /// a controller of the last screen flew to is not the next screen's.
     func clearAppliedCameraPositionForReuse() {
         appliedCameraPosition = nil
+        declaredCameraPosition = nil
         setCameraPadding(settings.camera.padding)
     }
 
@@ -221,8 +232,10 @@ package final class ImmersiveMapCameraRuntime {
         return presentationStateResolver.isSphericalSurfaceActive(cameraState: cameraState)
     }
 
+    /// Whether SwiftUI declares a position other than the one it declared
+    /// last.
     func needsCameraPositionUpdate(_ cameraPosition: ImmersiveMapCameraPosition?) -> Bool {
-        appliedCameraPosition != cameraPosition
+        declaredCameraPosition != cameraPosition
     }
 
     /// A camera position arrived from outside through the controller's
@@ -231,15 +244,18 @@ package final class ImmersiveMapCameraRuntime {
         renderRuntime.noteExternalCameraDrive()
     }
 
+    /// The position SwiftUI declares: moves the camera only when it
+    /// differs from the last declared one.
     func applyCameraPosition(_ cameraPosition: ImmersiveMapCameraPosition?) {
-        guard appliedCameraPosition != cameraPosition else {
+        guard declaredCameraPosition != cameraPosition else {
             return
         }
 
-        appliedCameraPosition = cameraPosition
+        declaredCameraPosition = cameraPosition
         guard let cameraPosition else {
             return
         }
+        appliedCameraPosition = cameraPosition
 
         renderCamera?.setCameraPosition(cameraPosition)
         applyCurrentCameraConstraints()
