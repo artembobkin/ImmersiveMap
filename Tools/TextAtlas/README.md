@@ -6,8 +6,15 @@ The README beside it (`crates/map-assets/labels/README.md`) is the reference
 for the fonts, the tools and their versions, the charset and the licences.
 Nothing is baked in this repository.
 
-This package ships a copy of the result in `Sources/ImmersiveMap/Text/Resources`,
-since SwiftPM takes a package's resources from the package alone:
+The atlases are not the map's default text. The engine sets its text with the
+system's fonts, drawn on demand in every script the system has a font for, and
+ships no atlas of its own. The baked atlases, Latin and Cyrillic letters only,
+are the glyphs of a product of their own, `ImmersiveMapBakedText`, which an app
+links and asks for with `.labels(glyphs: .baked)`.
+
+This package ships a copy of the result in
+`Sources/ImmersiveMapBakedText/Resources`, since SwiftPM takes a package's
+resources from the package alone:
 
 - `atlas.json` and `atlas.bgra`, the bold atlas (Noto Sans Bold)
 - `atlas_thin.json` and `atlas_thin.bgra`, the thin atlas (Noto Sans Regular)
