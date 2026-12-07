@@ -21,6 +21,9 @@ struct TextStyle {
     // The share of the halo's width, in from its outer edge, over which it
     // fades out (LabelTextStyle.haloSoftness), 0 solid to its edge.
     float haloSoftness;
+    // The width of the atlas's distance range, in texels
+    // (GlyphAtlasGeometry.distanceRange).
+    float distanceRange;
 };
 
 struct TextDistance {
@@ -61,19 +64,21 @@ vertex VertexOut textVertex(VertexIn in [[stage_in]],
 // shrink below half's normal range on magnified glyphs. The unit-range tail
 // (fill/stroke coverage, color mixing) runs in half; the 8-bit target cannot
 // see the difference and A-series GPUs execute half at twice the float rate.
+//
+// A glyph's uv is in atlas texels (GlyphQuadVertex), so its derivatives are
+// the texels a pixel spans, whatever the size of the texture, which an
+// atlas that grows changes under the vertices.
 static TextDistance computeTextDistance(VertexOut in,
-                                        texture2d<half> atlasTexture) {
+                                        texture2d<half> atlasTexture,
+                                        float distanceRange) {
     constexpr sampler textureSampler(mag_filter::linear, min_filter::linear);
-    half4 atlasSample = atlasTexture.sample(textureSampler, in.uv);
+    float2 texSize = float2(atlasTexture.get_width(), atlasTexture.get_height());
+    half4 atlasSample = atlasTexture.sample(textureSampler, in.uv / texSize);
     half3 msdf = atlasSample.rgb;
     float sd = float(max(min(msdf.r, msdf.g), min(max(msdf.r, msdf.g), msdf.b))) - 0.5;
     float sdf = float(atlasSample.a) - 0.5;
-    const float distanceRange = 24.0;
-    float2 texSize = float2(atlasTexture.get_width(), atlasTexture.get_height());
-    float2 unitRange = float2(distanceRange) / texSize;
-    float2 duv = max(fwidth(in.uv), float2(1e-6));
-    float2 screenTexSize = 1.0 / duv;
-    float screenPxRange = max(0.5 * dot(unitRange, screenTexSize), 1.0);
+    float2 texelsPerPixel = max(fwidth(in.uv), float2(1e-6));
+    float screenPxRange = max(0.5 * dot(float2(distanceRange), 1.0 / texelsPerPixel), 1.0);
     TextDistance distance;
     distance.msdfPxDist = sd * screenPxRange;
     distance.sdfPxDist = sdf * screenPxRange;
@@ -113,7 +118,7 @@ fragment TextFragmentOut textFragment(VertexOut in [[stage_in]],
                             texture2d<half> atlasTexture [[texture(0)]],
                             constant TextStyle& style [[buffer(0)]]
                             ) {
-    TextDistance distance = computeTextDistance(in, atlasTexture);
+    TextDistance distance = computeTextDistance(in, atlasTexture, style.distanceRange);
 
     // Point labels sit on textured terrain, so keep the halo narrow enough
     // that large style values cannot fill the glyph quad.
@@ -149,20 +154,18 @@ fragment TextFragmentOut roadTextFragment(RoadTextVertexOut roadIn [[stage_in]],
     in.uv = roadIn.uv;
     in.alpha = roadIn.alpha;
     in.spriteUV = roadIn.spriteUV;
-    TextDistance distance = computeTextDistance(in, atlasTexture);
+    TextDistance distance = computeTextDistance(in, atlasTexture, style.distanceRange);
 
     // A road label is rotated along its road, and `fwidth` sums the uv
     // derivatives of both screen axes, so on a glyph turned by 45 degrees it
     // reads the range about 1.4 times too small. The range here comes from
     // the length of the derivatives instead, the same at every angle, and
     // the distances are rescaled to it.
-    const float distanceRange = 24.0;
-    float2 texSize = float2(atlasTexture.get_width(), atlasTexture.get_height());
-    float2 texelsPerPixelX = dfdx(in.uv) * texSize;
-    float2 texelsPerPixelY = dfdy(in.uv) * texSize;
+    float2 texelsPerPixelX = dfdx(in.uv);
+    float2 texelsPerPixelY = dfdy(in.uv);
     float texelsPerPixel = sqrt(0.5 * (dot(texelsPerPixelX, texelsPerPixelX)
                                        + dot(texelsPerPixelY, texelsPerPixelY)));
-    float screenPxRange = max(distanceRange / max(texelsPerPixel, 1e-6), 1.0);
+    float screenPxRange = max(style.distanceRange / max(texelsPerPixel, 1e-6), 1.0);
     float rescale = screenPxRange / distance.screenPxRange;
     distance.msdfPxDist *= rescale;
     distance.sdfPxDist *= rescale;

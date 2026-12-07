@@ -111,9 +111,11 @@ final class RenderPersistentContext {
         self.globeCapRenderer = GlobeCapRenderer(sharedResources: shared.get(GlobeCapRenderer.SharedResources.self),
                                                  maxLatitude: ImmersiveMapProjection.maxMercatorLatitude,
                                                  baseColors: styleRuntime.baseColors)
+        let textAtlas = shared.get(TextAtlasLibrary.self).atlas(for: config.labels.glyphs)
         self.tileRenderStore = TileRenderStore(styleRuntime: styleRuntime,
                                                metalDevice: metal.device,
-                                               textLayout: shared.get(TextAtlas.self).layout,
+                                               textLayout: textAtlas.layout,
+                                               glyphAtlas: textAtlas.glyphs,
                                                config: config,
                                                tileTraceRecorder: tileTraceRecorder,
                                                tileLoadingStatusReporter: tileLoadingStatusReporter)

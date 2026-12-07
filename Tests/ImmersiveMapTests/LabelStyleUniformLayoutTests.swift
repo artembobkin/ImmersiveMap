@@ -15,18 +15,20 @@ final class LabelStyleUniformLayoutTests: XCTestCase {
         XCTAssertEqual(MemoryLayout<TextStyleUniform>.stride, 64)
         XCTAssertEqual(MemoryLayout<TextStyleUniform>.offset(of: \.opacity), 52)
         XCTAssertEqual(MemoryLayout<TextStyleUniform>.offset(of: \.haloSoftness), 56)
+        XCTAssertEqual(MemoryLayout<TextStyleUniform>.offset(of: \.distanceRange), 60)
         XCTAssertEqual(try fields(of: "TextStyle", in: "Text/Shaders/TextShader.metal"),
                        ["float3 textColor", "float fillBiasPx", "float3 strokeColor", "float strokeWidthPx",
-                        "float opacity", "float haloSoftness"])
+                        "float opacity", "float haloSoftness", "float distanceRange"])
     }
 
     func testTheSurfaceLabelDrawMatchesTheShader() throws {
-        XCTAssertEqual(MemoryLayout<SurfaceLabelDrawUniform>.stride, 64)
+        XCTAssertEqual(MemoryLayout<SurfaceLabelDrawUniform>.stride, 80)
         XCTAssertEqual(MemoryLayout<SurfaceLabelDrawUniform>.offset(of: \.haloSoftness), 60)
+        XCTAssertEqual(MemoryLayout<SurfaceLabelDrawUniform>.offset(of: \.distanceRange), 64)
         XCTAssertEqual(try fields(of: "SurfaceLabelDraw", in: "Labels/Shaders/Surface/SurfaceLabel.metal"),
                        ["float4 fillColor", "float4 strokeColor", "float haloAtlasTexels", "float depth",
                         "float haloPass", "float tileUnitsPerPoint", "float2 viewportSizePx",
-                        "float pixelsPerPoint", "float haloSoftness"])
+                        "float pixelsPerPoint", "float haloSoftness", "float distanceRange"])
     }
 
     /// The names are a little transparent and their halos fade out, the

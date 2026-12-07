@@ -363,6 +363,29 @@ enum PreparedTileDiskCodec {
         let roadAnchorRanges: [RoadLabelAnchorRangeValue]
         let roadAnchors: [RoadLabelAnchorValue]
         let surfaceLabels: [SurfaceLabelRecordValue]
+        /// The faces the label glyphs name (`PreparedTileCPU.glyphFaces`).
+        let glyphFaces: [GlyphFaceValue]
+    }
+
+    struct GlyphFaceValue: Codable {
+        let number: UInt32
+        let name: String
+        let weightRawValue: UInt8
+        let sample: UInt32
+
+        init(_ face: TileGlyphFace) {
+            number = face.number
+            name = face.face.name
+            weightRawValue = face.face.weight.rawValue
+            sample = face.face.sample
+        }
+
+        func runtimeValue() throws -> TileGlyphFace {
+            guard let weight = LabelFontWeight(rawValue: weightRawValue) else {
+                throw PreparedTileDiskCodecError.invalidField("GlyphFace.weight")
+            }
+            return TileGlyphFace(number: number, face: GlyphFace(name: name, weight: weight, sample: sample))
+        }
     }
 
     struct SpanValue: Codable {
@@ -809,7 +832,8 @@ enum PreparedTileDiskCodec {
             roadSizeCount: encodeUInt32(preparedTile.roadLabels.sizes.count, field: "RoadLabels.sizes.count"),
             roadAnchorRanges: preparedTile.roadLabels.anchorRanges.map(RoadLabelAnchorRangeValue.init),
             roadAnchors: preparedTile.roadLabels.anchors.map(RoadLabelAnchorValue.init),
-            surfaceLabels: preparedTile.surfaceLabels.labels.map(SurfaceLabelRecordValue.init)
+            surfaceLabels: preparedTile.surfaceLabels.labels.map(SurfaceLabelRecordValue.init),
+            glyphFaces: preparedTile.glyphFaces.map(GlyphFaceValue.init)
         )
 
         let encoder = PropertyListEncoder()
@@ -937,7 +961,8 @@ enum PreparedTileDiskCodec {
                                                 as: SIMD2<Float>.self,
                                                 field: "Entry.buildingAnchors"),
             buildingQuarterIndexStarts: entry.buildingQuarterIndexStarts,
-            treeQuarterStarts: entry.treeQuarterStarts
+            treeQuarterStarts: entry.treeQuarterStarts,
+            glyphFaces: try entry.glyphFaces.map { try $0.runtimeValue() }
         )
         return PreparedTileDiskCacheHit(image: image,
                                         sourceETag: entry.sourceETag.isEmpty ? nil : entry.sourceETag)

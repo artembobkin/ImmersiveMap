@@ -164,8 +164,8 @@ final class SurfaceLabelRenderSubsystem: RenderSubsystem {
         guard record.vertexCount > 0,
               let vertices = item.metalTile.tileBuffers.surfaceLabels.vertices else { return }
         let style = record.style
-        let atlasEmTexels = Float(textAtlas.metrics.atlasEmTexels(for: style.weight))
-        let haloAtlasTexels = style.haloEm * atlasEmTexels
+        let atlasGeometry = textAtlas.layout.source.atlasGeometry(for: style.weight)
+        let haloAtlasTexels = style.haloEm * atlasGeometry.emTexels
         if haloPass, haloAtlasTexels <= 0 {
             return
         }
@@ -209,10 +209,11 @@ final class SurfaceLabelRenderSubsystem: RenderSubsystem {
                                                       tileScreenPoints: tileScreenPoints),
                                                   viewportSizePx: screen.viewportSizePx,
                                                   pixelsPerPoint: screen.pixelsPerPoint,
-                                                  haloSoftness: style.haloSoftness)
+                                                  haloSoftness: style.haloSoftness,
+                                                  distanceRange: atlasGeometry.distanceRange)
         encoder.setVertexBytes(&drawUniform, length: MemoryLayout<SurfaceLabelDrawUniform>.stride, index: 4)
         encoder.setFragmentBytes(&drawUniform, length: MemoryLayout<SurfaceLabelDrawUniform>.stride, index: 0)
-        encoder.setFragmentTexture(style.weight == .thin ? textAtlas.thinTexture : textAtlas.texture, index: 0)
+        encoder.setFragmentTexture(textAtlas.texture(for: style.weight), index: 0)
         encoder.setVertexBuffer(vertices.buffer, offset: vertices.offset, index: 0)
         encoder.drawPrimitives(type: .triangle, vertexStart: record.vertexStart, vertexCount: record.vertexCount)
     }

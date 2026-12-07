@@ -16,6 +16,10 @@ struct TextStyleUniform: Equatable {
     /// The share of the halo's width over which it fades out, 0 solid to
     /// its edge (`LabelTextStyle.haloSoftness`).
     var haloSoftness: Float
+    /// The width of the atlas's distance range, in texels
+    /// (`GlyphAtlasGeometry.distanceRange`). Whoever draws sets it from
+    /// the atlas the glyphs are in.
+    var distanceRange: Float = 0
 
     init(textColor: SIMD3<Float>,
          strokeColor: SIMD3<Float> = SIMD3<Float>(1.0, 1.0, 1.0),

@@ -23,8 +23,13 @@ final class MetalTileFactory: @unchecked Sendable {
     private let ioCommandQueue: MTLIOCommandQueue?
 #endif
 
-    init(metalDevice: MTLDevice) {
+    /// The atlas the tiles' label glyphs are placed in, nil for a factory
+    /// whose tiles are never drawn.
+    private let glyphAtlas: (any GlyphAtlas)?
+
+    init(metalDevice: MTLDevice, glyphAtlas: (any GlyphAtlas)? = nil) {
         self.metalDevice = metalDevice
+        self.glyphAtlas = glyphAtlas
 #if !targetEnvironment(simulator)
         self.ioCommandQueue = MTLIOPreparedTileGeometryTransport.isSupported(metalDevice: metalDevice)
             ? MetalIOCommandQueues.shared(for: metalDevice)
@@ -97,7 +102,9 @@ final class MetalTileFactory: @unchecked Sendable {
             assertionFailure("The arena reader disagreed with the schema slot sequence")
             return nil
         }
-        return MetalTile(tile: preparedTile.tile, tileBuffers: tileBuffers)
+        return MetalTile(tile: preparedTile.tile,
+                         tileBuffers: tileBuffers,
+                         glyphLease: placeGlyphs(of: tileBuffers, faces: nil))
     }
 
     /// Outcome of materializing a disk-cached arena image. The split matters
@@ -194,7 +201,29 @@ final class MetalTileFactory: @unchecked Sendable {
                                                       surfaceLabels: image.surfaceLabels) else {
             return .imageUnreadable
         }
-        return .tile(MetalTile(tile: image.tile, tileBuffers: tileBuffers))
+        return .tile(MetalTile(tile: image.tile,
+                               tileBuffers: tileBuffers,
+                               glyphLease: placeGlyphs(of: tileBuffers, faces: image.glyphFaces)))
+    }
+
+    /// Places the label glyphs of a tile just laid into its buffer in the
+    /// atlas: the vertices of the three label sets, in place
+    /// (`GlyphAtlasPlacement`).
+    private func placeGlyphs(of tileBuffers: TileBuffers, faces: [TileGlyphFace]?) -> GlyphLease? {
+        guard let glyphAtlas else {
+            return nil
+        }
+        let views = tileBuffers.textLabels.labelsByStyleRuns.map(\.localGlyphVertices)
+            + [tileBuffers.roadLabels.localGlyphVertices, tileBuffers.surfaceLabels.vertices]
+        let spans = views.compactMap { view -> UnsafeMutableBufferPointer<LabelVertex>? in
+            guard let view, view.count > 0 else {
+                return nil
+            }
+            let start = (view.buffer.contents() + view.offset).bindMemory(to: LabelVertex.self,
+                                                                          capacity: view.count)
+            return UnsafeMutableBufferPointer(start: start, count: view.count)
+        }
+        return GlyphAtlasPlacement.place(spans, faces: faces, in: glyphAtlas)
     }
 
     // MARK: - Shared structure builder

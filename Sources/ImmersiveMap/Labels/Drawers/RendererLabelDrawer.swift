@@ -151,19 +151,19 @@ final class RendererLabelDrawer {
             setVertexBuffer0(drawLabel.localGlyphVertices, renderEncoder: renderEncoder, bindings: &bindings)
 
             let style = drawLabel.labelStyle
-            let texture = style.weight == .bold ? textAtlas.texture : textAtlas.thinTexture
-            setFragmentTexture(texture, renderEncoder: renderEncoder, bindings: &bindings)
+            setFragmentTexture(textAtlas.texture(for: style.weight), renderEncoder: renderEncoder, bindings: &bindings)
 
             // One draw: the fragment stage resolves the fill and the halo
             // from the two distance fields at once (shadeGlyph), so nothing
             // is gained by an outline pass under a fill pass except twice the
             // fragments.
-            let textStyle = TextStyleUniform(textColor: style.fillColor,
+            var textStyle = TextStyleUniform(textColor: style.fillColor,
                                              strokeColor: style.strokeColor,
                                              strokeWidthPx: style.haloWidthPixels(screenScale: screenScale),
                                              fillBiasPx: style.emboldenPixels(screenScale: screenScale),
                                              opacity: labelOpacity.opacity(of: style),
                                              haloSoftness: style.haloSoftness)
+            textStyle.distanceRange = textAtlas.layout.source.atlasGeometry(for: style.weight).distanceRange
             setTextStyle(textStyle, renderEncoder: renderEncoder, bindings: &bindings)
             renderEncoder.drawPrimitives(type: .triangle,
                                          vertexStart: 0,
@@ -229,15 +229,16 @@ final class RendererLabelDrawer {
                 }
 
                 let style = run.style
-                let texture = style.weight == .bold ? textAtlas.texture : textAtlas.thinTexture
+                let texture = textAtlas.texture(for: style.weight)
                 // The colours are the globe's look of the label handed over
                 // to the plane's with the air.
-                let textStyle = TextStyleUniform(textColor: style.fillColor(atHandover: handover),
+                var textStyle = TextStyleUniform(textColor: style.fillColor(atHandover: handover),
                                                  strokeColor: style.strokeColor(atHandover: handover),
                                                  strokeWidthPx: style.haloWidthPixels(screenScale: screenScale),
                                                  fillBiasPx: style.emboldenPixels(screenScale: screenScale),
                                                  opacity: labelOpacity.opacity(of: style),
                                                  haloSoftness: style.haloSoftness)
+                textStyle.distanceRange = textAtlas.layout.source.atlasGeometry(for: style.weight).distanceRange
 
                 setFragmentTexture(texture, renderEncoder: renderEncoder, bindings: &bindings)
                 setTextStyle(textStyle, renderEncoder: renderEncoder, bindings: &bindings)

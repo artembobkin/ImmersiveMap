@@ -20,6 +20,15 @@ let package = Package(
             name: "ImmersiveMapDebug",
             targets: ["ImmersiveMapDebug"]
         ),
+        // The baked text atlases and the source of glyphs that draws from
+        // them (`ImmersiveMapTextGlyphs.baked`), apart from the engine,
+        // which sets its text with the system's fonts: an app that wants
+        // the same letters on every system links this and carries the
+        // atlases, and every other app carries nothing of them.
+        .library(
+            name: "ImmersiveMapBakedText",
+            targets: ["ImmersiveMapBakedText"]
+        ),
         // The model tile's format, read and written. The engine links it,
         // and so does the baker of a model archive, which lives in the
         // project the models are made in: the layout, its version and its
@@ -118,7 +127,6 @@ let package = Package(
             resources: [
                 .process("Pins/Resources/pin_sdf.json"),
                 .process("Pins/Resources/pin_sdf.png"),
-                .process("Text/Resources"),
                 // The overview of the globe laid into the tiles of zooms 0 to 5
                 // (`OverviewTileSource`): copied whole, a PMTiles archive.
                 .copy("Tile/Overview/Resources/overview.pmtiles"),
@@ -144,6 +152,18 @@ let package = Package(
             name: "ImmersiveMapDebug",
             dependencies: ["ImmersiveMap"]
         ),
+        // The baked glyph source (`ImmersiveMapTextGlyphs.baked`): the two
+        // atlases as resources, the source that sets text from their
+        // tables and the atlas that uploads their pixels. It fills the
+        // engine's `GlyphSource` from outside, at `package` access, the
+        // way the debug panel fills its slot.
+        .target(
+            name: "ImmersiveMapBakedText",
+            dependencies: ["ImmersiveMap"],
+            resources: [
+                .process("Resources"),
+            ]
+        ),
         .testTarget(
             name: "EarcutTests",
             dependencies: ["Earcut"],
@@ -167,7 +187,8 @@ let package = Package(
         ),
         .testTarget(
             name: "ImmersiveMapTests",
-            dependencies: ["ImmersiveMap", "ImmersiveMapDebug", "Mvt", "MvtTestSupport", "PMTilesTestSupport",
+            dependencies: ["ImmersiveMap", "ImmersiveMapDebug", "ImmersiveMapBakedText", "Mvt", "MvtTestSupport",
+                           "PMTilesTestSupport",
                            "ModelTileFormat", "ModelTileFormatTestSupport"]
         )
     ],

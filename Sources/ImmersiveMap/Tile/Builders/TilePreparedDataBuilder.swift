@@ -27,7 +27,7 @@ final class TilePreparedDataBuilder {
         let surfaceLabels = surfaceLabelsBuilder.build(textLabels: parsedTile.textLabels, tile: tile)
         let roadLabels = roadLabelsBuilder.build(roadTextLabels: parsedTile.roadTextLabels, tile: tile)
 
-        let preparedTile = PreparedTileCPU(
+        var preparedTile = PreparedTileCPU(
             tile: tile,
             ground: PreparedTileCPU.GeometryLayer(vertices: parsedTile.drawingPolygon.vertices,
                                                   indices: parsedTile.drawingPolygon.indices,
@@ -62,6 +62,10 @@ final class TilePreparedDataBuilder {
             surfaceLabels: surfaceLabels,
             trees: parsedTile.trees,
             treeQuarterStarts: parsedTile.treeQuarterStarts
+        )
+        preparedTile.glyphFaces = TileGlyphFace.collect(
+            from: textLabels.glyphRuns.map(\.localGlyphVertices)
+                + [roadLabels.localGlyphVertices, surfaceLabels.vertices]
         )
         return PreparedTileLoadResult(preparedTile: preparedTile,
                                       parseLayerTimings: parsedTile.parseLayerTimings)

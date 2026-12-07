@@ -152,6 +152,10 @@ struct PreparedTileCPU: Sendable {
     let textLabels: TextLabelSet
     let roadLabels: RoadLabels
     var surfaceLabels: SurfaceLabelSet = .empty
+    /// The faces the glyphs of the tile's labels name, of all three sets
+    /// (`TileGlyphFace`): what the tile on disk keeps so that another
+    /// process can read its glyphs.
+    var glyphFaces: [TileGlyphFace] = []
     /// The tile's trees, sorted by priority (`TreeScatter`), the arena
     /// slot `treeInstances`.
     var trees: [TreeInstance] = []

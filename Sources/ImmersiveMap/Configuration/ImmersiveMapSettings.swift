@@ -13,11 +13,20 @@ import simd
 public struct ImmersiveMapSettings: Equatable, Sendable {
     /// The language the map's names are shown in, by its code (`"en"`,
     /// `"pl"`, `"pt-BR"`). The tiles' names are looked up by the code's
-    /// language part (`pt` of `pt-BR`).
-    /// The built-in font has Latin and Cyrillic letters only: a name in
-    /// another alphabet (Japanese, Chinese, Arabic, Greek and the rest)
-    /// cannot be drawn, so the label falls back as `LabelFallbackPolicy`
-    /// says, to the English name on an international map.
+    /// whole first (`zh-hant`), then by its language part (`zh`, `pt` of
+    /// `pt-BR`).
+    ///
+    /// The presets are the languages the built-in tile service's basemap
+    /// carries names in (`presets`), and any other code is a language
+    /// too: `LabelLanguage("ka")` shows the names a tile source has under
+    /// `name:ka`. A feature with no name in the language falls back as
+    /// `LabelFallbackPolicy` says.
+    ///
+    /// The system's glyphs draw every one of them
+    /// (`ImmersiveMapTextGlyphs.system`). The baked ones hold Latin and
+    /// Cyrillic letters only, so with them a name in another alphabet
+    /// (Japanese, Chinese, Arabic, Greek and the rest) cannot be drawn
+    /// and falls back too.
     public struct LabelLanguage: Hashable, Codable, Sendable {
         public let code: String
 
@@ -44,14 +53,68 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
             })
         }
 
+        public static let arabic = LabelLanguage("ar")
+        public static let bulgarian = LabelLanguage("bg")
+        /// Chinese in simplified characters, as written in mainland China.
+        public static let chineseSimplified = LabelLanguage("zh-Hans")
+        /// Chinese in traditional characters, as written in Taiwan and
+        /// Hong Kong.
+        public static let chineseTraditional = LabelLanguage("zh-Hant")
+        public static let croatian = LabelLanguage("hr")
+        public static let czech = LabelLanguage("cs")
+        public static let danish = LabelLanguage("da")
+        public static let dutch = LabelLanguage("nl")
         public static let english = LabelLanguage("en")
-        public static let russian = LabelLanguage("ru")
+        public static let estonian = LabelLanguage("et")
+        public static let finnish = LabelLanguage("fi")
         public static let french = LabelLanguage("fr")
         public static let german = LabelLanguage("de")
-        public static let spanish = LabelLanguage("es")
+        public static let greek = LabelLanguage("el")
+        public static let hebrew = LabelLanguage("he")
+        public static let hindi = LabelLanguage("hi")
+        public static let hungarian = LabelLanguage("hu")
+        public static let indonesian = LabelLanguage("id")
+        public static let irish = LabelLanguage("ga")
         public static let italian = LabelLanguage("it")
+        public static let japanese = LabelLanguage("ja")
+        public static let korean = LabelLanguage("ko")
+        public static let latvian = LabelLanguage("lv")
+        public static let lithuanian = LabelLanguage("lt")
+        public static let maltese = LabelLanguage("mt")
+        public static let marathi = LabelLanguage("mr")
+        public static let nepali = LabelLanguage("ne")
+        public static let norwegian = LabelLanguage("no")
+        public static let persian = LabelLanguage("fa")
+        public static let polish = LabelLanguage("pl")
         public static let portuguese = LabelLanguage("pt")
+        public static let romanian = LabelLanguage("ro")
+        public static let russian = LabelLanguage("ru")
+        public static let slovak = LabelLanguage("sk")
+        public static let slovenian = LabelLanguage("sl")
+        public static let spanish = LabelLanguage("es")
+        public static let swedish = LabelLanguage("sv")
         public static let turkish = LabelLanguage("tr")
+        public static let ukrainian = LabelLanguage("uk")
+        public static let urdu = LabelLanguage("ur")
+        public static let vietnamese = LabelLanguage("vi")
+
+        /// Every preset, in the order of their English names: what a
+        /// language picker lists.
+        public static let presets: [LabelLanguage] = [
+            .arabic, .bulgarian, .chineseSimplified, .chineseTraditional, .croatian, .czech, .danish, .dutch,
+            .english, .estonian, .finnish, .french, .german, .greek, .hebrew, .hindi, .hungarian, .indonesian,
+            .irish, .italian, .japanese, .korean, .latvian, .lithuanian, .maltese, .marathi, .nepali,
+            .norwegian, .persian, .polish, .portuguese, .romanian, .russian, .slovak, .slovenian, .spanish,
+            .swedish, .turkish, .ukrainian, .urdu, .vietnamese
+        ]
+
+        /// The language's name in the language itself ("中文 (简体)",
+        /// "Deutsch"), as the system spells it: what a language picker
+        /// shows for it.
+        public var localizedName: String {
+            let locale = Locale(identifier: code)
+            return locale.localizedString(forIdentifier: code) ?? code
+        }
     }
 
     /// What a label shows when the feature has no name in the map's
@@ -1312,6 +1375,14 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         /// Baked at parse time: a change re-prepares the tiles, like any
         /// other label setting but `isEnabled`. On by default.
         public var isPrepared: Bool
+        /// Where the glyphs of the labels come from. `.system` draws them
+        /// with the system's fonts, in every script the system has a font
+        /// for, and is the default. A product that brings another source
+        /// adds its value to `ImmersiveMapTextGlyphs`:
+        /// `ImmersiveMapBakedText` brings `.baked`, an atlas shipped with
+        /// the app, the same on every system, of Latin and Cyrillic
+        /// alone. Baked at parse time: a change re-prepares the tiles.
+        public var glyphs: ImmersiveMapTextGlyphs
         public var language: LabelLanguage
         public var fallbackPolicy: LabelFallbackPolicy
         public var settlementVisibility: SettlementVisibilitySettings
@@ -1321,6 +1392,7 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
 
         public init(isEnabled: Bool = true,
                     isPrepared: Bool = true,
+                    glyphs: ImmersiveMapTextGlyphs = .system,
                     language: LabelLanguage,
                     fallbackPolicy: LabelFallbackPolicy = .international,
                     settlementVisibility: SettlementVisibilitySettings = SettlementVisibilitySettings(),
@@ -1329,6 +1401,7 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
                     road: RoadSettings) {
             self.isEnabled = isEnabled
             self.isPrepared = isPrepared
+            self.glyphs = glyphs
             self.language = language
             self.fallbackPolicy = fallbackPolicy
             self.settlementVisibility = settlementVisibility
@@ -3200,15 +3273,19 @@ public extension ImmersiveMapSettings {
         return settings
     }
 
-    /// See `ImmersiveMapView.labels(isEnabled:isPrepared:)`.
+    /// See `ImmersiveMapView.labels(isEnabled:isPrepared:glyphs:)`.
     func labels(isEnabled: Bool? = nil,
-                isPrepared: Bool? = nil) -> ImmersiveMapSettings {
+                isPrepared: Bool? = nil,
+                glyphs: ImmersiveMapTextGlyphs? = nil) -> ImmersiveMapSettings {
         var settings = self
         if let isEnabled {
             settings.labels.isEnabled = isEnabled
         }
         if let isPrepared {
             settings.labels.isPrepared = isPrepared
+        }
+        if let glyphs {
+            settings.labels.glyphs = glyphs
         }
         return settings
     }

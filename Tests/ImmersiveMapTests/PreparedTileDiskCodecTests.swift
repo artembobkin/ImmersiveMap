@@ -8,7 +8,7 @@ final class PreparedTileDiskCodecTests: XCTestCase {
     private static let testBlobURL = URL(fileURLWithPath: "/nonexistent/test.ptgeo")
 
     func testPreparedTileCacheFormatVersionIncludesArenaImageRevision() {
-        XCTAssertEqual(PreparedTileDiskCaching.preparedFormatVersion, 167)
+        XCTAssertEqual(PreparedTileDiskCaching.preparedFormatVersion, 168)
     }
 
     /// Each building's place in the extruded indices travels with the
@@ -39,6 +39,30 @@ final class PreparedTileDiskCodecTests: XCTestCase {
                                                        blobFileURL: Self.testBlobURL)
 
         XCTAssertEqual(decoded.image.buildingRanges, ranges)
+    }
+
+    /// The faces a tile's label glyphs name travel with the entry, beside
+    /// the numbers the vertices know them by: another process numbers its
+    /// faces its own way and reads the glyphs through this table.
+    func testPreparedTileCodecRoundTripsTheGlyphFaces() throws {
+        let tile = Tile(x: 9904, y: 5121, z: 14)
+        let cacheIdentity = makeCacheIdentity(labelLanguage: .english)
+        var preparedTile = PreparedTileCPUTestFixtures.empty(tile: tile)
+        preparedTile.glyphFaces = [
+            TileGlyphFace(number: 0, face: GlyphFace(name: ".SFNS-Bold", weight: .bold)),
+            TileGlyphFace(number: 12, face: GlyphFace(name: "PingFangSC-Regular", weight: .thin, sample: 0x5317))
+        ]
+
+        let encoded = try PreparedTileDiskCodec.encode(preparedTile: preparedTile,
+                                                       cacheIdentity: cacheIdentity).metadata
+        let decoded = try PreparedTileDiskCodec.decode(data: encoded,
+                                                       expectedTile: tile,
+                                                       cacheIdentity: cacheIdentity,
+                                                       blobFileURL: Self.testBlobURL)
+
+        XCTAssertEqual(decoded.image.glyphFaces.map(\.number), [0, 12])
+        XCTAssertEqual(decoded.image.glyphFaces.map(\.face), preparedTile.glyphFaces.map(\.face))
+        XCTAssertEqual(decoded.image.glyphFaces.map(\.face.sample), [0, 0x5317])
     }
 
     func testPreparedTileCodecCompressesEnvelopeAndRoundTrips() throws {

@@ -1049,7 +1049,12 @@ final class PreparedTileDiskCaching {
     // (`ExtrudedVertexMerger`): the corners its faces share are one vertex,
     // and the indices name it. A v166 tile holds a vertex per corner of
     // every face, close to three times as many.
-    static let preparedFormatVersion: UInt32 = 167
+    // 168: a label glyph's vertices name the glyph and carry its picture's
+    // size, and the entry keeps the faces the glyphs are drawn from
+    // (`Entry.glyphFaces`): the atlas places the glyphs when the tile is
+    // uploaded (`GlyphAtlasPlacement`). A v167 tile's vertices hold places
+    // in the baked atlases.
+    static let preparedFormatVersion: UInt32 = 168
 
     private let cacheDirectory: URL
     private let cacheIdentity: PreparedTileCacheIdentity

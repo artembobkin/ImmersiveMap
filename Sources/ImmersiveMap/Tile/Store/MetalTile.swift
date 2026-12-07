@@ -19,13 +19,17 @@ final class MetalTile: Hashable, @unchecked Sendable {
     
     let tile            : Tile
     let tileBuffers     : TileBuffers
-    
-    
+    /// The tile's hold of its label glyphs in the atlas, given back when
+    /// the tile goes.
+    let glyphLease      : GlyphLease?
+
     init(
         tile: Tile,
         tileBuffers: TileBuffers,
+        glyphLease: GlyphLease? = nil
     ) {
         self.tile = tile
         self.tileBuffers = tileBuffers
+        self.glyphLease = glyphLease
     }
 }

@@ -2,15 +2,27 @@
 // SPDX-License-Identifier: MIT
 
 import XCTest
+@testable import ImmersiveMap
+@testable import ImmersiveMapBakedText
 
 final class TextShaderStrokeClampTests: XCTestCase {
-    func testShaderUsesTriplePrecisionTextAtlasRange() throws {
+    /// The range is the atlas's own, handed over with the style: an atlas
+    /// of another source has another range, so the shader states none.
+    func testShaderTakesTheAtlasRangeFromTheStyle() throws {
         let source = try textShaderSource()
 
-        XCTAssertFalse(source.contains("float2(8.0)"))
-        XCTAssertFalse(source.contains("const float distanceRange = 8.0"))
-        XCTAssertTrue(source.contains("const float distanceRange = 24.0"))
+        XCTAssertFalse(source.contains("const float distanceRange"))
+        XCTAssertTrue(source.contains("computeTextDistance(in, atlasTexture, style.distanceRange)"))
         XCTAssertTrue(source.contains("float2(distanceRange)"))
+    }
+
+    /// And the range the baked atlases were made with is what the style is
+    /// given for them.
+    func testTheBakedAtlasesStateTheirRange() throws {
+        let source = try BakedGlyphSource(bundle: XCTUnwrap(BakedTextResourceBundle.bundle()))
+
+        XCTAssertEqual(source.atlasGeometry(for: .bold).distanceRange, 24)
+        XCTAssertEqual(source.atlasGeometry(for: .thin).distanceRange, 24)
     }
 
     func testShaderUsesMtsdfAlphaForStrokeDistance() throws {

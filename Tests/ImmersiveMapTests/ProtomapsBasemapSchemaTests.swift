@@ -152,7 +152,8 @@ final class ProtomapsBasemapSchemaTests: XCTestCase {
                                         ["name": .string("北京市"), "name:zh-Hans": .string("北京"), "name:zh-Hant": .string("北京")],
                                         geometry: .point).label)
         XCTAssertEqual(place.namesByLanguage["zh"], "北京", "the map's language asks by the code before the dash")
-        XCTAssertEqual(place.namesByLanguage["zh-Hans"], "北京")
+        XCTAssertEqual(place.namesByLanguage["zh-hans"], "北京",
+                       "A code is filed in lower case, as the map's language states its own")
         let stated = try XCTUnwrap(facts(layer: "places",
                                          ["name:zh": .string("plain"), "name:zh-Hans": .string("simplified")],
                                          geometry: .point).label)

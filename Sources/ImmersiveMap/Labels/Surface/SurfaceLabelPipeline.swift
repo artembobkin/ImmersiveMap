@@ -63,6 +63,9 @@ struct SurfaceLabelDrawUniform {
     /// The share of the halo's width over which it fades out
     /// (`LabelTextStyle.haloSoftness`).
     var haloSoftness: Float
+    /// The width of the atlas's distance range, in texels
+    /// (`GlyphAtlasGeometry.distanceRange`).
+    var distanceRange: Float
 }
 
 /// How large a label painted on the map is on screen. The map's own scale

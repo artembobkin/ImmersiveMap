@@ -25,6 +25,7 @@ final class TileRenderStore: @unchecked Sendable {
         styleRuntime: MapStyleRuntime,
         metalDevice: MTLDevice,
         textLayout: TextLayout,
+        glyphAtlas: (any GlyphAtlas)? = nil,
         config: ImmersiveMapSettings,
         tileTraceRecorder: TileTraceRecorder,
         tileLoadingStatusReporter: TileLoadingStatusReporter?
@@ -55,7 +56,7 @@ final class TileRenderStore: @unchecked Sendable {
             treeMaximumPerTile: parseOptions.treeMaximumPerTile
         )
         let labelDecisions = TileLabelDecisions(style: styleRuntime.style,
-                                                glyphCoverage: textLayout.metrics.glyphCoverage,
+                                                glyphCoverage: textLayout.source.glyphCoverage,
                                                 language: config.labels.language,
                                                 fallbackPolicy: config.labels.fallbackPolicy)
         let tileParser = TileMvtParser(mapStyle: styleRuntime,
@@ -67,7 +68,7 @@ final class TileRenderStore: @unchecked Sendable {
                                                            textLabelsBuilder: textLabelsBuilder,
                                                            roadLabelsBuilder: roadLabelsBuilder,
                                                            surfaceLabelsBuilder: TileSurfaceLabelsBuilder(textLayout: textLayout))
-        self.metalTileFactory = MetalTileFactory(metalDevice: metalDevice)
+        self.metalTileFactory = MetalTileFactory(metalDevice: metalDevice, glyphAtlas: glyphAtlas)
         workingSet = TileWorkingSetStore(tileTraceRecorder: tileTraceRecorder)
         // The factory owns the MTLIO capability decision: the transport that
         // writes file entries is selected only when the queue that loads them

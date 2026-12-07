@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 @testable import ImmersiveMap
+@testable import ImmersiveMapBakedText
 import Mvt
 import XCTest
 
@@ -258,8 +259,8 @@ final class LabelScreenUnitTests: XCTestCase {
     /// The builder bakes through `TextLayout`, which reads the atlases'
     /// metrics from the resource bundle and needs no GPU.
     private func makeTextLabelsBuilder() throws -> TileTextLabelsBuilder {
-        let metrics = try GlyphAtlasMetrics(bundle: ImmersiveMapResourceBundle.bundle())
-        return TileTextLabelsBuilder(textLayout: TextLayout(metrics: metrics))
+        let source = try BakedGlyphSource(bundle: XCTUnwrap(BakedTextResourceBundle.bundle()))
+        return TileTextLabelsBuilder(textLayout: TextLayout(source: source))
     }
 
     private func labelSizePoints(builder: TileTextLabelsBuilder,

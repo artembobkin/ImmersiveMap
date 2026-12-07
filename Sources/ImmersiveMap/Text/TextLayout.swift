@@ -12,6 +12,16 @@ struct TextSize {
 struct TextMetrics {
     let size: TextSize
     let vertices: [LabelVertex]
+    /// The unit of its line each glyph quad belongs to
+    /// (`ShapedGlyph.unit`), one per six vertices. The quads of one unit
+    /// follow one another.
+    let glyphUnits: [Int32]
+
+    init(size: TextSize, vertices: [LabelVertex], glyphUnits: [Int32] = []) {
+        self.size = size
+        self.vertices = vertices
+        self.glyphUnits = glyphUnits
+    }
 }
 
 enum LabelTextAlignment {
@@ -34,24 +44,45 @@ struct LabelWrapOptions {
     }
 }
 
-struct TextVertex {
-    var position: SIMD4<Float> // x, y, z=0, w=1
-    var uv: SIMD2<Float>
+/// A vertex of a glyph's quad as the layout leaves it and as the atlas
+/// completes it. The layout knows a glyph's picture by its size alone, so
+/// it writes `uv` in texels from the picture's top left corner and names
+/// the glyph in `glyph`. Whoever draws the vertices has the atlas place
+/// the glyph and moves `uv` to the picture's place (`GlyphAtlasPlacement`),
+/// after which `uv` is in texels from the atlas's top left corner, which
+/// the fragment stages divide by the texture's size.
+protocol GlyphQuadVertex {
+    var uv: SIMD2<Float> { get set }
+    /// `GlyphKey.rawValue`.
+    var glyph: UInt32 { get set }
 }
 
-struct LabelVertex {
+struct TextVertex: GlyphQuadVertex {
+    var position: SIMD4<Float> // x, y, z=0, w=1
+    var uv: SIMD2<Float>
+    var glyph: UInt32 = 0
+}
+
+/// The vertex of the labels' draws: a glyph's (`GlyphQuadVertex`), an
+/// icon's or a route sign plate's. `glyph` lies in what was padding
+/// before `spriteUV`, so the stride is what it was, and no shader reads
+/// it.
+struct LabelVertex: GlyphQuadVertex {
     var position: SIMD2<Float>
     var uv: SIMD2<Float>
     var labelIndex: simd_int1
+    var glyph: UInt32
     var spriteUV: SIMD2<Float>
 
     init(position: SIMD2<Float>,
          uv: SIMD2<Float>,
          labelIndex: simd_int1,
+         glyph: UInt32 = 0,
          spriteUV: SIMD2<Float> = .zero) {
         self.position = position
         self.uv = uv
         self.labelIndex = labelIndex
+        self.glyph = glyph
         self.spriteUV = spriteUV
     }
 }
@@ -77,15 +108,18 @@ struct TextEntry {
 /// by are the labels' own (`LabelPipelines`).
 ///
 /// The layout of text: a string in, glyph quads and their size out,
-/// measured, wrapped and aligned by the atlases' metrics
-/// (`GlyphAtlasMetrics`). Arithmetic alone, with no GPU and no state that
+/// measured, wrapped and aligned from the glyphs a source sets the string
+/// as (`GlyphSource`). Arithmetic alone, with no GPU and no state that
 /// changes, so the tile parse calls it from its own threads.
 final class TextLayout: Sendable {
     // 7: glyph quads are baked in layout points rather than device pixels.
-    static let preparedTileTextRevisionValue: UInt32 = 7
+    // 8: a glyph's vertices name the glyph and carry its picture's size
+    // (`GlyphQuadVertex`), where they carried a place in a baked atlas.
+    static let preparedTileTextRevisionValue: UInt32 = 8
 
     private struct LabelLineLayout {
         let vertices: [LabelVertex]
+        let units: [Int32]
         let minX: Float
         let minY: Float
         let maxX: Float
@@ -105,14 +139,21 @@ final class TextLayout: Sendable {
         case forcedBreak
     }
 
-    let metrics: GlyphAtlasMetrics
+    let source: any GlyphSource
 
-    init(metrics: GlyphAtlasMetrics) {
-        self.metrics = metrics
+    init(source: any GlyphSource) {
+        self.source = source
     }
 
+    /// What tells the prepared tiles of this layout apart: the revision
+    /// of the layout itself and the source it sets text with
+    /// (`GlyphSource.preparedTileIdentity`), folded into one number.
     var preparedTileTextRevision: UInt32 {
-        Self.preparedTileTextRevisionValue
+        var hash: UInt32 = 2_166_136_261
+        for byte in "\(Self.preparedTileTextRevisionValue)/\(source.preparedTileIdentity)".utf8 {
+            hash = (hash ^ UInt32(byte)) &* 16_777_619
+        }
+        return hash
     }
 
     func collectMultiTextVertices(for entries: [TextEntry]) -> [TextVertex] {
@@ -181,6 +222,7 @@ final class TextLayout: Sendable {
         }
 
         return normalizedTextMetrics(vertices: layout.vertices,
+                                     units: layout.units,
                                      minX: layout.minX,
                                      minY: layout.minY,
                                      maxX: layout.maxX,
@@ -210,7 +252,7 @@ final class TextLayout: Sendable {
             return TextMetrics(size: TextSize(width: 0.0, height: 0.0), vertices: [])
         }
 
-        let lineAdvance = max(Float(metrics.atlasData(for: weight).metrics.lineHeight) * scale, scale)
+        let lineAdvance = max(source.lineMetrics(for: weight).lineHeight * scale, scale)
         var lineLayouts: [LabelLineLayout] = []
         lineLayouts.reserveCapacity(lines.count)
 
@@ -234,6 +276,10 @@ final class TextLayout: Sendable {
         let totalVertexCount = lineLayouts.reduce(0) { $0 + $1.vertices.count }
         var vertices: [LabelVertex] = []
         vertices.reserveCapacity(totalVertexCount)
+        // A unit is counted along its own line: the lines' units are told
+        // apart by where the line before them ended.
+        var units: [Int32] = []
+        var unitBase: Int32 = 0
         var minX = Float.greatestFiniteMagnitude
         var minY = Float.greatestFiniteMagnitude
         var maxX = -Float.greatestFiniteMagnitude
@@ -252,13 +298,12 @@ final class TextLayout: Sendable {
             }
             let offsetX = alignedOriginX - layout.minX
 
-            for vertex in layout.vertices {
-                let shiftedPosition = SIMD2<Float>(vertex.position.x + offsetX,
-                                                   vertex.position.y)
-                vertices.append(LabelVertex(position: shiftedPosition,
-                                            uv: vertex.uv,
-                                            labelIndex: vertex.labelIndex))
+            for var vertex in layout.vertices {
+                vertex.position.x += offsetX
+                vertices.append(vertex)
             }
+            units.append(contentsOf: layout.units.map { $0 + unitBase })
+            unitBase += (layout.units.max() ?? -1) + 1
 
             let shiftedMinX = layout.minX + offsetX
             let shiftedMaxX = layout.maxX + offsetX
@@ -269,6 +314,7 @@ final class TextLayout: Sendable {
         }
 
         return normalizedTextMetrics(vertices: vertices,
+                                     units: units,
                                      minX: minX,
                                      minY: minY,
                                      maxX: maxX,
@@ -282,59 +328,41 @@ final class TextLayout: Sendable {
                                 baselineY: Float,
                                 weight: LabelFontWeight,
                                 letterSpacing: Float) -> LabelLineLayout? {
+        var glyphs: [ShapedGlyph] = []
+        source.shape(text, weight: weight, letterSpacing: letterSpacing, into: &glyphs)
         var vertices: [LabelVertex] = []
-        var currentX: Float = 0.0
-        let atlasData = metrics.atlasData(for: weight)
-        let glyphLookup = metrics.glyphLookup(for: weight)
+        var units: [Int32] = []
         var minX = Float.greatestFiniteMagnitude
         var minY = Float.greatestFiniteMagnitude
         var maxX = -Float.greatestFiniteMagnitude
         var maxY = -Float.greatestFiniteMagnitude
-        vertices.reserveCapacity(text.unicodeScalars.count * 6)
+        vertices.reserveCapacity(glyphs.count * 6)
+        units.reserveCapacity(glyphs.count)
 
-        for char in text.unicodeScalars {
-            if char == "\n" {
-                continue
-            }
-            guard let glyph = glyphLookup[char.value] else {
-                currentX += Float(atlasData.metrics.emSize) * scale * 0.25 + letterSpacing * scale
+        for glyph in glyphs {
+            guard let picture = glyph.picture else {
                 continue
             }
 
-            guard let atlasBounds = glyph.atlasBounds else {
-                currentX += Float(glyph.advance) * scale + letterSpacing * scale
-                continue
+            let left = (glyph.position.x + picture.plane.x) * scale
+            let bottom = baselineY + (glyph.position.y + picture.plane.y) * scale
+            let right = left + (picture.plane.z - picture.plane.x) * scale
+            let top = bottom + (picture.plane.w - picture.plane.y) * scale
+            // The picture's corners in its own texels, rows from the top.
+            let size = picture.texels
+            let key = glyph.key.rawValue
+            func vertex(_ x: Float, _ y: Float, _ u: Float, _ v: Float) -> LabelVertex {
+                LabelVertex(position: SIMD2<Float>(x, y), uv: SIMD2<Float>(u, v), labelIndex: labelIndex, glyph: key)
             }
 
-            let planeLeft = Float(glyph.planeBounds?.left ?? 0)
-            let planeBottom = Float(glyph.planeBounds?.bottom ?? 0)
-            let planeRight = Float(glyph.planeBounds?.right ?? CGFloat(planeLeft))
-            let planeTop = Float(glyph.planeBounds?.top ?? CGFloat(planeBottom))
+            vertices.append(vertex(left, bottom, 0, size.y))
+            vertices.append(vertex(right, bottom, size.x, size.y))
+            vertices.append(vertex(left, top, 0, 0))
+            vertices.append(vertex(right, bottom, size.x, size.y))
+            vertices.append(vertex(right, top, size.x, 0))
+            vertices.append(vertex(left, top, 0, 0))
+            units.append(glyph.unit)
 
-            let glyphWidth = planeRight - planeLeft
-            let glyphHeight = planeTop - planeBottom
-
-            let left = currentX + planeLeft * scale
-            let bottom = baselineY + planeBottom * scale
-            let right = left + glyphWidth * scale
-            let top = bottom + glyphHeight * scale
-
-            let atlasLeft = Float(atlasBounds.left) / Float(atlasData.atlas.width)
-            let atlasBottom = 1.0 - Float(atlasBounds.bottom) / Float(atlasData.atlas.height)
-            let atlasRight = Float(atlasBounds.right) / Float(atlasData.atlas.width)
-            let atlasTop = 1.0 - Float(atlasBounds.top) / Float(atlasData.atlas.height)
-
-            let quadVertices = [
-                LabelVertex(position: SIMD2<Float>(left, bottom), uv: SIMD2<Float>(atlasLeft, atlasBottom), labelIndex: labelIndex),
-                LabelVertex(position: SIMD2<Float>(right, bottom), uv: SIMD2<Float>(atlasRight, atlasBottom), labelIndex: labelIndex),
-                LabelVertex(position: SIMD2<Float>(left, top), uv: SIMD2<Float>(atlasLeft, atlasTop), labelIndex: labelIndex),
-                LabelVertex(position: SIMD2<Float>(right, bottom), uv: SIMD2<Float>(atlasRight, atlasBottom), labelIndex: labelIndex),
-                LabelVertex(position: SIMD2<Float>(right, top), uv: SIMD2<Float>(atlasRight, atlasTop), labelIndex: labelIndex),
-                LabelVertex(position: SIMD2<Float>(left, top), uv: SIMD2<Float>(atlasLeft, atlasTop), labelIndex: labelIndex)
-            ]
-
-            vertices.append(contentsOf: quadVertices)
-            currentX += Float(glyph.advance) * scale + letterSpacing * scale
             minX = min(minX, left)
             minY = min(minY, bottom)
             maxX = max(maxX, right)
@@ -347,6 +375,7 @@ final class TextLayout: Sendable {
         }
 
         return LabelLineLayout(vertices: vertices,
+                               units: units,
                                minX: minX,
                                minY: minY,
                                maxX: maxX,
@@ -354,6 +383,7 @@ final class TextLayout: Sendable {
     }
 
     private func normalizedTextMetrics(vertices: [LabelVertex],
+                                       units: [Int32],
                                        minX: Float,
                                        minY: Float,
                                        maxX: Float,
@@ -376,7 +406,9 @@ final class TextLayout: Sendable {
             }
         }
 
-        return TextMetrics(size: TextSize(width: width, height: height), vertices: shiftedVertices)
+        return TextMetrics(size: TextSize(width: width, height: height),
+                           vertices: shiftedVertices,
+                           glyphUnits: units)
     }
 
     private func wrappedLines(for text: String,
@@ -480,34 +512,16 @@ final class TextLayout: Sendable {
                                    scale: Float,
                                    weight: LabelFontWeight,
                                    letterSpacing: Float) -> (minX: Float, maxX: Float)? {
-        var currentX: Float = 0.0
-        let atlasData = metrics.atlasData(for: weight)
-        let glyphLookup = metrics.glyphLookup(for: weight)
+        var glyphs: [ShapedGlyph] = []
+        source.shape(text, weight: weight, letterSpacing: letterSpacing, into: &glyphs)
         var minX = Float.greatestFiniteMagnitude
         var maxX = -Float.greatestFiniteMagnitude
 
-        for char in text.unicodeScalars {
-            if char == "\n" {
-                continue
+        for glyph in glyphs {
+            if let picture = glyph.picture {
+                minX = min(minX, (glyph.position.x + picture.plane.x) * scale)
+                maxX = max(maxX, (glyph.position.x + picture.plane.z) * scale)
             }
-            guard let glyph = glyphLookup[char.value] else {
-                currentX += Float(atlasData.metrics.emSize) * scale * 0.25 + letterSpacing * scale
-                continue
-            }
-
-            guard glyph.atlasBounds != nil else {
-                currentX += Float(glyph.advance) * scale + letterSpacing * scale
-                continue
-            }
-
-            let planeLeft = Float(glyph.planeBounds?.left ?? 0)
-            let planeRight = Float(glyph.planeBounds?.right ?? CGFloat(planeLeft))
-            let left = currentX + planeLeft * scale
-            let right = currentX + planeRight * scale
-
-            minX = min(minX, left)
-            maxX = max(maxX, right)
-            currentX += Float(glyph.advance) * scale + letterSpacing * scale
         }
 
         guard minX.isFinite, maxX.isFinite else {
@@ -521,8 +535,16 @@ final class TextLayout: Sendable {
         var segments: [LabelWrapSegment] = []
         segments.reserveCapacity(text.count)
         var current = ""
+        // Where the source lets a line break besides the spaces and the
+        // hyphens: between the characters of a script written without
+        // spaces.
+        let extraBreaks = Set(source.extraLineBreaks(in: text))
 
-        for scalar in text.unicodeScalars {
+        for (offset, scalar) in text.unicodeScalars.enumerated() {
+            if extraBreaks.contains(offset), current.isEmpty == false {
+                segments.append(.text(current))
+                current.removeAll(keepingCapacity: true)
+            }
             if scalar == "\n" {
                 if current.isEmpty == false {
                     segments.append(.text(current))
@@ -571,54 +593,32 @@ final class TextLayout: Sendable {
                                      for text: String,
                                      at position: SIMD2<Float>,
                                      scale: Float) {
-        var currentX: Float = position.x
+        var glyphs: [ShapedGlyph] = []
+        source.shape(text, weight: .bold, letterSpacing: 0, into: &glyphs)
         let y = position.y  // Baseline at position.y
-        let atlasData = metrics.bold
-        let glyphLookup = metrics.boldGlyphLookup
-        vertices.reserveCapacity(vertices.count + (text.unicodeScalars.count * 6))
+        vertices.reserveCapacity(vertices.count + glyphs.count * 6)
 
-        for char in text.unicodeScalars {
-            guard let glyph = glyphLookup[char.value] else {
-                currentX += Float(atlasData.metrics.emSize) * scale * 0.25
+        for glyph in glyphs {
+            guard let picture = glyph.picture else {
                 continue
             }
 
-            guard let atlasBounds = glyph.atlasBounds else {
-                currentX += Float(glyph.advance) * scale
-                continue
+            let left = position.x + (glyph.position.x + picture.plane.x) * scale
+            let bottom = y + (glyph.position.y + picture.plane.y) * scale
+            let right = left + (picture.plane.z - picture.plane.x) * scale
+            let top = bottom + (picture.plane.w - picture.plane.y) * scale
+            let size = picture.texels
+            let key = glyph.key.rawValue
+            func vertex(_ x: Float, _ y: Float, _ u: Float, _ v: Float) -> TextVertex {
+                TextVertex(position: SIMD4<Float>(x, y, 0, 1), uv: SIMD2<Float>(u, v), glyph: key)
             }
 
-            let planeLeft = Float(glyph.planeBounds?.left ?? 0)
-            let planeBottom = Float(glyph.planeBounds?.bottom ?? 0)
-            let planeRight = Float(glyph.planeBounds?.right ?? CGFloat(planeLeft))
-            let planeTop = Float(glyph.planeBounds?.top ?? CGFloat(planeBottom))
-
-            let glyphWidth = planeRight - planeLeft
-            let glyphHeight = planeTop - planeBottom
-
-            let left = currentX + planeLeft * scale
-            let bottom = y + planeBottom * scale
-            let right = left + glyphWidth * scale
-            let top = bottom + glyphHeight * scale
-
-            let atlasLeft = Float(atlasBounds.left) / Float(atlasData.atlas.width)
-            let atlasBottom = 1.0 - Float(atlasBounds.bottom) / Float(atlasData.atlas.height)
-            let atlasRight = Float(atlasBounds.right) / Float(atlasData.atlas.width)
-            let atlasTop = 1.0 - Float(atlasBounds.top) / Float(atlasData.atlas.height)
-
-            vertices.append(TextVertex(position: SIMD4<Float>(left, bottom, 0, 1),
-                                       uv: SIMD2<Float>(atlasLeft, atlasBottom)))
-            vertices.append(TextVertex(position: SIMD4<Float>(right, bottom, 0, 1),
-                                       uv: SIMD2<Float>(atlasRight, atlasBottom)))
-            vertices.append(TextVertex(position: SIMD4<Float>(left, top, 0, 1),
-                                       uv: SIMD2<Float>(atlasLeft, atlasTop)))
-            vertices.append(TextVertex(position: SIMD4<Float>(right, bottom, 0, 1),
-                                       uv: SIMD2<Float>(atlasRight, atlasBottom)))
-            vertices.append(TextVertex(position: SIMD4<Float>(right, top, 0, 1),
-                                       uv: SIMD2<Float>(atlasRight, atlasTop)))
-            vertices.append(TextVertex(position: SIMD4<Float>(left, top, 0, 1),
-                                       uv: SIMD2<Float>(atlasLeft, atlasTop)))
-            currentX += Float(glyph.advance) * scale
+            vertices.append(vertex(left, bottom, 0, size.y))
+            vertices.append(vertex(right, bottom, size.x, size.y))
+            vertices.append(vertex(left, top, 0, 0))
+            vertices.append(vertex(right, bottom, size.x, size.y))
+            vertices.append(vertex(right, top, size.x, 0))
+            vertices.append(vertex(left, top, 0, 0))
         }
     }
 

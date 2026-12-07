@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 @testable import ImmersiveMap
+@testable import ImmersiveMapBakedText
 import XCTest
 
 final class VectorTileLabelGlyphCoverageTests: XCTestCase {
@@ -77,7 +78,7 @@ final class VectorTileLabelGlyphCoverageTests: XCTestCase {
     }
 
     private static func loadBundledAtlas(named name: String) throws -> AtlasData {
-        let url = try XCTUnwrap(ImmersiveMapResourceBundle.bundle().url(forResource: name, withExtension: "json"))
+        let url = try XCTUnwrap(BakedTextResourceBundle.bundle()?.url(forResource: name, withExtension: "json"))
         let data = try Data(contentsOf: url)
         return try JSONDecoder().decode(AtlasData.self, from: data)
     }

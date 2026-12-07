@@ -58,14 +58,12 @@ final class TileRoadLabelsBuilder {
             if labelStyle == nil {
                 labelStyle = roadLabel.textStyle
             }
-            // All road glyphs of a tile are drawn in one draw call with a single
-            // bound atlas texture - chosen by `labelStyle.weight` (the style of
-            // the first label). Each label's geometry is built with that same weight:
-            // bold and thin atlases have different UVs for the same codepoint, so a
-            // glyph built against the other atlas would sample the wrong region = garbage
-            // (the same class of bug that was fixed for base labels). `sizePoints` stays
-            // per-label though - scale varies safely, it is baked into the geometry
-            // together with its anchor extents.
+            // All road glyphs of a tile are drawn in one draw call with one
+            // atlas texture bound, the one of `labelStyle.weight` (the style
+            // of the first label), and a source may keep each weight in a
+            // texture of its own (`GlyphAtlas.texture(for:)`). So every
+            // label's geometry is built with that same weight. `sizePoints`
+            // stays per label: it is baked into the geometry.
             let atlasWeight = labelStyle?.weight ?? roadLabel.textStyle.weight
             assert(roadLabel.textStyle.weight == atlasWeight,
                    "Road labels in one tile must share a font weight: the tile binds a single atlas texture per draw.")
@@ -76,25 +74,27 @@ final class TileRoadLabelsBuilder {
                                                                 weight: atlasWeight)
             roadLabelSizes.append(SIMD2<Float>(textMetrics.size.width, textMetrics.size.height))
 
+            // What the road is lined with is the units of the name, not
+            // its glyph quads: a letter with its marks, or a whole word of
+            // a script that joins its letters, is placed and turned as
+            // one piece (`ShapedGlyph.unit`). A unit's bounds are those of
+            // its quads together.
             let glyphStart = roadLabelGlyphBounds.count
-            let glyphCount = textMetrics.vertices.count / 6
-            if glyphCount > 0 {
-                roadLabelGlyphBounds.reserveCapacity(glyphStart + glyphCount)
-                for glyphIndex in 0..<glyphCount {
-                    let glyphVertexStart = glyphIndex * 6
-                    let glyphVertices = textMetrics.vertices[glyphVertexStart..<(glyphVertexStart + 6)]
-                    var minX = Float.greatestFiniteMagnitude
-                    var maxX = -Float.greatestFiniteMagnitude
-                    var minY = Float.greatestFiniteMagnitude
-                    var maxY = -Float.greatestFiniteMagnitude
-                    for vertex in glyphVertices {
-                        minX = min(minX, vertex.position.x)
-                        maxX = max(maxX, vertex.position.x)
-                        minY = min(minY, vertex.position.y)
-                        maxY = max(maxY, vertex.position.y)
-                    }
-                    roadLabelGlyphBounds.append(SIMD4<Float>(minX, maxX, minY, maxY))
+            let unitVertexRanges = Self.unitVertexRanges(of: textMetrics)
+            let glyphCount = unitVertexRanges.count
+            roadLabelGlyphBounds.reserveCapacity(glyphStart + glyphCount)
+            for vertexRange in unitVertexRanges {
+                var minX = Float.greatestFiniteMagnitude
+                var maxX = -Float.greatestFiniteMagnitude
+                var minY = Float.greatestFiniteMagnitude
+                var maxY = -Float.greatestFiniteMagnitude
+                for vertex in textMetrics.vertices[vertexRange] {
+                    minX = min(minX, vertex.position.x)
+                    maxX = max(maxX, vertex.position.x)
+                    minY = min(minY, vertex.position.y)
+                    maxY = max(maxY, vertex.position.y)
                 }
+                roadLabelGlyphBounds.append(SIMD4<Float>(minX, maxX, minY, maxY))
             }
             roadLabelGlyphBoundRanges.append(LabelGlyphRange(start: glyphStart, count: glyphCount))
 
@@ -111,10 +111,8 @@ final class TileRoadLabelsBuilder {
                     roadLabelAnchors.append(anchor)
                     anchorCount += 1
                     let glyphOffset = tileGlyphIndex
-                    for glyphIndex in 0..<glyphCount {
-                        let glyphVertexStart = glyphIndex * 6
-                        let glyphVertices = textMetrics.vertices[glyphVertexStart..<(glyphVertexStart + 6)]
-                        for vertex in glyphVertices {
+                    for (glyphIndex, vertexRange) in unitVertexRanges.enumerated() {
+                        for vertex in textMetrics.vertices[vertexRange] {
                             var updated = vertex
                             updated.labelIndex = simd_int1(glyphOffset + glyphIndex)
                             roadLabelVertices.append(updated)
@@ -136,6 +134,25 @@ final class TileRoadLabelsBuilder {
                                           sizes: roadLabelSizes,
                                           anchorRanges: roadLabelAnchorRanges,
                                           anchors: roadLabelAnchors)
+    }
+
+    /// The vertices of each unit of a line the layout set, in the order
+    /// of the line: the runs of quads that share a unit.
+    static func unitVertexRanges(of metrics: TextMetrics) -> [Range<Int>] {
+        let quadCount = metrics.vertices.count / 6
+        var ranges: [Range<Int>] = []
+        var start = 0
+        for quad in 0..<quadCount {
+            let isLast = quad + 1 == quadCount
+            let endsUnit = isLast
+                || quad + 1 >= metrics.glyphUnits.count
+                || metrics.glyphUnits[quad + 1] != metrics.glyphUnits[quad]
+            if endsUnit {
+                ranges.append(start * 6..<(quad + 1) * 6)
+                start = quad + 1
+            }
+        }
+        return ranges
     }
 
     private func mergeRoadTextLabels(_ roadTextLabels: [ParsedRoadTextLabel]) -> [MergedRoadTextLabel] {

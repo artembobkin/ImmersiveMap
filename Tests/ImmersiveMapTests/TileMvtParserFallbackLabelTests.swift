@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 @testable import ImmersiveMap
+@testable import ImmersiveMapBakedText
 import Mvt
 #if canImport(MvtTestSupport)
 import MvtTestSupport
@@ -268,15 +269,7 @@ final class TileMvtParserFallbackLabelTests: XCTestCase {
     }
 
     private static func bundledGlyphCoverage() throws -> VectorTileLabelGlyphCoverage {
-        let boldAtlas = try loadBundledAtlas(named: "atlas")
-        let thinAtlas = try loadBundledAtlas(named: "atlas_thin")
-        return VectorTileLabelGlyphCoverage(atlasData: boldAtlas, thinAtlasData: thinAtlas)
-    }
-
-    private static func loadBundledAtlas(named name: String) throws -> AtlasData {
-        let url = try XCTUnwrap(ImmersiveMapResourceBundle.bundle().url(forResource: name, withExtension: "json"))
-        let data = try Data(contentsOf: url)
-        return try JSONDecoder().decode(AtlasData.self, from: data)
+        try BakedGlyphSource(bundle: XCTUnwrap(BakedTextResourceBundle.bundle())).glyphCoverage
     }
 
     private func makeTileWithAtlanticOceanLabel(name: String = "Atlantic Ocean",

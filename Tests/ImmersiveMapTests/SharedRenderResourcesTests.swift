@@ -5,6 +5,7 @@ import Metal
 import QuartzCore
 import XCTest
 @testable import ImmersiveMap
+import ImmersiveMapBakedText
 
 /// The point of `SharedRenderResources` is that a second renderer pays nothing
 /// for immutable GPU state: these tests pin the object identity of the shared
@@ -28,8 +29,12 @@ final class SharedRenderResourcesTests: XCTestCase {
         // The renderers read one set, so what it holds is the very same
         // objects for both.
         XCTAssertTrue(first.shared === second.shared)
-        XCTAssertTrue(first.shared.get(TextAtlas.self) === second.shared.get(TextAtlas.self),
+        let atlases = first.shared.get(TextAtlasLibrary.self)
+        XCTAssertTrue(atlases === second.shared.get(TextAtlasLibrary.self))
+        XCTAssertTrue(atlases.atlas(for: .system) === atlases.atlas(for: .system),
                       "Text atlases and glyph tables must not be rebuilt per view")
+        XCTAssertFalse(atlases.atlas(for: .system) === atlases.atlas(for: .baked),
+                       "Each source of glyphs has an atlas of its own")
         XCTAssertTrue(first.shared.get(PoiSpriteAtlas.self) === second.shared.get(PoiSpriteAtlas.self))
         XCTAssertTrue(first.shared.get(FlatGroundSharedResources.self).pipeline
                       === second.shared.get(FlatGroundSharedResources.self).pipeline)

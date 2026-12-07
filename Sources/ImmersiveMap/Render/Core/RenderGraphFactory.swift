@@ -11,7 +11,7 @@ enum RenderGraphFactory {
     /// The heaviest sets go first, so they overlap the whole batch.
     static var sharedResourceTypes: [any SharedGPUResources.Type] {
         [
-            TextAtlas.self,
+            TextAtlasLibrary.self,
             LabelPipelines.self,
             TextPipeline.self,
             PinsRenderer.SharedResources.self,
@@ -58,7 +58,7 @@ enum RenderGraphFactory {
         let sceneModels = shared.get(SceneModelSharedResources.self)
         let placement = shared.get(PlacementStencilSharedResources.self)
         let horizon = shared.get(HorizonSharedResources.self)
-        let textAtlas = shared.get(TextAtlas.self)
+        let textAtlas = shared.get(TextAtlasLibrary.self).atlas(for: settings.labels.glyphs)
         let labelPipelines = shared.get(LabelPipelines.self)
         let tileWorkingSetSubsystem = TileWorkingSetSubsystem(tileRenderStore: context.tileRenderStore,
                                                               tileTraceRecorder: context.tileTraceRecorder,

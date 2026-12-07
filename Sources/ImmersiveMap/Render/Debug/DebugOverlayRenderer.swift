@@ -375,8 +375,12 @@ final class DebugOverlayRenderer {
         textAtlas.layout.collectMultiTextVertices(into: &textVerticesScratch, for: entries)
         textVerticesScratch.append(contentsOf: projectedVertices)
         guard textVerticesScratch.isEmpty == false else { return }
+        // The one place the overlay's glyphs meet the atlas: the lines set
+        // here and the ones projected onto the tiles alike.
+        textAtlas.place(&textVerticesScratch)
 
         var textStyle = style ?? TextStyleUniform(textColor: settings.textColor)
+        textStyle.distanceRange = textAtlas.layout.source.atlasGeometry(for: .bold).distanceRange
         var matrix = screenMatrix
         renderEncoder.setRenderPipelineState(textPipeline.pipelineState)
         setTileTextVertices(renderEncoder: renderEncoder,
@@ -384,7 +388,7 @@ final class DebugOverlayRenderer {
                             frameSlotIndex: frameSlotIndex,
                             frameIndex: frameIndex)
         renderEncoder.setVertexBytes(&matrix, length: MemoryLayout<matrix_float4x4>.stride, index: 1)
-        renderEncoder.setFragmentTexture(textAtlas.texture, index: 0)
+        renderEncoder.setFragmentTexture(textAtlas.texture(for: .bold), index: 0)
         renderEncoder.setFragmentBytes(&textStyle, length: MemoryLayout<TextStyleUniform>.stride, index: 0)
         renderEncoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: textVerticesScratch.count)
     }
@@ -494,7 +498,7 @@ final class DebugOverlayRenderer {
     }
 
     private func makeLineAdvance(textAtlas: TextAtlas, scale: Float) -> Float {
-        let atlasLineHeight = Float(textAtlas.metrics.bold.metrics.lineHeight)
+        let atlasLineHeight = textAtlas.layout.source.lineMetrics(for: .bold).lineHeight
         return max((atlasLineHeight * scale) + 4.0, scale + 4.0)
     }
 
@@ -1256,7 +1260,8 @@ final class DebugOverlayRenderer {
                                                                           point.position.y,
                                                                           0.0,
                                                                           1.0),
-                                                   uv: metricsVertices[triangleStart + offset].uv))
+                                                   uv: metricsVertices[triangleStart + offset].uv,
+                                                   glyph: metricsVertices[triangleStart + offset].glyph))
                     }
                 }
                 triangleStart += 3

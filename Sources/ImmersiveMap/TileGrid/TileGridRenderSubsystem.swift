@@ -51,8 +51,11 @@ final class TileGridRenderSubsystem: RenderSubsystem, RenderPassAvailabilityProv
         self.pipeline = pipeline
         self.textAtlas = textAtlas
         self.depthDisabledState = depthDisabledState
-        labels = TileGridLabels { [textLayout = textAtlas.layout] text in
-            textLayout.collectLabelVertices(for: text, labelIndex: 0, scale: 1)
+        labels = TileGridLabels { [textAtlas] text in
+            let metrics = textAtlas.layout.collectLabelVertices(for: text, labelIndex: 0, scale: 1)
+            var vertices = metrics.vertices
+            textAtlas.place(&vertices)
+            return TextMetrics(size: metrics.size, vertices: vertices)
         }
         tileBuffers = FrameSlottedDynamicMetalBuffer(metalDevice: metalDevice,
                                                      slotsCount: InFlightFramePool.inFlightFramesCount,
@@ -104,7 +107,7 @@ final class TileGridRenderSubsystem: RenderSubsystem, RenderPassAvailabilityProv
                                    content: content,
                                    minimumTilePx: settings.labelMinimumTileScreenPoints * pixelsPerPoint)
         }
-        let atlas = textAtlas.metrics.bold.atlas
+        let atlas = textAtlas.layout.source.atlasGeometry(for: .bold)
         frameUniform = TileGridFrameUniform(lineColor: settings.lineColor,
                                             selectedFillColor: settings.selectedFillColor,
                                             labelColor: settings.labelColor,
@@ -112,8 +115,8 @@ final class TileGridRenderSubsystem: RenderSubsystem, RenderPassAvailabilityProv
                                             halfLineWidthPx: settings.lineWidthPoints * pixelsPerPoint * 0.5,
                                             minimumTilePx: settings.minimumTileScreenPoints * pixelsPerPoint,
                                             depth: TileGridDepth.depth,
-                                            atlasDistanceRange: Float(atlas.distanceRange),
-                                            atlasEmTexels: Float(atlas.size),
+                                            atlasDistanceRange: atlas.distanceRange,
+                                            atlasEmTexels: atlas.emTexels,
                                             haloWidthPx: settings.labelHaloWidthPoints * pixelsPerPoint,
                                             haloPass: 0)
     }
@@ -224,7 +227,7 @@ final class TileGridRenderSubsystem: RenderSubsystem, RenderPassAvailabilityProv
             encoder.setRenderPipelineState(states.glyph)
             encoder.setVertexBuffer(glyphBuffers.buffer(for: slot), offset: 0, index: 0)
             encoder.setVertexBuffer(tileBuffer, offset: 0, index: 3)
-            encoder.setFragmentTexture(textAtlas.texture, index: 0)
+            encoder.setFragmentTexture(textAtlas.texture(for: .bold), index: 0)
             for haloPass in [true, false] where haloPass == false || frame.haloWidthPx > 0 {
                 frame.haloPass = haloPass ? 1 : 0
                 encoder.setFragmentBytes(&frame, length: MemoryLayout<TileGridFrameUniform>.stride, index: 0)

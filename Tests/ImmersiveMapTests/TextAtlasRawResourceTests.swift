@@ -3,6 +3,7 @@
 
 import CryptoKit
 @testable import ImmersiveMap
+@testable import ImmersiveMapBakedText
 import Metal
 import XCTest
 
@@ -14,8 +15,8 @@ final class TextAtlasRawResourceTests: XCTestCase {
 
     func testEveryAtlasShipsItsPixelsRawAtTheSizeTheMetricsDescribe() throws {
         for name in atlasNames {
-            let jsonURL = try XCTUnwrap(ImmersiveMapResourceBundle.bundle().url(forResource: name, withExtension: "json"), "\(name).json ships")
-            let pixelsURL = try XCTUnwrap(ImmersiveMapResourceBundle.bundle().url(forResource: name, withExtension: "bgra"), "\(name).bgra ships")
+            let jsonURL = try XCTUnwrap(BakedTextResourceBundle.bundle()?.url(forResource: name, withExtension: "json"), "\(name).json ships")
+            let pixelsURL = try XCTUnwrap(BakedTextResourceBundle.bundle()?.url(forResource: name, withExtension: "bgra"), "\(name).bgra ships")
             let atlas = try JSONDecoder().decode(AtlasData.self, from: Data(contentsOf: jsonURL)).atlas
             let size = try XCTUnwrap(FileManager.default.attributesOfItem(atPath: pixelsURL.path)[.size] as? Int)
             XCTAssertEqual(size, atlas.width * atlas.height * 4,
@@ -41,8 +42,8 @@ final class TextAtlasRawResourceTests: XCTestCase {
         ]
         for name in atlasNames {
             let digests = try XCTUnwrap(recorded[name])
-            let jsonURL = try XCTUnwrap(ImmersiveMapResourceBundle.bundle().url(forResource: name, withExtension: "json"), "\(name).json ships")
-            let pixelsURL = try XCTUnwrap(ImmersiveMapResourceBundle.bundle().url(forResource: name, withExtension: "bgra"), "\(name).bgra ships")
+            let jsonURL = try XCTUnwrap(BakedTextResourceBundle.bundle()?.url(forResource: name, withExtension: "json"), "\(name).json ships")
+            let pixelsURL = try XCTUnwrap(BakedTextResourceBundle.bundle()?.url(forResource: name, withExtension: "bgra"), "\(name).bgra ships")
 
             XCTAssertEqual(Self.hexDigest(of: try Data(contentsOf: jsonURL)), digests.metrics,
                            "\(name).json is the core's file")
@@ -66,11 +67,12 @@ final class TextAtlasRawResourceTests: XCTestCase {
 
     func testTheAtlasUploadsTheFileByteForByte() throws {
         let device = try MetalTestEnvironment.requireDevice(needsReadback: true)
-        let atlas = try TextAtlas(device: device, resourceBundle: ImmersiveMapResourceBundle.bundle())
-        let pixelsURL = try XCTUnwrap(ImmersiveMapResourceBundle.bundle().url(forResource: "atlas", withExtension: "bgra"))
+        let bundle = try XCTUnwrap(BakedTextResourceBundle.bundle())
+        let atlas = BakedGlyphAtlas(device: device, source: BakedGlyphSource(bundle: bundle), bundle: bundle)
+        let pixelsURL = try XCTUnwrap(bundle.url(forResource: "atlas", withExtension: "bgra"))
         let file = try Data(contentsOf: pixelsURL)
 
-        let texture = atlas.texture
+        let texture = atlas.texture(for: .bold)
         XCTAssertEqual(texture.pixelFormat, .bgra8Unorm)
         XCTAssertEqual(texture.storageMode, .private, "The atlas keeps no CPU copy")
         XCTAssertEqual(file.count, texture.width * texture.height * 4)

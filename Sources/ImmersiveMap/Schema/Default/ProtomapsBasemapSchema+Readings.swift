@@ -149,9 +149,10 @@ extension ProtomapsBasemapSchema {
     /// names in a language: `name2`, `name3` and `script*` split a mixed
     /// local name by writing system, and `pgf:name:xx` is a pre-shaped
     /// glyph string for a script the engine does not draw that way. A
-    /// regional code (`zh-Hans`) is also filed under its language (`zh`)
-    /// where that is free, since the map's language asks by the code before
-    /// the dash. Nil for a feature that carries no name at all.
+    /// regional code (`zh-Hans`) is filed under itself in lower case and
+    /// also under its language (`zh`) where that is free, since the map's
+    /// language asks by its whole code and then by the code before the
+    /// dash. Nil for a feature that carries no name at all.
     func names(_ properties: ImmersiveMapFeatureProperties) -> ImmersiveMapLabelFacts? {
         var name: String?
         var namesByLanguage: [String: String] = [:]
@@ -163,7 +164,9 @@ extension ProtomapsBasemapSchema {
             if key.count == 4 {
                 name = text
             } else if key.hasPrefix("name:") {
-                let code = String(key.dropFirst(5))
+                // In lower case, as the map's language states its code
+                // (`LabelLanguage.code`): the basemap writes `zh-Hans`.
+                let code = key.dropFirst(5).lowercased()
                 guard code.isEmpty == false else { continue }
                 namesByLanguage[code] = text
                 if let dash = code.firstIndex(of: "-") {

@@ -8,7 +8,7 @@ Usage:
 
 Takes the text atlases from a checkout of ImmersiveMapCore, where they are
 baked (crates/map-assets/labels), and writes them into
-Sources/ImmersiveMap/Text/Resources:
+Sources/ImmersiveMapBakedText/Resources:
 
   atlas.json, atlas_thin.json   the glyph metrics, copied as they are
   atlas.bgra, atlas_thin.bgra   the pixels of atlas.webp and atlas_thin.webp
@@ -39,7 +39,7 @@ fi
 
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 repo_root="$(cd "$script_dir/../.." && pwd -P)"
-output_dir="$repo_root/Sources/ImmersiveMap/Text/Resources"
+output_dir="$repo_root/Sources/ImmersiveMapBakedText/Resources"
 labels_dir="$1/crates/map-assets/labels"
 
 [[ -d "$labels_dir" ]] || fail "no crates/map-assets/labels in $1"

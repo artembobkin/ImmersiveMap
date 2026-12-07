@@ -1478,10 +1478,26 @@ public extension ImmersiveMapView {
     /// renderer: set it once, not from a control.
     ///
     /// Both are on by default.
+    ///
+    /// `glyphs` is where the letters come from. By default the system's
+    /// fonts draw them (`.system`), in every script the system has a font
+    /// for. A map that wants the same letters on every system, of an
+    /// atlas shipped with the app, links `ImmersiveMapBakedText` and
+    /// names its source, which holds Latin and Cyrillic alone:
+    ///
+    /// ```swift
+    /// import ImmersiveMapBakedText
+    ///
+    /// ImmersiveMapView()
+    ///     .labels(glyphs: .baked)
+    /// ```
+    ///
+    /// The glyphs are baked into the prepared tiles like `isPrepared`.
     func labels(isEnabled: Bool? = nil,
-                isPrepared: Bool? = nil) -> ImmersiveMapView {
+                isPrepared: Bool? = nil,
+                glyphs: ImmersiveMapTextGlyphs? = nil) -> ImmersiveMapView {
         var view = self
-        view.settings = view.settings.labels(isEnabled: isEnabled, isPrepared: isPrepared)
+        view.settings = view.settings.labels(isEnabled: isEnabled, isPrepared: isPrepared, glyphs: glyphs)
         return view
     }
 

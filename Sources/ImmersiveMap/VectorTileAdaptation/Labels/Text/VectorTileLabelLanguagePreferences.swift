@@ -60,12 +60,18 @@ struct VectorTileLabelLanguagePreferences: Equatable {
         if settingsLanguage == .english {
             fallbackChain = [english] + internationalNative
         } else {
-            let preferred = Candidate(languageCode: settingsLanguage.nameFieldSuffix, kind: .preferred)
+            // The code whole before its language part: `zh-hant` asks for
+            // the traditional characters, and `zh` alone is whichever
+            // Chinese name the feature has.
+            var preferred = [Candidate(languageCode: settingsLanguage.nameFieldSuffix, kind: .preferred)]
+            if settingsLanguage.code != settingsLanguage.nameFieldSuffix {
+                preferred.insert(Candidate(languageCode: settingsLanguage.code, kind: .preferred), at: 0)
+            }
             switch fallbackPolicy {
             case .international:
-                fallbackChain = [preferred] + nativeInMapScript + [english] + internationalNative
+                fallbackChain = preferred + nativeInMapScript + [english] + internationalNative
             case .localFirst:
-                fallbackChain = [preferred, native, english]
+                fallbackChain = preferred + [native, english]
             }
         }
 

@@ -254,14 +254,14 @@ fragment half4 tileGridGlyphFragment(TileGridGlyphIn in [[stage_in]],
                                      texture2d<half> atlasTexture [[texture(0)]],
                                      constant TileGridFrame& frame [[buffer(0)]]) {
     constexpr sampler textureSampler(mag_filter::linear, min_filter::linear);
-    half4 atlasSample = atlasTexture.sample(textureSampler, in.atlasUV);
+    // The uv is in atlas texels (GlyphQuadVertex).
+    float2 textureSize = float2(atlasTexture.get_width(), atlasTexture.get_height());
+    half4 atlasSample = atlasTexture.sample(textureSampler, in.atlasUV / textureSize);
     half3 msdf = atlasSample.rgb;
     float msdfDistance = float(max(min(msdf.r, msdf.g), min(max(msdf.r, msdf.g), msdf.b))) - 0.5;
     float sdfDistance = float(atlasSample.a) - 0.5;
-    float2 textureSize = float2(atlasTexture.get_width(), atlasTexture.get_height());
-    float2 unitRange = float2(frame.atlasDistanceRange) / textureSize;
-    float2 screenTextureSize = 1.0 / max(fwidth(in.atlasUV), float2(1.0e-6));
-    float screenPxRange = max(0.5 * dot(unitRange, screenTextureSize), 1.0);
+    float2 texelsPerPixel = max(fwidth(in.atlasUV), float2(1.0e-6));
+    float screenPxRange = max(0.5 * dot(float2(frame.atlasDistanceRange), 1.0 / texelsPerPixel), 1.0);
     // Screen pixels per atlas texel, and so per em.
     float pixelsPerTexel = screenPxRange / max(frame.atlasDistanceRange, 1.0);
     float emPx = pixelsPerTexel * frame.atlasEmTexels;

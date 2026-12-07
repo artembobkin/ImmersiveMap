@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 @testable import ImmersiveMap
+@testable import ImmersiveMapBakedText
 import simd
 import XCTest
 
@@ -13,7 +14,7 @@ final class LabelWrapExtensionTests: XCTestCase {
     private let scale: Float = 14
 
     private func makeLayout() throws -> TextLayout {
-        try TextLayout(metrics: GlyphAtlasMetrics(bundle: ImmersiveMapResourceBundle.bundle()))
+        try TextLayout(source: BakedGlyphSource(bundle: XCTUnwrap(BakedTextResourceBundle.bundle())))
     }
 
     private func metrics(_ text: String, layout: TextLayout) -> TextMetrics {

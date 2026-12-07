@@ -68,6 +68,9 @@ struct SurfaceLabelDraw {
     /// The share of the halo's width, in from its outer edge, over which it
     /// fades out (LabelTextStyle.haloSoftness), 0 solid to its edge.
     float haloSoftness;
+    /// The width of the atlas's distance range, in texels
+    /// (GlyphAtlasGeometry.distanceRange).
+    float distanceRange;
 };
 
 struct SurfaceLabelVertexOut {
@@ -93,8 +96,6 @@ constant float kSurfaceLabelNearPlane = 0.01;
 // flat surface divides it out and applies the label's own depth scale,
 // so the label lies over every ground layer and under every wall.
 constant float kSurfaceLabelRealDepthScale = 1.0 - 1536.0 * 3.2e-6;
-// The atlas's distance range in texels (TextShader.metal).
-constant float kSurfaceLabelDistanceRange = 24.0;
 // How far the scale probe reaches from the anchor, in points of the map's
 // own scale: far enough for the float projection to resolve, short
 // enough to stay on the anchor's piece of the surface.
@@ -258,16 +259,16 @@ fragment half4 surfaceLabelFragment(SurfaceLabelFragmentIn in [[stage_in]],
                                     constant SurfaceLabelDraw& draw [[buffer(0)]],
                                     constant GroundFog& groundFog [[buffer(kGroundFogBufferIndex)]]) {
     constexpr sampler textureSampler(mag_filter::linear, min_filter::linear);
-    half4 atlasSample = atlasTexture.sample(textureSampler, in.uv);
+    // The uv is in atlas texels (GlyphQuadVertex).
+    float2 textureSize = float2(atlasTexture.get_width(), atlasTexture.get_height());
+    half4 atlasSample = atlasTexture.sample(textureSampler, in.uv / textureSize);
     half3 msdf = atlasSample.rgb;
     float msdfDistance = float(max(min(msdf.r, msdf.g), min(max(msdf.r, msdf.g), msdf.b))) - 0.5;
     float sdfDistance = float(atlasSample.a) - 0.5;
-    float2 textureSize = float2(atlasTexture.get_width(), atlasTexture.get_height());
-    float2 unitRange = float2(kSurfaceLabelDistanceRange) / textureSize;
-    float2 screenTextureSize = 1.0 / max(fwidth(in.uv), float2(1e-6));
-    float screenPxRange = max(0.5 * dot(unitRange, screenTextureSize), 1.0);
+    float2 texelsPerPixel = max(fwidth(in.uv), float2(1e-6));
+    float screenPxRange = max(0.5 * dot(float2(draw.distanceRange), 1.0 / texelsPerPixel), 1.0);
     // Screen pixels per atlas texel.
-    float pixelsPerTexel = screenPxRange / kSurfaceLabelDistanceRange;
+    float pixelsPerTexel = screenPxRange / max(draw.distanceRange, 1.0);
 
     half coverage;
     half3 color;
