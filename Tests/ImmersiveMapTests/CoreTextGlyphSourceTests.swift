@@ -15,6 +15,9 @@ final class CoreTextGlyphSourceTests: XCTestCase {
         return glyphs
     }
 
+    /// A glyph's field, drawn on the GPU, so the test is skipped where
+    /// there is none to read back from. Call it outside `XCTUnwrap`, which
+    /// takes a skip thrown inside it for a failure.
     private func bitmap(of key: GlyphKey, from source: CoreTextGlyphSource) throws -> GlyphBitmap? {
         let device = try MetalTestEnvironment.requireDevice(needsReadback: true)
         let builder = try XCTUnwrap(GlyphDistanceFieldBuilder(device: device,
@@ -119,7 +122,8 @@ final class CoreTextGlyphSourceTests: XCTestCase {
         let glyph = try XCTUnwrap(shape("京").first)
         let picture = try XCTUnwrap(glyph.picture)
 
-        let bitmap = try XCTUnwrap(bitmap(of: glyph.key, from: source))
+        let drawn = try bitmap(of: glyph.key, from: source)
+        let bitmap = try XCTUnwrap(drawn)
 
         XCTAssertEqual(Float(bitmap.width), picture.texels.x)
         XCTAssertEqual(Float(bitmap.height), picture.texels.y)
@@ -138,7 +142,8 @@ final class CoreTextGlyphSourceTests: XCTestCase {
         let glyph = try XCTUnwrap(shape("京").first)
 
         let fresh = CoreTextGlyphSource()
-        let bitmap = try XCTUnwrap(bitmap(of: glyph.key, from: fresh))
+        let drawn = try bitmap(of: glyph.key, from: fresh)
+        let bitmap = try XCTUnwrap(drawn)
 
         XCTAssertEqual(Float(bitmap.width), try XCTUnwrap(glyph.picture).texels.x)
     }
