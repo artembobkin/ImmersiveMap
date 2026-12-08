@@ -24,9 +24,55 @@ final class TileSourceAndStyleSettingsTests: XCTestCase {
     func testDefaultSettingsPointAtTheHostedService() {
         let network = ImmersiveMapSettings.default.tiles.network
 
-        XCTAssertEqual(network.tileArchiveURL, ImmersiveMapTilesService.tileArchiveURL)
-        XCTAssertEqual(network.tileArchiveURL.pathExtension, "pmtiles")
+        XCTAssertEqual(network.tileSource, .hosted)
+        XCTAssertNil(network.tileArchiveURL, "The tiles come by address, not out of the archive")
         XCTAssertTrue(network.tileRequestHeaders.isEmpty)
+        XCTAssertEqual(ImmersiveMapTilesService.tileArchiveURL.pathExtension, "pmtiles", "The archive stays readable")
+    }
+
+    /// An app that names an archive, whichever way, reads that archive.
+    func testAnArchiveNamedAnyWayIsTheSource() {
+        let url = URL(string: "https://tiles.example.com/planet.pmtiles")!
+        typealias Network = ImmersiveMapSettings.TileSettings.NetworkSettings
+        XCTAssertEqual(Network(maxConcurrentFetches: 5, pendingRequestQueueCapacity: 50, tileArchiveURL: url).tileSource, .archive(url))
+
+        var network = Network(maxConcurrentFetches: 5, pendingRequestQueueCapacity: 50)
+        XCTAssertEqual(network.tileSource, .hosted)
+        network.tileArchiveURL = url
+        XCTAssertEqual(network.tileSource, .archive(url))
+
+        let hosted = ImmersiveMapSettings.default.tileArchive(ImmersiveMapTilesService.tileArchiveURL)
+        XCTAssertEqual(hosted.tiles.network.tileSource, .archive(ImmersiveMapTilesService.tileArchiveURL),
+                       "The hosted archive by its URL is read as an archive")
+    }
+
+    func testTilesByAddressAreTheSourceAndStateTheirDepth() {
+        let settings = ImmersiveMapSettings.default
+            .tileURLTemplate("https://tiles.example.com/{z}/{x}/{y}.mvt", maximumZoom: 12, headers: ["X-Client": "demo"])
+
+        XCTAssertEqual(settings.tiles.network.tileSource,
+                       .tileURLTemplate("https://tiles.example.com/{z}/{x}/{y}.mvt", maximumZoom: 12))
+        XCTAssertEqual(settings.tiles.network.tileRequestHeaders, ["X-Client": "demo"])
+        XCTAssertEqual(settings.resolvingArchiveDepth().tiles.coverage.resolvedMaximumZoomLevel, 12,
+                       "No header to read: the depth is the one given")
+    }
+
+    /// Each source's prepared tiles are its own, and an archive's are where
+    /// they were before there were addresses.
+    func testEachSourceHasACacheOfItsOwn() {
+        func revision(_ settings: ImmersiveMapSettings) -> UInt64 {
+            PreparedTileCacheIdentity.tileSourceRevision(for: settings.tiles.network)
+        }
+        let hosted = ImmersiveMapSettings.default
+        let revisions = [hosted,
+                         hosted.tileArchive(ImmersiveMapTilesService.tileArchiveURL),
+                         hosted.tileURLTemplate("https://tiles.example.com/a/{z}/{x}/{y}.mvt", maximumZoom: 14),
+                         hosted.tileURLTemplate("https://tiles.example.com/b/{z}/{x}/{y}.mvt", maximumZoom: 14)].map(revision)
+        XCTAssertEqual(Set(revisions).count, revisions.count)
+
+        var archive = StableFNV1aHasher()
+        archive.combine("https://tiles.example.com/planet.pmtiles")
+        XCTAssertEqual(revision(hosted.tileArchive(URL(string: "https://tiles.example.com/planet.pmtiles")!)), archive.finalize())
     }
 
     func testMapStyleChangeRebuildsPreparedData() {

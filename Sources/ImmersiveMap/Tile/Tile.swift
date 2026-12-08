@@ -60,6 +60,15 @@ package struct Tile: Hashable {
         return Tile(x: parentX, y: parentY, z: targetZoom)
     }
 
+    /// The tile's URL by a template with `{z}`, `{x}` and `{y}` in it, nil
+    /// for one that makes no URL.
+    func url(template: String) -> URL? {
+        URL(string: template
+            .replacingOccurrences(of: "{z}", with: String(z))
+            .replacingOccurrences(of: "{x}", with: String(x))
+            .replacingOccurrences(of: "{y}", with: String(y)))
+    }
+
     /// Whether the two tiles share ground: one of them holds the other.
     package func sharesGround(with other: Tile) -> Bool {
         let (coarse, fine) = z <= other.z ? (self, other) : (other, self)

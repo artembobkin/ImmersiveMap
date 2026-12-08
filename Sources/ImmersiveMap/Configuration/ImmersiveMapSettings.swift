@@ -674,14 +674,16 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
 
     public struct TileSettings: Equatable, Sendable {
         public struct CoverageSettings: Equatable, Sendable {
-            /// The deepest tile zoom the map asks the archive for, at most:
-            /// nil, the default, takes the archive's own depth, the deepest
-            /// zoom its header names. A cap under it leaves the archive's
+            /// The deepest tile zoom the map asks the tile source for, at
+            /// most: nil, the default, takes the source's own depth, the
+            /// deepest zoom an archive's header names or an address was
+            /// given with. A cap under it leaves the source's
             /// deepest zooms unread. Past the deepest zoom the camera keeps
             /// zooming and the deepest tiles are stretched.
             public var maximumZoomLevel: Int?
-            /// The archive's own depth, read from its header by the map
-            /// (`TileArchiveDepths`), nil while it was never read. Not the
+            /// The tile source's own depth, an archive's read from its
+            /// header by the map (`TileArchiveDepths`), nil while it was
+            /// never read. Not the
             /// app's to set: `resolvingArchiveDepth()` fills it in.
             var archiveMaximumZoomLevel: Int?
             /// How far past the visible ground the flat map's texture bands
@@ -721,23 +723,48 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         public struct NetworkSettings: Equatable, Sendable {
             public var maxConcurrentFetches: Int
             public var pendingRequestQueueCapacity: Int
-            /// The tile source: one PMTiles v3 archive over HTTP(S), read with
-            /// range requests. The archive holds MVT tiles, gzip-compressed or
-            /// not. A query string in the URL is sent as written, so a key can
-            /// live there.
-            public var tileArchiveURL: URL
-            /// HTTP header fields added to every archive request. This is how
+            /// The tile source: the hosted tiles by address by default, or
+            /// tiles at another address, or a PMTiles archive
+            /// (`ImmersiveMapTileSource`).
+            public var tileSource: ImmersiveMapTileSource
+            /// HTTP header fields added to every tile request. This is how
             /// header-based credentials travel, e.g. `["Authorization": "Bearer xxx"]`.
             public var tileRequestHeaders: [String: String]
 
+            /// The archive the map reads its tiles from, nil for a map that
+            /// reads them by address. Setting one makes it the tile source,
+            /// and setting nil goes back to the hosted tiles.
+            public var tileArchiveURL: URL? {
+                get {
+                    guard case .archive(let url) = tileSource else {
+                        return nil
+                    }
+                    return url
+                }
+                set {
+                    tileSource = newValue.map { .archive($0) } ?? .hosted
+                }
+            }
+
             public init(maxConcurrentFetches: Int,
                         pendingRequestQueueCapacity: Int,
-                        tileArchiveURL: URL = ImmersiveMapTilesService.tileArchiveURL,
+                        tileSource: ImmersiveMapTileSource = .hosted,
                         tileRequestHeaders: [String: String] = [:]) {
                 self.maxConcurrentFetches = maxConcurrentFetches
                 self.pendingRequestQueueCapacity = pendingRequestQueueCapacity
-                self.tileArchiveURL = tileArchiveURL
+                self.tileSource = tileSource
                 self.tileRequestHeaders = tileRequestHeaders
+            }
+
+            /// The settings of a map that reads its tiles from an archive.
+            public init(maxConcurrentFetches: Int,
+                        pendingRequestQueueCapacity: Int,
+                        tileArchiveURL: URL,
+                        tileRequestHeaders: [String: String] = [:]) {
+                self.init(maxConcurrentFetches: maxConcurrentFetches,
+                          pendingRequestQueueCapacity: pendingRequestQueueCapacity,
+                          tileSource: .archive(tileArchiveURL),
+                          tileRequestHeaders: tileRequestHeaders)
             }
         }
 
@@ -2365,6 +2392,12 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         /// without models: the models are a download of their own, and a
         /// map that does not want it sets nil.
         public var archiveURL: URL?
+        /// Where the tiles of the archive are by address, nil for an archive
+        /// whose tiles are read out of the file: the hosted archive's are
+        /// at addresses a CDN keeps close to whoever asks for them.
+        var tileURLTemplate: String? {
+            archiveURL == ImmersiveMapTilesService.modelArchiveURL ? ImmersiveMapTilesService.modelTileURLTemplate : nil
+        }
         /// HTTP header fields added to every archive request, for
         /// credentials that travel as headers.
         public var requestHeaders: [String: String]
@@ -2735,8 +2768,7 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         mapStyle: AnyImmersiveMapMapStyle(ProtomapsBasemapMapStyle()),
         tiles: TileSettings(coverage: TileSettings.CoverageSettings(),
                             network: TileSettings.NetworkSettings(maxConcurrentFetches: 5,
-                                                                  pendingRequestQueueCapacity: 50,
-                                                                  tileArchiveURL: ImmersiveMapTilesService.tileArchiveURL),
+                                                                  pendingRequestQueueCapacity: 50),
                             cache: TileSettings.CacheSettings(clearDiskCachesOnLaunch: false,
                                                               preparedDiskTimeToLive: 7 * 24 * 60 * 60),
                             parsing: TileSettings.ParsingSettings(addTestBorders: false)),
@@ -2961,7 +2993,19 @@ public extension ImmersiveMapSettings {
     func tileArchive(_ archiveURL: URL,
                      headers: [String: String] = [:]) -> ImmersiveMapSettings {
         var settings = self
-        settings.tiles.network.tileArchiveURL = archiveURL
+        settings.tiles.network.tileSource = .archive(archiveURL)
+        settings.tiles.network.tileRequestHeaders = headers
+        return settings
+    }
+
+    /// Points the tile loader at tiles by address, such as
+    /// `https://tiles.example.com/{z}/{x}/{y}.mvt`, down to `maximumZoom`.
+    /// See `ImmersiveMapView.tileURLTemplate(_:maximumZoom:headers:)`.
+    func tileURLTemplate(_ template: String,
+                         maximumZoom: Int,
+                         headers: [String: String] = [:]) -> ImmersiveMapSettings {
+        var settings = self
+        settings.tiles.network.tileSource = .tileURLTemplate(template, maximumZoom: maximumZoom)
         settings.tiles.network.tileRequestHeaders = headers
         return settings
     }
@@ -3209,14 +3253,19 @@ public extension ImmersiveMapSettings {
         return settings
     }
 
-    /// The settings with the archive's depth as last read from its header
-    /// (`TileArchiveDepths`), which `TileSettings.CoverageSettings
-    /// .resolvedMaximumZoomLevel` plans by. Every path that builds a map
+    /// The settings with the tile source's depth, an archive's as last read
+    /// from its header (`TileArchiveDepths`), which
+    /// `TileSettings.CoverageSettings.resolvedMaximumZoomLevel` plans by. Every path that builds a map
     /// from settings passes them through here.
     internal func resolvingArchiveDepth(_ depths: TileArchiveDepths = .shared) -> ImmersiveMapSettings {
         var settings = self
-        let revision = PreparedTileCacheIdentity.tileSourceRevision(for: tiles.network)
-        settings.tiles.coverage.archiveMaximumZoomLevel = depths.maximumZoom(sourceRevision: revision)
+        switch tiles.network.tileSource {
+        case .archive:
+            let revision = PreparedTileCacheIdentity.tileSourceRevision(for: tiles.network)
+            settings.tiles.coverage.archiveMaximumZoomLevel = depths.maximumZoom(sourceRevision: revision)
+        case .tileURLTemplate(_, let maximumZoom):
+            settings.tiles.coverage.archiveMaximumZoomLevel = maximumZoom
+        }
         return settings
     }
 

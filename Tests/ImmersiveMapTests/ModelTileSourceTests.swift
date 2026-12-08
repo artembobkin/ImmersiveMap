@@ -218,6 +218,90 @@ final class ModelTileSourceTests: XCTestCase {
         } catch {}
     }
 
+    // MARK: - Tiles by address
+
+    /// The archive of a scripted host for its directory, and a closure for
+    /// the tiles' addresses.
+    private func makeSource(host: ScriptedHost,
+                            addresses: @escaping TileURLClient.Fetcher) -> ModelTileSource {
+        ModelTileSource(archive: host.client(),
+                        addresses: TileURLClient(template: "https://tiles.example.com/models/{z}/{x}/{y}.tile?v={version}",
+                                                 fetch: addresses),
+                        diskCacheSizeInBytes: 1 << 20,
+                        clearsDiskCache: false,
+                        baseCachesDirectory: directory.appendingPathComponent("Caches"))
+    }
+
+    /// The directory says which tiles there are, the address gives the
+    /// tile, in the version the directory is of, and the disk keeps it.
+    func testATileTheDirectoryListsComesFromItsAddress() async throws {
+        let host = ScriptedHost()
+        let bake = archive(holding: "bake")
+        host.upload.withLock { $0 = (bake.archive, "\"20261205T1653Z\"") }
+        let asked = Locked<[String]>([])
+        let source = makeSource(host: host) { url in
+            asked.withLock { $0.append(url.absoluteString) }
+            return .init(statusCode: 200, body: bake.tileData)
+        }
+
+        let listed = try await source.tileBytes(Self.tile)
+        XCTAssertEqual(listed, .tile(bake.tileData, fileURL: nil))
+        let neighbour = try await source.tileBytes(Tile(x: 9905, y: 5121, z: 14))
+        XCTAssertEqual(neighbour, .missing)
+        let otherZoom = try await source.tileBytes(Tile(x: 4952, y: 2560, z: 13))
+        XCTAssertEqual(otherZoom, .zoomMissing)
+        let again = try await source.tileBytes(Self.tile)
+        XCTAssertEqual(again, .tile(bake.tileData, fileURL: source.cacheFileURL(for: Self.tile)))
+        XCTAssertEqual(asked.withLock { $0 }, ["https://tiles.example.com/models/14/9904/5121.tile?v=20261205T1653Z"],
+                       "One request: none for a tile that is not listed, none for one on disk")
+    }
+
+    /// An archive published while the map is open: the address no longer
+    /// has the version the directory is of, so the directory is read again.
+    func testAnArchivePublishedSinceItsDirectoryWasReadIsReadAgain() async throws {
+        let host = ScriptedHost()
+        let first = archive(holding: "first-bake")
+        let second = archive(holding: "second-bake")
+        host.upload.withLock { $0 = (first.archive, "\"v1\"") }
+        let source = makeSource(host: host) { url in
+            guard url.absoluteString.hasSuffix("?v=v2") else {
+                // The publish lands between the directory and the tile.
+                host.upload.withLock { $0 = (second.archive, "\"v2\"") }
+                return .init(statusCode: 404)
+            }
+            return .init(statusCode: 200, body: second.tileData)
+        }
+
+        let outcome = try await source.tileBytes(Self.tile)
+        XCTAssertEqual(outcome, .tile(second.tileData, fileURL: nil))
+        XCTAssertEqual(source.cacheFileURL(for: Self.tile).deletingLastPathComponent().lastPathComponent,
+                       ModelTileSource.versionName(of: "\"v2\""), "Kept as the new version's")
+    }
+
+    /// A listed tile its address goes on lacking is a failure to try again
+    /// later, not a place with no models.
+    func testAListedTileItsAddressLacksIsAFailure() async throws {
+        let host = ScriptedHost()
+        host.upload.withLock { $0 = (self.archive(holding: "bake").archive, "\"v1\"") }
+        let source = makeSource(host: host) { _ in .init(statusCode: 404) }
+
+        do {
+            let outcome = try await source.tileBytes(Self.tile)
+            XCTFail("expected a failure, got \(outcome)")
+        } catch let failure as PMTilesArchiveClient.Failure {
+            XCTAssertEqual(failure, .http(statusCode: 404, body: Data(), retryAfter: nil))
+        }
+    }
+
+    /// The hosted models alone have addresses: another archive's tiles are
+    /// read out of it.
+    func testOnlyTheHostedModelsHaveAddresses() {
+        let hosted = ImmersiveMapSettings.default
+        XCTAssertNotNil(hosted.modelArchive.tileURLTemplate)
+        XCTAssertNil(hosted.modelArchive(URL(string: "https://tiles.example.com/models.pmtiles")!).modelArchive.tileURLTemplate)
+        XCTAssertNil(hosted.modelArchive(nil).modelArchive.tileURLTemplate)
+    }
+
     func testEachUploadHasADirectoryOfItsOwn() {
         XCTAssertNotEqual(ModelTileSource.versionName(of: "\"etag-1\""), ModelTileSource.versionName(of: "\"etag-2\""))
         XCTAssertEqual(ModelTileSource.versionName(of: "\"etag-1\""), ModelTileSource.versionName(of: "\"etag-1\""))

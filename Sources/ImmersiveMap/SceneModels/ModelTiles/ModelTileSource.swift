@@ -17,6 +17,14 @@ import PMTiles
 /// and no decoding, its blocks loaded from the file straight into the GPU's
 /// buffers and texture (`ModelTileMesh`).
 ///
+/// The hosted archive's tiles are at addresses of their own
+/// (`ModelArchiveSettings.tileURLTemplate`), which a CDN keeps close to
+/// whoever asks: there the directory says which tiles there are, at no
+/// request for the ones there are not, and a tile it lists is read from its
+/// address, in the version the directory is of. A tile the directory lists
+/// and the address lacks is a newer archive published since, so the
+/// directory is read again, once.
+///
 /// The disk cache is keyed by the archive's URL and by the ETag the host
 /// gives it. An archive may be published under one fixed name and
 /// overwritten: the ETag changes with the upload, the tiles kept under the
@@ -56,6 +64,9 @@ final class ModelTileSource: @unchecked Sendable {
     static let unversionedName = "unversioned"
 
     private let archive: PMTilesArchiveClient
+    /// Where the tiles the archive lists are read by address, nil for an
+    /// archive they are read out of.
+    private let addresses: TileURLClient?
     /// The directory of this archive's URL. The tiles of each upload of
     /// the archive are in a directory of their own under it.
     private let archiveDirectory: URL
@@ -77,10 +88,14 @@ final class ModelTileSource: @unchecked Sendable {
         configuration.timeoutIntervalForResource = 120
         configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
         configuration.urlCache = nil
+        let session = URLSession(configuration: configuration)
         self.init(archive: PMTilesArchiveClient(archiveURL: archiveURL,
                                                 requestHeaders: settings.requestHeaders,
-                                                session: URLSession(configuration: configuration),
+                                                session: session,
                                                 tileType: .unknown),
+                  addresses: settings.tileURLTemplate.map {
+                      TileURLClient(template: $0, requestHeaders: settings.requestHeaders, session: session)
+                  },
                   diskCacheSizeInBytes: settings.diskCacheSizeInBytes,
                   clearsDiskCache: clearsDiskCache)
     }
@@ -88,10 +103,12 @@ final class ModelTileSource: @unchecked Sendable {
     /// The test seam: a client over whatever fetcher the test wants, and a
     /// cache root of the test's own.
     init(archive: PMTilesArchiveClient,
+         addresses: TileURLClient? = nil,
          diskCacheSizeInBytes: Int,
          clearsDiskCache: Bool,
          baseCachesDirectory: URL? = nil) {
         self.archive = archive
+        self.addresses = addresses
         self.diskCacheSizeInBytes = max(0, diskCacheSizeInBytes)
         let cachesDirectory = baseCachesDirectory
             ?? FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first!
@@ -118,6 +135,23 @@ final class ModelTileSource: @unchecked Sendable {
     /// the disk. Throws what the archive client throws
     /// (`PMTilesArchiveClient.Failure`) when the archive cannot answer.
     func tileBytes(_ tile: Tile) async throws -> Outcome {
+        do {
+            return try await readTile(tile)
+        } catch is ListedTileMissing {
+            // Published again since the directory was read.
+            archive.forgetIndex()
+            do {
+                return try await readTile(tile)
+            } catch is ListedTileMissing {
+                throw PMTilesArchiveClient.Failure.http(statusCode: 404, body: Data(), retryAfter: nil)
+            }
+        }
+    }
+
+    /// The directory lists a tile its address does not have.
+    private struct ListedTileMissing: Error {}
+
+    private func readTile(_ tile: Tile) async throws -> Outcome {
         // The archive's ETag first: it says which upload the tiles on disk
         // must be of. The client reads the header once and answers from
         // memory after that. Without an answer (no network) the version
@@ -132,7 +166,7 @@ final class ModelTileSource: @unchecked Sendable {
             try? fileManager.setAttributes([.modificationDate: Date()], ofItemAtPath: fileURL.path)
             return .tile(cached, fileURL: fileURL)
         }
-        switch try await archive.tileBytes(z: tile.z, x: tile.x, y: tile.y) {
+        switch try await archiveBytes(tile) {
         case .tile(let data, _):
             guard data.isEmpty == false else {
                 return .missing
@@ -145,6 +179,28 @@ final class ModelTileSource: @unchecked Sendable {
             return .missing
         case .outsideZoomRange:
             return .zoomMissing
+        }
+    }
+
+    /// The tile out of the archive, or from its address when the archive
+    /// lists it and its tiles have addresses.
+    private func archiveBytes(_ tile: Tile) async throws -> PMTilesArchiveClient.Outcome {
+        guard let addresses else {
+            return try await archive.tileBytes(z: tile.z, x: tile.x, y: tile.y)
+        }
+        switch try await archive.presence(z: tile.z, x: tile.x, y: tile.y) {
+        case .missing:
+            return .missing
+        case .outsideZoomRange:
+            return .outsideZoomRange
+        case .held:
+            let version = try await archive.archiveETag()?.trimmingCharacters(in: CharacterSet(charactersIn: "\"")) ?? ""
+            switch try await addresses.tileBytes(tile, version: version) {
+            case .tile(let data):
+                return .tile(data, etag: nil)
+            case .missing:
+                throw ListedTileMissing()
+            }
         }
     }
 

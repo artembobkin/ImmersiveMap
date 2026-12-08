@@ -17,7 +17,8 @@ final class DefaultTileLoadPipeline: TileLoadPipeline {
     // lacks the archive.
     private let overviewTileSource: OverviewTileSource?
     // Where the archive's depth is reported once a session, by the
-    // archive's source revision, nil when nothing is reported.
+    // archive's source revision, nil when nothing is reported, as for tiles
+    // by address, whose depth the settings state.
     private let archiveDepths: (depths: TileArchiveDepths, sourceRevision: UInt64)?
     private let archiveDepthCheck = OSAllocatedUnfairLock(initialState: false)
     private weak var tileRenderStore: TileRenderStore?
@@ -36,7 +37,9 @@ final class DefaultTileLoadPipeline: TileLoadPipeline {
                   archiveVersion: TileArchiveVersion(sourceRevision: preparedTileCacheIdentity.tileSourceRevision,
                                                      clearsRemembered: config.tiles.cache.clearDiskCachesOnLaunch),
                   overviewTileSource: config.tiles.overview.isEnabled ? OverviewTileSource.bundled() : nil,
-                  archiveDepths: (.shared, preparedTileCacheIdentity.tileSourceRevision))
+                  archiveDepths: config.tiles.network.tileArchiveURL == nil
+                      ? nil
+                      : (.shared, preparedTileCacheIdentity.tileSourceRevision))
     }
 
     init(tileRenderStore: TileRenderStore?,

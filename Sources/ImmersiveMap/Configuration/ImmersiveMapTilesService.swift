@@ -3,23 +3,32 @@
 
 import Foundation
 
-/// The hosted ImmersiveMap archives: one PMTiles file of vector tiles built
-/// from OpenStreetMap data, under ODbL, and one of building models, both
-/// read over HTTP range requests. A bare `ImmersiveMapView()` renders with
-/// both, and `.modelArchive(nil)` leaves the models out. The ground relief
+/// The hosted ImmersiveMap tiles: vector tiles built from OpenStreetMap
+/// data, under ODbL, and the tiles of building models, each at an address of
+/// its own. Both are PMTiles archives too, readable over HTTP range
+/// requests. A bare `ImmersiveMapView()` renders with both, and `.modelArchive(nil)` leaves the models out. The ground relief
 /// on Mapterhorn's open terrain is off until a map asks for it
 /// (`.groundRelief(isEnabled: true)`, `ImmersiveMapTerrainSource.mapterhorn`).
-/// Pointing the map elsewhere is one `.tileArchive(_:headers:)` or
+/// Pointing the map elsewhere is one
+/// `.tileURLTemplate(_:maximumZoom:headers:)`, `.tileArchive(_:headers:)` or
 /// `.modelArchive(_:headers:)` call.
 public enum ImmersiveMapTilesService {
-    /// The hosted PMTiles archive. The file name carries the planet's date:
+    /// The hosted vector tiles by address, what a map reads by default
+    /// (`ImmersiveMapTileSource.hosted`). The planet's date is in it, so a
+    /// tile never changes under its address, and the CDN keeps it for good:
+    /// a new planet is a new template, which starts new cache namespaces.
+    public static let tileURLTemplate = "https://tiles.immersivemap.dev/20260922/{z}/{x}/{y}.mvt"
+
+    /// The same planet as one PMTiles archive, for a map that reads it by
+    /// byte ranges (`.tileArchive(ImmersiveMapTilesService.tileArchiveURL)`)
+    /// and for an app that takes a copy of it. The file name carries the planet's date:
     /// a new planet is a new URL, which starts new cache namespaces. An
     /// archive may also be overwritten under one fixed name: the engine
     /// tells the uploads apart by the ETag the host gives the file, and
     /// parses again the tiles it kept from the older one.
     public static let tileArchiveURL = URL(string: "https://tiles.immersivemap.dev/20260922.pmtiles")!
 
-    /// The deepest zoom the hosted archive ships: the depth a map plans by
+    /// The deepest zoom the hosted tiles ship: the depth a map plans by
     /// before it has read any archive's header
     /// (`TileSettings.CoverageSettings.provisionalMaximumZoomLevel`).
     static let maximumTileZoomLevel = 15
@@ -28,6 +37,11 @@ public enum ImmersiveMapTilesService {
     /// fixed name overwritten by each bake: the engine tells the uploads
     /// apart by the ETag the host gives the file.
     public static let modelArchiveURL = URL(string: "https://tiles.immersivemap.dev/models.pmtiles")!
+
+    /// The tiles of the hosted models by address. Which of them there are
+    /// is the archive's directory to say, and `{version}` is the archive's
+    /// ETag the directory was read under (`ModelTileSource`).
+    static let modelTileURLTemplate = "https://tiles.immersivemap.dev/models/{z}/{x}/{y}.tile?v={version}"
 
     /// Manual "invalidate every cached tile" lever: bump to force all clients
     /// to re-fetch and re-parse. A new planet at a new URL does not need a

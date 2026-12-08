@@ -58,9 +58,10 @@ struct PreparedTileCacheIdentity {
 
     static func tileSourceRevision(for network: ImmersiveMapSettings.TileSettings.NetworkSettings) -> UInt64 {
         var hasher = StableFNV1aHasher()
-        // The archive URL is the identity, hashed whole (a key embedded in
-        // its query included). A new planet is a new dated file name, so it
-        // is a new namespace. Header names are identity too, but header
+        // The source's URL is the identity, hashed whole (a key embedded in
+        // its query included): the archive's, or the template of the tiles'
+        // addresses. A new planet is a new dated name, so it is a new
+        // namespace. Header names are identity too, but header
         // values are credentials by convention, left out for the same reason
         // the bearer token is: rotating a key must not cold-start the
         // prepared cache. The archive's ETag is not part of the namespace
@@ -69,13 +70,21 @@ struct PreparedTileCacheIdentity {
         // archive's current upload (`TileArchiveVersion`), so a re-upload
         // at the same URL does not go on serving the tiles parsed from the
         // previous one.
-        hasher.combine(network.tileArchiveURL.absoluteString)
+        let isHosted: Bool
+        switch network.tileSource {
+        case .archive(let url):
+            hasher.combine(url.absoluteString)
+            isHosted = url == ImmersiveMapTilesService.tileArchiveURL
+        case .tileURLTemplate(let template, _):
+            hasher.combine(template)
+            isHosted = template == ImmersiveMapTilesService.tileURLTemplate
+        }
         for field in network.tileRequestHeaders.keys.sorted() {
             hasher.combine("header:\(field)")
         }
-        // The hosted archive's manual lever: a bump re-parses every tile
-        // of it even at the same URL.
-        if network.tileArchiveURL == ImmersiveMapTilesService.tileArchiveURL {
+        // The hosted tiles' manual lever: a bump re-parses every one of
+        // them even at the same URL.
+        if isHosted {
             hasher.combine("revision:\(ImmersiveMapTilesService.contentRevision)")
         }
         return hasher.finalize()

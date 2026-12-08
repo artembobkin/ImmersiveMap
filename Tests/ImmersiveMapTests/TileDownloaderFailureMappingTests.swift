@@ -126,6 +126,71 @@ final class TileDownloaderFailureMappingTests: XCTestCase {
         XCTAssertEqual(result, .failure(.network))
     }
 
+    // MARK: - Tiles by address
+
+    private static func addressDownloader(_ code: Int,
+                                          headers: [String: String] = [:],
+                                          body: Data = Data(),
+                                          asked: Locked<[URL]> = Locked([])) -> TileDownloader {
+        TileDownloader(addresses: TileURLClient(template: "https://tiles.example.com/20260922/{z}/{x}/{y}.mvt") { url in
+            asked.withLock { $0.append(url) }
+            return .init(statusCode: code, headers: headers, body: body)
+        }, maximumZoom: 10)
+    }
+
+    /// One request, at the tile's own address, with nothing read before it.
+    func testATileByAddressIsOneRequest() async throws {
+        let asked = Locked<[URL]>([])
+        let downloader = Self.addressDownloader(200, body: Data([1, 2, 3]), asked: asked)
+
+        let result = await downloader.downloadResult(tile: Tile(x: 4, y: 5, z: 3))
+
+        XCTAssertEqual(result, .success(Data([1, 2, 3]), etag: nil))
+        XCTAssertEqual(asked.withLock { $0 }, [URL(string: "https://tiles.example.com/20260922/3/4/5.mvt")!])
+        let etag = try await downloader.archiveETag()
+        let depth = try await downloader.archiveMaximumZoom()
+        XCTAssertNil(etag)
+        XCTAssertEqual(depth, 10)
+        XCTAssertEqual(asked.withLock { $0.count }, 1, "Neither is asked of the host")
+    }
+
+    func testAGzippedTileByAddressIsInflated() async throws {
+        let bytes = Data([1, 2, 3, 4])
+        let downloader = Self.addressDownloader(200, body: try PMTilesGzip.deflate(bytes))
+
+        let result = await downloader.downloadResult(tile: Tile(x: 4, y: 5, z: 3))
+
+        XCTAssertEqual(result, .success(bytes, etag: nil))
+    }
+
+    /// Here a 404 is the tile's, not an archive's gone missing.
+    func testATileTheHostDoesNotHaveIsNotFound() async {
+        for code in [204, 404, 410] {
+            let result = await Self.addressDownloader(code).downloadResult(tile: Tile(x: 4, y: 5, z: 3))
+            XCTAssertEqual(result, .failure(.notFound), "HTTP \(code)")
+        }
+    }
+
+    func testATilePastTheAddressesDepthIsNotAskedFor() async {
+        let asked = Locked<[URL]>([])
+        let result = await Self.addressDownloader(200, body: Data([1]), asked: asked).downloadResult(tile: Tile(x: 0, y: 0, z: 11))
+        XCTAssertEqual(result, .failure(.notFound))
+        XCTAssertEqual(asked.withLock { $0 }, [])
+    }
+
+    func testTheHostsRefusalsByAddressAreTheArchives() async {
+        let cases: [(Int, TileDownloader.DownloadFailure)] = [
+            (401, .unauthorized),
+            (429, .rateLimited(retryAfter: 7)),
+            (503, .server(statusCode: 503)),
+            (418, .client(statusCode: 418)),
+        ]
+        for (code, expected) in cases {
+            let result = await Self.addressDownloader(code, headers: ["Retry-After": "7"]).downloadResult(tile: Tile(x: 4, y: 5, z: 3))
+            XCTAssertEqual(result, .failure(expected), "HTTP \(code)")
+        }
+    }
+
     /// The retry controller treats the new case like a server error: per-tile
     /// backoff, no global cooldown.
     func testArchiveUnavailableBacksOffLikeAServerError() {

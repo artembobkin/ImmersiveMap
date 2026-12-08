@@ -804,7 +804,7 @@ public extension ImmersiveMapView {
         return view
     }
 
-    /// Points the map at a PMTiles archive:
+    /// Points the map at a PMTiles archive, in place of the hosted tiles:
     ///
     ///     ImmersiveMapView()
     ///         .tileArchive(URL(string: "https://tiles.example.com/planet.pmtiles")!)
@@ -841,6 +841,33 @@ public extension ImmersiveMapView {
                      headers: [String: String] = [:]) -> ImmersiveMapView {
         var view = self
         view.settings = view.settings.tileArchive(archiveURL, headers: headers)
+        return view
+    }
+
+    /// Points the map at tiles by address, each at a URL of its own:
+    ///
+    ///     ImmersiveMapView()
+    ///         .tileURLTemplate("https://tiles.example.com/{z}/{x}/{y}.mvt", maximumZoom: 14)
+    ///
+    /// The template is a URL with `{z}`, `{x}` and `{y}` in it, of MVT tiles
+    /// in the XYZ scheme, and `maximumZoom` is the deepest zoom there are
+    /// tiles at: the map asks for none deeper, and stretches those past it.
+    /// The query string is sent as written, so a key can live in the URL,
+    /// and `headers` are added to every request, for credentials that travel
+    /// as headers. An HTTP 204 or 404 is a tile with nothing in it.
+    ///
+    /// The hosted tiles come this way by default
+    /// (`ImmersiveMapTilesService.tileURLTemplate`). Tiles at addresses suit
+    /// a CDN, which keeps the ones people look at. One file on a static host,
+    /// or in the app's bundle, is `tileArchive(_:headers:)`.
+    ///
+    /// The map keeps the tiles it has read on disk under the template, so
+    /// new data is best put under a new one: a date or a version in the path.
+    func tileURLTemplate(_ template: String,
+                         maximumZoom: Int,
+                         headers: [String: String] = [:]) -> ImmersiveMapView {
+        var view = self
+        view.settings = view.settings.tileURLTemplate(template, maximumZoom: maximumZoom, headers: headers)
         return view
     }
 
@@ -1167,10 +1194,10 @@ public extension ImmersiveMapView {
         return view
     }
 
-    /// A cap on the tile zoom the map asks the archive for. Without one,
-    /// the default, the map reads how deep the archive goes from its
-    /// header and asks for every zoom it has, so an archive needs nothing
-    /// stated about its depth. A cap under the archive's depth leaves its
+    /// A cap on the tile zoom the map asks the tile source for. Without
+    /// one, the default, the map reads how deep an archive goes from its
+    /// header, or takes the depth the tiles' addresses were given with, and
+    /// asks for every zoom there is. A cap under the source's depth leaves its
     /// deepest zooms unread, which saves the downloads and the parses of
     /// the finest tiles, and nil takes the cap off. Past the deepest zoom
     /// read the camera keeps zooming and those tiles are stretched:

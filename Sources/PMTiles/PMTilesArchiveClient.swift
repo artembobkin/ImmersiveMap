@@ -56,6 +56,13 @@ package final class PMTilesArchiveClient: @unchecked Sendable {
         case outsideZoomRange
     }
 
+    /// What the archive's directories say of a tile.
+    package enum Presence: Sendable, Equatable {
+        case held
+        case missing
+        case outsideZoomRange
+    }
+
     package enum Failure: Error, Equatable {
         case http(statusCode: Int, body: Data, retryAfter: TimeInterval?)
         /// The session gave no HTTP response. The text is the transport's
@@ -113,14 +120,42 @@ package final class PMTilesArchiveClient: @unchecked Sendable {
 
     /// The bytes of tile z/x/y, decompressed, or the reason there are none.
     package func tileBytes(z: Int, x: Int, y: Int) async throws -> Outcome {
+        try await withReplacedArchiveRetry {
+            try await self.lookup(z: z, x: x, y: y)
+        }
+    }
+
+    /// Whether the archive holds tile z/x/y, by its directories alone: for
+    /// a caller that reads the tile's bytes from somewhere else.
+    package func presence(z: Int, x: Int, y: Int) async throws -> Presence {
+        try await withReplacedArchiveRetry {
+            switch try await self.locate(z: z, x: x, y: y) {
+            case .tile:
+                return .held
+            case .missing:
+                return .missing
+            case .outsideZoomRange:
+                return .outsideZoomRange
+            }
+        }
+    }
+
+    /// Forgets the index, for the next lookup to read the archive's header
+    /// again: what a caller does on finding that the archive it knows is
+    /// not the one its host has.
+    package func forgetIndex() {
+        resetIndex()
+    }
+
+    private func withReplacedArchiveRetry<T>(_ read: () async throws -> T) async throws -> T {
         do {
-            return try await lookup(z: z, x: x, y: y)
+            return try await read()
         } catch Failure.archiveUnreadable(let reason) where reason == Self.archiveReplacedReason {
             // The archive was replaced under us: the index is stale. Reload
             // once, then give up for this tile and let the caller decide
             // when to ask again.
             resetIndex()
-            return try await lookup(z: z, x: x, y: y)
+            return try await read()
         }
     }
 
@@ -140,7 +175,33 @@ package final class PMTilesArchiveClient: @unchecked Sendable {
         Int(try await loadIndex().header.maxZoom)
     }
 
+    /// Where a tile is, as the directories say.
+    private enum Located {
+        case tile(PMTilesEntry, id: UInt64, index: Index)
+        case missing
+        case outsideZoomRange
+    }
+
     private func lookup(z: Int, x: Int, y: Int) async throws -> Outcome {
+        switch try await locate(z: z, x: x, y: y) {
+        case .missing:
+            return .missing
+        case .outsideZoomRange:
+            return .outsideZoomRange
+        case let .tile(entry, tileID, index):
+            let response = try await fetch(range: index.header.tileDataRange(for: entry),
+                                           expectedETag: index.etag)
+            let bytes: Data
+            do {
+                bytes = try PMTilesGzip.decompress(response.body, compression: index.header.tileCompression)
+            } catch {
+                throw Failure.archiveUnreadable("tile \(z)/\(x)/\(y): \(error)")
+            }
+            return .tile(bytes, etag: "\(index.etag ?? "-")/\(tileID)")
+        }
+    }
+
+    private func locate(z: Int, x: Int, y: Int) async throws -> Located {
         let index = try await loadIndex()
         let header = index.header
         guard z >= Int(header.minZoom), z <= Int(header.maxZoom) else {
@@ -163,15 +224,7 @@ package final class PMTilesArchiveClient: @unchecked Sendable {
                 }
                 directory = try await loadLeaf(entry: entry, index: index)
             case .tile(let entry):
-                let response = try await fetch(range: header.tileDataRange(for: entry),
-                                               expectedETag: index.etag)
-                let bytes: Data
-                do {
-                    bytes = try PMTilesGzip.decompress(response.body, compression: header.tileCompression)
-                } catch {
-                    throw Failure.archiveUnreadable("tile \(z)/\(x)/\(y): \(error)")
-                }
-                return .tile(bytes, etag: "\(index.etag ?? "-")/\(tileID)")
+                return .tile(entry, id: tileID, index: index)
             }
         }
     }
@@ -391,23 +444,28 @@ package final class PMTilesArchiveClient: @unchecked Sendable {
             if let ifMatchETag {
                 request.setValue(ifMatchETag, forHTTPHeaderField: "If-Match")
             }
-            let data: Data
-            let response: URLResponse
-            do {
-                (data, response) = try await session.data(for: request)
-            } catch {
-                throw Failure.network(error.localizedDescription)
-            }
-            guard let httpResponse = response as? HTTPURLResponse else {
-                throw Failure.nonHTTPResponse
-            }
-            var headers: [String: String] = [:]
-            for (name, value) in httpResponse.allHeaderFields {
-                if let name = name as? String, let value = value as? String {
-                    headers[name] = value
-                }
-            }
-            return RangeResponse(statusCode: httpResponse.statusCode, headers: headers, body: data)
+            return try await response(to: request, session: session)
         }
+    }
+
+    /// What a host answered, whatever its status. Throws when it did not.
+    package static func response(to request: URLRequest, session: URLSession) async throws -> RangeResponse {
+        let data: Data
+        let response: URLResponse
+        do {
+            (data, response) = try await session.data(for: request)
+        } catch {
+            throw Failure.network(error.localizedDescription)
+        }
+        guard let httpResponse = response as? HTTPURLResponse else {
+            throw Failure.nonHTTPResponse
+        }
+        var headers: [String: String] = [:]
+        for (name, value) in httpResponse.allHeaderFields {
+            if let name = name as? String, let value = value as? String {
+                headers[name] = value
+            }
+        }
+        return RangeResponse(statusCode: httpResponse.statusCode, headers: headers, body: data)
     }
 }

@@ -146,7 +146,7 @@ final class FixtureTileServiceTests: XCTestCase {
     func testFixtureSettingsStayOnLoopback() {
         for (label, settings) in [("served", FixtureTiles.settings()),
                                   ("tileless", FixtureTiles.tilelessSettings())] {
-            XCTAssertEqual(settings.tiles.network.tileArchiveURL.host, "127.0.0.1", "\(label) archive URL")
+            XCTAssertEqual(settings.tiles.network.tileArchiveURL?.host, "127.0.0.1", "\(label) archive URL")
             // The terrain's address stays home too, for a case that turns
             // the relief on, and so does the hosted models', which the
             // default settings point at.
