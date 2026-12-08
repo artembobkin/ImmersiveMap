@@ -4,6 +4,8 @@
 
 ImmersiveMap is a **pure Swift + Metal map** rendering engine for **SwiftUI apps** on Apple platforms.
 
+**[Try it on your iPhone with TestFlight](https://testflight.apple.com/join/3HKunt1X)**
+
 <!-- gallery:start -->
 <!-- Written by Tools/ReadmeFrames from frames.json: edit the frames, not these rows. -->
 <p align="center">
