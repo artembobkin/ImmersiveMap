@@ -35,6 +35,9 @@ final class MetalTileFactory: @unchecked Sendable {
         queue.maxConcurrentOperationCount = 3
         return queue
     }()
+    private let glyphRetryQueue = DispatchQueue(label: "ImmersiveMap.TileGlyphRetry", qos: .userInitiated)
+    /// Seconds before a tile whose glyphs could not be drawn asks again.
+    private static let glyphRetryDelay: TimeInterval = 0.5
     /// Called, from any thread, when a tile's text became ready after
     /// the tile was handed over: a frame is due.
     private let onTextReady: @Sendable () -> Void
@@ -237,17 +240,37 @@ final class MetalTileFactory: @unchecked Sendable {
             return TileGlyphs(lease: lease)
         case .awaitsDrawing:
             let glyphs = TileGlyphs()
-            // The job keeps the buffers its spans point into. A tile
-            // that went before its turn has nothing to place.
-            glyphDrawingQueue.addOperation { [weak glyphs, onTextReady] in
-                guard let glyphs else {
-                    return
-                }
-                let spans = Self.labelVertexSpans(of: tileBuffers)
-                glyphs.finish(lease: GlyphAtlasPlacement.place(spans, faces: faces, in: glyphAtlas))
-                onTextReady()
-            }
+            drawGlyphs(glyphs, of: tileBuffers, faces: faces, in: glyphAtlas)
             return glyphs
+        }
+    }
+
+    /// Draws the glyphs a tile waits for and places its vertices, on the
+    /// drawing queue. The job keeps the buffers its spans point into. A
+    /// tile that went before its turn has nothing to place.
+    private func drawGlyphs(_ glyphs: TileGlyphs,
+                            of tileBuffers: TileBuffers,
+                            faces: [TileGlyphFace]?,
+                            in glyphAtlas: any GlyphAtlas) {
+        glyphDrawingQueue.addOperation { [weak self, weak glyphs, onTextReady] in
+            guard let glyphs else {
+                return
+            }
+            let spans = Self.labelVertexSpans(of: tileBuffers)
+            switch GlyphAtlasPlacement.placeIfDrawable(spans, faces: faces, in: glyphAtlas) {
+            case .placed(let lease):
+                glyphs.finish(lease: lease)
+                onTextReady()
+            case .awaitsDrawing:
+                // The GPU does nothing for an app in the background: the
+                // tile asks again until the app is back.
+                self?.glyphRetryQueue.asyncAfter(deadline: .now() + Self.glyphRetryDelay) { [weak self, weak glyphs] in
+                    guard let self, let glyphs else {
+                        return
+                    }
+                    self.drawGlyphs(glyphs, of: tileBuffers, faces: faces, in: glyphAtlas)
+                }
+            }
         }
     }
 

@@ -32,21 +32,24 @@ final class TextAtlas: @unchecked Sendable {
     func place<Vertex: GlyphQuadVertex>(_ vertices: inout [Vertex]) {
         lock.lock()
         defer { lock.unlock() }
+        // The new glyphs are asked for together, so they are drawn together.
+        var missing: [GlyphKey] = []
         var lastKey: UInt32?
-        var lastOrigin: SIMD2<Float>?
-        for index in vertices.indices {
-            let key = vertices[index].glyph
-            if key != lastKey {
-                lastKey = key
-                if let kept = keptOrigins[key] {
-                    lastOrigin = kept
-                } else {
-                    lastOrigin = glyphs.hold([GlyphKey(rawValue: key)])[0]
-                    keptOrigins[key] = lastOrigin
-                }
+        for vertex in vertices where vertex.glyph != lastKey {
+            lastKey = vertex.glyph
+            let key = GlyphKey(rawValue: vertex.glyph)
+            if keptOrigins[vertex.glyph] == nil, missing.contains(key) == false {
+                missing.append(key)
             }
-            if let lastOrigin {
-                vertices[index].uv += lastOrigin
+        }
+        if missing.isEmpty == false {
+            for (key, origin) in zip(missing, glyphs.hold(missing)) {
+                keptOrigins[key.rawValue] = origin
+            }
+        }
+        for index in vertices.indices {
+            if let origin = keptOrigins[vertices[index].glyph] {
+                vertices[index].uv += origin
             } else {
                 vertices[index].uv = GlyphAtlasEmptyTexel.uv
             }

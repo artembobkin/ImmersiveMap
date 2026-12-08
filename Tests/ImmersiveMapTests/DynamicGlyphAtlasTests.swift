@@ -40,7 +40,7 @@ final class DynamicGlyphAtlasTests: XCTestCase {
         let rasterizer = Rasterizer(side: glyphSide)
         let atlas = DynamicGlyphAtlas(device: device,
                                       side: side,
-                                      rasterize: { rasterizer.draw($0) })
+                                      rasterize: { $0.map(rasterizer.draw) })
         return (atlas, rasterizer)
     }
 
@@ -114,12 +114,14 @@ final class DynamicGlyphAtlasTests: XCTestCase {
         let drawingStarted = DispatchSemaphore(value: 0)
         let mayFinishDrawing = DispatchSemaphore(value: 0)
         let slow = GlyphKey(face: 0, glyph: 9)
-        let atlas = DynamicGlyphAtlas(device: device, side: 64, rasterize: { key in
-            if key == slow {
+        let atlas = DynamicGlyphAtlas(device: device, side: 64, rasterize: { keys in
+            if keys.contains(slow) {
                 drawingStarted.signal()
                 mayFinishDrawing.wait()
             }
-            return GlyphBitmap(width: 10, height: 10, pixels: [UInt8](repeating: 1, count: 100))
+            return keys.map { _ in
+                GlyphBitmap(width: 10, height: 10, pixels: [UInt8](repeating: 1, count: 100))
+            }
         })
         let held = GlyphKey(face: 0, glyph: 1)
         _ = atlas.hold([held])
@@ -168,6 +170,29 @@ final class DynamicGlyphAtlasTests: XCTestCase {
             defer { lock.unlock() }
             return all
         }
+    }
+
+    /// A GPU that refuses the work (an app in the background) leaves
+    /// nothing held and nothing blank: the glyph is drawn when asked again.
+    func testAGlyphThatCouldNotBeDrawnIsAskedForAgain() throws {
+        let device = try MetalTestEnvironment.requireDevice(needsReadback: true)
+        // Made at zero: a semaphore that goes below the value it was made
+        // with traps when it is freed.
+        let refusals = DispatchSemaphore(value: 0)
+        refusals.signal()
+        let atlas = DynamicGlyphAtlas(device: device, side: 64, rasterize: { keys in
+            guard refusals.wait(timeout: .now()) == .timedOut else {
+                return nil
+            }
+            return keys.map { _ in
+                GlyphBitmap(width: 10, height: 10, pixels: [UInt8](repeating: 1, count: 100))
+            }
+        })
+        let key = GlyphKey(face: 0, glyph: 1)
+
+        XCTAssertNil(atlas.holdIfDrawable([key]))
+        XCTAssertNil(atlas.holdIfPresent([key]), "It is still to be drawn")
+        XCTAssertNotNil(atlas.holdIfDrawable([key])?[0])
     }
 
     func testAFullAtlasGivesUpOnlyTheGlyphsNothingHolds() throws {

@@ -18,8 +18,9 @@ import simd
 /// the font's face and the glyph's number in it.
 ///
 /// Nothing is baked: a glyph's picture is drawn when a tile first shows
-/// it, as a distance field of one channel (`GlyphDistanceField`), into an
-/// atlas that grows (`DynamicGlyphAtlas`). The fonts are set at the size
+/// it, as a distance field of one channel made on the GPU
+/// (`GlyphDistanceFieldBuilder`), into an atlas of one size
+/// (`DynamicGlyphAtlas`). The fonts are set at the size
 /// of the atlas's em, so a texel of the atlas is a point of the font, and
 /// every measure is divided by that size on its way to the layout.
 ///
@@ -206,22 +207,39 @@ package final class CoreTextGlyphSource: GlyphSource, @unchecked Sendable {
     }
 
     package func makeAtlas(device: MTLDevice) -> any GlyphAtlas {
-        DynamicGlyphAtlas(device: device,
-                          side: Self.atlasSide,
-                          rasterize: { [self] key in bitmap(of: key) })
+        guard let builder = GlyphDistanceFieldBuilder(device: device, range: Float(Self.distanceRange)) else {
+            fatalError("The device does not run Metal Performance Shaders")
+        }
+        return DynamicGlyphAtlas(device: device,
+                                 side: Self.atlasSide,
+                                 rasterize: { [self] keys in bitmaps(of: keys, builder: builder) })
     }
 
     // MARK: - Pictures
 
-    /// A glyph's picture as the atlas keeps it: its coverage drawn by the
-    /// font, turned into a distance field.
-    package func bitmap(of key: GlyphKey) -> GlyphBitmap? {
+    /// The glyphs' pictures as the atlas keeps them, nil for a glyph with
+    /// nothing to draw: their coverage drawn by the fonts, turned into
+    /// distance fields by the GPU, all together.
+    /// - Returns: nil when the GPU did not do the work, as it does not
+    ///   for an app in the background: the glyphs are asked for again.
+    func bitmaps(of keys: [GlyphKey], builder: GlyphDistanceFieldBuilder) -> [GlyphBitmap?]? {
+        let coverages = keys.map { coverage(of: $0, scale: GlyphDistanceFieldBuilder.scale) }
+        guard let fields = builder.fields(of: coverages.compactMap { $0 }) else {
+            return nil
+        }
+        var next = fields.makeIterator()
+        return coverages.map { $0 == nil ? nil : next.next() }
+    }
+
+    /// A glyph drawn by its font, with the margin of its picture, at
+    /// `scale` pixels to a texel of the atlas.
+    private func coverage(of key: GlyphKey, scale: Int) -> GlyphCoverage? {
         guard let font = font(numbered: key.face),
               let box = Self.texelBox(of: CGGlyph(truncatingIfNeeded: key.glyph), font: font) else {
             return nil
         }
-        let width = Int(box.width)
-        let height = Int(box.height)
+        let width = Int(box.width) * scale
+        let height = Int(box.height) * scale
         var coverage = [UInt8](repeating: 0, count: width * height)
         let drawn = coverage.withUnsafeMutableBytes { bytes -> Bool in
             guard let context = CGContext(data: bytes.baseAddress,
@@ -237,6 +255,7 @@ package final class CoreTextGlyphSource: GlyphSource, @unchecked Sendable {
             context.setShouldAntialias(true)
             context.setShouldSmoothFonts(false)
             context.setFillColor(gray: 1, alpha: 1)
+            context.scaleBy(x: CGFloat(scale), y: CGFloat(scale))
             var glyph = CGGlyph(truncatingIfNeeded: key.glyph)
             // The box's corner goes to the bitmap's.
             var origin = CGPoint(x: -box.minX, y: -box.minY)
@@ -246,12 +265,7 @@ package final class CoreTextGlyphSource: GlyphSource, @unchecked Sendable {
         guard drawn else {
             return nil
         }
-        return GlyphBitmap(width: width,
-                           height: height,
-                           pixels: GlyphDistanceField.make(coverage: coverage,
-                                                           width: width,
-                                                           height: height,
-                                                           range: Float(Self.distanceRange)))
+        return GlyphCoverage(width: width, height: height, pixels: coverage)
     }
 
     private func picture(of key: GlyphKey, glyph: CGGlyph, font: CTFont) -> GlyphPicture? {

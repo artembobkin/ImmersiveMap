@@ -46,7 +46,7 @@ package final class DynamicGlyphAtlas: GlyphAtlas, @unchecked Sendable {
     }
 
     private let texture: MTLTexture
-    private let rasterize: @Sendable (GlyphKey) -> GlyphBitmap?
+    private let rasterize: @Sendable ([GlyphKey]) -> [GlyphBitmap?]?
     /// The lock of everything below, and the signal that the glyphs a
     /// thread was drawing are in.
     private let state = NSCondition()
@@ -59,12 +59,14 @@ package final class DynamicGlyphAtlas: GlyphAtlas, @unchecked Sendable {
     /// The glyphs a thread is drawing now.
     private var drawing: Set<GlyphKey> = []
 
-    /// - Parameter rasterize: draws a glyph's picture, nil for a glyph
-    ///   with nothing to draw. Called from the thread that holds the
-    ///   glyph, outside the atlas's lock, from several threads at once.
+    /// - Parameter rasterize: draws the pictures of glyphs, in their
+    ///   order, nil for a glyph with nothing to draw, and nil in place of
+    ///   them all when they cannot be drawn now. Called from the thread
+    ///   that holds the glyphs, outside the atlas's lock, from several
+    ///   threads at once.
     package init(device: MTLDevice,
                  side: Int,
-                 rasterize: @escaping @Sendable (GlyphKey) -> GlyphBitmap?) {
+                 rasterize: @escaping @Sendable ([GlyphKey]) -> [GlyphBitmap?]?) {
         self.rasterize = rasterize
         let allocator = GlyphAtlasAllocator(side: side)
         self.allocator = allocator
@@ -81,6 +83,10 @@ package final class DynamicGlyphAtlas: GlyphAtlas, @unchecked Sendable {
     }
 
     package func hold(_ keys: [GlyphKey]) -> [SIMD2<Float>?] {
+        holdIfDrawable(keys) ?? keys.map { _ in nil }
+    }
+
+    package func holdIfDrawable(_ keys: [GlyphKey]) -> [SIMD2<Float>?]? {
         state.lock()
         defer { state.unlock() }
         var origins = keys.map { holdLocked($0) }
@@ -106,8 +112,14 @@ package final class DynamicGlyphAtlas: GlyphAtlas, @unchecked Sendable {
             }
             if mine.isEmpty == false {
                 state.unlock()
-                let bitmaps = mine.map(rasterize)
+                let bitmaps = rasterize(mine)
                 state.lock()
+                guard let bitmaps else {
+                    drawing.subtract(mine)
+                    releaseLocked(zip(keys, origins).compactMap { $1 == nil ? nil : $0 })
+                    state.broadcast()
+                    return nil
+                }
                 for (key, bitmap) in zip(mine, bitmaps) {
                     drawing.remove(key)
                     guard place(bitmap, for: key) else {
@@ -142,6 +154,10 @@ package final class DynamicGlyphAtlas: GlyphAtlas, @unchecked Sendable {
     package func release(_ keys: [GlyphKey]) {
         state.lock()
         defer { state.unlock() }
+        releaseLocked(keys)
+    }
+
+    private func releaseLocked(_ keys: [GlyphKey]) {
         for key in keys {
             guard var entry = entries[key], entry.holds > 0 else {
                 continue

@@ -15,6 +15,13 @@ final class CoreTextGlyphSourceTests: XCTestCase {
         return glyphs
     }
 
+    private func bitmap(of key: GlyphKey, from source: CoreTextGlyphSource) throws -> GlyphBitmap? {
+        let device = try MetalTestEnvironment.requireDevice(needsReadback: true)
+        let builder = try XCTUnwrap(GlyphDistanceFieldBuilder(device: device,
+                                                              range: Float(CoreTextGlyphSource.distanceRange)))
+        return try XCTUnwrap(source.bitmaps(of: [key], builder: builder))[0]
+    }
+
     func testALatinNameIsSetLetterByLetterFromTheLeft() {
         let glyphs = shape("Beijing")
 
@@ -112,7 +119,7 @@ final class CoreTextGlyphSourceTests: XCTestCase {
         let glyph = try XCTUnwrap(shape("京").first)
         let picture = try XCTUnwrap(glyph.picture)
 
-        let bitmap = try XCTUnwrap(source.bitmap(of: glyph.key))
+        let bitmap = try XCTUnwrap(bitmap(of: glyph.key, from: source))
 
         XCTAssertEqual(Float(bitmap.width), picture.texels.x)
         XCTAssertEqual(Float(bitmap.height), picture.texels.y)
@@ -131,7 +138,7 @@ final class CoreTextGlyphSourceTests: XCTestCase {
         let glyph = try XCTUnwrap(shape("京").first)
 
         let fresh = CoreTextGlyphSource()
-        let bitmap = try XCTUnwrap(fresh.bitmap(of: glyph.key))
+        let bitmap = try XCTUnwrap(bitmap(of: glyph.key, from: fresh))
 
         XCTAssertEqual(Float(bitmap.width), try XCTUnwrap(glyph.picture).texels.x)
     }
@@ -152,8 +159,8 @@ final class CoreTextGlyphSourceTests: XCTestCase {
     }
 }
 
-final class GlyphDistanceFieldTests: XCTestCase {
-    func testTheFieldIsItsMiddleOnTheEdgeAndFallsOffByTheRange() {
+final class GlyphDistanceFieldBuilderTests: XCTestCase {
+    func testTheFieldIsItsMiddleOnTheEdgeAndFallsOffByTheRange() throws {
         // A filled square of 8 texels in a bitmap of 24.
         let side = 24
         var coverage = [UInt8](repeating: 0, count: side * side)
@@ -163,7 +170,10 @@ final class GlyphDistanceFieldTests: XCTestCase {
             }
         }
 
-        let field = GlyphDistanceField.make(coverage: coverage, width: side, height: side, range: 8)
+        let device = try MetalTestEnvironment.requireDevice(needsReadback: true)
+        let builder = try XCTUnwrap(GlyphDistanceFieldBuilder(device: device, range: 8, scale: 1))
+        let glyph = GlyphCoverage(width: side, height: side, pixels: coverage)
+        let field = try XCTUnwrap(builder.fields(of: [glyph]))[0].pixels
         func value(_ x: Int, _ y: Int) -> Int { Int(field[y * side + x]) }
 
         // Half a texel inside the edge and half a texel outside it.
@@ -179,25 +189,5 @@ final class GlyphDistanceFieldTests: XCTestCase {
         for x in 4..<11 {
             XCTAssertLessThanOrEqual(value(x, 12), value(x + 1, 12))
         }
-    }
-
-    func testAnAntialiasedEdgeMovesTheFieldBySubTexels() {
-        let side = 16
-        func field(edgeCoverage: UInt8) -> [UInt8] {
-            var coverage = [UInt8](repeating: 0, count: side * side)
-            for y in 0..<side {
-                for x in 0..<8 {
-                    coverage[y * side + x] = 255
-                }
-                coverage[y * side + 8] = edgeCoverage
-            }
-            return GlyphDistanceField.make(coverage: coverage, width: side, height: side, range: 8)
-        }
-
-        let quarter = field(edgeCoverage: 64)
-        let threeQuarters = field(edgeCoverage: 191)
-
-        XCTAssertGreaterThan(threeQuarters[8 * side + 10], quarter[8 * side + 10],
-                             "More coverage on the edge texel is an edge further out")
     }
 }

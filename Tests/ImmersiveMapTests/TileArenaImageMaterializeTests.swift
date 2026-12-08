@@ -145,10 +145,12 @@ final class TileArenaImageMaterializeTests: XCTestCase {
             throw XCTSkip("Unified-memory GPU is required for direct buffer readback")
         }
         let mayDraw = DispatchSemaphore(value: 0)
-        let atlas = DynamicGlyphAtlas(device: device, side: 64, rasterize: { _ in
+        let atlas = DynamicGlyphAtlas(device: device, side: 64, rasterize: { keys in
             mayDraw.wait()
             mayDraw.signal()
-            return GlyphBitmap(width: 10, height: 10, pixels: [UInt8](repeating: 1, count: 100))
+            return keys.map { _ in
+                GlyphBitmap(width: 10, height: 10, pixels: [UInt8](repeating: 1, count: 100))
+            }
         })
         let textReady = expectation(description: "The first tile's text is ready")
         let factory = MetalTileFactory(metalDevice: device, glyphAtlas: atlas, onTextReady: { textReady.fulfill() })

@@ -224,6 +224,11 @@ package protocol GlyphAtlas: AnyObject, Sendable {
     /// glyphs of its own text.
     func hold(_ keys: [GlyphKey]) -> [SIMD2<Float>?]
 
+    /// `hold`, but nil, holding nothing, when the missing glyphs could not
+    /// be drawn now and can be later: what a tile asks, so it asks again
+    /// instead of showing its names with letters missing.
+    func holdIfDrawable(_ keys: [GlyphKey]) -> [SIMD2<Float>?]?
+
     /// `hold` when it has nothing to draw. Nil, holding nothing, when a
     /// glyph of `keys` is still to be drawn: what a tile asks first, so
     /// its upload never waits for a picture (`TileGlyphs`).
@@ -231,6 +236,12 @@ package protocol GlyphAtlas: AnyObject, Sendable {
 
     /// Gives back one hold of every glyph of `keys`.
     func release(_ keys: [GlyphKey])
+}
+
+extension GlyphAtlas {
+    package func holdIfDrawable(_ keys: [GlyphKey]) -> [SIMD2<Float>?]? {
+        hold(keys)
+    }
 }
 
 /// The texel a glyph the atlas cannot show is drawn from: the atlas keeps

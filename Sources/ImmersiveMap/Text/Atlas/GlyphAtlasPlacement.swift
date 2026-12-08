@@ -109,10 +109,18 @@ enum GlyphAtlasPlacement {
     static func place<Vertex: GlyphQuadVertex>(_ spans: [UnsafeMutableBufferPointer<Vertex>],
                                                faces: [TileGlyphFace]?,
                                                in atlas: any GlyphAtlas) -> GlyphLease? {
-        guard case .placed(let lease) = place(spans, faces: faces, in: atlas, drawsMissingGlyphs: true) else {
+        guard case .placed(let lease) = place(spans, faces: faces, hold: atlas.hold, in: atlas) else {
             return nil
         }
         return lease
+    }
+
+    /// Places the vertices, drawing the glyphs the atlas does not have
+    /// on this thread, and changes nothing when they cannot be drawn now.
+    static func placeIfDrawable<Vertex: GlyphQuadVertex>(_ spans: [UnsafeMutableBufferPointer<Vertex>],
+                                                         faces: [TileGlyphFace]?,
+                                                         in atlas: any GlyphAtlas) -> Outcome {
+        place(spans, faces: faces, hold: atlas.holdIfDrawable, in: atlas)
     }
 
     /// Places the vertices if every glyph they name is in the atlas
@@ -120,13 +128,13 @@ enum GlyphAtlasPlacement {
     static func placeIfPresent<Vertex: GlyphQuadVertex>(_ spans: [UnsafeMutableBufferPointer<Vertex>],
                                                         faces: [TileGlyphFace]?,
                                                         in atlas: any GlyphAtlas) -> Outcome {
-        place(spans, faces: faces, in: atlas, drawsMissingGlyphs: false)
+        place(spans, faces: faces, hold: atlas.holdIfPresent, in: atlas)
     }
 
     private static func place<Vertex: GlyphQuadVertex>(_ spans: [UnsafeMutableBufferPointer<Vertex>],
                                                        faces: [TileGlyphFace]?,
-                                                       in atlas: any GlyphAtlas,
-                                                       drawsMissingGlyphs: Bool) -> Outcome {
+                                                       hold: ([GlyphKey]) -> [SIMD2<Float>?]?,
+                                                       in atlas: any GlyphAtlas) -> Outcome {
         var faceNumbers: [UInt32: UInt32]?
         if let faces {
             var numbers: [UInt32: UInt32] = [:]
@@ -160,12 +168,7 @@ enum GlyphAtlasPlacement {
         }
 
         let known = keys.compactMap { $0 }
-        let knownOrigins: [SIMD2<Float>?]
-        if drawsMissingGlyphs {
-            knownOrigins = atlas.hold(known)
-        } else if let present = atlas.holdIfPresent(known) {
-            knownOrigins = present
-        } else {
+        guard let knownOrigins = hold(known) else {
             return .awaitsDrawing
         }
         var origins: [SIMD2<Float>?] = []
