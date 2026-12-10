@@ -71,6 +71,7 @@ final class ModelTileStore: @unchecked Sendable {
     private var emptyTiles: Set<Tile> = []
     private var wantedTiles: Set<Tile> = []
     private var zoomsTheArchiveLacks: Set<Int> = []
+    private var networkObservation: NetworkAvailability.Observation?
 
     convenience init(device: MTLDevice,
                      schema: any ImmersiveMapTileSchema,
@@ -113,7 +114,8 @@ final class ModelTileStore: @unchecked Sendable {
          costLimitBytes: Int,
          loadTile: @escaping @Sendable (Tile) async throws -> ModelTileSource.Outcome,
          discardCachedTile: @escaping @Sendable (Tile) -> Void = { _ in },
-         now: @escaping @Sendable () -> TimeInterval = { Date().timeIntervalSinceReferenceDate }) {
+         now: @escaping @Sendable () -> TimeInterval = { Date().timeIntervalSinceReferenceDate },
+         networkAvailability: NetworkAvailability = .shared) {
         self.device = device
         self.schema = schema
         self.costLimitBytes = max(0, costLimitBytes)
@@ -121,6 +123,28 @@ final class ModelTileStore: @unchecked Sendable {
         self.loadTile = loadTile
         self.discardCachedTile = discardCachedTile
         self.now = now
+        self.networkObservation = networkAvailability.observeReturn { [weak self] in
+            self?.networkDidReturn()
+        }
+    }
+
+    /// The network is back after being away: the tiles waiting out a pause
+    /// after a failure are asked again on the frame this requests, and
+    /// their failures are forgotten, so one that fails again (the path is
+    /// often up a moment before a request gets through) waits the base
+    /// pause and not the minute it had grown to offline.
+    func networkDidReturn() {
+        lock.lock()
+        let countBefore = statesByTile.count
+        statesByTile = statesByTile.filter { _, state in
+            if case .failed = state { return false }
+            return true
+        }
+        let changed = statesByTile.count != countBefore
+        lock.unlock()
+        if changed {
+            eventSink?.invalidate(.sceneModelAssetLoaded)
+        }
     }
 
     /// One call per frame. `wanted` is the tiles the frame wants, nearest

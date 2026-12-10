@@ -84,6 +84,7 @@ final class GroundReliefStore: GroundReliefTerrainDemand, @unchecked Sendable {
     private var terrains: [Tile: GroundReliefTile] = [:]
     private var released: GroundReliefReleasedCache
     private var loads: GroundReliefLoadStates
+    private var networkObservation: NetworkAvailability.Observation?
     /// The frame's demand (`request(tiles:)`), nearest first, and the same
     /// as a set: loaded in that order, and what the store keeps.
     private var wantedOrder: [Tile] = []
@@ -105,7 +106,8 @@ final class GroundReliefStore: GroundReliefTerrainDemand, @unchecked Sendable {
          settings: ImmersiveMapSettings.TileSettings.GroundReliefSettings,
          source: any GroundReliefTerrainSource,
          occlusionKey: GroundReliefOcclusion.Key = GroundReliefOcclusion.Key(style: ImmersiveMapTerrainOcclusion()),
-         now: @escaping @Sendable () -> TimeInterval = { Date().timeIntervalSinceReferenceDate }) {
+         now: @escaping @Sendable () -> TimeInterval = { Date().timeIntervalSinceReferenceDate },
+         networkAvailability: NetworkAvailability = .shared) {
         self.device = device
         self.source = source
         self.minimumSourceZoom = max(0, settings.minimumSourceZoom)
@@ -115,6 +117,23 @@ final class GroundReliefStore: GroundReliefTerrainDemand, @unchecked Sendable {
         self.loads = GroundReliefLoadStates(maximumConcurrentLoads: settings.maximumConcurrentLoads)
         self.currentZooms = GroundReliefTerrainZooms(cameraZoom: max(0, settings.cameraTerrainZoom),
                                                      displacementMaximumZoom: max(0, settings.displacementMaximumZoom))
+        self.networkObservation = networkAvailability.observeReturn { [weak self] in
+            self?.networkDidReturn()
+        }
+    }
+
+    /// The network is back after being away: the terrain tiles waiting out
+    /// a pause after a failure are asked again now.
+    func networkDidReturn() {
+        lock.lock()
+        let changed = loads.retryFailedNow(now: now())
+        if changed {
+            startWantedLoadsLocked()
+        }
+        lock.unlock()
+        if changed {
+            eventSink?.invalidate(.tileAvailable)
+        }
     }
 
     /// The texels across a terrain tile: Mapterhorn's 512. The camera's

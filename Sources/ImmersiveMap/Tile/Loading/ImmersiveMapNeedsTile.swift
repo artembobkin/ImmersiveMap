@@ -125,13 +125,16 @@ final class ImmersiveMapNeedsTile: @unchecked Sendable {
     /// after a failed download the frames stop, the per-frame `request()`
     /// no longer runs, and without an external kick the backoff expires "in
     /// silence": the hole where the tile should be hangs until the next
-    /// gesture. The owner must request a frame on this callback. Called on
-    /// the main queue for the wake, on the calling task otherwise.
+    /// gesture. The same goes for the network coming back, which frees the
+    /// tiles that failed for want of it. The owner must request a frame on
+    /// this callback. Called on the main queue for the wake, on the calling
+    /// task or the network monitor's queue otherwise.
     var onFrameNeeded: (() -> Void)?
     private var retryWakeWorkItem: DispatchWorkItem?
     private var retryWakeDeadline: Date?
     private let now: () -> Date
     private let retryWakeScheduler: (TimeInterval, DispatchWorkItem) -> Void
+    private var networkObservation: NetworkAvailability.Observation?
     
     // Production initializer: assembles the standard pipeline (disk + network + parse into TileRenderStore).
     convenience init(tileRenderStore: TileRenderStore,
@@ -161,6 +164,7 @@ final class ImmersiveMapNeedsTile: @unchecked Sendable {
          retryWakeScheduler: @escaping (TimeInterval, DispatchWorkItem) -> Void = { delay, workItem in
              DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: workItem)
          },
+         networkAvailability: NetworkAvailability = .shared,
          tileTraceRecorder: TileTraceRecorder = TileTraceRecorder(),
          tileLoadingStatusReporter: TileLoadingStatusReporter? = nil) {
         self.maxConcurrentFetches = config.tiles.network.maxConcurrentFetches
@@ -175,6 +179,27 @@ final class ImmersiveMapNeedsTile: @unchecked Sendable {
         self.retryWakeScheduler = retryWakeScheduler
         self.tileTraceRecorder = tileTraceRecorder
         self.tileLoadingStatusReporter = tileLoadingStatusReporter
+        self.networkObservation = networkAvailability.observeReturn { [weak self] in
+            self?.networkDidReturn()
+        }
+    }
+
+    /// The network is back after being away: the tiles that failed for want
+    /// of it are asked again on the frame this requests, without waiting
+    /// out a backoff that has grown to half a minute while the device was
+    /// offline. A wake armed for one of those windows still fires, finds
+    /// nothing due and costs one frame.
+    func networkDidReturn() {
+        var shouldNotify = false
+        stateQueue.sync {
+            guard retryController.retryNetworkFailuresNow() else {
+                return
+            }
+            shouldNotify = wantedTiles.isEmpty == false
+        }
+        if shouldNotify {
+            onFrameNeeded?()
+        }
     }
     
     // Updates the current tile set for the frame: clears the pending queue

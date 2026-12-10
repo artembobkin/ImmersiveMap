@@ -119,6 +119,22 @@ struct GroundReliefLoadStates {
         return (delay, attempts == Self.unavailableAfterAttempts)
     }
 
+    /// The network is back: every failed tile's pause is over, so the next
+    /// `start` asks for it. The failures it has behind it stay counted, so
+    /// a tile that fails again waits the longer pause, and one that counts
+    /// as unavailable stays so until it lands. Returns whether any tile
+    /// was waiting.
+    mutating func retryFailedNow(now: TimeInterval) -> Bool {
+        var changed = false
+        for (tile, state) in statesByTile {
+            if case .failed(let attempts, let retryAt) = state, retryAt > now {
+                statesByTile[tile] = .failed(attempts: attempts, retryAt: now)
+                changed = true
+            }
+        }
+        return changed
+    }
+
     /// The wanted tiles still to come: on their way or queued, and a failed
     /// one whose retry is due. Not a resident one, not one the source has
     /// no tile for, and not one waiting out its retry.

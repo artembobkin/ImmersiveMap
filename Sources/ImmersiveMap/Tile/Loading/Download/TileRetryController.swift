@@ -55,6 +55,9 @@ final class TileRetryController {
     private struct RetryState {
         let failureCount: Int
         let nextRetryAt: Date
+        /// The request never reached a server: the failure a returning
+        /// network ends (`retryNetworkFailuresNow`).
+        let isNetworkFailure: Bool
     }
 
     private var retryStateByTile: [Tile: RetryState] = [:]
@@ -97,7 +100,9 @@ final class TileRetryController {
         let failureCount = retryStateByTile[tile]?.failureCount ?? 0
         let retryDelay = retryDelay(for: reason, failureCount: failureCount)
         let nextRetryAt = now.addingTimeInterval(retryDelay)
-        retryStateByTile[tile] = RetryState(failureCount: failureCount + 1, nextRetryAt: nextRetryAt)
+        retryStateByTile[tile] = RetryState(failureCount: failureCount + 1,
+                                            nextRetryAt: nextRetryAt,
+                                            isNetworkFailure: Self.isNetworkFailure(reason))
 
         if let globalDelay = globalRetryDelay(for: reason) {
             let nextGlobalRetryAt = now.addingTimeInterval(globalDelay)
@@ -132,6 +137,25 @@ final class TileRetryController {
     func retainOnly(tiles: Set<Tile>) {
         retryStateByTile = retryStateByTile.filter { tiles.contains($0.key) }
         clearExpiredGlobalBlockIfNeeded(now: nowProvider())
+    }
+
+    // The network is back: forgets the backoff of the tiles whose requests
+    // never reached a server, so the next frame asks for them at once and a
+    // new failure starts from the base pause. What a server answered (an
+    // auth error, a rate limit, a 5xx) and the global cooldown stay: the
+    // network coming back says nothing about those. Returns whether any
+    // tile was freed.
+    func retryNetworkFailuresNow() -> Bool {
+        let countBefore = retryStateByTile.count
+        retryStateByTile = retryStateByTile.filter { $0.value.isNetworkFailure == false }
+        return retryStateByTile.count != countBefore
+    }
+
+    private static func isNetworkFailure(_ reason: TileRetryFailureReason) -> Bool {
+        if case .download(.network) = reason {
+            return true
+        }
+        return false
     }
 
     // Fully clears retry state (per-tile and global cooldown).
