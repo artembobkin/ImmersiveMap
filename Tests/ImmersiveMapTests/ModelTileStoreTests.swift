@@ -212,6 +212,48 @@ final class ModelTileStoreTests: XCTestCase {
 
     /// A tile that could not be fetched waits out a pause, and is asked for
     /// again once the pause has passed and a frame still wants it.
+    func testAFailedLoadIsAskedForAgainAtOnceWhenTheNetworkReturns() async throws {
+        struct Unreachable: Error {}
+        let device = try makeDevice()
+        let sink = CountingEventSink()
+        let loads = Locked(0)
+        let availability = NetworkAvailability(monitorsSystemPath: false)
+        let store = ModelTileStore(device: device,
+                                   schema: ImmersiveMapSettings.default.mapStyle.schema,
+                                   costLimitBytes: 1 << 20,
+                                   loadTile: { tile in
+                                       let attempt = loads.withLock { count -> Int in
+                                           count += 1
+                                           return count
+                                       }
+                                       if attempt == 1 {
+                                           throw Unreachable()
+                                       }
+                                       return .tile(Self.tileData(tile), fileURL: nil)
+                                   },
+                                   // A clock that stands still: the pause never ends by itself.
+                                   now: { 1_000 },
+                                   networkAvailability: availability)
+        store.eventSink = sink
+
+        availability.pathChanged(isSatisfied: false)
+        _ = store.meshes(for: [Self.tileA])
+        try await waitForInvalidations(1, sink: sink)
+        XCTAssertEqual(store.meshes(for: [Self.tileA]).pending.count, 0, "a tile waiting out its pause is not on its way")
+
+        availability.pathChanged(isSatisfied: true)
+        XCTAssertEqual(sink.invalidationCount, 2, "the return asks for the frame that asks for the tile")
+        XCTAssertEqual(store.meshes(for: [Self.tileA]).pending.count, 1)
+        try await waitForInvalidations(3, sink: sink)
+        XCTAssertEqual(store.meshes(for: [Self.tileA]).ready.count, 1)
+        XCTAssertEqual(loads.withLock { $0 }, 2)
+
+        // With nothing waiting a return asks for no frame.
+        availability.pathChanged(isSatisfied: false)
+        availability.pathChanged(isSatisfied: true)
+        XCTAssertEqual(sink.invalidationCount, 3)
+    }
+
     func testAFailedLoadIsAskedForAgainAfterAPause() async throws {
         struct Unreachable: Error {}
         let device = try makeDevice()
