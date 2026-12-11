@@ -5,6 +5,7 @@
 using namespace metal;
 #include "../../Render/Shaders/Shared/RenderUniforms.h"
 #include "../../Render/Shaders/Shared/GroundFog.h"
+#include "TilePalette.h"
 
 // Mirror of ExtrudedVertexIn (12 bytes on the CPU side): positions arrive
 // as raw Int16 values in 14.2 fixed point, converted to float by the vertex
@@ -60,19 +61,13 @@ struct VertexOut {
     half4 color;
 };
 
-/// Mirror of TilePolygonStyle: the stride must match the shared style
-/// buffer.
-struct Style {
-    float4 color;
-};
-
 vertex VertexOut tileExtrudedVertexShader(VertexIn vertexIn [[stage_in]],
                                           constant Camera& camera [[buffer(1)]],
                                           constant Style* styles [[buffer(2)]],
                                           constant float4x4& modelMatrix [[buffer(3)]],
                                           constant float* buildingLifts [[buffer(4), function_constant(kExtrudedRelief)]],
-                                          constant BuildingLift& lift [[buffer(5), function_constant(kExtrudedRelief)]]) {
-    Style style = styles[vertexIn.styleIndex];
+                                          constant BuildingLift& lift [[buffer(5), function_constant(kExtrudedRelief)]],
+                                          constant TilePaletteColor* palette [[buffer(kTilePaletteBufferIndex)]]) {
     float4x4 matrix = camera.matrix;
 
     float3 localPosition = vertexIn.position * kExtrudedPositionInverseScale;
@@ -86,7 +81,7 @@ vertex VertexOut tileExtrudedVertexShader(VertexIn vertexIn [[stage_in]],
 
     VertexOut out;
     out.position = clipPosition;
-    out.color = half4(style.color);
+    out.color = tileStyleColor(styles, palette, vertexIn.styleIndex);
     out.worldPosition = worldPosition.xyz;
     out.worldNormal = half3(worldNormal);
     return out;

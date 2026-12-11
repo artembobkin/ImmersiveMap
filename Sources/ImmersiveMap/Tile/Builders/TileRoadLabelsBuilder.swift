@@ -293,12 +293,8 @@ final class TileRoadLabelsBuilder {
         var hasher = Hasher()
         hasher.combine(text)
         hasher.combine(style.key)
-        hasher.combine(style.fillColor.x.bitPattern)
-        hasher.combine(style.fillColor.y.bitPattern)
-        hasher.combine(style.fillColor.z.bitPattern)
-        hasher.combine(style.strokeColor.x.bitPattern)
-        hasher.combine(style.strokeColor.y.bitPattern)
-        hasher.combine(style.strokeColor.z.bitPattern)
+        hasher.combine(style.fillColor)
+        hasher.combine(style.strokeColor)
         hasher.combine(style.haloEm.bitPattern)
         hasher.combine(style.sizePoints.bitPattern)
         hasher.combine(style.weight.rawValue)
@@ -409,8 +405,8 @@ final class TileRoadLabelsBuilder {
 private struct MergeKey: Hashable {
     let text: String
     let styleKey: Int
-    let fillColor: SIMD3<UInt32>
-    let strokeColor: SIMD3<UInt32>
+    let fillColor: ImmersiveMapColorID
+    let strokeColor: ImmersiveMapColorID
     let haloEm: UInt32
     let sizePoints: UInt32
     let weightRawValue: UInt8
@@ -420,12 +416,8 @@ private struct MergeKey: Hashable {
     init(text: String, style: LabelTextStyle) {
         self.text = text
         self.styleKey = style.key
-        self.fillColor = SIMD3<UInt32>(style.fillColor.x.bitPattern,
-                                       style.fillColor.y.bitPattern,
-                                       style.fillColor.z.bitPattern)
-        self.strokeColor = SIMD3<UInt32>(style.strokeColor.x.bitPattern,
-                                         style.strokeColor.y.bitPattern,
-                                         style.strokeColor.z.bitPattern)
+        self.fillColor = style.fillColor
+        self.strokeColor = style.strokeColor
         self.haloEm = style.haloEm.bitPattern
         self.sizePoints = style.sizePoints.bitPattern
         self.weightRawValue = style.weight.rawValue
@@ -455,22 +447,10 @@ private struct MergeKey: Hashable {
         if lhs.opacity != rhs.opacity {
             return lhs.opacity < rhs.opacity
         }
-        if lhs.fillColor.x != rhs.fillColor.x {
-            return lhs.fillColor.x < rhs.fillColor.x
+        if lhs.fillColor != rhs.fillColor {
+            return lhs.fillColor.index < rhs.fillColor.index
         }
-        if lhs.fillColor.y != rhs.fillColor.y {
-            return lhs.fillColor.y < rhs.fillColor.y
-        }
-        if lhs.fillColor.z != rhs.fillColor.z {
-            return lhs.fillColor.z < rhs.fillColor.z
-        }
-        if lhs.strokeColor.x != rhs.strokeColor.x {
-            return lhs.strokeColor.x < rhs.strokeColor.x
-        }
-        if lhs.strokeColor.y != rhs.strokeColor.y {
-            return lhs.strokeColor.y < rhs.strokeColor.y
-        }
-        return lhs.strokeColor.z < rhs.strokeColor.z
+        return lhs.strokeColor.index < rhs.strokeColor.index
     }
 }
 

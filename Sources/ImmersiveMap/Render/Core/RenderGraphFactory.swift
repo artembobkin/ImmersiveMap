@@ -52,6 +52,7 @@ enum RenderGraphFactory {
         // The sets of the process, each read once and handed to the
         // subsystems that draw by it.
         let shared = context.shared
+        let tilePaletteSubsystem = TilePaletteRenderSubsystem(device: context.metalContext.device)
         let depth = shared.get(CommonDepthStates.self)
         let tileDepth = shared.get(TilePriorityDepthStates.self)
         let shadows = shared.get(ShadowSharedResources.self)
@@ -149,7 +150,6 @@ enum RenderGraphFactory {
                                                                           debugOverlayControls: debugOverlayControls)
         let treeSubsystem = TreeRenderSubsystem(modelStore: context.treeModelStore,
                                                 pipeline: shared.get(TreePipeline.self),
-                                                palette: context.treePalette,
                                                 stencilTestState: tileDepth.extrudedSurfaceMask,
                                                 groundDepthState: depth.ground,
                                                 depthDisabledState: depth.disabled,
@@ -198,6 +198,9 @@ enum RenderGraphFactory {
         // The model tiles follow the scene models, which start the
         // frame's model state over, and add to it.
         let subsystems: [any RenderSubsystem] = [
+            // First: every subsystem that draws a tile reads the colours
+            // of the frame (`TilePaletteFrame`).
+            tilePaletteSubsystem,
             tileWorkingSetSubsystem,
             tileProjectionIndexSubsystem,
             sceneModelSubsystem,

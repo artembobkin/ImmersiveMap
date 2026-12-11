@@ -273,8 +273,8 @@ final class LabelScreenUnitTests: XCTestCase {
 
     private func makeStyle(sizePoints: Float, haloEm: Float = 0.15) -> LabelTextStyle {
         LabelTextStyle(key: 7,
-                       fillColor: SIMD3<Float>(0.1, 0.1, 0.1),
-                       strokeColor: SIMD3<Float>(1, 1, 1),
+                       fillColor: .testColor,
+                       strokeColor: .testColor,
                        haloEm: haloEm,
                        sizePoints: sizePoints,
                        weight: .thin)

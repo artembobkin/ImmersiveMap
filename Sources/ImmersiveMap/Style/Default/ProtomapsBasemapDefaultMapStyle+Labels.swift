@@ -104,33 +104,33 @@ extension ProtomapsBasemapDefaultMapStyle {
         // The slot of the theme's labels the place is set in, read from
         // the plane's labels and, for the colours on the globe, from the
         // globe's.
-        let slot: KeyPath<ProtomapsBasemapTheme.LabelStyles, ProtomapsBasemapTheme.LabelAppearance>
+        let slot: ProtomapsBasemapColor.LabelSlot
         // The name of a land goes away where the land no longer fits the
         // view (`LabelVisibility.countryMaximumZoom`, `regionMaximumZoom`).
         var maxCameraZoom = Float.infinity
         switch kind {
         case "country":
-            slot = \.country
+            slot = .country
             maxCameraZoom = Float(theme.labelVisibility.countryMaximumZoom)
         case "region":
-            slot = \.region
+            slot = .region
             maxCameraZoom = Float(theme.labelVisibility.regionMaximumZoom)
         case "locality":
             switch kindDetail {
             case "city":
-                slot = \.city
+                slot = .city
             case "town":
-                slot = \.town
+                slot = .town
             default:
                 // A village, a hamlet, and the rest: in a city, its named
                 // corners (a square, a quarter), which read as its
                 // districts do, never in a city's deep black.
-                slot = \.district
+                slot = .district
             }
         default: // macrohood, neighbourhood
-            slot = \.district
+            slot = .district
         }
-        var appearance = theme.labels[keyPath: slot]
+        var appearance = theme.labels[keyPath: slot.keyPath]
         // A national capital is a city carrying the `capital` attribute.
         if kind == "locality", kindDetail == "city", isCapital(props) {
             appearance.sizePoints += 1.5
@@ -141,7 +141,7 @@ extension ProtomapsBasemapDefaultMapStyle {
                           band: Self.isMajorPlace(kind: kind, kindDetail: kindDetail) ? .place : .settlement,
                           rank: rank,
                           appearance: appearance,
-                          globeAppearance: theme.globeLabels?[keyPath: slot],
+                          colors: .slot(slot),
                           maxCameraZoom: maxCameraZoom)
     }
 
@@ -160,7 +160,7 @@ extension ProtomapsBasemapDefaultMapStyle {
                           band: .water,
                           rank: minZoomRank(props: props),
                           appearance: appearance,
-                          globeAppearance: theme.globeLabels?.water,
+                          colors: .slot(.water),
                           placement: .surface(Self.waterLabelSurfacePlacement(minimumZoom: minimumZoom)))
     }
 
@@ -239,8 +239,7 @@ extension ProtomapsBasemapDefaultMapStyle {
         minCameraZoom = max(minCameraZoom, Float(theme.labelVisibility.poiMinimumZoom))
 
         let isLandmark = Self.isLandmarkPoi(kind: kind)
-        var appearance = theme.labels.poi
-        appearance.fillColor = poiCategoryColor(kind: kind)
+        let appearance = theme.labels.poi
         let key: UInt8
         switch kind {
         case "peak", "volcano": key = 74
@@ -253,6 +252,7 @@ extension ProtomapsBasemapDefaultMapStyle {
                           band: Self.poiBand(kind: kind),
                           rank: minZoomRank(props: props),
                           appearance: appearance,
+                          colors: LabelColors(fill: poiCategoryColor(kind: kind), stroke: .label(.poi, .stroke)),
                           minCameraZoom: minCameraZoom,
                           icon: icon,
                           standsOnRoof: theme.features.labelsStandOnRoofs,
@@ -270,11 +270,11 @@ extension ProtomapsBasemapDefaultMapStyle {
         var appearance = theme.labels.poi
         appearance.sizePoints -= 2
         appearance.weight = .thin
-        appearance.fillColor = SIMD3<Float>(0.45, 0.45, 0.47)
         return pointLabel(key: 76,
                           band: .address,
                           rank: 0,
                           appearance: appearance,
+                          colors: LabelColors(fill: .address, stroke: .label(.poi, .stroke)),
                           minCameraZoom: Float(theme.labelVisibility.addressMinimumZoom),
                           standsOnRoof: theme.features.labelsStandOnRoofs,
                           isLocal: theme.labelVisibility.localDetailInLookAtTileOnly)
@@ -376,56 +376,65 @@ extension ProtomapsBasemapDefaultMapStyle {
 
     /// The plate of a POI's icon and the colour of its name, by the
     /// category its kind falls in (`ProtomapsBasemapTheme.PoiCategoryColors`),
-    /// the POI appearance's own fill for a kind of no category.
-    func poiCategoryColor(kind: String?) -> SIMD3<Float> {
-        let plates = theme.labels.poiCategories
+    /// the POI appearance's own fill for a kind of no category: a colour
+    /// of the style's palette.
+    func poiCategoryColor(kind: String?) -> ProtomapsBasemapColor {
         switch kind {
         case "restaurant", "fast_food", "food_court", "ice_cream":
-            return plates.food
+            return .poiPlate(.food)
         case "cafe", "bakery":
-            return plates.coffee
+            return .poiPlate(.coffee)
         case "bar", "pub", "biergarten", "nightclub", "wine":
-            return plates.bar
+            return .poiPlate(.bar)
         case "supermarket", "mall", "convenience", "department_store", "marketplace",
              "gift", "hairdresser", "hardware", "laundry", "florist", "jewelry", "shoes", "clothes":
-            return plates.shop
+            return .poiPlate(.shop)
         case "hotel", "hostel", "guest_house", "motel":
-            return plates.hotel
+            return .poiPlate(.hotel)
         case "hospital", "pharmacy", "chemist", "doctors", "dentist", "clinic":
-            return plates.health
+            return .poiPlate(.health)
         case "school", "college", "university", "kindergarten", "library":
-            return plates.education
+            return .poiPlate(.education)
         case "museum", "gallery", "attraction", "artwork", "theatre", "cinema",
              "arts_centre", "music_venue", "events_venue", "conference_centre":
-            return plates.culture
+            return .poiPlate(.culture)
         case "park", "garden", "national_park", "nature_reserve", "dog_park",
              "stadium", "pitch", "sports_centre", "swimming_pool", "golf_course", "playground", "picnic_site":
-            return plates.leisure
+            return .poiPlate(.leisure)
         case "station", "aerodrome", "airfield", "heliport", "fuel", "charging_station",
              "car_rental", "ferry_terminal", "harbour", "halt", "tram_stop", "subway_entrance",
              "platform", "bus_stop", "bus_station", "stop", "taxi", "mobility_hub",
              "parking", "parking_entrance", "parking_space", "bicycle_parking",
              "motorcycle_parking", "kick-scooter_parking", "car_sharing", "bicycle_rental":
-            return plates.transport
+            return .poiPlate(.transport)
         case "bank", "post_office", "townhall", "police", "fire_station", "government",
              "atm", "bureau_de_change", "money_transfer", "courthouse", "civic_admin",
              "administrative", "community_centre", "embassy", "social_facility", "toilets":
-            return plates.civic
+            return .poiPlate(.civic)
         case "place_of_worship", "religious", "religious_administration", "monastery":
-            return plates.worship
+            return .poiPlate(.worship)
         default:
-            return theme.labels.poi.fillColor
+            return .label(.poi, .fill)
         }
     }
 
-    /// `globeAppearance` is the slot of the globe's labels the label's
-    /// colours on the globe come from, nil for a label never on the globe
-    /// (a POI, an address) or a theme whose globe wears the plane's labels.
+    /// The palette's colours a label is drawn in: its letters and its
+    /// halo. A slot of the theme's labels wears the slot's own, with the
+    /// globe's labels' as their look on the globe.
+    struct LabelColors {
+        let fill: ProtomapsBasemapColor
+        let stroke: ProtomapsBasemapColor
+
+        static func slot(_ slot: ProtomapsBasemapColor.LabelSlot) -> LabelColors {
+            LabelColors(fill: .label(slot, .fill), stroke: .label(slot, .stroke))
+        }
+    }
+
     func pointLabel(key: UInt8,
                     band: LabelBand,
                     rank: Int,
                     appearance: ProtomapsBasemapTheme.LabelAppearance,
-                    globeAppearance: ProtomapsBasemapTheme.LabelAppearance? = nil,
+                    colors: LabelColors,
                     minCameraZoom: Float = 0,
                     maxCameraZoom: Float = .infinity,
                     icon: PoiSpriteIcon? = nil,
@@ -435,7 +444,7 @@ extension ProtomapsBasemapDefaultMapStyle {
         // A label with an icon is a POI's: its plate and its name fade with
         // the POIs (`ImmersiveMapLabelOpacity.pois`).
         FeatureStyle.pointLabel(key: key,
-                                labelTextStyle(key: Int(key), appearance: appearance, globeAppearance: globeAppearance,
+                                labelTextStyle(key: Int(key), appearance: appearance, colors: colors,
                                                isPointOfInterest: icon != nil),
                                 rank: rank,
                                 collisionRank: Self.labelCollisionRank(band: band, rank: rank),
@@ -447,16 +456,16 @@ extension ProtomapsBasemapDefaultMapStyle {
                                 isLocal: isLocal)
     }
 
-    /// The text style of an appearance, with the colours of
-    /// `globeAppearance` as what the label wears on the globe where one
-    /// is given.
+    /// The text style of an appearance, in the palette's colours
+    /// `colors`: the appearance's own colours are the palette's
+    /// (`ProtomapsBasemapColor.label`), read by the frame.
     func labelTextStyle(key: Int,
                         appearance: ProtomapsBasemapTheme.LabelAppearance,
-                        globeAppearance: ProtomapsBasemapTheme.LabelAppearance? = nil,
+                        colors: LabelColors,
                         isPointOfInterest: Bool = false) -> LabelTextStyle {
         LabelTextStyle(key: key,
-                       fillColor: appearance.fillColor,
-                       strokeColor: appearance.strokeColor,
+                       fillColor: color(colors.fill),
+                       strokeColor: color(colors.stroke),
                        haloEm: appearance.haloEm,
                        sizePoints: LabelTypeScale.clamped(appearance.sizePoints),
                        weight: appearance.weight,
@@ -465,9 +474,7 @@ extension ProtomapsBasemapDefaultMapStyle {
                        letterSpacingEm: appearance.letterSpacingEm,
                        opacity: appearance.opacity,
                        haloSoftness: appearance.haloSoftness,
-                       isPointOfInterest: isPointOfInterest,
-                       sphereFillColor: globeAppearance?.fillColor,
-                       sphereStrokeColor: globeAppearance?.strokeColor)
+                       isPointOfInterest: isPointOfInterest)
     }
 }
 

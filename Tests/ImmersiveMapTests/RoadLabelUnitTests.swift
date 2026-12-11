@@ -11,7 +11,7 @@ final class RoadLabelUnitTests: XCTestCase {
     private let tile = Tile(x: 9904, y: 5121, z: 14)
 
     private func roadLabels(named text: String) -> PreparedTileCPU.RoadLabels {
-        let style = LabelTextStyle(fillColor: .zero, strokeColor: .one, haloEm: 0.1, sizePoints: 12, weight: .bold)
+        let style = LabelTextStyle(fillColor: .testColor, strokeColor: .testColor, haloEm: 0.1, sizePoints: 12, weight: .bold)
         let label = ParsedRoadTextLabel(text: text,
                                         path: [SIMD2(100, 2000), SIMD2(2000, 2000), SIMD2(3900, 2100)],
                                         tile: tile,

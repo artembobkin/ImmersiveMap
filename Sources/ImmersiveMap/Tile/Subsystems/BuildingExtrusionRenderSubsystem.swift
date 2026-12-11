@@ -189,6 +189,8 @@ final class BuildingExtrusionRenderSubsystem: RenderSubsystem {
                                                           fallbackTexture: shadowFallbackTexture)
         hiddenBuildingIndexBuffers.update(frameContext.state[SceneModelFrameState.self].replacedBuildings)
         GroundFogUniform.bind(GroundFogUniform.resolveForBuildings(frameContext: frameContext), encoder: encoder)
+        // The buildings' colours are the frame's palette's (`TilePaletteFrame`).
+        frameContext.state[TilePaletteFrame.self].bind(encoder: encoder)
         let lift = Self.lift(frameContext)
         BuildingExtrusionDrawer.drawBuildings(renderEncoder: encoder,
                                               cameraUniform: frameContext.cameraUniform,

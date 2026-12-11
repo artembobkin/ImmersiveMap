@@ -26,9 +26,9 @@ final class ImmersiveMapLabelOpacityTests: XCTestCase {
 
     func testAPoiTakesThePoisFactorAndEveryOtherLabelTheNames() {
         let frame = LabelOpacityFrame(names: 0.5, pois: 0.25)
-        let name = LabelTextStyle(fillColor: .zero, strokeColor: .one, haloEm: 0.1, sizePoints: 12,
+        let name = LabelTextStyle(fillColor: .testColor, strokeColor: .testColor, haloEm: 0.1, sizePoints: 12,
                                   weight: .bold, opacity: 0.8)
-        let poi = LabelTextStyle(fillColor: .zero, strokeColor: .one, haloEm: 0.1, sizePoints: 12,
+        let poi = LabelTextStyle(fillColor: .testColor, strokeColor: .testColor, haloEm: 0.1, sizePoints: 12,
                                  weight: .thin, opacity: 0.8, isPointOfInterest: true)
         XCTAssertEqual(frame.opacity(of: name), 0.4, accuracy: 1e-6)
         XCTAssertEqual(frame.opacity(of: poi), 0.2, accuracy: 1e-6)

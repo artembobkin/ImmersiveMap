@@ -6,7 +6,7 @@ import Mvt
 import XCTest
 
 /// The runtime context is derived entirely from the configured map style: the
-/// live style object, the label profile, the base colors. The tile source
+/// live style object, the label profile, the palette. The tile source
 /// contributes nothing; it is only a URL the loader fetches bytes from.
 final class MapStyleRuntimeTests: XCTestCase {
     func testRuntimeContextMaterializesStyleAndLabelProfileOutsideRenderer() {
@@ -17,7 +17,8 @@ final class MapStyleRuntimeTests: XCTestCase {
 
         XCTAssertEqual(context.style.cacheFingerprint, 42)
         XCTAssertEqual(context.styleID, "runtime-context-style")
-        XCTAssertEqual(context.baseColors.map, SIMD4<Float>(0.1, 0.2, 0.3, 1.0))
+        XCTAssertEqual(settings.mapStyle.baseColors.map, SIMD4<Float>(0.1, 0.2, 0.3, 1.0),
+                       "the frame reads the base colours from the settings' style")
     }
 
     func testStyleWithoutAnIdentityGetsTheGenericOne() {
@@ -59,6 +60,7 @@ private struct RuntimeContextTestMapStyle: ImmersiveMapMapStyle {
 }
 
 private struct RuntimeContextTestStyle: ImmersiveMapVectorTileStyle {
+    let palette = ImmersiveMapPalette.test
     var cacheFingerprint: UInt32 {
         42
     }
@@ -74,11 +76,11 @@ private struct RuntimeContextTestStyle: ImmersiveMapVectorTileStyle {
     }
 
     func makeStyle(for feature: ImmersiveMapFeatureStyleContext) -> FeatureStyle {
-        .polygon(key: 1, color: SIMD4<Float>(1.0, 1.0, 1.0, 1.0))
+        .polygon(key: 1, color: .testColor)
     }
 
     func backgroundStyle(tileZoom: Int) -> FeatureStyle {
-        .polygon(key: 1, color: SIMD4<Float>(1.0, 1.0, 1.0, 1.0))
+        .polygon(key: 1, color: .testColor)
     }
 }
 

@@ -16,8 +16,9 @@ final class RendererLabelDrawerPassTests: XCTestCase {
         XCTAssertNil(source.range(of: "pass: .fill"))
         XCTAssertEqual(source.components(separatedBy: "strokeWidthPx: style.haloWidthPixels(screenScale: screenScale)").count - 1, 2,
                        "The base and the road text each bind the halo width once")
-        XCTAssertEqual(source.components(separatedBy: "textColor: style.fillColor").count - 1, 2)
-        XCTAssertEqual(source.components(separatedBy: "strokeColor: style.strokeColor").count - 1, 2)
+        XCTAssertEqual(source.components(separatedBy: "textColor: palette.rgb(style.fillColor)").count - 1, 2,
+                       "The letters' colour is the frame's palette's")
+        XCTAssertEqual(source.components(separatedBy: "strokeColor: palette.rgb(style.strokeColor)").count - 1, 2)
         XCTAssertNil(source.range(of: "strokeWidthPx: 0.0"), "No fill-only pass remains")
     }
 

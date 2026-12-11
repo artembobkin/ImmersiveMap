@@ -16,9 +16,15 @@ import simd
 ///     })
 /// ```
 ///
-/// Colours are RGBA in 0...1. Every value feeds the cache fingerprint, so a
-/// change rebakes the prepared tiles by itself, but the hillshade, which is
-/// drawn at frame time and baked into nothing.
+/// Colours are RGBA in 0...1. Every colour is the style's palette
+/// (`ImmersiveMapPalette`), which the frame reads: the fills, the lines and
+/// the buildings (`layers`, `globeLayers`, `FeatureStyles.buildingFillColor`),
+/// the labels (`labels`, `globeLabels`) and the route signs
+/// (`routeShields`). A change of them recolours an open map at once, with
+/// no tile prepared again, unless it makes a colour opaque or translucent.
+/// The hillshade, the terrain's occlusion, the trees' colours and the
+/// labels' opacity are read by the frame as well. Every other value feeds
+/// the cache fingerprint, so a change rebakes the prepared tiles by itself.
 public struct ProtomapsBasemapTheme: Equatable, Sendable {
     public struct LabelAppearance: Equatable, Sendable {
         public var fillColor: SIMD3<Float>
@@ -91,6 +97,10 @@ public struct ProtomapsBasemapTheme: Equatable, Sendable {
         /// The plates of the POI icons, one colour per category of place
         /// (`PoiCategoryColors`). A POI of no category wears `poi`'s fill.
         public var poiCategories: PoiCategoryColors
+        /// The fill of a house number: `poi`'s appearance otherwise, two
+        /// points smaller and thin, in this grey, so a number reads as a
+        /// detail of the street and not as a place.
+        public var addressFillColor: SIMD3<Float>
 
         public init(city: LabelAppearance,
                     town: LabelAppearance,
@@ -100,7 +110,8 @@ public struct ProtomapsBasemapTheme: Equatable, Sendable {
                     poi: LabelAppearance,
                     water: LabelAppearance,
                     road: LabelAppearance,
-                    poiCategories: PoiCategoryColors = .default) {
+                    poiCategories: PoiCategoryColors = .default,
+                    addressFillColor: SIMD3<Float> = SIMD3<Float>(0.45, 0.45, 0.47)) {
             self.city = city
             self.town = town
             self.district = district
@@ -110,6 +121,7 @@ public struct ProtomapsBasemapTheme: Equatable, Sendable {
             self.water = water
             self.road = road
             self.poiCategories = poiCategories
+            self.addressFillColor = addressFillColor
         }
     }
 
@@ -575,8 +587,9 @@ public struct ProtomapsBasemapTheme: Equatable, Sendable {
     /// and bluest in the taiga, the grasslands and the savannas in the pale
     /// yellow-greens, the deserts alone in the sand, the tundra in a
     /// grey-green a step off the ice. Everything that grows is a green, so
-    /// a cream on the map is dry ground and nothing else. Every value is
-    /// baked into the prepared tiles, so a change re-parses them.
+    /// a cream on the map is dry ground and nothing else. The colours are
+    /// the palette's, read by the frame. The zooms are baked into the
+    /// prepared tiles, so a change of them re-parses them.
     public struct BiomeStyles: Equatable, Sendable {
         /// `tropical_moist_forest`: the Amazon, the Congo, Southeast Asia.
         public var tropicalMoistForest: SIMD4<Float>
@@ -714,8 +727,10 @@ public struct ProtomapsBasemapTheme: Equatable, Sendable {
     /// basemap's trunks take over. The roads of the map's own tiles are
     /// hidden through that zoom. The same tones are what the basemap's own
     /// overview strokes wear on the globe past the network's zoom, through
-    /// the unroll into the plane, where the asphalt arrives. Every value is
-    /// baked into the prepared tiles, so a change re-parses them.
+    /// the unroll into the plane, where the asphalt arrives. The colours
+    /// are the palette's, read by the frame. The widths, the rank and the
+    /// zoom are baked into the prepared tiles, so a change of them
+    /// re-parses them.
     public struct OverviewRoadStyles: Equatable, Sendable {
         /// The main roads, rank up to `majorMaximumRank`: the yellow of an
         /// atlas's highways over the painted land.
@@ -856,6 +871,7 @@ public struct ProtomapsBasemapTheme: Equatable, Sendable {
     }
 
     public struct FeatureStyles: Equatable, Sendable {
+        /// The buildings' colour, the palette's, read by the frame.
         public var buildingFillColor: SIMD4<Float>
         /// Whether buildings rise out of their footprints on the flat map.
         /// Off, every footprint stays a flat fill in the building colour,
@@ -893,22 +909,22 @@ public struct ProtomapsBasemapTheme: Equatable, Sendable {
     /// The labels the globe wears, nil for `labels`: the fill and the halo
     /// of a name on the globe's view, the unroll into the plane included,
     /// come from here and the plane's from `labels`, handed over with the
-    /// globe's air at the end of the unroll (`LabelTextStyle.sphereFillColor`,
-    /// `sphereStrokeColor`). The size, the weight, the halo's width and
-    /// the opacity are always those of `labels`. The night palette sets
-    /// the day's here, with `globeLayers`. Baked into the prepared tiles,
-    /// so a change re-parses them.
+    /// globe's air at the end of the unroll
+    /// (`ImmersiveMapPaletteColor.globeColor`). The size, the weight, the
+    /// halo's width and the opacity are always those of `labels`. The night
+    /// palette sets the day's here, with `globeLayers`. Its colours are the
+    /// palette's, read by the frame, so a change of them shows at once.
     public var globeLabels: LabelStyles?
     public var labelVisibility: LabelVisibility
     public var layers: LayerStyles
     /// The palette the globe wears, nil for `layers`: the ground of the
     /// globe's view, the unroll into the plane included, takes its colours
     /// from here and the plane from `layers`, handed over with the globe's
-    /// air at the end of the unroll (`FillStyle.sphereColor`,
-    /// `LinePass.sphereColor`). The night palette sets the day's here, so
-    /// the planet keeps its daylight and its sun while the map in it is
-    /// dark. The caps past the poles follow it. Baked into the prepared
-    /// tiles, so a change re-parses them.
+    /// air at the end of the unroll (`ImmersiveMapPaletteColor.globeColor`).
+    /// The night palette sets the day's here, so the planet keeps its
+    /// daylight and its sun while the map in it is dark. The caps past the
+    /// poles follow it. Its colours are the palette's, read by the frame,
+    /// so a change of them shows at once.
     public var globeLayers: LayerStyles?
     public var features: FeatureStyles
     public var roadMetrics: RoadMetrics
@@ -1029,10 +1045,15 @@ public struct ProtomapsBasemapTheme: Equatable, Sendable {
         return copy
     }
 
-    /// FNV-1a over every palette component so a recolor changes disk-cache identity.
+    /// FNV-1a over everything of the theme the prepared tiles are made by,
+    /// so a change of it changes their disk-cache identity. No colour is
+    /// part of it: the colours of the fills, the lines, the buildings, the
+    /// labels and the route signs are the palette's (`ProtomapsBasemapColor`),
+    /// which the frame reads, so a recolour draws from the tiles already
+    /// prepared.
     var cacheFingerprint: UInt32 {
         var hash: UInt64 = 1469598103934665603
-        for value in paletteComponents {
+        for value in fingerprintComponents {
             var bits = value == 0 ? Float(0).bitPattern : value.bitPattern
             withUnsafeBytes(of: &bits) { bytes in
                 for byte in bytes {
@@ -1045,64 +1066,30 @@ public struct ProtomapsBasemapTheme: Equatable, Sendable {
         return folded == 0 ? 1 : folded
     }
 
-    private var paletteComponents: [Float] {
+    private var fingerprintComponents: [Float] {
         var out: [Float] = []
-        func add(_ v: SIMD4<Float>) { out.append(contentsOf: [v.x, v.y, v.z, v.w]) }
-        func add(_ v: SIMD3<Float>) { out.append(contentsOf: [v.x, v.y, v.z]) }
         func add(_ a: LabelAppearance) {
-            add(a.fillColor); add(a.strokeColor)
             out.append(contentsOf: [a.haloEm, a.sizePoints, Float(a.weight.rawValue), a.uppercased ? 1 : 0,
                                     a.emboldenPoints, a.letterSpacingEm, a.opacity, a.haloSoftness])
         }
-        func add(_ layers: LayerStyles) {
-            add(layers.land); add(layers.water); add(layers.wood); add(layers.grass)
-            add(layers.farmland); add(layers.ice); add(layers.sand); add(layers.wetland)
-            add(layers.park); add(layers.residential); add(layers.industrial)
-            add(layers.boundary); add(layers.aeroway)
-            add(layers.roads.motorway); add(layers.roads.trunk); add(layers.roads.primary)
-            add(layers.roads.secondary); add(layers.roads.tertiary); add(layers.roads.minor)
-            add(layers.roads.service); add(layers.roads.path); add(layers.roads.rail)
-            add(layers.roads.casing); add(layers.roads.marking)
-            // The biomes are baked into the overview zooms' tiles, and the
-            // zoom they stop at decides which tiles carry them at all.
-            for color in layers.biomes.colors { add(color) }
-            out.append(Float(layers.biomes.maximumTileZoom))
-            out.append(Float(layers.biomes.coverMinimumTileZoom))
-            out.append(layers.biomes.coverFadeInZooms)
-            // The overview's road network, baked into the same tiles.
-            add(layers.overviewRoads.major); add(layers.overviewRoads.minor)
-            out.append(contentsOf: [layers.overviewRoads.majorWidthPoints, layers.overviewRoads.minorWidthPoints,
-                                    Float(layers.overviewRoads.majorMaximumRank), Float(layers.overviewRoads.maximumTileZoom)])
-            // The trees are placed at parse time over the fills that grow
-            // them.
-            out.append(contentsOf: layers.trees.fingerprintComponents)
-        }
-        add(layers)
-        // The globe's palette is baked into the same tiles as the colours
-        // the ground wears on the sphere, none where the theme has none.
-        if let globeLayers {
-            out.append(1)
-            add(globeLayers)
-        } else {
-            out.append(0)
-        }
-        add(features.buildingFillColor)
+        // The zoom the biomes stop at decides which tiles carry them at
+        // all, and the cover zoom which tiles draw the cover over them.
+        out.append(Float(layers.biomes.maximumTileZoom))
+        out.append(Float(layers.biomes.coverMinimumTileZoom))
+        out.append(layers.biomes.coverFadeInZooms)
+        // The overview's road network, baked into the same tiles.
+        out.append(contentsOf: [layers.overviewRoads.majorWidthPoints, layers.overviewRoads.minorWidthPoints,
+                                Float(layers.overviewRoads.majorMaximumRank), Float(layers.overviewRoads.maximumTileZoom)])
+        // The trees are placed at parse time over the fills that grow
+        // them.
+        out.append(contentsOf: layers.trees.fingerprintComponents)
         out.append(features.buildingExtrusion ? 1 : 0)
         out.append(features.labelsStandOnRoofs ? 1 : 0)
         out.append(features.buildingEdgeRadius)
         add(labels.city); add(labels.town); add(labels.district); add(labels.country); add(labels.region)
         add(labels.poi); add(labels.water); add(labels.road)
-        for color in labels.poiCategories.colors { add(color) }
-        // The globe's labels are baked into the tiles as the colours a name
-        // wears on the sphere, none where the theme has none.
-        if let globeLabels {
-            out.append(1)
-            add(globeLabels.city); add(globeLabels.town); add(globeLabels.district)
-            add(globeLabels.country); add(globeLabels.region)
-            add(globeLabels.poi); add(globeLabels.water); add(globeLabels.road)
-        } else {
-            out.append(0)
-        }
+        // The labels' colours, the POIs' plates, the house numbers' and the
+        // globe's labels are the palette's, read by the frame.
         // Not palette values, but they change which labels are drawn, so they
         // must participate in the disk-cache identity.
         out.append(Float(labelVisibility.poiIconlessMinimumZoom))
@@ -1124,7 +1111,6 @@ public struct ProtomapsBasemapTheme: Equatable, Sendable {
         out.append(contentsOf: roadMetrics.symbolWidthPoints.all)
         out.append(contentsOf: roadMetrics.overviewWidthPoints.all)
         out.append(contentsOf: [roadMetrics.overviewZoom, roadMetrics.symbolZoom, roadMetrics.overviewOpacity])
-        out.append(roadMetrics.globeOpacity)
         out.append(roadMetrics.worldLockZoom)
         out.append(roadMetrics.drawsCasing ? 1 : 0)
         out.append(contentsOf: roadMetrics.minimumTileZoom.all.map(Float.init))

@@ -24,13 +24,13 @@ final class TileArenaImageMaterializeTests: XCTestCase {
         let ground = PreparedTileCPU.GeometryLayer(
             vertices: (0..<7).map { TileVertexIn(position: SIMD2<Float>(Float($0), Float($0 * 2)), styleIndex: 0) },
             indices: [0, 1, 2, 2, 3, 4, 4, 5, 6],
-            styles: [TilePolygonStyle(color: SIMD4<Float>(0.2, 0.4, 0.6, 1))],
+            styles: [TilePolygonStyle(paletteIndex: 2, flags: TilePolygonStyle.opaqueFlag)],
             styleZoomFades: [ImmersiveMapZoomFade.fadeIn(from: 0, to: 1).shaderPair]
         )
         let roadFill = PreparedTileCPU.GeometryLayer(
             vertices: (0..<4).map { TileVertexIn(position: SIMD2<Float>(Float($0 * 3), 9), styleIndex: 0) },
             indices: [0, 1, 2, 1, 2, 3],
-            styles: [TilePolygonStyle(color: SIMD4<Float>(0.5, 0.5, 0.5, 1))],
+            styles: [TilePolygonStyle(paletteIndex: 2, flags: TilePolygonStyle.opaqueFlag)],
             styleZoomFades: [ImmersiveMapZoomFade.none.shaderPair]
         )
         let emptyLayer = PreparedTileCPUTestFixtures.emptyGeometryLayer()
@@ -51,8 +51,8 @@ final class TileArenaImageMaterializeTests: XCTestCase {
                         spriteUV: SIMD2<Float>(0, 0))
         }
         let style = LabelTextStyle(key: 1,
-                                   fillColor: SIMD3<Float>(1, 1, 1),
-                                   strokeColor: SIMD3<Float>(0, 0, 0),
+                                   fillColor: .testColor,
+                                   strokeColor: .testColor,
                                    haloEm: 0.1,
                                    sizePoints: 14,
                                    weight: .bold)
@@ -504,7 +504,7 @@ final class TileArenaImageMaterializeTests: XCTestCase {
                     TileVertexIn(position: SIMD2<Float>(Float($0), 7), styleIndex: 0)
                 },
                 indices: [0, UInt32(vertexCount - 1), 65_534],
-                styles: [TilePolygonStyle(color: SIMD4<Float>(1, 0, 1, 1))],
+                styles: [TilePolygonStyle(paletteIndex: 2, flags: TilePolygonStyle.opaqueFlag)],
                 styleZoomFades: [ImmersiveMapZoomFade.none.shaderPair]
             )
         )

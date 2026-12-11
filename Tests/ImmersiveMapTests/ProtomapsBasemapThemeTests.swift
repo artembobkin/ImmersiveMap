@@ -7,7 +7,9 @@ import XCTest
 final class ProtomapsBasemapThemeTests: XCTestCase {
     /// A recolor must change disk-cache identity, otherwise the map keeps drawing
     /// from prepared tiles baked with the old palette.
-    func testCacheFingerprintChangesWithEveryPaletteGroup() {
+    /// What the tiles are prepared by changes the fingerprint, and a
+    /// colour changes the palette alone, which the frame reads.
+    func testCacheFingerprintChangesWithWhatTheTilesBakeAndAColourWithThePalette() {
         let base = ProtomapsBasemapTheme.default
 
         let relabeled = base.labels { labels in
@@ -21,20 +23,22 @@ final class ProtomapsBasemapThemeTests: XCTestCase {
         }
 
         XCTAssertNotEqual(base.cacheFingerprint, relabeled.cacheFingerprint)
-        XCTAssertNotEqual(base.cacheFingerprint, relayered.cacheFingerprint)
-        XCTAssertNotEqual(base.cacheFingerprint, refeatured.cacheFingerprint)
 
         let redistricted = base.labels { labels in
             labels.district.fillColor = SIMD3<Float>(0.6, 0.6, 0.6)
         }
-        XCTAssertNotEqual(base.cacheFingerprint, redistricted.cacheFingerprint)
+        let basePalette = ProtomapsBasemapDefaultMapStyle(theme: base).palette
+        for recoloured in [relayered, refeatured, redistricted] {
+            XCTAssertEqual(base.cacheFingerprint, recoloured.cacheFingerprint)
+            XCTAssertNotEqual(basePalette, ProtomapsBasemapDefaultMapStyle(theme: recoloured).palette)
+        }
 
         // The biomes of the overview are baked into the overview zooms'
         // tiles, and the zoom they stop at decides which tiles carry them.
         let repainted = base.layers { layers in
             layers.biomes.desert = SIMD4<Float>(0.9, 0.8, 0.6, 1)
         }
-        XCTAssertNotEqual(base.cacheFingerprint, repainted.cacheFingerprint)
+        XCTAssertEqual(base.cacheFingerprint, repainted.cacheFingerprint)
         let shorter = base.layers { layers in
             layers.biomes.maximumTileZoom = 5
         }
@@ -42,7 +46,7 @@ final class ProtomapsBasemapThemeTests: XCTestCase {
         let recovered = base.layers { layers in
             layers.biomes.forestCover = SIMD4<Float>(0.5, 0.7, 0.4, 1)
         }
-        XCTAssertNotEqual(base.cacheFingerprint, recovered.cacheFingerprint)
+        XCTAssertEqual(base.cacheFingerprint, recovered.cacheFingerprint)
         let later = base.layers { layers in
             layers.biomes.coverMinimumTileZoom = 5
         }
@@ -63,7 +67,8 @@ final class ProtomapsBasemapThemeTests: XCTestCase {
 
         XCTAssertEqual(base, .default)
         XCTAssertEqual(recoloured.layers.water, water)
-        XCTAssertNotEqual(base.cacheFingerprint, recoloured.cacheFingerprint)
+        XCTAssertNotEqual(ProtomapsBasemapDefaultMapStyle(theme: base).palette,
+                          ProtomapsBasemapDefaultMapStyle(theme: recoloured).palette)
 
         let style = ProtomapsBasemapMapStyle.default.apply { theme in
             theme.layers.water = water
@@ -80,7 +85,7 @@ final class ProtomapsBasemapThemeTests: XCTestCase {
             })
             .settings
         XCTAssertEqual(settings.mapStyle.configurationFingerprint,
-                       ProtomapsBasemapMapStyle(theme: recoloured).configurationFingerprint)
+                       AnyImmersiveMapMapStyle(ProtomapsBasemapMapStyle(theme: recoloured)).configurationFingerprint)
     }
 
     /// `-0.0 == 0.0` is true, so two themes that compare equal would

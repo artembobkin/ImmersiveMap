@@ -16,14 +16,14 @@ final class ProtomapsBasemapDefaultMapStyleTests: XCTestCase {
         // street map wear the same water and the same land.
         for zoom in [2, 8, 9, 10, 12] {
             let water = makeStyle(style, layerName: "water", zoom: zoom, geometry: .polygon)
-            XCTAssertEqual(water.color, configuration.layers.water, "z\(zoom)")
+            XCTAssertEqual(water.color(in: style), configuration.layers.water, "z\(zoom)")
             let earth = makeStyle(style, layerName: "earth", kind: "earth", zoom: zoom, geometry: .polygon)
-            XCTAssertEqual(earth.key, 2, "z\(zoom)")
-            XCTAssertEqual(earth.color, configuration.layers.land, "z\(zoom)")
+            XCTAssertEqual(earth.key, 1, "z\(zoom): the land is one colour, so one key with the base quad")
+            XCTAssertEqual(earth.color(in: style), configuration.layers.land, "z\(zoom)")
             // The base quad is the land as well, under the earth polygon.
             let background = style.backgroundStyle(tileZoom: zoom)
             XCTAssertEqual(background.key, 1, "z\(zoom)")
-            XCTAssertEqual(background.color, configuration.layers.land, "z\(zoom)")
+            XCTAssertEqual(background.color(in: style), configuration.layers.land, "z\(zoom)")
         }
 
         // A land cover class wears the colour of the land use kind that
@@ -33,8 +33,8 @@ final class ProtomapsBasemapDefaultMapStyleTests: XCTestCase {
         // two forests agree to well under one step of an 8-bit channel.
         let coverForest = makeStyle(style, layerName: "landcover", kind: "forest", zoom: 7)
         let useForest = makeStyle(style, layerName: "landuse", kind: "forest", zoom: 8)
-        XCTAssertEqual(useForest.color, configuration.layers.wood)
-        let forestDifference = coverForest.color - useForest.color
+        XCTAssertEqual(useForest.color(in: style), configuration.layers.wood)
+        let forestDifference = coverForest.color(in: style) - useForest.color(in: style)
         let forestStep = max(Swift.abs(forestDifference.x), Swift.abs(forestDifference.y), Swift.abs(forestDifference.z))
         XCTAssertLessThan(forestStep, 1.0 / 255.0,
                           "The z7 land cover forest must read as the z8 land use forest")
@@ -42,7 +42,7 @@ final class ProtomapsBasemapDefaultMapStyleTests: XCTestCase {
         // Cities render: the urban area class is the residential tone.
         let urban = makeStyle(style, layerName: "landcover", kind: "urban_area", zoom: 6)
         XCTAssertEqual(urban.key, 10)
-        XCTAssertEqual(urban.color, configuration.layers.residential)
+        XCTAssertEqual(urban.color(in: style), configuration.layers.residential)
     }
 
     /// The land cover's own look on the globe, with the overview's biomes
@@ -54,13 +54,13 @@ final class ProtomapsBasemapDefaultMapStyleTests: XCTestCase {
         let style = ProtomapsBasemapDefaultMapStyle(theme: configuration)
 
         for kind in ["grassland", "scrub", "farmland"] {
-            XCTAssertEqual(makeStyle(style, layerName: "landcover", kind: kind, zoom: 2).color,
+            XCTAssertEqual(makeStyle(style, layerName: "landcover", kind: kind, zoom: 2).color(in: style),
                            colors.grass,
                            "Expected massive overview color for \(kind)")
         }
 
         let overviewForest = colors.grass + (colors.wood - colors.grass) * 0.25
-        XCTAssertEqual(makeStyle(style, layerName: "landcover", kind: "forest", zoom: 2).color, overviewForest)
+        XCTAssertEqual(makeStyle(style, layerName: "landcover", kind: "forest", zoom: 2).color(in: style), overviewForest)
         // Past the full merge the blend releases quickly: the merge exists
         // for the globe, and holding it into the country zooms turned a
         // farmed plain into camouflage. At z3 vegetation sits halfway toward
@@ -69,11 +69,11 @@ final class ProtomapsBasemapDefaultMapStyleTests: XCTestCase {
         func blended(_ base: SIMD4<Float>, amount: Float) -> SIMD4<Float> {
             base + (colors.grass - base) * amount
         }
-        XCTAssertEqual(makeStyle(style, layerName: "landcover", kind: "farmland", zoom: 3).color,
+        XCTAssertEqual(makeStyle(style, layerName: "landcover", kind: "farmland", zoom: 3).color(in: style),
                        blended(colors.farmland, amount: 0.5))
-        XCTAssertEqual(makeStyle(style, layerName: "landcover", kind: "forest", zoom: 3).color,
+        XCTAssertEqual(makeStyle(style, layerName: "landcover", kind: "forest", zoom: 3).color(in: style),
                        blended(colors.wood, amount: 0.5 * 0.75))
-        XCTAssertEqual(makeStyle(style, layerName: "landcover", kind: "forest", zoom: 7).color,
+        XCTAssertEqual(makeStyle(style, layerName: "landcover", kind: "forest", zoom: 7).color(in: style),
                        blended(colors.wood, amount: 0.04 * 0.75))
     }
 
@@ -89,9 +89,9 @@ final class ProtomapsBasemapDefaultMapStyleTests: XCTestCase {
             base + (colors.grass - base) * amount
         }
         for kind in ["grassland", "scrub"] {
-            XCTAssertEqual(makeStyle(style, layerName: "landcover", kind: kind, zoom: 3).color,
+            XCTAssertEqual(makeStyle(style, layerName: "landcover", kind: kind, zoom: 3).color(in: style),
                            blended(colors.land, amount: 0.5), "\(kind) at z3")
-            XCTAssertEqual(makeStyle(style, layerName: "landcover", kind: kind, zoom: 7).color,
+            XCTAssertEqual(makeStyle(style, layerName: "landcover", kind: kind, zoom: 7).color(in: style),
                            blended(colors.land, amount: 0.04), "\(kind) at z7")
         }
     }
@@ -108,18 +108,18 @@ final class ProtomapsBasemapDefaultMapStyleTests: XCTestCase {
             ("barren", 3, colors.sand),
             ("grassland", 4, colors.land + (colors.grass - colors.land) * 0.04),
             ("scrub", 4, colors.land + (colors.grass - colors.land) * 0.04),
-            ("glacier", 8, colors.ice),
+            ("glacier", 2, colors.ice),
             ("urban_area", 10, colors.residential)
         ]
         for (kind, key, color) in cover {
             let at7 = makeStyle(style, layerName: "landcover", kind: kind, zoom: 7)
             XCTAssertEqual(at7.key, key, "Unexpected key for \(kind)")
-            XCTAssertEqual(at7.color, color, "Unexpected color for \(kind)")
+            XCTAssertEqual(at7.color(in: style), color, "Unexpected color for \(kind)")
         }
         let use: [(String, UInt8, SIMD4<Float>)] = [
             ("residential", 9, colors.residential),
-            ("industrial", 9, colors.industrial),
-            ("school", 9, colors.industrial),
+            ("industrial", 8, colors.industrial),
+            ("school", 8, colors.industrial),
             ("wood", 11, colors.wood),
             ("park", 12, colors.grass),
             ("cemetery", 12, colors.grass),
@@ -132,7 +132,7 @@ final class ProtomapsBasemapDefaultMapStyleTests: XCTestCase {
         for (kind, key, color) in use {
             let at8 = makeStyle(style, layerName: "landuse", kind: kind, zoom: 8)
             XCTAssertEqual(at8.key, key, "Unexpected key for \(kind)")
-            XCTAssertEqual(at8.color, color, "Unexpected color for \(kind)")
+            XCTAssertEqual(at8.color(in: style), color, "Unexpected color for \(kind)")
             XCTAssertEqual(makeStyle(style, layerName: "landuse", kind: kind, zoom: 8).key, key,
                            "\(kind) land use draws on every tile that ships it past the overview")
         }
@@ -142,10 +142,10 @@ final class ProtomapsBasemapDefaultMapStyleTests: XCTestCase {
         // every other fill, never the park green.
         let protected = makeStyle(style, layerName: "landuse", kind: "protected_area", zoom: 12)
         XCTAssertLessThan(protected.key, 9)
-        XCTAssertNotEqual(protected.color, colors.grass)
+        XCTAssertNotEqual(protected.color(in: style), colors.grass)
         // A kind the style does not name draws in the built tone.
-        XCTAssertEqual(makeStyle(style, layerName: "landuse", kind: "brownfield", zoom: 12).key, 9)
-        XCTAssertEqual(makeStyle(style, layerName: "landuse", kind: "brownfield", zoom: 12).color, colors.industrial)
+        XCTAssertEqual(makeStyle(style, layerName: "landuse", kind: "brownfield", zoom: 12).key, 8)
+        XCTAssertEqual(makeStyle(style, layerName: "landuse", kind: "brownfield", zoom: 12).color(in: style), colors.industrial)
     }
 
     /// A bridge's deck ships as a `pedestrian` area. It draws among the
@@ -165,7 +165,7 @@ final class ProtomapsBasemapDefaultMapStyleTests: XCTestCase {
                 return XCTFail("\(kind) is a fill")
             }
             XCTAssertTrue(fill.drawsAmongGroundLines, "\(kind) draws with the lines it covers")
-            XCTAssertEqual(deck.color, style.theme.layers.land, "\(kind)")
+            XCTAssertEqual(deck.color(in: style), style.theme.layers.land, "\(kind)")
             XCTAssertEqual(makeStyle(style, layerName: "landuse", kind: kind, zoom: 10).key, deck.key,
                            "\(kind) draws on the coarser tiles too")
         }
@@ -263,7 +263,7 @@ final class ProtomapsBasemapDefaultMapStyleTests: XCTestCase {
             var keys: Set<UInt8> = []
             for (kind, color) in painted {
                 let biome = makeStyle(style, layerName: "biome", kind: kind, zoom: zoom)
-                XCTAssertEqual(biome.color, color, "\(kind) z\(zoom)")
+                XCTAssertEqual(biome.color(in: style), color, "\(kind) z\(zoom)")
                 XCTAssertEqual(biome.zoomFade, ProtomapsBasemapDefaultMapStyle.landcoverZoomFade, "\(kind) leaves with the land cover at z\(zoom)")
                 XCTAssertGreaterThan(biome.key, earth.key, "\(kind) lies over the earth at z\(zoom)")
                 XCTAssertLessThan(biome.key, ice.key, "\(kind) lies under the ice at z\(zoom)")
@@ -273,15 +273,15 @@ final class ProtomapsBasemapDefaultMapStyleTests: XCTestCase {
             }
             XCTAssertEqual(keys.count, painted.count, "One key per biome at z\(zoom)")
             // A kind the style does not name draws in the temperate grassland tone.
-            XCTAssertEqual(makeStyle(style, layerName: "biome", kind: "moon", zoom: zoom).color, biomes.temperateGrassland)
-            XCTAssertEqual(ice.color, colors.ice, "z\(zoom)")
+            XCTAssertEqual(makeStyle(style, layerName: "biome", kind: "moon", zoom: zoom).color(in: style), biomes.temperateGrassland)
+            XCTAssertEqual(ice.color(in: style), colors.ice, "z\(zoom)")
             XCTAssertEqual(ice.zoomFade, ProtomapsBasemapDefaultMapStyle.landcoverZoomFade, "The land cover's ice leaves with the biomes at z\(zoom)")
             let useIce = makeStyle(style, layerName: "landuse", kind: "glacier", zoom: zoom)
-            XCTAssertEqual(useIce.color, colors.ice, "z\(zoom)")
+            XCTAssertEqual(useIce.color(in: style), colors.ice, "z\(zoom)")
             XCTAssertEqual(useIce.zoomFade, .none, "The land use's ice stays at z\(zoom)")
             XCTAssertGreaterThan(useIce.key, city.key, "The land use lies over the land cover at z\(zoom)")
             XCTAssertLessThan(useIce.key, water.key, "The land use lies under the water at z\(zoom)")
-            XCTAssertEqual(city.color, colors.residential, "z\(zoom)")
+            XCTAssertEqual(city.color(in: style), colors.residential, "z\(zoom)")
             // Open country is the biome: grassland and scrub never draw,
             // and neither do the meadows of the land use.
             for kind in ["grassland", "scrub"] {
@@ -297,7 +297,7 @@ final class ProtomapsBasemapDefaultMapStyleTests: XCTestCase {
             // The overview's lakes are the water.
             let lake = makeStyle(style, layerName: "lake", kind: "lake", zoom: zoom, geometry: .polygon)
             XCTAssertEqual(lake.key, water.key, "z\(zoom)")
-            XCTAssertEqual(lake.color, colors.water, "z\(zoom)")
+            XCTAssertEqual(lake.color(in: style), colors.water, "z\(zoom)")
 
             let cover: [(String, SIMD4<Float>, [String])] = [
                 ("forest", biomes.forestCover, ["forest", "wood"]),
@@ -324,7 +324,7 @@ final class ProtomapsBasemapDefaultMapStyleTests: XCTestCase {
                 let useFade: ImmersiveMapZoomFade = zoom == biomes.coverMinimumTileZoom ? coverFade : .none
                 for (kind, color, useKinds) in cover {
                     let fill = makeStyle(style, layerName: "landcover", kind: kind, zoom: zoom)
-                    XCTAssertEqual(fill.color, color, "\(kind) z\(zoom)")
+                    XCTAssertEqual(fill.color(in: style), color, "\(kind) z\(zoom)")
                     XCTAssertEqual(fill.zoomFade, coverFade, "\(kind) z\(zoom)")
                     XCTAssertGreaterThan(fill.key, keys.max() ?? 0, "\(kind) lies over the biomes at z\(zoom)")
                     XCTAssertLessThan(fill.key, city.key, "\(kind) lies under the cities at z\(zoom)")
@@ -332,12 +332,12 @@ final class ProtomapsBasemapDefaultMapStyleTests: XCTestCase {
                         let use = makeStyle(style, layerName: "landuse", kind: useKind, zoom: zoom)
                         XCTAssertGreaterThan(use.key, city.key, "\(useKind) lies over the land cover at z\(zoom)")
                         XCTAssertLessThan(use.key, water.key, "\(useKind) lies under the water at z\(zoom)")
-                        XCTAssertEqual(use.color, color, "\(useKind) wears the \(kind) cover's tone at z\(zoom)")
+                        XCTAssertEqual(use.color(in: style), color, "\(useKind) wears the \(kind) cover's tone at z\(zoom)")
                         XCTAssertEqual(use.zoomFade, useFade, "\(useKind) stays while the cover leaves at z\(zoom)")
                     }
                 }
                 let wetland = makeStyle(style, layerName: "landuse", kind: "wetland", zoom: zoom)
-                XCTAssertEqual(wetland.color, colors.wetland, "z\(zoom)")
+                XCTAssertEqual(wetland.color(in: style), colors.wetland, "z\(zoom)")
                 XCTAssertEqual(wetland.zoomFade, useFade, "z\(zoom)")
                 XCTAssertGreaterThan(wetland.key, city.key, "The wetlands lie over the land cover at z\(zoom)")
                 XCTAssertLessThan(wetland.key, useIce.key, "The ice lies over the wetlands at z\(zoom)")
@@ -351,7 +351,7 @@ final class ProtomapsBasemapDefaultMapStyleTests: XCTestCase {
         }
         XCTAssertEqual(makeStyle(style, layerName: "lake", kind: "lake", zoom: 8, geometry: .polygon).key, 0)
         XCTAssertEqual(makeStyle(style, layerName: "landuse", kind: "wood", zoom: 8).key, 11)
-        XCTAssertEqual(makeStyle(style, layerName: "landuse", kind: "wood", zoom: 8).color, colors.wood)
+        XCTAssertEqual(makeStyle(style, layerName: "landuse", kind: "wood", zoom: 8).color(in: style), colors.wood)
         XCTAssertEqual(makeStyle(style, layerName: "landuse", kind: "park", zoom: 8).key, 12)
 
         // The zooms are the theme's.
@@ -393,7 +393,7 @@ final class ProtomapsBasemapDefaultMapStyleTests: XCTestCase {
         // A subway in its tunnel draws at the tunnel opacity.
         let subway = makeStyle(style, layerName: "roads", kind: "rail", kindDetail: "subway", zoom: 14,
                                extraProperties: ["is_tunnel": .bool(true)])
-        XCTAssertLessThan(subway.color.w, ProtomapsBasemapTheme.default.layers.roads.rail.w)
+        XCTAssertLessThan(subway.color(in: style).w, ProtomapsBasemapTheme.default.layers.roads.rail.w)
         // A theme can still hold a class back.
         let heldBack = ProtomapsBasemapDefaultMapStyle(theme: .default.roadMetrics { metrics in
             metrics.minimumTileZoom.minor = 14
@@ -407,7 +407,7 @@ final class ProtomapsBasemapDefaultMapStyleTests: XCTestCase {
         let ramp = makeStyle(style, layerName: "roads", kind: "major_road", kindDetail: "primary_link", zoom: 14,
                              extraProperties: ["is_link": .bool(true)])
         XCTAssertEqual(ramp.roadStyle?.classPriority, primary.roadStyle!.classPriority - 1)
-        XCTAssertEqual(ramp.resolvedLineRenderPasses[0].color, primary.resolvedLineRenderPasses[0].color,
+        XCTAssertEqual(ramp.resolvedLineRenderPasses[0].color(in: style), primary.resolvedLineRenderPasses[0].color(in: style),
                        "in the parent's colour")
         XCTAssertEqual(ramp.resolvedLineRenderPasses[0].lineWidthPoints, primary.resolvedLineRenderPasses[0].lineWidthPoints,
                        "and the parent's width")
@@ -437,7 +437,7 @@ final class ProtomapsBasemapDefaultMapStyleTests: XCTestCase {
         XCTAssertEqual(oneway.roadStyle?.decoration, .onewayArrow())
         let paint = oneway.resolvedLineRenderPasses.first { $0.roadPassRole == .detail }
         XCTAssertNotNil(paint, "the arrows are stamped in a paint stroke")
-        XCTAssertEqual(paint?.color, ProtomapsBasemapTheme.default.layers.roads.marking)
+        XCTAssertEqual(paint?.color(in: style), ProtomapsBasemapTheme.default.layers.roads.marking)
         XCTAssertEqual(paint?.zoomFade, ImmersiveMapZoomFade.none)
         let twoWay = makeStyle(style, layerName: "roads", kind: "minor_road", kindDetail: "residential", zoom: 14)
         XCTAssertEqual(twoWay.roadStyle?.decoration, RoadDecorationKind.none)
@@ -501,8 +501,8 @@ final class ProtomapsBasemapDefaultMapStyleTests: XCTestCase {
                                   extraProperties: ["kind": .string("Road"), "rank": .int(3)])
             let minor = makeStyle(style, layerName: "road", zoom: zoom, geometry: .linestring,
                                   extraProperties: ["kind": .string("Secondary Highway"), "rank": .int(6)])
-            XCTAssertEqual(major.color, network.major, "z\(zoom)")
-            XCTAssertEqual(minor.color, network.minor, "z\(zoom)")
+            XCTAssertEqual(major.color(in: style), network.major, "z\(zoom)")
+            XCTAssertEqual(minor.color(in: style), network.minor, "z\(zoom)")
             XCTAssertEqual(major.lineWidthPoints, network.majorWidthPoints)
             XCTAssertEqual(minor.lineWidthPoints, network.minorWidthPoints)
             XCTAssertGreaterThan(major.key, minor.key, "The main roads lie over the minor ones at z\(zoom)")
@@ -511,7 +511,7 @@ final class ProtomapsBasemapDefaultMapStyleTests: XCTestCase {
             XCTAssertTrue(major.suppressPolygonFill, "A road is never a blob")
             XCTAssertTrue(major.lineGeometry.lineJoinRound)
             for pass in [major, minor] {
-                XCTAssertEqual(pass.primaryPass?.sphereAlpha, configuration.roadMetrics.globeOpacity,
+                XCTAssertEqual(pass.primaryPass.map { style.palette[$0.color].globeAlpha }, configuration.roadMetrics.globeOpacity,
                                "The network wears the globe veil at z\(zoom)")
             }
             // The basemap's own motorway gives way to the network.
@@ -520,8 +520,8 @@ final class ProtomapsBasemapDefaultMapStyleTests: XCTestCase {
         }
         // A rank the theme does not count as main, and a missing one, draw minor.
         XCTAssertEqual(makeStyle(style, layerName: "road", zoom: 4, geometry: .linestring,
-                                 extraProperties: ["rank": .int(5)]).color, network.minor)
-        XCTAssertEqual(makeStyle(style, layerName: "road", zoom: 4, geometry: .linestring).color, network.minor)
+                                 extraProperties: ["rank": .int(5)]).color(in: style), network.minor)
+        XCTAssertEqual(makeStyle(style, layerName: "road", zoom: 4, geometry: .linestring).color(in: style), network.minor)
         // Past the network's zoom it is hidden and the basemap's roads draw.
         XCTAssertEqual(makeStyle(style, layerName: "road", zoom: 6, geometry: .linestring,
                                  extraProperties: ["rank": .int(3)]).key, 0)
@@ -532,9 +532,11 @@ final class ProtomapsBasemapDefaultMapStyleTests: XCTestCase {
         XCTAssertNotEqual(makeStyle(plain, layerName: "roads", kind: "highway", kindDetail: "motorway", zoom: 4).key, 0)
         XCTAssertEqual(makeStyle(plain, layerName: "road", zoom: 4, geometry: .linestring,
                                  extraProperties: ["rank": .int(3)]).key, 0)
-        // The network's tones and zooms are baked into the tiles.
+        // The network's zooms are baked into the tiles, its tones are the
+        // palette's.
         let yellower = configuration.layers { $0.overviewRoads.major = SIMD4<Float>(1, 0.9, 0.2, 1) }
-        XCTAssertNotEqual(yellower.cacheFingerprint, configuration.cacheFingerprint)
+        XCTAssertEqual(yellower.cacheFingerprint, configuration.cacheFingerprint)
+        XCTAssertNotEqual(ProtomapsBasemapDefaultMapStyle(theme: yellower).palette, style.palette)
         let shorter = configuration.layers { $0.overviewRoads.maximumTileZoom = 4 }
         XCTAssertNotEqual(shorter.cacheFingerprint, configuration.cacheFingerprint)
         XCTAssertEqual(makeStyle(ProtomapsBasemapDefaultMapStyle(theme: shorter), layerName: "road", zoom: 5,
@@ -572,9 +574,9 @@ final class ProtomapsBasemapDefaultMapStyleTests: XCTestCase {
 
         // The stroke is the street grey of its class, at every zoom: the
         // colour never changes on the way down.
-        XCTAssertEqual(fill.color, configuration.layers.roads.motorway, "the veil is the ramp's, not the colour's")
+        XCTAssertEqual(fill.color(in: style), configuration.layers.roads.motorway, "the veil is the ramp's, not the colour's")
         let primary = makeStyle(style, layerName: "roads", kind: "major_road", kindDetail: "primary", zoom: 8)
-        XCTAssertEqual(primary.resolvedLineRenderPasses[0].color, configuration.layers.roads.primary)
+        XCTAssertEqual(primary.resolvedLineRenderPasses[0].color(in: style), configuration.layers.roads.primary)
 
         // The width grows with the camera, not with the tile level: every
         // tile level states the same ramp, and the ramp is monotonic.
@@ -597,14 +599,14 @@ final class ProtomapsBasemapDefaultMapStyleTests: XCTestCase {
         let streetFill = streetMotorway.resolvedLineRenderPasses.first { $0.roadPassRole == .fill }!
         XCTAssertEqual(streetFill.lineWidthPoints, metrics.symbolWidthPoints.motorway)
         XCTAssertEqual(streetFill.minimumWidthPoints, 0)
-        XCTAssertEqual(streetFill.color, configuration.layers.roads.motorway)
+        XCTAssertEqual(streetFill.color(in: style), configuration.layers.roads.motorway)
         XCTAssertEqual(streetFill.pointWidthRamp, ramp,
                        "the street era states the overview era's ramp, so z11 to z12 shows no step")
 
         // A tunnel keeps the tunnel opacity on the same stroke.
         let tunnel = makeStyle(style, layerName: "roads", kind: "highway", kindDetail: "motorway", zoom: 8,
                                extraProperties: ["is_tunnel": .bool(true)])
-        XCTAssertLessThan(tunnel.resolvedLineRenderPasses[0].color.w, fill.color.w)
+        XCTAssertLessThan(tunnel.resolvedLineRenderPasses[0].color(in: style).w, fill.color(in: style).w)
 
         // Rivers carry a width floor so they read from the z9 tiles the
         // basemap first ships them in.
@@ -618,22 +620,24 @@ final class ProtomapsBasemapDefaultMapStyleTests: XCTestCase {
                                     extraProperties: culvertTag)
             XCTAssertNotEqual(culvert.key, 0)
             XCTAssertNotEqual(culvert.key, river.key)
-            XCTAssertLessThan(culvert.color.w, river.color.w)
+            XCTAssertLessThan(culvert.color(in: style).w, river.color(in: style).w)
         }
     }
 
-    func testGlobalPaletteUpdateChangesPreparedTileRevision() {
+    /// A recolour changes the palette and not the prepared tiles: the
+    /// style's fingerprint, and the identity an open map compares, keep
+    /// the tiles, and the palette's layout keeps its passes.
+    func testGlobalPaletteUpdateKeepsThePreparedTiles() {
         let originalConfiguration = ProtomapsBasemapTheme.default
         let updatedConfiguration = originalConfiguration.layers { layers in
             layers.water = SIMD4<Float>(0.1, 0.2, 0.3, 1.0)
         }
+        let original = ProtomapsBasemapDefaultMapStyle(theme: originalConfiguration)
+        let updated = ProtomapsBasemapDefaultMapStyle(theme: updatedConfiguration)
 
-        XCTAssertNotEqual(originalConfiguration.cacheFingerprint,
-                          updatedConfiguration.cacheFingerprint)
-        XCTAssertNotEqual(ProtomapsBasemapDefaultMapStyle(theme: originalConfiguration)
-                            .cacheFingerprint,
-                          ProtomapsBasemapDefaultMapStyle(theme: updatedConfiguration)
-                            .cacheFingerprint)
+        XCTAssertEqual(original.cacheFingerprint, updated.cacheFingerprint)
+        XCTAssertNotEqual(original.palette, updated.palette)
+        XCTAssertEqual(original.palette.layoutFingerprint, updated.palette.layoutFingerprint)
     }
 
     func testEveryPoiWaitsForItsZoomAndTakesAnIcon() {
@@ -863,15 +867,15 @@ final class ProtomapsBasemapDefaultMapStyleTests: XCTestCase {
             XCTAssertEqual(country.dashGapPoints, 0, "z\(zoom)")
             let region = makeStyle(style, layerName: "boundaries", kind: "region", zoom: zoom)
             XCTAssertEqual(region.dashLengthPoints, 7.0, "A dashed regional border at z\(zoom)")
-            XCTAssertGreaterThan(country.color.w, region.color.w, "The national border is more opaque at z\(zoom)")
+            XCTAssertGreaterThan(country.color(in: style).w, region.color(in: style).w, "The national border is more opaque at z\(zoom)")
             let purple = ProtomapsBasemapTheme.default.layers.boundary
             func distanceFromWhite(_ color: SIMD4<Float>) -> Float {
                 let gap = SIMD3<Float>(1, 1, 1) - SIMD3<Float>(color.x, color.y, color.z)
                 return (gap * gap).sum().squareRoot()
             }
-            XCTAssertGreaterThan(distanceFromWhite(country.color), distanceFromWhite(region.color),
+            XCTAssertGreaterThan(distanceFromWhite(country.color(in: style)), distanceFromWhite(region.color(in: style)),
                                  "The national border is the deeper purple at z\(zoom)")
-            XCTAssertLessThanOrEqual(distanceFromWhite(country.color), distanceFromWhite(purple) + 0.001)
+            XCTAssertLessThanOrEqual(distanceFromWhite(country.color(in: style)), distanceFromWhite(purple) + 0.001)
         }
     }
 
@@ -920,5 +924,25 @@ final class ProtomapsBasemapDefaultMapStyleTests: XCTestCase {
                                       tile: Tile(x: 0, y: 0, z: zoom),
                                       geometryType: geometry)
         )
+    }
+}
+
+/// The colour on the plane a built-in style's feature draws in, read from
+/// the style's palette by the colour the feature names.
+private extension FeatureStyle {
+    func color(in style: ProtomapsBasemapDefaultMapStyle) -> SIMD4<Float> {
+        planeColor(in: style.palette)
+    }
+}
+
+private extension LinePass {
+    func color(in style: ProtomapsBasemapDefaultMapStyle) -> SIMD4<Float> {
+        style.palette[color].color
+    }
+}
+
+private extension TestRoadPass {
+    func color(in style: ProtomapsBasemapDefaultMapStyle) -> SIMD4<Float> {
+        pass.color(in: style)
     }
 }

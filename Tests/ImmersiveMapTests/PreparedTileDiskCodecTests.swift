@@ -8,7 +8,7 @@ final class PreparedTileDiskCodecTests: XCTestCase {
     private static let testBlobURL = URL(fileURLWithPath: "/nonexistent/test.ptgeo")
 
     func testPreparedTileCacheFormatVersionIncludesArenaImageRevision() {
-        XCTAssertEqual(PreparedTileDiskCaching.preparedFormatVersion, 168)
+        XCTAssertEqual(PreparedTileDiskCaching.preparedFormatVersion, 170)
     }
 
     /// Each building's place in the extruded indices travels with the
@@ -611,7 +611,7 @@ final class PreparedTileDiskCodecTests: XCTestCase {
         // The vertex layout is a binding contract (vertex descriptor, arena
         // strides); pin the ABI before trusting stride-derived expectations.
         XCTAssertEqual(MemoryLayout<TileVertexIn>.stride, 16)
-        XCTAssertEqual(MemoryLayout<TileLineStyle>.stride, 68)
+        XCTAssertEqual(MemoryLayout<TileLineStyle>.stride, 48)
 
         // Slot sequence: 5 ground + 20 road phases x 5 (four structures:
         // tunnel, ground, automobile ground, bridge) + 5 bridge overlay
@@ -660,16 +660,12 @@ final class PreparedTileDiskCodecTests: XCTestCase {
 
         // Ground line styles: one TileLineStyle for the plain polygon, all
         // zero but the ramp's start alpha, which is one without a ramp
-        // (the twelfth Float32, 1.0 little-endian [0x00, 0x00, 0x80, 0x3F]),
-        // and the sphere alpha after it, one too. The sphere colour after
-        // that, what the fill wears on the globe, is the zero the fixture
-        // states, and the zoom its globe look holds to closes the 68 bytes,
-        // zero for none.
-        XCTAssertEqual(spans[4], TileArenaSpan(byteOffset: 1024, byteCount: 68, elementCount: 1, indexWidth: nil))
+        // (the twelfth and last Float32, 1.0 little-endian
+        // [0x00, 0x00, 0x80, 0x3F]). The globe's look is the palette's, so
+        // a line style holds nothing of it.
+        XCTAssertEqual(spans[4], TileArenaSpan(byteOffset: 1024, byteCount: 48, elementCount: 1, indexWidth: nil))
         XCTAssertEqual(blob[1024..<1068], Data(count: 44))
         XCTAssertEqual(blob[1068..<1072], Data([0x00, 0x00, 0x80, 0x3F]))
-        XCTAssertEqual(blob[1072..<1076], Data([0x00, 0x00, 0x80, 0x3F]))
-        XCTAssertEqual(blob[1076..<1088], Data(count: 12))
 
         // Everything after the ground layer is empty: zero-length spans do
         // not advance the cursor, so the arena ends at the width span's
@@ -683,7 +679,7 @@ final class PreparedTileDiskCodecTests: XCTestCase {
         XCTAssertEqual(blob[48..<256], Data(count: 208), "Span padding must be deterministic zeros")
         XCTAssertEqual(blob[262..<512], Data(count: 250), "Span padding must be deterministic zeros")
         XCTAssertEqual(blob[776..<1024], Data(count: 248), "Span padding must be deterministic zeros")
-        XCTAssertEqual(blob[1088..<1280], Data(count: 192), "Span padding must be deterministic zeros")
+        XCTAssertEqual(blob[1072..<1280], Data(count: 208), "Span padding must be deterministic zeros")
     }
 
     func testWideIndexGeometrySkipsNarrowingAndRoundTrips() throws {
@@ -698,7 +694,7 @@ final class PreparedTileDiskCodecTests: XCTestCase {
                 vertices: Array(repeating: TileVertexIn(position: SIMD2<Float>(0, 0), styleIndex: 0),
                                 count: vertexCount),
                 indices: [0, UInt32(vertexCount - 1), 12_345],
-                styles: [TilePolygonStyle(color: SIMD4<Float>(0, 1, 0, 1))],
+                styles: [TilePolygonStyle(paletteIndex: 2, flags: TilePolygonStyle.opaqueFlag)],
                 styleZoomFades: [ImmersiveMapZoomFade.none.shaderPair]
             )
         )
@@ -881,10 +877,10 @@ final class PreparedTileDiskCodecTests: XCTestCase {
 
     private func makeRouteShieldRunStyle(seed: Int32) -> RouteShieldRunStyle {
         RouteShieldRunStyle(shape: seed.isMultiple(of: 2) ? .escutcheon : .rectangle,
-                            fillColor: SIMD3<Float>(Float(seed) + 0.11, Float(seed) + 0.12, Float(seed) + 0.13),
-                            borderColor: SIMD3<Float>(Float(seed) + 0.14, Float(seed) + 0.15, Float(seed) + 0.16),
+                            fillColor: ImmersiveMapColorID(index: UInt16(seed) + 11),
+                            borderColor: ImmersiveMapColorID(index: UInt16(seed) + 14),
                             headerColor: seed.isMultiple(of: 2)
-                                ? SIMD3<Float>(Float(seed) + 0.17, Float(seed) + 0.18, Float(seed) + 0.19)
+                                ? ImmersiveMapColorID(index: UInt16(seed) + 17)
                                 : nil,
                             headerFraction: 0.25,
                             borderWidthPoints: Float(seed) + 0.9,
@@ -893,20 +889,15 @@ final class PreparedTileDiskCodecTests: XCTestCase {
 
     private func makeLabelTextStyle(seed: Int32) -> LabelTextStyle {
         LabelTextStyle(key: Int(seed + 600),
-                       fillColor: SIMD3<Float>(Float(seed) + 0.01, Float(seed) + 0.02, Float(seed) + 0.03),
-                       strokeColor: SIMD3<Float>(Float(seed) + 0.04, Float(seed) + 0.05, Float(seed) + 0.06),
+                       fillColor: ImmersiveMapColorID(index: UInt16(seed) + 1),
+                       strokeColor: ImmersiveMapColorID(index: UInt16(seed) + 4),
                        haloEm: Float(seed) + 1.5,
                        sizePoints: Float(seed) + 12.5,
                        weight: seed.isMultiple(of: 2) ? .thin : .bold,
                        letterSpacingEm: Float(seed) * 0.01,
                        opacity: 1 - Float(seed) * 0.01,
                        haloSoftness: Float(seed % 4) * 0.25,
-                       isPointOfInterest: seed.isMultiple(of: 3),
-                       // Every other style wears its own colours on the globe.
-                       sphereFillColor: seed.isMultiple(of: 2)
-                           ? nil : SIMD3<Float>(Float(seed) + 0.07, Float(seed) + 0.08, Float(seed) + 0.09),
-                       sphereStrokeColor: seed.isMultiple(of: 2)
-                           ? nil : SIMD3<Float>(Float(seed) + 0.10, Float(seed) + 0.11, Float(seed) + 0.12))
+                       isPointOfInterest: seed.isMultiple(of: 3))
     }
 
     private func makeLabelVertex(seed: Int32, labelIndex: Int32, spriteSeed: Int32) -> LabelVertex {
@@ -970,7 +961,5 @@ final class PreparedTileDiskCodecTests: XCTestCase {
         XCTAssertEqual(actual.opacity, expected.opacity, file: file, line: line)
         XCTAssertEqual(actual.haloSoftness, expected.haloSoftness, file: file, line: line)
         XCTAssertEqual(actual.isPointOfInterest, expected.isPointOfInterest, file: file, line: line)
-        XCTAssertEqual(actual.sphereFillColor, expected.sphereFillColor, file: file, line: line)
-        XCTAssertEqual(actual.sphereStrokeColor, expected.sphereStrokeColor, file: file, line: line)
     }
 }

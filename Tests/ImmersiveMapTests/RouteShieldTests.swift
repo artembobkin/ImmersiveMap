@@ -16,7 +16,10 @@ final class RouteShieldTests: XCTestCase {
         let shields = signs.shields(for: [ImmersiveMapRouteFacts(network: "e-road", text: "E22"),
                                           ImmersiveMapRouteFacts(network: "ru:national", text: "М-9")])
         XCTAssertEqual(shields.map(\.text), ["М-9", "E22"])
-        XCTAssertEqual(shields.map(\.appearance.fillColor.x), [0.827, 0.0], "red for Russia, green for the E-road")
+        // A sign names its rule's colours in the palette.
+        let palette = ProtomapsBasemapDefaultMapStyle(theme: .default).palette
+        XCTAssertEqual(shields.map { palette[$0.appearance.fillColor].color.x }, [0.827, 0.0],
+                       "red for Russia, green for the E-road")
     }
 
     func testTheUnsignedNetworksAndTheLimitLeaveTheRightSigns() {
@@ -55,18 +58,26 @@ final class RouteShieldTests: XCTestCase {
         let shields = signs.shields(for: [ImmersiveMapRouteFacts(text: "46К-1011"),
                                           ImmersiveMapRouteFacts(network: "ru:regional", text: "46К-1011")])
         XCTAssertEqual(shields.map(\.text), ["46К-1011"])
-        XCTAssertEqual(shields.first?.appearance, ProtomapsBasemapTheme.RouteShields.defaultFallback)
+        XCTAssertEqual(shields.first?.appearance,
+                       ProtomapsBasemapTheme.RouteShields.defaultFallback?.appearance(slot: signs.rules.count),
+                       "the fallback's colours are the palette's after every rule's")
         var unsigned = signs
         unsigned.fallback = nil
         XCTAssertTrue(unsigned.shields(for: [ImmersiveMapRouteFacts(text: "46К-1011")]).isEmpty)
     }
 
-    func testAChangedSignChangesTheCacheFingerprint() {
+    /// A sign's size is baked into the tiles, its colours are the
+    /// palette's, read by the frame.
+    func testAResizedSignChangesTheCacheFingerprintAndARecolouredOneThePalette() {
         let base = ProtomapsBasemapTheme.default
         let resized = base.routeShields { $0.sizePoints += 1 }
         let recoloured = base.routeShields { $0.rules[0].appearance?.fillColor = SIMD3<Float>(0, 0, 1) }
         XCTAssertNotEqual(base.cacheFingerprint, resized.cacheFingerprint)
-        XCTAssertNotEqual(base.cacheFingerprint, recoloured.cacheFingerprint)
+        XCTAssertEqual(base.cacheFingerprint, recoloured.cacheFingerprint)
+        let basePalette = ProtomapsBasemapDefaultMapStyle(theme: base).palette
+        let recolouredPalette = ProtomapsBasemapDefaultMapStyle(theme: recoloured).palette
+        XCTAssertNotEqual(basePalette, recolouredPalette)
+        XCTAssertEqual(basePalette.layoutFingerprint, recolouredPalette.layoutFingerprint)
     }
 
     // MARK: Style

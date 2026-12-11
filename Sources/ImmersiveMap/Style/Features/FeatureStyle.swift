@@ -52,8 +52,14 @@ public struct LabelTextStyle: Sendable {
     /// `FeatureStyle` factories from the feature style's key; a style that
     /// builds its `FeatureStyle` by hand sets it itself.
     public var key: Int
-    public var fillColor: SIMD3<Float>
-    public var strokeColor: SIMD3<Float>
+    /// The colour of the letters, a colour of the style's palette
+    /// (`ImmersiveMapPalette`): its RGB on the plane, and on the globe its
+    /// globe look (`ImmersiveMapPaletteColor.globeColor`), handed over with
+    /// the globe's air. The colour's alpha is not read: `opacity` is the
+    /// label's. The frame reads the colour, so a recolour shows at once.
+    public var fillColor: ImmersiveMapColorID
+    /// The colour of the halo, as `fillColor`.
+    public var strokeColor: ImmersiveMapColorID
     /// Halo width as a fraction of the em, so that it tracks the text size
     /// instead of drifting: an absolute width makes the smallest labels carry
     /// the widest halo relative to their strokes.
@@ -90,25 +96,14 @@ public struct LabelTextStyle: Sendable {
     /// Whether the label is a POI's name, which fades with the POIs and
     /// not with the other names (`ImmersiveMapLabelOpacity.pois`).
     public var isPointOfInterest: Bool
-    /// The fill and the halo the label wears on the globe, nil for its own:
-    /// the day's dark lettering under a night palette, so the planet keeps
-    /// its daylight while the plane is dark. They hold through the globe's
-    /// view, the unroll into the plane included, and are handed over to
-    /// the label's own colours with the globe's air at the end of the
-    /// unroll (`PresentationSettings.airHandoverStart` to
-    /// `airHandoverEnd`), the way a fill's `FillStyle.sphereColor` is. The
-    /// size, the weight, the halo's width and the opacity stay the label's
-    /// own. Only the labels of the globe's zooms read them.
-    public var sphereFillColor: SIMD3<Float>?
-    public var sphereStrokeColor: SIMD3<Float>?
 
     /// The growth every label had before it was a style value: three
     /// quarters of a pixel on the 2x display the palette was authored on.
     public static let defaultEmboldenPoints: Float = 0.375
 
     public init(key: Int = 0,
-                fillColor: SIMD3<Float>,
-                strokeColor: SIMD3<Float>,
+                fillColor: ImmersiveMapColorID,
+                strokeColor: ImmersiveMapColorID,
                 haloEm: Float,
                 sizePoints: Float,
                 weight: LabelFontWeight,
@@ -117,9 +112,7 @@ public struct LabelTextStyle: Sendable {
                 letterSpacingEm: Float = 0,
                 opacity: Float = 1,
                 haloSoftness: Float = 0,
-                isPointOfInterest: Bool = false,
-                sphereFillColor: SIMD3<Float>? = nil,
-                sphereStrokeColor: SIMD3<Float>? = nil) {
+                isPointOfInterest: Bool = false) {
         self.key = key
         self.fillColor = fillColor
         self.strokeColor = strokeColor
@@ -132,29 +125,6 @@ public struct LabelTextStyle: Sendable {
         self.opacity = opacity
         self.haloSoftness = min(max(haloSoftness, 0), 1)
         self.isPointOfInterest = isPointOfInterest
-        self.sphereFillColor = sphereFillColor
-        self.sphereStrokeColor = sphereStrokeColor
-    }
-
-    /// The fill at a point of the globe's handover to the plane: the
-    /// globe's at 0, the label's own at 1 and where it states no globe
-    /// colour, mixed between.
-    public func fillColor(atHandover handover: Float) -> SIMD3<Float> {
-        Self.mix(sphereFillColor, fillColor, handover: handover)
-    }
-
-    /// The halo at a point of the globe's handover to the plane, as
-    /// `fillColor(atHandover:)`.
-    public func strokeColor(atHandover handover: Float) -> SIMD3<Float> {
-        Self.mix(sphereStrokeColor, strokeColor, handover: handover)
-    }
-
-    private static func mix(_ sphere: SIMD3<Float>?, _ own: SIMD3<Float>, handover: Float) -> SIMD3<Float> {
-        guard let sphere else {
-            return own
-        }
-        let t = min(max(handover, 0), 1)
-        return sphere + (own - sphere) * t
     }
 
     /// Halo width in device pixels for this style at a given screen scale.
@@ -174,7 +144,8 @@ public struct LabelTextStyle: Sendable {
 ///
 /// `key` is the stroke's identity within a tile and its place in the draw
 /// order: the ground geometry of a tile draws in ascending key, and every
-/// feature with the same key shares one style table entry.
+/// feature with the same key shares one style table entry, so every stroke
+/// or fill a style draws under one key names one colour.
 public struct LinePass: Sendable {
     /// How a point-locked width comes in with the camera: `startWidthPoints`
     /// wide, at `startAlpha` of the colour's alpha, up to `startZoom`, and
@@ -205,7 +176,9 @@ public struct LinePass: Sendable {
     }
 
     public var key: UInt8
-    public var color: SIMD4<Float>
+    /// The stroke's colour, a place in the style's palette
+    /// (`ImmersiveMapPalette`): its look on the plane and on the globe.
+    public var color: ImmersiveMapColorID
     /// How the stroke appears or disappears with the camera zoom.
     public var zoomFade: ImmersiveMapZoomFade
     /// Point-locked visible line width (full width, layout points). Zero keeps
@@ -240,32 +213,10 @@ public struct LinePass: Sendable {
     /// The zoom ramp `lineWidthPoints` comes in over; nil holds the width at
     /// every zoom up to the world lock.
     public var pointWidthRamp: WidthRamp?
-    /// The share of the colour's alpha the stroke keeps on the globe, in
-    /// `0...1`: one, the default, is the same stroke on both surfaces, and
-    /// less is a veil the globe's view lays over it, so the ground stays
-    /// the picture of a continent and the roads a net over it. The veil
-    /// holds through the globe's view, the unroll into the plane included,
-    /// is handed over to the plane's with the globe's air at the end of
-    /// the unroll (`PresentationSettings.airHandoverStart` to
-    /// `airHandoverEnd`), and the plane never has it. Only the sphere's
-    /// ribbons read it: a road of the street zooms is never on the sphere.
-    public var sphereAlpha: Float
-    /// The colour the stroke wears on the globe, nil for its own: an
-    /// atlas's highway yellow over the painted globe where the plane draws
-    /// asphalt. Handed over with `sphereAlpha`, unless
-    /// `sphereLookUntilZoom` switches both at a zoom of its own.
-    public var sphereColor: SIMD3<Float>?
-    /// The camera zoom the stroke keeps its globe look up to, on the plane
-    /// as well as on the globe: `sphereColor` and `sphereAlpha` below it,
-    /// the stroke's own colour and alpha from it, switched at once with no
-    /// blend, so the change lands where the style wants it rather than with
-    /// the globe's air. Nil, the default, hands both over with the air and
-    /// draws the plane in the stroke's own.
-    public var sphereLookUntilZoom: Float?
     public var lineGeometry: LineGeometryStyle
 
     public init(key: UInt8,
-                color: SIMD4<Float>,
+                color: ImmersiveMapColorID,
                 zoomFade: ImmersiveMapZoomFade = .none,
                 lineWidthPoints: Float = 0.0,
                 dashLengthPoints: Float = 0.0,
@@ -274,9 +225,6 @@ public struct LinePass: Sendable {
                 minimumWidthPoints: Float = 0.0,
                 pointWidthWorldLockZoom: Float = 0.0,
                 pointWidthRamp: WidthRamp? = nil,
-                sphereAlpha: Float = 1,
-                sphereColor: SIMD3<Float>? = nil,
-                sphereLookUntilZoom: Float? = nil,
                 lineGeometry: LineGeometryStyle) {
         self.key = key
         self.color = color
@@ -288,9 +236,6 @@ public struct LinePass: Sendable {
         self.minimumWidthPoints = minimumWidthPoints
         self.pointWidthWorldLockZoom = pointWidthWorldLockZoom
         self.pointWidthRamp = pointWidthRamp
-        self.sphereAlpha = sphereAlpha
-        self.sphereColor = sphereColor
-        self.sphereLookUntilZoom = sphereLookUntilZoom
         self.lineGeometry = lineGeometry
     }
 }
@@ -298,7 +243,9 @@ public struct LinePass: Sendable {
 /// A ground fill.
 public struct FillStyle: Sendable {
     public var key: UInt8
-    public var color: SIMD4<Float>
+    /// The fill's colour, a place in the style's palette
+    /// (`ImmersiveMapPalette`): its look on the plane and on the globe.
+    public var color: ImmersiveMapColorID
     /// How the fill appears or disappears with the camera zoom.
     public var zoomFade: ImmersiveMapZoomFade
     /// A fill whose polygons with many holes (an ocean with its islands)
@@ -313,16 +260,6 @@ public struct FillStyle: Sendable {
     /// draws with the lines instead, over those of a lower key and under
     /// those of a higher one, and over every plain fill.
     public var drawsAmongGroundLines: Bool
-    /// The colour the fill wears on the globe, nil for its own: the day's
-    /// ocean under a night palette, so the planet keeps its daylight while
-    /// the plane is dark. It holds through the globe's view, the unroll
-    /// into the plane included, and is handed over to the fill's own
-    /// colour with the globe's air at the end of the unroll
-    /// (`PresentationSettings.airHandoverStart` to `airHandoverEnd`), the
-    /// way a stroke's `LinePass.sphereColor` is. The alpha stays the
-    /// fill's own. Only the sphere's fills read it: a fill of the street
-    /// zooms is never on the sphere.
-    public var sphereColor: SIMD3<Float>?
     /// The trees the fill grows on the flat map, nil for none: a wood or
     /// a park stands the engine's tree over its polygons (`TreeFillStyle`).
     public var trees: TreeFillStyle?
@@ -332,11 +269,10 @@ public struct FillStyle: Sendable {
     public var excludesTrees: Bool
 
     public init(key: UInt8,
-                color: SIMD4<Float>,
+                color: ImmersiveMapColorID,
                 zoomFade: ImmersiveMapZoomFade = .none,
                 splitsComplexHoles: Bool = false,
                 drawsAmongGroundLines: Bool = false,
-                sphereColor: SIMD3<Float>? = nil,
                 trees: TreeFillStyle? = nil,
                 excludesTrees: Bool = false) {
         self.key = key
@@ -344,7 +280,6 @@ public struct FillStyle: Sendable {
         self.zoomFade = zoomFade
         self.splitsComplexHoles = splitsComplexHoles
         self.drawsAmongGroundLines = drawsAmongGroundLines
-        self.sphereColor = sphereColor
         self.trees = trees
         self.excludesTrees = excludesTrees
     }
@@ -511,7 +446,9 @@ public struct RoadStyle: Sendable {
 /// draws as a ground fill in the same colour, whether or not it rises.
 public struct ExtrusionStyle: Sendable {
     public var key: UInt8
-    public var color: SIMD4<Float>
+    /// The building's colour, a place in the style's palette
+    /// (`ImmersiveMapPalette`).
+    public var color: ImmersiveMapColorID
     /// How metres become tile units at `anchorZoom`; the parser doubles the
     /// scale per zoom level above it and halves it below.
     public var heightScale: Float
@@ -527,7 +464,7 @@ public struct ExtrusionStyle: Sendable {
     /// Baked into the prepared tiles with the rest of the style.
     public var edgeRadius: Float
     public init(key: UInt8,
-                color: SIMD4<Float>,
+                color: ImmersiveMapColorID,
                 heightScale: Float = 1.0,
                 anchorZoom: Int = 16,
                 fallbackHeight: Float = 0,
@@ -688,14 +625,14 @@ public enum FeatureStyle: Sendable {
 public extension FeatureStyle {
     /// A fill, drawn at its full alpha unless `zoomFade` says otherwise.
     static func polygon(key: UInt8,
-                        color: SIMD4<Float>,
+                        color: ImmersiveMapColorID,
                         zoomFade: ImmersiveMapZoomFade = .none) -> FeatureStyle {
         .fill(FillStyle(key: key, color: color, zoomFade: zoomFade))
     }
 
     /// A line of a width in tile units.
     static func line(key: UInt8,
-                     color: SIMD4<Float>,
+                     color: ImmersiveMapColorID,
                      width: Float,
                      zoomFade: ImmersiveMapZoomFade = .none) -> FeatureStyle {
         .line(LineStyle(pass: LinePass(key: key,
@@ -715,19 +652,17 @@ public extension FeatureStyle {
     /// tile units. Areal geometry a source ships under this mode is not
     /// filled: only the outlines draw.
     static func pointLockedLine(key: UInt8,
-                                color: SIMD4<Float>,
+                                color: ImmersiveMapColorID,
                                 widthPoints: Float,
                                 dashLengthPoints: Float = 0,
                                 dashGapPoints: Float = 0,
-                                zoomFade: ImmersiveMapZoomFade = .fadeIn(from: 0, to: 1),
-                                sphereColor: SIMD3<Float>? = nil) -> FeatureStyle {
+                                zoomFade: ImmersiveMapZoomFade = .fadeIn(from: 0, to: 1)) -> FeatureStyle {
         .line(LineStyle(pass: LinePass.pointLocked(key: key,
                                                    color: color,
                                                    widthPoints: max(0, widthPoints),
                                                    dashLengthPoints: max(0, dashLengthPoints),
                                                    dashGapPoints: max(0, dashGapPoints),
-                                                   zoomFade: zoomFade,
-                                                   sphereColor: sphereColor),
+                                                   zoomFade: zoomFade),
                         fillsAreas: false))
     }
 
@@ -738,7 +673,7 @@ public extension FeatureStyle {
     /// its edges are, in metres. A feature the reading found to be no
     /// building stays a flat fill.
     static func extrudedPolygon(key: UInt8,
-                                color: SIMD4<Float>,
+                                color: ImmersiveMapColorID,
                                 heightScale: Float = 1.0,
                                 anchorZoom: Int = 16,
                                 fallbackHeight: Float = 0,
@@ -782,7 +717,7 @@ public extension FeatureStyle {
     /// A road drawn as a line of a width in tile units, with its name laid
     /// along it.
     static func roadLabel(key: UInt8,
-                          color: SIMD4<Float>,
+                          color: ImmersiveMapColorID,
                           width: Float,
                           textStyle: LabelTextStyle) -> FeatureStyle {
         .road(RoadStyle(fill: LinePass(key: key,

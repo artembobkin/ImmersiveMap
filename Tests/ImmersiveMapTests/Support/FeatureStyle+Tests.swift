@@ -33,15 +33,21 @@ extension FeatureStyle {
     var primaryPass: LinePass? {
         switch self {
         case .hidden: return nil
-        case .fill(let fill): return BakedStyle(fill: fill).pass
+        case .fill(let fill): return BakedStyle(fill: fill, palette: ImmersiveMapPalette()).pass
         case .line(let line): return line.pass
         case .road(let road): return road.fill ?? road.orderedPasses.first?.pass
-        case .extrusion(let extrusion): return BakedStyle(extrusion: extrusion).pass
+        case .extrusion(let extrusion): return BakedStyle(extrusion: extrusion, palette: ImmersiveMapPalette()).pass
         case .pointLabel, .tree: return nil
         }
     }
 
-    var color: SIMD4<Float> { primaryPass?.color ?? SIMD4<Float>(0, 0, 0, 0) }
+    /// The colour the style's main stroke or fill names in its palette.
+    var color: ImmersiveMapColorID { primaryPass?.color ?? .transparent }
+    /// The colour on the plane the style's main stroke or fill draws in,
+    /// read from the palette of the style that made it.
+    func planeColor(in palette: ImmersiveMapPalette) -> SIMD4<Float> {
+        palette[color].color
+    }
     var zoomFade: ImmersiveMapZoomFade { primaryPass?.zoomFade ?? .none }
     var lineWidthPoints: Float { primaryPass?.lineWidthPoints ?? 0 }
     var dashLengthPoints: Float { primaryPass?.dashLengthPoints ?? 0 }
@@ -63,4 +69,20 @@ extension FeatureStyle {
     var roadTier: RoadTier { roadStyle?.tier ?? .pedestrian }
     var roadDecorationKind: RoadDecorationKind { roadStyle?.decoration ?? .none }
     var roadLevel: RoadLevel { roadStyle?.level ?? .ground }
+}
+
+extension ImmersiveMapColorID {
+    /// A colour of a style's palette for a test that builds a style and
+    /// does not read its colour: the first of the style's own.
+    static let testColor = ImmersiveMapPalette.id(ofStyleColorAt: 0)
+}
+
+extension ImmersiveMapPalette {
+    /// The palette of a test's own style: one opaque white, the colour
+    /// `ImmersiveMapColorID.testColor` names.
+    static let test: ImmersiveMapPalette = {
+        var palette = ImmersiveMapPalette()
+        palette.add(ImmersiveMapPaletteColor(SIMD4<Float>(1, 1, 1, 1)))
+        return palette
+    }()
 }

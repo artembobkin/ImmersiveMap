@@ -17,8 +17,9 @@ import simd
 /// surface, before the vector ground. A tile keeps its texture from
 /// frame to frame and is drawn into it again only when what the texture
 /// shows would change (`Baked`): another tile in the slot (a new load of
-/// it), another size, or a fade of one of its styles moved at the
-/// planning zoom. A pan or a camera at rest draws no texture at all, and
+/// it), another size, a fade of one of its styles moved at the
+/// planning zoom, or the colours of the frame changed (`TilePaletteFrame`).
+/// A pan or a camera at rest draws no texture at all, and
 /// a texture is never stale, never missing while its tile is in, and
 /// never a hole where the vector ground would not be one. The tiles drawn
 /// again in a frame are drawn in one pass, each in its own window of one
@@ -212,10 +213,13 @@ final class RasterTileRenderSubsystem: RenderSubsystem {
         // Each its texture as last drawn, or one to draw into: its own
         // when it has one of its size, else a free one.
         var fade = TileOverviewFadeUniform(pixelsPerPoint: 1, cameraZoom: Float(frameContext.planningZoom))
+        let paletteRevision = frameContext.state[TilePaletteFrame.self].revision
         for index in sources.indices {
             let tile = sources[index].metalTile.tile
             let size = sources[index].size
-            let signature = Self.bakeSignature(of: sources[index].metalTile.tileBuffers.ground, fade: &fade)
+            let signature = Self.bakeSignature(of: sources[index].metalTile.tileBuffers.ground,
+                                               fade: &fade,
+                                               paletteRevision: paletteRevision)
             sources[index].signature = signature
             if let baked = bakedByTile[tile], baked.size == size {
                 sources[index].texture = baked.texture
@@ -230,9 +234,14 @@ final class RasterTileRenderSubsystem: RenderSubsystem {
 
     /// What a tile's texture is drawn from at a zoom: its fill runs' fades,
     /// each in `fadeSteps` steps, the one thing of the draw that moves with
-    /// the camera. Equal signatures of one tile draw one texture.
-    private static func bakeSignature(of ground: TileBuffers.GeometryLayer, fade: inout TileOverviewFadeUniform) -> UInt64 {
-        var hash: UInt64 = 14_695_981_039_346_656_037
+    /// the camera, and the colours of the frame (`TilePaletteFrame.revision`),
+    /// which move with a palette changed on an open map and with the
+    /// globe's look handed over to the plane's. Equal signatures of one
+    /// tile draw one texture.
+    private static func bakeSignature(of ground: TileBuffers.GeometryLayer,
+                                      fade: inout TileOverviewFadeUniform,
+                                      paletteRevision: UInt64) -> UInt64 {
+        var hash: UInt64 = (14_695_981_039_346_656_037 ^ paletteRevision) &* 1_099_511_628_211
         for run in ground.styleRuns where run.isFillsClass {
             let step = UInt64((TileStyleFadeMath.progress(zoomFade: run.zoomFade, overviewFade: fade) * fadeSteps).rounded())
             hash = (hash ^ step) &* 1_099_511_628_211
@@ -309,6 +318,8 @@ final class RasterTileRenderSubsystem: RenderSubsystem {
         encoder.label = "RasterTiles \(drawn.count)"
         encoder.setRenderPipelineState(pipeline.bakePipelineState)
         encoder.setCullMode(.none)
+        // The colours of the frame the fills are drawn in (`TilePaletteFrame`).
+        frameContext.state[TilePaletteFrame.self].bind(encoder: encoder)
         var fade = TileOverviewFadeUniform(pixelsPerPoint: 1, cameraZoom: Float(frameContext.planningZoom))
         var windows: [(index: Int, origin: MTLOrigin)] = []
         for (slot, index) in drawn.enumerated() {

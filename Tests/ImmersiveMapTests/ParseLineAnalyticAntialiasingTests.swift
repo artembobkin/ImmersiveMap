@@ -45,20 +45,27 @@ final class ParseLineAnalyticAntialiasingTests: XCTestCase {
         XCTAssertEqual(MemoryLayout<TileVertexIn>.offset(of: \.lineParameter), 10)
         XCTAssertEqual(MemoryLayout<TileVertexIn>.offset(of: \.normal), 12)
         // The per-style line parameters are an arena span and a shader struct.
-        XCTAssertEqual(MemoryLayout<TileLineStyle>.stride, 68)
-        // The per-style colour is one float4, in the arena span and in the
-        // Style struct of both shaders that read the style buffer.
-        XCTAssertEqual(MemoryLayout<TilePolygonStyle>.stride, 16)
+        XCTAssertEqual(MemoryLayout<TileLineStyle>.stride, 48)
+        // The per-style entry is the colour's place in the frame's palette
+        // and its flags, two uints, in the arena span and in the one Style
+        // struct every tile shader reads (TilePalette.h).
+        XCTAssertEqual(MemoryLayout<TilePolygonStyle>.stride, 8)
+        XCTAssertEqual(MemoryLayout<TilePolygonStyle>.offset(of: \.paletteIndex), 0)
+        XCTAssertEqual(MemoryLayout<TilePolygonStyle>.offset(of: \.flags), 4)
         let shaders = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Sources/ImmersiveMap/Tile/Shaders")
+        let source = try String(contentsOf: shaders.appendingPathComponent("TilePalette.h"), encoding: .utf8)
+        let structRange = try XCTUnwrap(source.range(of: "struct Style {"))
+        let closing = try XCTUnwrap(source.range(of: "};", range: structRange.upperBound ..< source.endIndex))
+        let body = source[structRange.upperBound ..< closing.lowerBound]
+        XCTAssertTrue(body.contains("uint paletteIndex;"))
+        XCTAssertTrue(body.contains("uint flags;"))
+        XCTAssertLessThan(try XCTUnwrap(body.range(of: "paletteIndex")).lowerBound,
+                          try XCTUnwrap(body.range(of: "flags")).lowerBound)
         for file in ["TileShading.h", "TileExtruded.metal"] {
-            let source = try String(contentsOf: shaders.appendingPathComponent(file), encoding: .utf8)
-            let structRange = try XCTUnwrap(source.range(of: "struct Style {"), file)
-            let closing = try XCTUnwrap(source.range(of: "};", range: structRange.upperBound ..< source.endIndex), file)
-            let body = source[structRange.upperBound ..< closing.lowerBound]
-            XCTAssertEqual(body.components(separatedBy: "float4").count - 1, 1, "\(file): one float4 per style")
-            XCTAssertTrue(body.contains("float4 color;"), file)
+            let other = try String(contentsOf: shaders.appendingPathComponent(file), encoding: .utf8)
+            XCTAssertNil(other.range(of: "struct Style {"), "\(file): the one Style is TilePalette.h's")
         }
     }
 
@@ -103,7 +110,7 @@ final class ParseLineAnalyticAntialiasingTests: XCTestCase {
         XCTAssertEqual(ParseLine.extrudedHalfWidth(halfWidth: 20), 20 + ParseLine.featherTileUnits,
                        "a wide line keeps the plain feather")
         let style = TileUnificationStage.makeTileLineStyle(from: LinePass(key: 1,
-                                                                      color: SIMD4<Float>(repeating: 1),
+                                                                      color: .testColor,
                                                                       lineGeometry: LineGeometryStyle(lineWidth: width)))
         XCTAssertEqual(style.edgeThreshold, 0.5 / ParseLine.minimumExtrudedHalfWidth, accuracy: 1e-6,
                        "the styled edge sits at the styled half-width inside the wider ribbon")

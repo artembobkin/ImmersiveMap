@@ -15,8 +15,8 @@ final class SurfaceLabelTests: XCTestCase {
     private func record(key: UInt64, vertexStart: Int = 0, vertexCount: Int = 6) -> SurfaceLabelRecord {
         SurfaceLabelRecord(key: key,
                            style: LabelTextStyle(key: 73,
-                                                 fillColor: SIMD3<Float>(0.2, 0.4, 0.7),
-                                                 strokeColor: SIMD3<Float>(1, 1, 1),
+                                                 fillColor: .testColor,
+                                                 strokeColor: .testColor,
                                                  haloEm: 0.15,
                                                  sizePoints: 12,
                                                  weight: .thin),

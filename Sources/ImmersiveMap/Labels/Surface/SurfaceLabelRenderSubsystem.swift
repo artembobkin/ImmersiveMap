@@ -101,7 +101,8 @@ final class SurfaceLabelRenderSubsystem: RenderSubsystem {
         let screen = SurfaceLabelScreen(
             viewportSizePx: SIMD2<Float>(Float(frameContext.drawSize.width), Float(frameContext.drawSize.height)),
             pixelsPerPoint: Float(frameContext.pixelsPerPoint),
-            labelOpacity: frameContext.services.labelOpacity
+            labelOpacity: frameContext.services.labelOpacity,
+            palette: frameContext.state[TilePaletteFrame.self]
         )
 
         let surface: Surface
@@ -118,7 +119,7 @@ final class SurfaceLabelRenderSubsystem: RenderSubsystem {
             var globeFrame = GlobeFrameConstantsUniform.make(globe: globe, cameraMatrix: cameraUniform.matrix)
             encoder.setVertexBytes(&globeValue, length: MemoryLayout<GlobeUniform>.stride, index: 8)
             encoder.setVertexBytes(&globeFrame, length: MemoryLayout<GlobeFrameConstantsUniform>.stride, index: 10)
-            surface = .sphere(handover: frameContext.groundHandover)
+            surface = .sphere
         }
 
         // Every halo first, then every fill: where two names cross, the
@@ -146,13 +147,14 @@ final class SurfaceLabelRenderSubsystem: RenderSubsystem {
         /// The frame's factor over the labels' own opacity
         /// (`FrameContextServices.labelOpacity`).
         let labelOpacity: LabelOpacityFrame
+        /// The frame's colours (`TilePaletteFrame`), a name's look on the
+        /// globe handed over to the plane's already.
+        let palette: TilePaletteFrame
     }
 
     private enum Surface {
         case flat(FlatRenderState)
-        /// The sphere, with how far the globe's look has been handed over
-        /// to the plane's (`FrameContext.groundHandover`).
-        case sphere(handover: Float)
+        case sphere
     }
 
     private func draw(_ item: DrawItem,
@@ -189,18 +191,13 @@ final class SurfaceLabelRenderSubsystem: RenderSubsystem {
             encoder.setVertexBytes(&surfaceTile, length: MemoryLayout<GlobeSurfaceTileUniform>.stride, index: 9)
         }
 
-        // The globe's look of the name handed over to the plane's with the
-        // air (LabelTextStyle.sphereFillColor), 1 on the plane.
-        let handover: Float
-        switch surface {
-        case .flat: handover = 1
-        case .sphere(let globeHandover): handover = globeHandover
-        }
         // The label's own opacity under the frame's factor for its kind
         // (`FrameContextServices.labelOpacity`).
         let opacity = screen.labelOpacity.opacity(of: style)
-        var drawUniform = SurfaceLabelDrawUniform(fillColor: SIMD4<Float>(style.fillColor(atHandover: handover), opacity),
-                                                  strokeColor: SIMD4<Float>(style.strokeColor(atHandover: handover), opacity),
+        // The colours are the frame's: the globe's look of the name handed
+        // over to the plane's with the air.
+        var drawUniform = SurfaceLabelDrawUniform(fillColor: SIMD4<Float>(screen.palette.rgb(style.fillColor), opacity),
+                                                  strokeColor: SIMD4<Float>(screen.palette.rgb(style.strokeColor), opacity),
                                                   haloAtlasTexels: haloAtlasTexels,
                                                   depth: SurfaceLabelDepth.depth,
                                                   haloPass: haloPass ? 1 : 0,

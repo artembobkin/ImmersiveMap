@@ -16,6 +16,7 @@
 #include <metal_stdlib>
 using namespace metal;
 #include "../../Render/Shaders/Shared/RenderUniforms.h"
+#include "TilePalette.h"
 
 #ifndef TILE_SHADING
 #define TILE_SHADING
@@ -30,12 +31,6 @@ struct VertexIn {
     // centreline hub and on every pre-extruded vertex): the flat vertex
     // stage moves the vertex along it by the style's width on screen.
     float2 normal [[attribute(4)]];
-};
-
-
-/// Mirror of the Swift `TilePolygonStyle`: one colour per style.
-struct Style {
-    float4 color;
 };
 
 /// Mirror of the Swift `TileLineStyle`; indexed per style alongside `Style`.
@@ -63,36 +58,7 @@ struct LineStyle {
     float rampStartZoom;
     float rampEndZoom;
     float rampStartAlpha;
-    // The share of the colour's alpha the stroke keeps on the globe and
-    // the colour it wears there, the style's own on the plane, handed over
-    // with the globe's air at the end of the unroll (TileSphere.metal). An
-    // alpha of one and the style's own colour: the same stroke on both
-    // surfaces. See the Swift TileLineStyle.sphereAlpha and sphereColor.
-    float sphereAlpha;
-    packed_float3 sphereColor;
-    // The camera zoom the stroke keeps its sphere colour and alpha up to,
-    // on the plane as on the globe, its own look from it, switched with no
-    // blend. Zero: none, the plane in the style's own look and the globe
-    // handing it over with the air. See the Swift
-    // TileLineStyle.sphereLookUntilZoom.
-    float sphereLookUntilZoom;
 };
-
-/// Whether the style switches its look at a zoom of its own
-/// (LineStyle.sphereLookUntilZoom), instead of with the globe's air.
-static inline bool tileLineSwitchesLookByZoom(LineStyle lineStyle) {
-    return lineStyle.sphereLookUntilZoom > 0.0;
-}
-
-/// A stroke's colour and alpha at the camera zoom: its globe look below its
-/// switch zoom, its own from it. A style without a switch zoom is left as
-/// it is.
-static inline half4 tileLineZoomLook(LineStyle lineStyle, half4 ownColor, float cameraZoom) {
-    if (tileLineSwitchesLookByZoom(lineStyle) && cameraZoom < lineStyle.sphereLookUntilZoom) {
-        return half4(half3(float3(lineStyle.sphereColor)), ownColor.a * half(lineStyle.sphereAlpha));
-    }
-    return ownColor;
-}
 
 /// How far a style's zoom ramp has come, 0...1; one for a style without.
 static inline float tilePointWidthRampProgress(LineStyle lineStyle, float cameraZoom) {
@@ -246,12 +212,12 @@ struct TileVertexStyle {
 /// field unpacked the way the fragment coverage reads it.
 static inline TileVertexStyle tileVertexStyle(VertexIn vertexIn,
                                               constant Style* styles,
+                                              constant TilePaletteColor* palette,
                                               constant float2* styleZoomFades,
                                               constant LineStyle* lineStyles) {
-    Style style = styles[vertexIn.styleIndex];
     LineStyle lineStyle = lineStyles[vertexIn.styleIndex];
     TileVertexStyle out;
-    out.color = half4(style.color);
+    out.color = tileStyleColor(styles, palette, vertexIn.styleIndex);
     out.zoomFade = styleZoomFades[vertexIn.styleIndex];
     out.lineDistance = float(vertexIn.lineDistance) / 127.0;
     // The longitudinal parameter is style-interpreted (see TileVertexIn): a
@@ -432,7 +398,7 @@ static inline half tileLineFragmentCoverage(uint styleIndex,
 }
 
 /// The lines-class fragment resolves its whole style from the flat style
-/// index: the palette-blended colour with the zoom fade, times the analytic
+/// index: the palette's colour with the zoom fade, times the analytic
 /// line coverage. The vertex stage exports only the index and the two truly
 /// per-vertex line fields (raw, undecoded), which cuts a ribbon vertex's
 /// interpolants to a third; every constant read here is uniform across the
@@ -443,14 +409,13 @@ static inline half4 tileLineFragmentColor(uint styleIndex,
                                           float lineDistance,
                                           float lineParameterRaw,
                                           constant Style* styles,
+                                          constant TilePaletteColor* palette,
                                           constant float2* styleZoomFades,
                                           constant LineStyle* lineStyles,
                                           constant OverviewFadeUniform& overviewFade,
                                           constant LineDashUniform& lineDash,
                                           float deferredEdgePx) {
-    Style style = styles[styleIndex];
-    half4 color = half4(style.color);
-    color = tileLineZoomLook(lineStyles[styleIndex], color, overviewFade.cameraZoom);
+    half4 color = tileStyleColor(styles, palette, styleIndex);
     color.a *= tileStyleFade(styleZoomFades[styleIndex], overviewFade);
     color.a *= half(tilePointWidthRampAlpha(lineStyles[styleIndex], overviewFade.cameraZoom));
     color.a *= tileLineFragmentCoverage(styleIndex, lineDistance, lineParameterRaw,

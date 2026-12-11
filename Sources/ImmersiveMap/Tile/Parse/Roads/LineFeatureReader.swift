@@ -27,13 +27,17 @@ struct LineFeatureReader {
     private let labelDecisions: TileLabelDecisions
     private let labelsEnabled: Bool
     private let options: TileParseOptions
+    /// The style's palette, what a stroke's colour is baked by
+    /// (`BakedStyle`).
+    private let palette: ImmersiveMapPalette
     private let roadDirectionArrowBuilder = RoadDirectionArrowGeometryBuilder()
     private let tileExtent = Float(TileCoordinateSpace.tileExtentDouble)
 
-    init(labelDecisions: TileLabelDecisions, options: TileParseOptions) {
+    init(labelDecisions: TileLabelDecisions, options: TileParseOptions, palette: ImmersiveMapPalette) {
         self.labelDecisions = labelDecisions
         self.labelsEnabled = options.labelsEnabled
         self.options = options
+        self.palette = palette
     }
 
     func read(feature: MvtDecodedFeature,
@@ -110,9 +114,9 @@ struct LineFeatureReader {
                 for roadPass in lineRenderPasses {
                     let lineRenderPass = roadPass.pass
                     if usesSeparateRoadRendering {
-                        result.registerRoadStyle(BakedStyle(pass: lineRenderPass), key: lineRenderPass.key)
+                        result.registerRoadStyle(BakedStyle(pass: lineRenderPass, palette: palette), key: lineRenderPass.key)
                     } else {
-                        result.registerStyle(BakedStyle(pass: lineRenderPass), key: lineRenderPass.key, placement: style.placement)
+                        result.registerStyle(BakedStyle(pass: lineRenderPass, palette: palette), key: lineRenderPass.key, placement: style.placement)
                     }
 
                     if usesSeparateRoadRendering,

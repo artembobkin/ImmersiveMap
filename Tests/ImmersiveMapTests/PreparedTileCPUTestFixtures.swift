@@ -24,7 +24,7 @@ enum PreparedTileCPUTestFixtures {
                 TileVertexIn(position: SIMD2<Float>(0, 4096), styleIndex: 0)
             ],
             indices: [0, 1, 2],
-            styles: [TilePolygonStyle(color: SIMD4<Float>(1, 0, 0, 1))],
+            styles: [TilePolygonStyle(paletteIndex: 2, flags: TilePolygonStyle.opaqueFlag)],
             styleZoomFades: [ImmersiveMapZoomFade.none.shaderPair]
         ))
     }

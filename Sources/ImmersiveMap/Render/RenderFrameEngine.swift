@@ -361,7 +361,7 @@ final class RenderFrameEngine {
                                    value: lastCompletedGPUFrameDuration.withLock { $0 } * 1000.0)
         var services = FrameContextServices(diagnostics: diagnostics,
                                             settings: settings,
-                                            baseColors: persistentContext.baseColors,
+                                            baseColors: settings.mapStyle.baseColors,
                                             now: clock.currentDate())
         let groundRelief = persistentContext.groundRelief
 
@@ -417,6 +417,10 @@ final class RenderFrameEngine {
         // change live, and fade with the distance from the eye, in metres
         // at the frame's zoom. The debug panel drags the fade's curves and
         // the amounts over the style's.
+        // The style's hillshade and occlusion are read every frame, so a
+        // style changed on an open map shades the slopes at once.
+        groundRelief?.setStyle(hillshade: settings.mapStyle.frameLook.hillshade,
+                               occlusion: settings.mapStyle.frameLook.terrainOcclusion)
         groundRelief?.setLight(direction: settings.scene.light.direction,
                                                       cameraEye: cameraFrameState.cameraEye,
                                                       fade: debugOverlayControls.hillshadeFade(),
@@ -473,7 +477,7 @@ final class RenderFrameEngine {
         }
         // How opaque the names and the POIs are at the zoom the labels are
         // planned by: the style's curves, or the debug panel's over them.
-        services.labelOpacity = (debugOverlayControls.labelOpacity() ?? persistentContext.labelOpacity)
+        services.labelOpacity = (debugOverlayControls.labelOpacity() ?? settings.mapStyle.frameLook.labelOpacity)
             .frame(atZoom: cameraFrameState.planningZoom)
         // Mountains or a plain around the point the camera looks at, read
         // off the terrain now that the frame knows whether it is on it. A

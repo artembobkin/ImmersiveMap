@@ -53,8 +53,9 @@ public enum WaterNameKind: Sendable {
 /// feature is (a building of some height, a road in a tunnel) is the
 /// schema reading's answer (`ImmersiveMapTileSchema`),
 /// handed to the style in the context's `facts`; the style answers only
-/// with the look, a `FeatureStyle`: colours, widths, dashes, the passes a
-/// road draws in, the text style and rank of a label. The factories on
+/// with the look, a `FeatureStyle`: the colours, as places in its palette
+/// (`palette`), widths, dashes, the passes a road draws in, the text style
+/// and rank of a label. The factories on
 /// `FeatureStyle` (`polygon`, `line`, `extrudedPolygon`, `pointLabel` and
 /// the rest) cover the common drawing modes; the full value is there for a
 /// style that needs every knob the built-in one has. The label text itself
@@ -62,9 +63,16 @@ public enum WaterNameKind: Sendable {
 /// names the schema reading states (`ImmersiveMapLabelFacts`).
 public protocol ImmersiveMapVectorTileStyle: Sendable {
     /// Folded into the prepared-tile cache identity: any change to the
-    /// rules or the palette must change it, or the map keeps drawing from
-    /// tiles prepared by the old style.
+    /// rules must change it, or the map keeps drawing from tiles prepared
+    /// by the old style. The colours of `palette` are not part of it: the
+    /// tiles name a colour by its place, and the engine folds in what of
+    /// the palette the tiles depend on (`ImmersiveMapPalette`).
     var cacheFingerprint: UInt32 { get }
+    /// The colours the style draws its fills, lines and buildings in, each
+    /// one a feature's style names by its place (`ImmersiveMapColorID`).
+    /// Read by the frame, so a palette changed on an open map recolours it
+    /// at once, with no tile prepared again.
+    var palette: ImmersiveMapPalette { get }
     /// The colours of what no tile paints: the map where no tile has
     /// arrived and the two polar caps. The default is the built-in theme's.
     var baseColors: ImmersiveMapBaseColors { get }
@@ -138,7 +146,7 @@ public extension ImmersiveMapVectorTileStyle {
 
     /// Transparent, under a key below the range a style normally uses.
     func backgroundStyle(tileZoom: Int) -> FeatureStyle {
-        .fill(FillStyle(key: 1, color: SIMD4<Float>(0, 0, 0, 0)))
+        .fill(FillStyle(key: 1, color: .transparent))
     }
 
     func waterNameStyle(_ kind: WaterNameKind, tileZoom: Int) -> FeatureStyle? {
@@ -158,7 +166,12 @@ public struct BasicVectorTileStyle: ImmersiveMapVectorTileStyle {
         self.fallbackColor = fallbackColor
     }
 
+    /// The fallback colour, the palette's one colour.
+    public var palette: ImmersiveMapPalette {
+        ImmersiveMapPalette([ImmersiveMapPaletteColor(fallbackColor)])
+    }
+
     public func makeStyle(for feature: ImmersiveMapFeatureStyleContext) -> FeatureStyle {
-        .polygon(key: 2, color: fallbackColor)
+        .polygon(key: 2, color: ImmersiveMapPalette.id(ofStyleColorAt: 0))
     }
 }

@@ -22,9 +22,9 @@ extension ProtomapsBasemapTheme {
             /// `US:NJ:CR`, `US:*:*` only the second.
             public var network: String
             /// The sign, nil for a network that is not signed at all.
-            public var appearance: RouteShieldAppearance?
+            public var appearance: RouteShieldLook?
 
-            public init(network: String, appearance: RouteShieldAppearance?) {
+            public init(network: String, appearance: RouteShieldLook?) {
                 self.network = network
                 self.appearance = appearance
             }
@@ -53,7 +53,7 @@ extension ProtomapsBasemapTheme {
         public var rules: [Rule]
         /// The sign of a route no rule matches, nil to leave such routes
         /// unsigned.
-        public var fallback: RouteShieldAppearance?
+        public var fallback: RouteShieldLook?
         /// The em size of the numbers in layout points.
         public var sizePoints: Float
         public var weight: LabelFontWeight
@@ -66,7 +66,7 @@ extension ProtomapsBasemapTheme {
         public var minimumTileZoom: RoadClassValues<Int>
 
         public init(rules: [Rule] = RouteShields.defaultRules,
-                    fallback: RouteShieldAppearance? = RouteShields.defaultFallback,
+                    fallback: RouteShieldLook? = RouteShields.defaultFallback,
                     sizePoints: Float = 11,
                     weight: LabelFontWeight = .bold,
                     spacingPoints: Float = 220,
@@ -89,19 +89,21 @@ extension ProtomapsBasemapTheme {
             var ranked: [(order: Int, shield: RouteShield)] = []
             for route in routes where route.text.isEmpty == false {
                 let order: Int
-                let appearance: RouteShieldAppearance?
+                let look: RouteShieldLook?
                 if let index = rules.firstIndex(where: { $0.matches(route.network) }) {
                     order = index
-                    appearance = rules[index].appearance
+                    look = rules[index].appearance
                 } else {
                     order = rules.count
-                    appearance = fallback
+                    look = fallback
                 }
-                guard let appearance,
+                guard let look,
                       ranked.contains(where: { $0.shield.text == route.text }) == false else {
                     continue
                 }
-                ranked.append((order, RouteShield(text: route.text, appearance: appearance)))
+                // The sign's colours are the palette's places of its slot,
+                // the rule's index or the rules' count for the fallback.
+                ranked.append((order, RouteShield(text: route.text, appearance: look.appearance(slot: order))))
             }
             // A stable sort: two routes of one rule keep the source's order.
             let ordered = ranked.enumerated().sorted { lhs, rhs in
@@ -115,16 +117,15 @@ extension ProtomapsBasemapTheme {
         var fingerprintComponents: [Float] {
             var out: [Float] = [sizePoints, Float(weight.rawValue), spacingPoints, Float(maximumCount)]
             out.append(contentsOf: minimumTileZoom.all.map(Float.init))
-            func add(_ appearance: RouteShieldAppearance?) {
+            // The colours are the palette's, read by the frame. Whether a
+            // sign has a band is its shape.
+            func add(_ appearance: RouteShieldLook?) {
                 guard let appearance else {
                     out.append(-1)
                     return
                 }
                 out.append(Float(appearance.shape.rawValue))
-                for color in [appearance.fillColor, appearance.textColor, appearance.borderColor,
-                              appearance.headerColor ?? SIMD3<Float>(repeating: -1)] {
-                    out.append(contentsOf: [color.x, color.y, color.z])
-                }
+                out.append(appearance.headerColor == nil ? 0 : 1)
                 out.append(contentsOf: [appearance.borderEm, appearance.cornerRadiusEm,
                                         appearance.paddingEm, appearance.headerFraction])
             }
@@ -138,11 +139,70 @@ extension ProtomapsBasemapTheme {
     }
 }
 
+extension ProtomapsBasemapTheme {
+    /// A route sign as the theme states it: the outline and its colours,
+    /// RGB in `0...1`. The style puts the colours in its palette, each
+    /// sign of a rule in four places of its own, and the sign a road
+    /// carries names them (`RouteShieldAppearance`), so a recolour of the
+    /// signs draws from the tiles already prepared.
+    public struct RouteShieldLook: Equatable, Sendable {
+        public var shape: RouteShieldAppearance.Shape
+        public var fillColor: SIMD3<Float>
+        public var textColor: SIMD3<Float>
+        public var borderColor: SIMD3<Float>
+        /// See `RouteShieldAppearance.borderEm`.
+        public var borderEm: Float
+        /// See `RouteShieldAppearance.cornerRadiusEm`.
+        public var cornerRadiusEm: Float
+        /// See `RouteShieldAppearance.paddingEm`.
+        public var paddingEm: Float
+        /// The band across the top, nil for a sign in one colour. See
+        /// `RouteShieldAppearance.headerColor`.
+        public var headerColor: SIMD3<Float>?
+        /// See `RouteShieldAppearance.headerFraction`.
+        public var headerFraction: Float
+
+        public init(shape: RouteShieldAppearance.Shape = .rectangle,
+                    fillColor: SIMD3<Float>,
+                    textColor: SIMD3<Float>,
+                    borderColor: SIMD3<Float>? = nil,
+                    borderEm: Float = 0,
+                    cornerRadiusEm: Float = 0.2,
+                    paddingEm: Float = 0.35,
+                    headerColor: SIMD3<Float>? = nil,
+                    headerFraction: Float = 0.25) {
+            self.shape = shape
+            self.fillColor = fillColor
+            self.textColor = textColor
+            self.borderColor = borderColor ?? fillColor
+            self.borderEm = max(0, borderEm)
+            self.cornerRadiusEm = max(0, cornerRadiusEm)
+            self.paddingEm = max(0, paddingEm)
+            self.headerColor = headerColor
+            self.headerFraction = min(max(headerFraction, 0), 0.5)
+        }
+
+        /// The sign as a road carries it, naming the palette's colours of
+        /// the sign's slot (`ProtomapsBasemapColor.shield`).
+        func appearance(slot: Int) -> RouteShieldAppearance {
+            RouteShieldAppearance(shape: shape,
+                                  fillColor: ProtomapsBasemapColor.shield(slot: slot, .fill).id,
+                                  textColor: ProtomapsBasemapColor.shield(slot: slot, .text).id,
+                                  borderColor: ProtomapsBasemapColor.shield(slot: slot, .border).id,
+                                  borderEm: borderEm,
+                                  cornerRadiusEm: cornerRadiusEm,
+                                  paddingEm: paddingEm,
+                                  headerColor: headerColor == nil ? nil : ProtomapsBasemapColor.shield(slot: slot, .header).id,
+                                  headerFraction: headerFraction)
+        }
+    }
+}
+
 public extension ProtomapsBasemapTheme.RouteShields {
     /// A plain plate for a route of a network no rule names: white, with a
     /// grey edge and a dark number, a sign that says "route" without
     /// claiming any country's colours.
-    static let defaultFallback: RouteShieldAppearance? = RouteShieldAppearance(
+    static let defaultFallback: ProtomapsBasemapTheme.RouteShieldLook? = ProtomapsBasemapTheme.RouteShieldLook(
         fillColor: SIMD3<Float>(1, 1, 1),
         textColor: SIMD3<Float>(0.25, 0.25, 0.27),
         borderColor: SIMD3<Float>(0.58, 0.59, 0.61),
@@ -180,10 +240,10 @@ public extension ProtomapsBasemapTheme.RouteShields {
         let yellow = SIMD3<Float>(1.0, 0.8, 0.0)
         let border: Float = 0.09
 
-        let whiteOnRed = RouteShieldAppearance(fillColor: red, textColor: white, borderColor: white, borderEm: border)
-        let whiteOnGreen = RouteShieldAppearance(fillColor: green, textColor: white, borderColor: white, borderEm: border)
-        let whiteOnBlue = RouteShieldAppearance(fillColor: blue, textColor: white, borderColor: white, borderEm: border)
-        let blackOnYellow = RouteShieldAppearance(fillColor: yellow, textColor: black, borderColor: black, borderEm: 0.07)
+        let whiteOnRed = ProtomapsBasemapTheme.RouteShieldLook(fillColor: red, textColor: white, borderColor: white, borderEm: border)
+        let whiteOnGreen = ProtomapsBasemapTheme.RouteShieldLook(fillColor: green, textColor: white, borderColor: white, borderEm: border)
+        let whiteOnBlue = ProtomapsBasemapTheme.RouteShieldLook(fillColor: blue, textColor: white, borderColor: white, borderEm: border)
+        let blackOnYellow = ProtomapsBasemapTheme.RouteShieldLook(fillColor: yellow, textColor: black, borderColor: black, borderEm: 0.07)
 
         return [
             // Russia: sign 6.14.1, a white number on red.
@@ -193,7 +253,7 @@ public extension ProtomapsBasemapTheme.RouteShields {
             Rule(network: "DE:national", appearance: blackOnYellow),
             // The United Kingdom's motorways, on their lighter blue.
             Rule(network: "UK:motorway",
-                 appearance: RouteShieldAppearance(fillColor: SIMD3<Float>(0.0, 0.475, 0.757),
+                 appearance: ProtomapsBasemapTheme.RouteShieldLook(fillColor: SIMD3<Float>(0.0, 0.475, 0.757),
                                                    textColor: white, borderColor: white, borderEm: border)),
             // France: the autoroutes and routes nationales on red, the
             // départementales on yellow.
@@ -221,14 +281,14 @@ public extension ProtomapsBasemapTheme.RouteShields {
             // crown, the US highway's white shield, and the state routes on
             // a white oval.
             Rule(network: "US:I",
-                 appearance: RouteShieldAppearance(shape: .escutcheon,
+                 appearance: ProtomapsBasemapTheme.RouteShieldLook(shape: .escutcheon,
                                                    fillColor: SIMD3<Float>(0.0, 0.247, 0.529),
                                                    textColor: white,
                                                    borderColor: white,
                                                    borderEm: border,
                                                    headerColor: SIMD3<Float>(0.686, 0.118, 0.176))),
             Rule(network: "US:US",
-                 appearance: RouteShieldAppearance(shape: .escutcheon,
+                 appearance: ProtomapsBasemapTheme.RouteShieldLook(shape: .escutcheon,
                                                    fillColor: white,
                                                    textColor: black,
                                                    borderColor: black,
@@ -237,7 +297,7 @@ public extension ProtomapsBasemapTheme.RouteShields {
             Rule(network: "US:US:*", appearance: nil),
             Rule(network: "US:*:*", appearance: nil),
             Rule(network: "US:*",
-                 appearance: RouteShieldAppearance(shape: .capsule,
+                 appearance: ProtomapsBasemapTheme.RouteShieldLook(shape: .capsule,
                                                    fillColor: white,
                                                    textColor: black,
                                                    borderColor: black,

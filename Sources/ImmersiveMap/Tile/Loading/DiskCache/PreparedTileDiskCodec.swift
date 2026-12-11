@@ -447,38 +447,33 @@ enum PreparedTileDiskCodec {
 
     struct RouteShieldRunStyleValue: Codable {
         let shapeRawValue: UInt8
-        let fillColor: [Float]
-        let borderColor: [Float]
-        /// Empty for a plate with no band.
-        let headerColor: [Float]
+        /// The palette's places of the plate's colours (`ImmersiveMapColorID`).
+        let fillColor: UInt16
+        let borderColor: UInt16
+        /// Absent for a plate with no band.
+        let headerColor: UInt16?
         let headerFraction: Float
         let borderWidthPoints: Float
         let cornerRadiusPoints: Float
 
         init(_ style: RouteShieldRunStyle) {
             shapeRawValue = style.shape.rawValue
-            fillColor = [style.fillColor.x, style.fillColor.y, style.fillColor.z]
-            borderColor = [style.borderColor.x, style.borderColor.y, style.borderColor.z]
-            headerColor = style.headerColor.map { [$0.x, $0.y, $0.z] } ?? []
+            fillColor = style.fillColor.index
+            borderColor = style.borderColor.index
+            headerColor = style.headerColor?.index
             headerFraction = style.headerFraction
             borderWidthPoints = style.borderWidthPoints
             cornerRadiusPoints = style.cornerRadiusPoints
         }
 
         func runtimeValue() throws -> RouteShieldRunStyle {
-            guard fillColor.count == 3, borderColor.count == 3,
-                  headerColor.isEmpty || headerColor.count == 3 else {
-                throw PreparedTileDiskCodecError.corruptedPayload("Invalid RouteShieldRunStyle color component count.")
-            }
             guard let shape = RouteShieldAppearance.Shape(rawValue: shapeRawValue) else {
                 throw PreparedTileDiskCodecError.corruptedPayload("Invalid RouteShieldAppearance.Shape raw value.")
             }
             return RouteShieldRunStyle(shape: shape,
-                                       fillColor: SIMD3<Float>(fillColor[0], fillColor[1], fillColor[2]),
-                                       borderColor: SIMD3<Float>(borderColor[0], borderColor[1], borderColor[2]),
-                                       headerColor: headerColor.isEmpty
-                                           ? nil
-                                           : SIMD3<Float>(headerColor[0], headerColor[1], headerColor[2]),
+                                       fillColor: ImmersiveMapColorID(index: fillColor),
+                                       borderColor: ImmersiveMapColorID(index: borderColor),
+                                       headerColor: headerColor.map { ImmersiveMapColorID(index: $0) },
                                        headerFraction: headerFraction,
                                        borderWidthPoints: borderWidthPoints,
                                        cornerRadiusPoints: cornerRadiusPoints)
@@ -552,8 +547,10 @@ enum PreparedTileDiskCodec {
 
     struct LabelTextStyleValue: Codable {
         let key: Int32
-        let fillColor: [Float]
-        let strokeColor: [Float]
+        /// The palette's places of the letters' and the halo's colours
+        /// (`ImmersiveMapColorID`).
+        let fillColor: UInt16
+        let strokeColor: UInt16
         let haloEm: Float
         let sizePoints: Float
         let weightRawValue: UInt8
@@ -563,14 +560,11 @@ enum PreparedTileDiskCodec {
         let opacity: Float
         let haloSoftness: Float
         let isPointOfInterest: Bool
-        /// The colours on the globe, absent where the style states none.
-        let sphereFillColor: [Float]?
-        let sphereStrokeColor: [Float]?
 
         init(_ style: LabelTextStyle) throws {
             self.key = try encodeInt32(style.key, field: "LabelTextStyle.key")
-            self.fillColor = [style.fillColor.x, style.fillColor.y, style.fillColor.z]
-            self.strokeColor = [style.strokeColor.x, style.strokeColor.y, style.strokeColor.z]
+            self.fillColor = style.fillColor.index
+            self.strokeColor = style.strokeColor.index
             self.haloEm = style.haloEm
             self.sizePoints = style.sizePoints
             self.weightRawValue = style.weight.rawValue
@@ -580,22 +574,15 @@ enum PreparedTileDiskCodec {
             self.opacity = style.opacity
             self.haloSoftness = style.haloSoftness
             self.isPointOfInterest = style.isPointOfInterest
-            self.sphereFillColor = style.sphereFillColor.map { [$0.x, $0.y, $0.z] }
-            self.sphereStrokeColor = style.sphereStrokeColor.map { [$0.x, $0.y, $0.z] }
         }
 
         func runtimeValue() throws -> LabelTextStyle {
-            guard fillColor.count == 3, strokeColor.count == 3,
-                  sphereFillColor.map({ $0.count == 3 }) ?? true,
-                  sphereStrokeColor.map({ $0.count == 3 }) ?? true else {
-                throw PreparedTileDiskCodecError.corruptedPayload("Invalid LabelTextStyle color component count.")
-            }
             guard let weight = LabelFontWeight(rawValue: weightRawValue) else {
                 throw PreparedTileDiskCodecError.corruptedPayload("Invalid LabelFontWeight raw value.")
             }
             return LabelTextStyle(key: Int(key),
-                                  fillColor: SIMD3<Float>(fillColor[0], fillColor[1], fillColor[2]),
-                                  strokeColor: SIMD3<Float>(strokeColor[0], strokeColor[1], strokeColor[2]),
+                                  fillColor: ImmersiveMapColorID(index: fillColor),
+                                  strokeColor: ImmersiveMapColorID(index: strokeColor),
                                   haloEm: haloEm,
                                   sizePoints: sizePoints,
                                   weight: weight,
@@ -604,9 +591,7 @@ enum PreparedTileDiskCodec {
                                   letterSpacingEm: letterSpacingEm,
                                   opacity: opacity,
                                   haloSoftness: haloSoftness,
-                                  isPointOfInterest: isPointOfInterest,
-                                  sphereFillColor: sphereFillColor.map { SIMD3<Float>($0[0], $0[1], $0[2]) },
-                                  sphereStrokeColor: sphereStrokeColor.map { SIMD3<Float>($0[0], $0[1], $0[2]) })
+                                  isPointOfInterest: isPointOfInterest)
         }
     }
 

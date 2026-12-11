@@ -77,17 +77,6 @@ constant int kTileSphereRibbonPhaseWhole = 0;
 constant int kTileSphereRibbonPhaseCore = 1;
 constant half kTileSphereRibbonCoreCoverage = 0.5h;
 
-/// What the ground knows of the unroll: how far the globe's look has
-/// been handed over to the plane's, 0 through the globe's view and most
-/// of the unroll, 1 by the end of the air handover
-/// (PresentationSettings.airHandover), the window the atmosphere leaves
-/// in. A fill's sphere colour (the fills' vertex stages) and a stroke's
-/// sphere colour and veil (the ribbons' fragment, LineStyle) go with it,
-/// so the switch of surfaces at the end changes nothing on screen.
-struct SphereHandoverUniform {
-    float handover;
-};
-
 struct SphereVertexOut {
     float4 position [[position]];
     // The sphere's normal at the vertex in world space, the sun's side
@@ -150,29 +139,27 @@ static inline float2 tileSphereWorldUv(float2 localPosition,
     return surfaceTile.uvOrigin + localUv * surfaceTile.uvScale;
 }
 
-/// Writes the class's outputs: the fills class resolves its colour here,
-/// the globe's look of the fill (LineStyle.sphereColor, the slot every
-/// style carries) through the globe's view and the unroll, handed over
-/// to the fill's own colour with the air; the ribbons class exports the
-/// style index and the raw line fields, and its fragment resolves the
-/// style (tileLineFragmentColor). Shared by both vertex stages.
+/// Writes the class's outputs. The fills class resolves its colour here,
+/// the palette's for the frame (the globe's look of the colour, handed
+/// over to the plane's with the air on the CPU, TilePaletteRenderSubsystem).
+/// The ribbons class exports the style index and the raw line fields, and
+/// its fragment resolves the style (tileLineFragmentColor). Shared by both
+/// vertex stages.
 template <typename Out>
 static inline void tileSphereWriteStyle(thread Out& out,
                                         VertexIn vertexIn,
                                         constant Style* styles,
+                                        constant TilePaletteColor* palette,
                                         constant float2* styleZoomFades,
                                         constant LineStyle* lineStyles,
-                                        constant OverviewFadeUniform& overviewFade,
-                                        constant SphereHandoverUniform& handover) {
+                                        constant OverviewFadeUniform& overviewFade) {
     if (kTileSphereLineFields) {
         out.styleIndex = uint(vertexIn.styleIndex);
         out.lineDistance = float(vertexIn.lineDistance) / 127.0;
         out.lineParameterRaw = float(vertexIn.lineParameter);
     } else {
-        TileVertexStyle style = tileVertexStyle(vertexIn, styles, styleZoomFades, lineStyles);
-        LineStyle lineStyle = lineStyles[vertexIn.styleIndex];
+        TileVertexStyle style = tileVertexStyle(vertexIn, styles, palette, styleZoomFades, lineStyles);
         out.color = style.color;
-        out.color.rgb = mix(half3(float3(lineStyle.sphereColor)), out.color.rgb, half(handover.handover));
         out.color.a *= tileStyleFade(style.zoomFade, overviewFade);
     }
 }
@@ -188,7 +175,7 @@ vertex SphereVertexOut tileSpherePureVertexShader(VertexIn vertexIn [[stage_in]]
                                                   constant GlobeSurfaceTile& surfaceTile [[buffer(9)]],
                                                   constant GlobeFrameConstants& globeFrame [[buffer(10)]],
                                                   constant OverviewFadeUniform& overviewFade [[buffer(11)]],
-                                                  constant SphereHandoverUniform& handover [[buffer(12)]]) {
+                                                  constant TilePaletteColor* palette [[buffer(kTilePaletteBufferIndex)]]) {
     float2 localPosition = float2(vertexIn.position.xy);
     float3 unitDirection = globeWorldUVUnitDirection(tileSphereWorldUv(localPosition, surfaceTile));
 
@@ -203,7 +190,7 @@ vertex SphereVertexOut tileSpherePureVertexShader(VertexIn vertexIn [[stage_in]]
         layerNdcZ -= kTileSphereRibbonDepthBand;
     }
     out.position.z = layerNdcZ * out.position.w;
-    tileSphereWriteStyle(out, vertexIn, styles, styleZoomFades, lineStyles, overviewFade, handover);
+    tileSphereWriteStyle(out, vertexIn, styles, palette, styleZoomFades, lineStyles, overviewFade);
     return out;
 }
 
@@ -241,7 +228,7 @@ vertex SphereMorphVertexOut tileSphereMorphVertexShader(VertexIn vertexIn [[stag
                                                    constant GlobeSurfaceTile& surfaceTile [[buffer(9)]],
                                                    constant GlobeFrameConstants& globeFrame [[buffer(10)]],
                                                    constant OverviewFadeUniform& overviewFade [[buffer(11)]],
-                                                   constant SphereHandoverUniform& handover [[buffer(12)]]) {
+                                                   constant TilePaletteColor* palette [[buffer(kTilePaletteBufferIndex)]]) {
     float2 localPosition = float2(vertexIn.position.xy);
     float2 worldUv = tileSphereWorldUv(localPosition, surfaceTile);
     float3 unitDirection = globeWorldUVUnitDirection(worldUv);
@@ -277,7 +264,7 @@ vertex SphereMorphVertexOut tileSphereMorphVertexShader(VertexIn vertexIn [[stag
     if (kTileSphereFog) {
         out.worldPos = worldPosition;
     }
-    tileSphereWriteStyle(out, vertexIn, styles, styleZoomFades, lineStyles, overviewFade, handover);
+    tileSphereWriteStyle(out, vertexIn, styles, palette, styleZoomFades, lineStyles, overviewFade);
     return out;
 }
 
@@ -290,7 +277,7 @@ fragment half4 tileSphereFragmentShader(SphereFragmentIn in [[stage_in]],
                                         constant Style* styles [[buffer(5), function_constant(kTileSphereLineFields)]],
                                         constant float2* styleZoomFades [[buffer(6), function_constant(kTileSphereLineFields)]],
                                         constant LineStyle* lineStyles [[buffer(7), function_constant(kTileSphereLineFields)]],
-                                        constant SphereHandoverUniform& handover [[buffer(8), function_constant(kTileSphereLineFields)]],
+                                        constant TilePaletteColor* palette [[buffer(kTilePaletteBufferIndex), function_constant(kTileSphereLineFields)]],
                                         constant GlobeLight& globeLight [[buffer(kGlobeLightBufferIndex)]]) {
     // The fills class arrives with its final colour (fade folded in the
     // vertex stage); the ribbons class resolves colour, fade and coverage
@@ -307,20 +294,12 @@ fragment half4 tileSphereFragmentShader(SphereFragmentIn in [[stage_in]],
                 discard_fragment();
             }
         }
-        // No deferred ribbons on the sphere: every rim is baked.
+        // No deferred ribbons on the sphere: every rim is baked. The
+        // globe's look of the stroke, its colour and its veil, is the
+        // palette's for the frame.
         color = tileLineFragmentColor(in.styleIndex, in.lineDistance, in.lineParameterRaw,
-                                      styles, styleZoomFades, lineStyles,
+                                      styles, palette, styleZoomFades, lineStyles,
                                       overviewFade, lineDash, 0.0);
-        // The globe's look of the stroke (LineStyle.sphereColor and
-        // sphereAlpha): whole through the globe's view and the unroll,
-        // handed over to the plane's with the air. A style that switches its
-        // look at a zoom of its own has it already (tileLineFragmentColor),
-        // with no blend.
-        LineStyle lineStyle = lineStyles[in.styleIndex];
-        if (!tileLineSwitchesLookByZoom(lineStyle)) {
-            color.rgb = mix(half3(float3(lineStyle.sphereColor)), color.rgb, half(handover.handover));
-            color.a *= half(mix(lineStyle.sphereAlpha, 1.0, handover.handover));
-        }
     } else {
         color = in.color;
     }

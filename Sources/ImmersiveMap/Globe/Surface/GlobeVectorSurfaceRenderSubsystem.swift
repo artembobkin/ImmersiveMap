@@ -49,6 +49,9 @@ final class GlobeVectorSurfaceRenderSubsystem: RenderSubsystem {
         let globeFrame = GlobeFrameConstantsUniform.make(globe: globe, cameraMatrix: frameContext.cameraUniform.matrix)
         let isWireframeEnabled = debugOverlayControls.snapshot().wireframeEnabled
         encoder.setDepthStencilState(depthDisabledState)
+        // The colours of the frame, the globe's look of each handed over
+        // to the plane's on the CPU (`TilePaletteFrame`).
+        frameContext.state[TilePaletteFrame.self].bind(encoder: encoder)
         GlobeVectorSurfaceDrawer.draw(renderEncoder: encoder,
                                       cameraUniform: frameContext.cameraUniform,
                                       globe: globe,
@@ -65,10 +68,7 @@ final class GlobeVectorSurfaceRenderSubsystem: RenderSubsystem {
                                       isWireframeEnabled: isWireframeEnabled,
                                       pureSphere: pureSphere,
                                       globeFrame: globeFrame,
-                                      globeLight: GlobeLightUniform.resolve(frameContext: frameContext),
-                                      handoverUniform: TileSphereHandoverUniform.make(
-                                          transition: globe.transition,
-                                          presentation: frameContext.services.settings.presentation))
+                                      globeLight: GlobeLightUniform.resolve(frameContext: frameContext))
     }
 
 }

@@ -23,8 +23,6 @@ final class RenderPersistentContext {
     // MARK: - Scene Resources
 
     let globeCapRenderer: GlobeCapRenderer
-    /// What no tile paints, as the style states it.
-    let baseColors: ImmersiveMapBaseColors
     /// The caps' rim colour, baked per view from its own placements.
     let starfieldRenderer: StarfieldRenderer
     /// The horizon layer's drawer; its pipeline is shared.
@@ -50,11 +48,6 @@ final class RenderPersistentContext {
     /// The trees of the woods and the parks: their model and their
     /// pipeline (`TreeRenderSubsystem`).
     let treeModelStore: TreeModelStore
-    /// The colours of the trees, as the style states them.
-    let treePalette: ImmersiveMapTreePalette
-    /// How opaque the names and the POIs are by the zoom, the style's
-    /// (`ImmersiveMapLabelOpacity`), which the frame reads at its zoom.
-    let labelOpacity: ImmersiveMapLabelOpacity
     /// The layers of the app's data: where the frame reads them from, what
     /// they are on the GPU and their pipelines (`LayerRenderSubsystem`).
     let layerSource: LayerRenderSource
@@ -95,8 +88,6 @@ final class RenderPersistentContext {
         self.baseLabelTraceRecorder = baseLabelTraceRecorder
         self.tileLoadingStatusReporter = config.debug.enableDebugPanel ? TileLoadingStatusReporter() : nil
 
-        self.baseColors = styleRuntime.baseColors
-
         // The starfield renderer bakes the star-generation settings, so it
         // stays per renderer. Only its pipeline is shared.
         self.starfieldRenderer = StarfieldRenderer(metalDevice: metal.device,
@@ -106,11 +97,10 @@ final class RenderPersistentContext {
         self.horizonRenderer = HorizonRenderer(pipeline: shared.get(HorizonSharedResources.self).pipeline)
 
         self.flatTileOriginCalculator = FlatTileOriginCalculator(metalDevice: metal.device)
-        // The cap palette bakes style colors. Grids and pipeline come from
-        // the shared set.
+        // Grids and pipeline come from the shared set. The caps' colours
+        // are the frame's.
         self.globeCapRenderer = GlobeCapRenderer(sharedResources: shared.get(GlobeCapRenderer.SharedResources.self),
-                                                 maxLatitude: ImmersiveMapProjection.maxMercatorLatitude,
-                                                 baseColors: styleRuntime.baseColors)
+                                                 maxLatitude: ImmersiveMapProjection.maxMercatorLatitude)
         let textAtlas = shared.get(TextAtlasLibrary.self).atlas(for: config.labels.glyphs)
         self.tileRenderStore = TileRenderStore(styleRuntime: styleRuntime,
                                                metalDevice: metal.device,
@@ -135,12 +125,10 @@ final class RenderPersistentContext {
                                                   schema: styleRuntime.schema)
         self.modelTileStore?.eventSink = eventSink
         self.groundRelief = GroundReliefFrameState.make(settings: config,
-                                                        hillshade: styleRuntime.hillshade,
-                                                        occlusion: styleRuntime.terrainOcclusion,
+                                                        hillshade: config.mapStyle.frameLook.hillshade,
+                                                        occlusion: config.mapStyle.frameLook.terrainOcclusion,
                                                         device: metal.device)
         self.groundRelief?.store.eventSink = eventSink
-        self.treePalette = styleRuntime.treePalette
-        self.labelOpacity = styleRuntime.labelOpacity
         self.treeModelStore = TreeModelStore(device: metal.device)
         self.treeModelStore.eventSink = eventSink
         self.layerSource = layerSource

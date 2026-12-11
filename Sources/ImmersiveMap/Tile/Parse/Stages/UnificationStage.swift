@@ -138,7 +138,7 @@ enum TileUnificationStage {
 
         for styleKey in styleKeys {
             if let style = stylesByKey[styleKey] {
-                styles.append(TilePolygonStyle(color: style.color))
+                styles.append(style.tableEntry)
                 styleZoomFades.append(style.zoomFade)
                 lineStyles.append(Self.makeTileLineStyle(from: style.pass))
             }
@@ -169,10 +169,7 @@ enum TileUnificationStage {
                              dashInTileUnits: pass.dashInTileUnits,
                              halfWidthUnits: halfWidth,
                              worldLockZoom: pass.pointWidthWorldLockZoom,
-                             widthRamp: pass.pointWidthRamp,
-                             sphereAlpha: pass.sphereAlpha,
-                             sphereColor: pass.sphereColor ?? SIMD3<Float>(pass.color.x, pass.color.y, pass.color.z),
-                             sphereLookUntilZoom: pass.sphereLookUntilZoom ?? 0)
+                             widthRamp: pass.pointWidthRamp)
     }
 
     /// One road layer: a role of a structure. The flat drawer orders the
@@ -232,7 +229,7 @@ enum TileUnificationStage {
             }
             styleIndexByKey[styleKey] = UInt8(index)
             if let style = stylesByKey[styleKey] {
-                styles.append(TilePolygonStyle(color: style.color))
+                styles.append(style.tableEntry)
                 styleZoomFades.append(style.zoomFade)
                 lineStyles.append(Self.makeTileLineStyle(from: style.pass))
             }
@@ -415,7 +412,7 @@ enum TileUnificationStage {
             }
             styleIndexByKey[styleKey] = UInt8(index)
             if let style = readingStageResult.styles[styleKey] {
-                extrudedStyles.append(TilePolygonStyle(color: style.color))
+                extrudedStyles.append(style.tableEntry)
             }
         }
 

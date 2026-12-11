@@ -16,19 +16,69 @@ public struct AnyImmersiveMapMapStyle: Equatable, Sendable {
     /// own (`ImmersiveMapVectorTileStyle.styleID`).
     public static let genericStyleID = "vector"
 
+    /// The style's fingerprint with what of its palette the prepared tiles
+    /// depend on (`ImmersiveMapPalette`): two styles of one fingerprint
+    /// draw from the same tiles, whatever their colours.
     public let configurationFingerprint: UInt64
+    /// The colours the style draws in, which the frame reads: two styles of
+    /// one fingerprint and another palette are the same map recoloured.
+    public let palette: ImmersiveMapPalette
+    /// What every frame reads of the style besides the palette: the base
+    /// colours, the hillshade, the terrain's occlusion, the trees' colours
+    /// and the labels' opacity (`MapStyleFrameLook`).
+    let frameLook: MapStyleFrameLook
+
+    /// What no tile paints (`ImmersiveMapVectorTileStyle.baseColors`),
+    /// read by the frame like the palette.
+    public var baseColors: ImmersiveMapBaseColors {
+        frameLook.baseColors
+    }
 
     package let schema: any ImmersiveMapTileSchema
     package let vectorTileStyle: any ImmersiveMapVectorTileStyle
 
     public init<S: ImmersiveMapMapStyle>(_ mapStyle: S) {
+        let style = mapStyle.vectorTileStyle
+        let palette = style.palette
         self.configurationFingerprint = mapStyle.configurationFingerprint
+            ^ (UInt64(palette.layoutFingerprint) << 16)
+        self.palette = palette
+        self.frameLook = MapStyleFrameLook(style: style)
         self.schema = mapStyle.schema
-        self.vectorTileStyle = mapStyle.vectorTileStyle
+        self.vectorTileStyle = style
     }
 
     public static func == (lhs: AnyImmersiveMapMapStyle, rhs: AnyImmersiveMapMapStyle) -> Bool {
         lhs.configurationFingerprint == rhs.configurationFingerprint
+            && lhs.palette == rhs.palette
+            && lhs.frameLook == rhs.frameLook
+    }
+
+    /// Whether the two draw from the same prepared tiles, so that one can
+    /// replace the other on an open map by what the frame reads alone (the
+    /// palette and the frame's look, `MapStyleFrameLook`).
+    func preparesTilesAlike(_ other: AnyImmersiveMapMapStyle) -> Bool {
+        configurationFingerprint == other.configurationFingerprint
+    }
+}
+
+/// What every frame reads of a map style besides its palette, from the
+/// settings' style (`FrameContextServices.settings`), so a style that
+/// changes only these, or the palette, applies to an open map with no
+/// tile prepared again and no renderer made anew.
+struct MapStyleFrameLook: Equatable, Sendable {
+    let baseColors: ImmersiveMapBaseColors
+    let hillshade: ImmersiveMapHillshade
+    let terrainOcclusion: ImmersiveMapTerrainOcclusion
+    let treePalette: ImmersiveMapTreePalette
+    let labelOpacity: ImmersiveMapLabelOpacity
+
+    init(style: any ImmersiveMapVectorTileStyle) {
+        baseColors = style.baseColors
+        hillshade = style.hillshade
+        terrainOcclusion = style.terrainOcclusion
+        treePalette = style.treePalette
+        labelOpacity = style.labelOpacity
     }
 }
 

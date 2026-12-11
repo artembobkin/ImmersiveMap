@@ -560,9 +560,11 @@ final class RoadLabelCache {
         return hash
     }
 
+    /// The style of a tile with no road names: it lays out no letter, so
+    /// its colours are never drawn.
     static let fallbackStyle = LabelTextStyle(key: 0,
-                                              fillColor: SIMD3<Float>(0.54, 0.54, 0.52),
-                                              strokeColor: SIMD3<Float>(0.54, 0.54, 0.52),
+                                              fillColor: .transparent,
+                                              strokeColor: .transparent,
                                               haloEm: 0.0,
                                               sizePoints: 18.0,
                                               weight: .thin)

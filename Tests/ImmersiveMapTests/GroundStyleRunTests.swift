@@ -35,8 +35,8 @@ final class GroundStyleRunTests: XCTestCase {
     private let fadeOut = ImmersiveMapZoomFade.fadeOut(from: 7, to: 8).shaderPair
 
     func testScannerSplitsContiguousStyleRuns() {
-        let opaque = TilePolygonStyle(color: SIMD4<Float>(1, 0, 0, 1))
-        let translucent = TilePolygonStyle(color: SIMD4<Float>(1, 0, 0, 0.5))
+        let opaque = TilePolygonStyle(paletteIndex: 2, flags: TilePolygonStyle.opaqueFlag)
+        let translucent = TilePolygonStyle(paletteIndex: 2, flags: 0)
         let ground = makeGround(styleOfTriangle: [0, 0, 1, 2, 2, 2],
                                 styles: [opaque, translucent, opaque],
                                 masks: [none, fadeIn, fadeOut])
@@ -51,7 +51,7 @@ final class GroundStyleRunTests: XCTestCase {
     /// class flag, after the fills; the fill runs before it keep their
     /// class.
     func testScannerSplitsTheRibbonSegment() {
-        let opaque = TilePolygonStyle(color: SIMD4<Float>(1, 0, 0, 1))
+        let opaque = TilePolygonStyle(paletteIndex: 2, flags: TilePolygonStyle.opaqueFlag)
         var vertices: [TileVertexIn] = []
         var indices: [UInt32] = []
         // Two fills (styles 0 and 1), then one ribbon (style 1).
@@ -81,11 +81,13 @@ final class GroundStyleRunTests: XCTestCase {
         XCTAssertTrue(runs[2].isLinesClass)
     }
 
-    /// A ribbons run whose style keeps less than its whole alpha on the
+    /// A ribbons run whose colour keeps less than its whole alpha on the
     /// sphere is flagged, and only a ribbons run: the sphere drawer pays
     /// the two-phase draw for a tile with such a run alone.
     func testScannerFlagsTheRibbonsVeiledOnTheSphere() {
-        let opaque = TilePolygonStyle(color: SIMD4<Float>(1, 0, 0, 1))
+        let whole = TilePolygonStyle(paletteIndex: 2, flags: TilePolygonStyle.opaqueFlag)
+        let veiled = TilePolygonStyle(paletteIndex: 3,
+                                      flags: TilePolygonStyle.opaqueFlag | TilePolygonStyle.globeVeiledFlag)
         var vertices: [TileVertexIn] = []
         var indices: [UInt32] = []
         // One fill (style 0), then two ribbons (styles 1 and 2).
@@ -94,18 +96,14 @@ final class GroundStyleRunTests: XCTestCase {
             vertices.append(contentsOf: [vertex(style), vertex(style), vertex(style)])
             indices.append(contentsOf: [base, base + 1, base + 2])
         }
-        let whole = TileLineStyle(widthPoints: 1, dashLengthPoints: 0, dashGapPoints: 0, edgeThreshold: 0.5)
-        let veiled = TileLineStyle(widthPoints: 1, dashLengthPoints: 0, dashGapPoints: 0, edgeThreshold: 0.5,
-                                   sphereAlpha: 0.6)
         let ground = PreparedTileCPU.GeometryLayer(vertices: vertices,
                                                    indices: indices,
-                                                   styles: [opaque, opaque, opaque],
+                                                   styles: [veiled, whole, veiled],
                                                    styleZoomFades: [none, none, none],
-                                                   lineStyles: [veiled, whole, veiled],
                                                    fillsIndexCount: 3)
         let runs = GroundStyleRunScanner.scan(ground: ground)
         XCTAssertEqual(runs.map(\.flags), [1, 3, 11])
-        XCTAssertFalse(runs[0].isSphereVeiled, "A fill is never veiled, whatever its line style says")
+        XCTAssertFalse(runs[0].isSphereVeiled, "A fill is never veiled, whatever its colour says")
         XCTAssertFalse(runs[1].isSphereVeiled)
         XCTAssertTrue(runs[2].isSphereVeiled)
     }

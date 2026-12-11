@@ -64,13 +64,13 @@ struct GroundFeatureReader {
         }
 
         result.polygonByStyle[fill.key, default: []].append(parsedOcean)
-        result.styles[fill.key] = BakedStyle(fill: fill)
+        result.styles[fill.key] = BakedStyle(fill: fill, palette: mapStyle.palette)
 
         guard case .fill(let landStyle) = mapStyle.backgroundStyle(tile: tile), landStyle.key != 0 else {
             return true
         }
 
-        result.styles[landStyle.key] = BakedStyle(fill: landStyle)
+        result.styles[landStyle.key] = BakedStyle(fill: landStyle, palette: mapStyle.palette)
         for interiorRing in polygon.interiorRings {
             let landPolygon = Polygon(exteriorRing: interiorRing,
                                       interiorRings: [])
@@ -118,12 +118,12 @@ struct GroundFeatureReader {
                                           indices: [0, 1, 2, 0, 2, 3])
 
         result.polygonByStyle[style.key, default: []].insert(parsedPolygon, at: 0)
-        result.styles[style.key] = BakedStyle(fill: style)
+        result.styles[style.key] = BakedStyle(fill: style, palette: mapStyle.palette)
     }
 
     private func appendBorder(width borderWidth: Float, into result: inout ReadingStageResult) {
         let style = mapStyle.debugBorderStyle()
-        let bakedStyle = BakedStyle(fill: style)
+        let bakedStyle = BakedStyle(fill: style, palette: mapStyle.palette)
 
         let tileSize: Float = 4096
         var polygons = [ParsedPolygon]()

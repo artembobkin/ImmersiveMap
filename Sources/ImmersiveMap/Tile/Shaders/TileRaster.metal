@@ -74,13 +74,14 @@ struct TileRasterBakeVertexOut {
 vertex TileRasterBakeVertexOut tileRasterBakeVertexShader(VertexIn vertexIn [[stage_in]],
                                                           constant Style* styles [[buffer(2)]],
                                                           constant float2* styleZoomFades [[buffer(4)]],
-                                                          constant OverviewFadeUniform& fade [[buffer(11)]]) {
+                                                          constant OverviewFadeUniform& fade [[buffer(11)]],
+                                                          constant TilePaletteColor* palette [[buffer(kTilePaletteBufferIndex)]]) {
     TileRasterBakeVertexOut out;
     // The tile's extent fills the texture: local y up is clip y up, which
     // is the texture's first row at the north edge.
     float2 clip = float2(vertexIn.position.xy) / kTileRasterExtent * 2.0 - 1.0;
     out.position = float4(clip, 0.0, 1.0);
-    out.color = half4(styles[vertexIn.styleIndex].color);
+    out.color = tileStyleColor(styles, palette, vertexIn.styleIndex);
     out.color.a *= tileStyleFade(styleZoomFades[vertexIn.styleIndex], fade);
     return out;
 }

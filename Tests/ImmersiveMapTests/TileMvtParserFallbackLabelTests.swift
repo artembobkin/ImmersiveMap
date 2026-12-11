@@ -321,18 +321,19 @@ final class TileMvtParserFallbackLabelTests: XCTestCase {
 }
 
 private struct FallbackWaterLabelStyle: ImmersiveMapVectorTileStyle {
+    let palette = ImmersiveMapPalette.test
     let cacheFingerprint: UInt32 = 1
     var styleID = AnyImmersiveMapMapStyle.genericStyleID
 
     private let oceanLabelTextStyle = LabelTextStyle(key: 3,
-                                                     fillColor: SIMD3<Float>(0, 0, 1),
-                                                     strokeColor: SIMD3<Float>(1, 1, 1),
+                                                     fillColor: .testColor,
+                                                     strokeColor: .testColor,
                                                      haloEm: 0.1,
                                                      sizePoints: 12,
                                                      weight: .bold)
     private let seaLabelTextStyle = LabelTextStyle(key: 4,
-                                                   fillColor: SIMD3<Float>(0, 0, 1),
-                                                   strokeColor: SIMD3<Float>(1, 1, 1),
+                                                   fillColor: .testColor,
+                                                   strokeColor: .testColor,
                                                    haloEm: 0.1,
                                                    sizePoints: 10,
                                                    weight: .thin)
@@ -360,23 +361,24 @@ private struct FallbackWaterLabelStyle: ImmersiveMapVectorTileStyle {
 
     private func waterStyle(_ labelTextStyle: LabelTextStyle?) -> FeatureStyle {
         guard let labelTextStyle else {
-            return .fill(FillStyle(key: 1, color: SIMD4<Float>(1, 1, 1, 1)))
+            return .fill(FillStyle(key: 1, color: .testColor))
         }
         return .pointLabel(PointLabelStyle(key: UInt8(labelTextStyle.key), text: labelTextStyle))
     }
 }
 
 private struct ParserSolidPolygonStyle: ImmersiveMapVectorTileStyle {
+    let palette = ImmersiveMapPalette.test
     let cacheFingerprint: UInt32 = 1
 
     func makeStyle(for feature: ImmersiveMapFeatureStyleContext) -> FeatureStyle {
         .fill(FillStyle(key: 2,
-                        color: SIMD4<Float>(1, 1, 1, 1),
+                        color: .testColor,
                         splitsComplexHoles: feature.layerName == "ocean"))
     }
 
     func backgroundStyle(tileZoom: Int) -> FeatureStyle {
-        .fill(FillStyle(key: 1, color: SIMD4<Float>(1, 1, 1, 1)))
+        .fill(FillStyle(key: 1, color: .testColor))
     }
 }
 

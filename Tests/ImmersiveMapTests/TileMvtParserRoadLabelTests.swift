@@ -70,23 +70,24 @@ final class TileMvtParserRoadLabelTests: XCTestCase {
 }
 
 private struct RoadLabelStyle: ImmersiveMapVectorTileStyle {
+    let palette = ImmersiveMapPalette.test
     let cacheFingerprint: UInt32 = 1
 
     private let roadLabelTextStyle = LabelTextStyle(key: 1,
-                                                    fillColor: SIMD3<Float>(1, 1, 1),
-                                                    strokeColor: SIMD3<Float>(0, 0, 0),
+                                                    fillColor: .testColor,
+                                                    strokeColor: .testColor,
                                                     haloEm: 0.1,
                                                     sizePoints: 12,
                                                     weight: .thin)
 
     func makeStyle(for feature: ImmersiveMapFeatureStyleContext) -> FeatureStyle {
         .road(RoadStyle(fill: LinePass(key: 1,
-                                       color: SIMD4<Float>(1, 1, 1, 1),
+                                       color: .testColor,
                                        lineGeometry: LineGeometryStyle(lineWidth: 8)),
                         label: roadLabelTextStyle))
     }
 
     func backgroundStyle(tileZoom: Int) -> FeatureStyle {
-        .fill(FillStyle(key: 1, color: SIMD4<Float>(1, 1, 1, 1)))
+        .fill(FillStyle(key: 1, color: .testColor))
     }
 }

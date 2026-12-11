@@ -66,8 +66,9 @@ final class RoadEdgeLineTests: XCTestCase {
                                sequence: sequence)
         }
         let style = BakedStyle(pass: LinePass(key: 7,
-                                              color: SIMD4<Float>(repeating: 1),
-                                              lineGeometry: LineGeometryStyle(lineWidth: 10)))
+                                              color: .testColor,
+                                              lineGeometry: LineGeometryStyle(lineWidth: 10)),
+                               palette: .test)
         let layer = TileUnificationStage.unifyOrderedRoadLayer(
             sortedRoadPolygons: [try road(100, sequence: 0), try road(300, sequence: 1)],
             stylesByKey: [7: style]
@@ -85,7 +86,7 @@ final class RoadEdgeLineTests: XCTestCase {
         let vertices = (0 ..< 4).map { TileVertexIn(position: SIMD2<Float>(Float($0), 0), styleIndex: 0) }
         let fill = PreparedTileCPU.GeometryLayer(vertices: vertices,
                                                  indices: [0, 1, 2, 1, 3, 2, 0, 2, 1, 3],
-                                                 styles: [TilePolygonStyle(color: SIMD4<Float>(repeating: 1))],
+                                                 styles: [TilePolygonStyle(paletteIndex: 2, flags: TilePolygonStyle.opaqueFlag)],
                                                  styleZoomFades: [ImmersiveMapZoomFade.none.shaderPair],
                                                  edgeLineIndexStart: 6)
         let empty = PreparedTileCPUTestFixtures.emptyGeometryLayer()

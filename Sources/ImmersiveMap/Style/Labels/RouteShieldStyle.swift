@@ -4,8 +4,10 @@
 import simd
 
 /// The sign a route number is drawn on: its outline, its colours and the
-/// colour of the number. The shapes are drawn by the shader from their
-/// distance fields, so a sign costs one quad and no image, at any size.
+/// colour of the number. The colours are colours of the style's palette
+/// (`ImmersiveMapPalette`), which the frame reads, so a recolour shows at
+/// once. The shapes are drawn by the shader from their distance fields, so
+/// a sign costs one quad and no image, at any size.
 public struct RouteShieldAppearance: Hashable, Sendable {
     public enum Shape: UInt8, Hashable, Sendable {
         /// A rectangle with corners rounded by `cornerRadiusEm`: the plate
@@ -20,9 +22,9 @@ public struct RouteShieldAppearance: Hashable, Sendable {
     }
 
     public var shape: Shape
-    public var fillColor: SIMD3<Float>
-    public var textColor: SIMD3<Float>
-    public var borderColor: SIMD3<Float>
+    public var fillColor: ImmersiveMapColorID
+    public var textColor: ImmersiveMapColorID
+    public var borderColor: ImmersiveMapColorID
     /// The width of the border inside the outline, as a fraction of the
     /// em. Zero draws none.
     public var borderEm: Float
@@ -35,18 +37,18 @@ public struct RouteShieldAppearance: Hashable, Sendable {
     /// A band across the top of the sign in its own colour (the red crown
     /// of an Interstate sign), nil for a sign in one colour. The number
     /// sits in the part below it.
-    public var headerColor: SIMD3<Float>?
+    public var headerColor: ImmersiveMapColorID?
     /// The band's height as a fraction of the sign's.
     public var headerFraction: Float
 
     public init(shape: Shape = .rectangle,
-                fillColor: SIMD3<Float>,
-                textColor: SIMD3<Float>,
-                borderColor: SIMD3<Float>? = nil,
+                fillColor: ImmersiveMapColorID,
+                textColor: ImmersiveMapColorID,
+                borderColor: ImmersiveMapColorID? = nil,
                 borderEm: Float = 0,
                 cornerRadiusEm: Float = 0.2,
                 paddingEm: Float = 0.35,
-                headerColor: SIMD3<Float>? = nil,
+                headerColor: ImmersiveMapColorID? = nil,
                 headerFraction: Float = 0.25) {
         self.shape = shape
         self.fillColor = fillColor

@@ -45,8 +45,7 @@ enum GlobeVectorSurfaceDrawer {
                      isWireframeEnabled: Bool,
                      pureSphere: Bool,
                      globeFrame: GlobeFrameConstantsUniform,
-                     globeLight: GlobeLightUniform = .disabled,
-                     handoverUniform: TileSphereHandoverUniform = TileSphereHandoverUniform(handover: 0)) {
+                     globeLight: GlobeLightUniform = .disabled) {
         guard placeTilesContext.tilePlacements.isEmpty == false else {
             return
         }
@@ -74,13 +73,6 @@ enum GlobeVectorSurfaceDrawer {
         var overviewFadeValue = overviewFadeUniform
         renderEncoder.setVertexBytes(&cameraUniformValue, length: MemoryLayout<CameraUniform>.stride, index: 1)
         renderEncoder.setVertexBytes(&globeValue, length: MemoryLayout<GlobeUniform>.stride, index: 8)
-        // The globe's look of the ground, handed over to the plane's with
-        // the air: the fills' vertex stages read it for a fill's sphere
-        // colour (TileSphere.metal, vertex buffer 12), the ribbons'
-        // fragment for a stroke's sphere colour and veil (buffer 8).
-        var handoverValue = handoverUniform
-        renderEncoder.setVertexBytes(&handoverValue, length: MemoryLayout<TileSphereHandoverUniform>.stride, index: 12)
-        renderEncoder.setFragmentBytes(&handoverValue, length: MemoryLayout<TileSphereHandoverUniform>.stride, index: 8)
         var globeFrameValue = globeFrame
         renderEncoder.setVertexBytes(&globeFrameValue,
                                      length: MemoryLayout<GlobeFrameConstantsUniform>.stride,

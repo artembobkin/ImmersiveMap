@@ -46,7 +46,7 @@ final class LabelStyleUniformLayoutTests: XCTestCase {
         XCTAssertEqual(labels.country.haloSoftness, 0.5)
         XCTAssertEqual(labels.region.opacity, 0.7)
         XCTAssertEqual(labels.region.haloSoftness, 0.5)
-        XCTAssertEqual(LabelTextStyle(fillColor: .zero, strokeColor: .one, haloEm: 0.1,
+        XCTAssertEqual(LabelTextStyle(fillColor: .testColor, strokeColor: .testColor, haloEm: 0.1,
                                       sizePoints: 12, weight: .bold).haloSoftness, 0,
                        "A style that names no softness keeps a halo solid to its edge")
     }

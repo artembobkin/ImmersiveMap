@@ -60,8 +60,16 @@ public enum ImmersiveMapSettingsApplicationPlanner {
         if oldValue.presentation != newValue.presentation {
             mark(.presentation, actions: [.liveApply])
         }
+        // A style that draws from the same prepared tiles and differs only
+        // by its colours (the palette and the base colours, read by every
+        // frame) recolours the open map. Any other change of the style
+        // prepares the tiles again.
         if oldValue.mapStyle != newValue.mapStyle {
-            mark(.style, actions: [.invalidateCaches, .rebuildPreparedData, .rebuildGPUResources, .recreateRenderer])
+            if oldValue.mapStyle.preparesTilesAlike(newValue.mapStyle) {
+                mark(.style, actions: [.liveApply])
+            } else {
+                mark(.style, actions: [.invalidateCaches, .rebuildPreparedData, .rebuildGPUResources, .recreateRenderer])
+            }
         }
         if oldValue.debug.enableDebugPanel != newValue.debug.enableDebugPanel {
             mark(.debug, actions: [.recreateRenderer])

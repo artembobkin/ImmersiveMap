@@ -48,14 +48,13 @@ extension ProtomapsBasemapDefaultMapStyle {
                     road: ImmersiveMapRoadFacts,
                     tileZoom: Int) -> FeatureStyle {
         let isTunnel = road.structure == .tunnel
-        let roads = theme.layers.roads
         switch kind {
         case "ferry":
             // A ferry route is a symbolic line like a border: a thin dashed
             // stroke in the water's colour, stated in points and held there
             // at every zoom. It crosses the river under the bridges' decks.
             return FeatureStyle.pointLockedLine(key: 33,
-                                                color: theme.layers.water,
+                                                color: color(.ferry),
                                                 widthPoints: Self.ferryWidthPoints,
                                                 dashLengthPoints: Self.ferryDashPoints,
                                                 dashGapPoints: Self.ferryGapPoints)
@@ -63,9 +62,9 @@ extension ProtomapsBasemapDefaultMapStyle {
             // One key per width: the width is part of the baked style.
             switch kindDetail {
             case "runway":
-                return line(key: 38, color: theme.layers.aeroway, width: 8)
+                return line(key: 38, color: .aerowayLine, width: 8)
             default:
-                return line(key: 37, color: theme.layers.aeroway, width: 3)
+                return line(key: 37, color: .aerowayLine, width: 3)
             }
         case "rail":
             return railStyle(tunnel: isTunnel)
@@ -107,7 +106,6 @@ extension ProtomapsBasemapDefaultMapStyle {
                                      roadClass: roadClass,
                                      name: name,
                                      shields: shields,
-                                     color: Self.streetRoadColor(roadClass, roads: roads),
                                      tileZoom: tileZoom,
                                      tunnel: isTunnel)
         }
@@ -122,28 +120,30 @@ extension ProtomapsBasemapDefaultMapStyle {
         // enough (about two points) for an edge to render; below that a
         // sub-pixel casing just muddies the fill's antialiasing.
         let casingZoom = tileZoom >= 12
+        // The class's tones are the palette's: its asphalt, its tunnel and
+        // its casing (`ProtomapsBasemapColor.road`), the `other` class in
+        // the minor road's.
         var fillKey: UInt8
-        var color: SIMD4<Float>
         var priority: Int
         var casing = casingZoom
         switch roadClass {
         case .motorway:
-            (fillKey, color, priority) = (56, roads.motorway, 95)
+            (fillKey, priority) = (56, 95)
         case .trunk:
-            (fillKey, color, priority) = (54, roads.trunk, 90)
+            (fillKey, priority) = (54, 90)
         case .primary:
-            (fillKey, color, priority) = (52, roads.primary, 80)
+            (fillKey, priority) = (52, 80)
         case .secondary:
-            (fillKey, color, priority) = (50, roads.secondary, 78)
+            (fillKey, priority) = (50, 78)
         case .tertiary:
-            (fillKey, color, priority) = (48, roads.tertiary, 74)
+            (fillKey, priority) = (48, 74)
         case .minor:
-            (fillKey, color, priority) = (44, roads.minor, 50)
+            (fillKey, priority) = (44, 50)
             casing = tileZoom >= 13
         case .service:
             // A parking aisle sits one step below the rest of the tier.
             let isParkingAisle = props["service"]?.stringValue == "parking_aisle"
-            (fillKey, color, priority) = (42, roads.service, isParkingAisle ? 45 : 46)
+            (fillKey, priority) = (42, isParkingAisle ? 45 : 46)
             casing = tileZoom >= 14
         case .path:
             // Park alleys and walkways (footway/path/track): a plain strip of
@@ -152,10 +152,10 @@ extension ProtomapsBasemapDefaultMapStyle {
             // system), and over a park, a square or water it reads as a pale
             // route across the surface. A kerb on a ground-colored strip
             // turned every path into a grey band wider than its interior.
-            (fillKey, color, priority) = (40, roads.path, 35)
+            (fillKey, priority) = (40, 35)
             casing = false
         case .other:
-            (fillKey, color, priority) = (43, roads.minor, 40)
+            (fillKey, priority) = (43, 40)
             casing = tileZoom >= 13
         }
         // A ramp sorts one step under its parent at a junction, in the same
@@ -164,7 +164,6 @@ extension ProtomapsBasemapDefaultMapStyle {
             priority -= 1
         }
         return roadStyle(fillKey: fillKey,
-                         color: color,
                          priority: priority,
                          casing: casing,
                          tunnel: isTunnel,
@@ -247,11 +246,6 @@ extension ProtomapsBasemapDefaultMapStyle {
     /// transparent: the tunnel is a hint of where the road goes, not a road.
     static let tunnelFillOpacity: Float = 0.2
 
-    /// `color` with the tunnel opacity in place of its own alpha.
-    static func tunnelTone(_ color: SIMD4<Float>) -> SIMD4<Float> {
-        SIMD4<Float>(color.x, color.y, color.z, tunnelFillOpacity)
-    }
-
     /// The last tile zoom of the overview era: through it a road is the bare
     /// overview stroke (see `overviewRoadStroke`); from the next tile level
     /// the same symbol draws by the street era's rules, with its casing and
@@ -270,19 +264,6 @@ extension ProtomapsBasemapDefaultMapStyle {
     /// casing comes in with.
     static func classZoomFade(startZoom: Int) -> ImmersiveMapZoomFade {
         .fadeIn(from: Double(startZoom), to: Double(startZoom) + 1)
-    }
-
-    /// The class grey the road draws in at every zoom: the same asphalt as
-    /// the street era, so no colour blends or steps on the way down.
-    static func streetRoadColor(_ roadClass: RoadClass,
-                                roads: ProtomapsBasemapTheme.RoadLayerStyles) -> SIMD4<Float> {
-        switch roadClass {
-        case .motorway: return roads.motorway
-        case .trunk: return roads.trunk
-        case .primary: return roads.primary
-        case .secondary: return roads.secondary
-        default: return roads.tertiary
-        }
     }
 
     /// The classes the overview era draws, with the key and the priority of
@@ -367,7 +348,6 @@ extension ProtomapsBasemapDefaultMapStyle {
                            roadClass: RoadClass,
                            name: String,
                            shields: RouteShieldStyle? = nil,
-                           color: SIMD4<Float>,
                            tileZoom: Int,
                            tunnel: Bool) -> FeatureStyle {
         let fillKey = tunnel ? Self.roadTunnelKey(forFillKey: stroke.fillKey) : stroke.fillKey
@@ -375,29 +355,25 @@ extension ProtomapsBasemapDefaultMapStyle {
         // and the hairline width of a country view are the ramp's start.
         let widthPoints = theme.roadMetrics.symbolWidthPoints.value(for: roadClass)
         let ramp = roadWidthRamp(roadClass)
-        let fillColor = tunnel ? Self.tunnelTone(color) : color
-        // The highway tones of the globe's palette, where the theme has
-        // one, as the overview's own network wears them.
-        let network = (theme.globeLayers ?? theme.layers).overviewRoads
-        let globeColor = roadClass == .motorway || roadClass == .trunk ? network.major : network.minor
         let geometry = LineGeometryStyle(
             lineWidth: Self.rampedRibbonWidth(ramp, widthPoints: widthPoints, tileZoom: tileZoom),
             lineCapRound: true,
             lineJoinRound: true
         )
+        // The colour is the palette's overview road
+        // (`ProtomapsBasemapColor.overviewRoad`): the class's asphalt on
+        // the plane, the overview network's tone under the veil on the
+        // globe. The yellow and the veil hold past the globe's air, and
+        // switch to the road's own at once as the land cover starts to
+        // fade (`roadLookSwitchZoom`).
         let fill = LinePass(
             key: fillKey,
-            color: fillColor,
+            color: color(.overviewRoad(roadClass, tunnel: tunnel)),
             // The class shows from the first tile that ships it.
             zoomFade: Self.roadZoomFade,
             lineWidthPoints: widthPoints,
             pointWidthWorldLockZoom: theme.roadMetrics.worldLockZoom,
             pointWidthRamp: ramp,
-            sphereAlpha: theme.roadMetrics.globeOpacity,
-            sphereColor: SIMD3<Float>(globeColor.x, globeColor.y, globeColor.z),
-            // The yellow and the veil hold past the globe's air, and switch
-            // to the road's own at once as the land cover starts to fade.
-            sphereLookUntilZoom: Self.roadLookSwitchZoom,
             lineGeometry: geometry
         )
         // A ground line at the coarse zooms, a road from
@@ -409,13 +385,12 @@ extension ProtomapsBasemapDefaultMapStyle {
         // The name rides the stroke on the road path, as it does from the
         // street era.
         let label: LabelTextStyle? = name.isEmpty == false
-            ? labelTextStyle(key: Int(stroke.fillKey), appearance: theme.labels.road)
+            ? labelTextStyle(key: Int(stroke.fillKey), appearance: theme.labels.road, colors: .slot(.road))
             : nil
         return .road(RoadStyle(fill: fill, classPriority: stroke.priority, label: label, shields: shields))
     }
 
     func roadStyle(fillKey: UInt8,
-                   color: SIMD4<Float>,
                    priority: Int,
                    casing: Bool,
                    tunnel: Bool,
@@ -442,7 +417,7 @@ extension ProtomapsBasemapDefaultMapStyle {
         let fillGeometry = tunnel
             ? LineGeometryStyle(lineWidth: fillRibbonWidth, lineCapRound: false, lineJoinRound: true)
             : makeRoadGeometry(width: fillRibbonWidth)
-        let fillColor = tunnel ? Self.tunnelTone(color) : color
+        let fillColor: ProtomapsBasemapColor = tunnel ? .roadTunnel(roadClass) : .road(roadClass)
         let fillPassKey = tunnel ? Self.roadTunnelKey(forFillKey: fillKey) : fillKey
 
         var casingPass: LinePass?
@@ -454,7 +429,7 @@ extension ProtomapsBasemapDefaultMapStyle {
             let casingWidthPoints = symbolWidthPoints + casingMarginPoints
             let casingWidth = Double(casingWidthPoints) * FeatureStyle.pointLockedRibbonUnitsPerPoint
             casingPass = LinePass(key: Self.roadCasingKey(forFillKey: fillKey),
-                                  color: roadCasingColor(from: fillColor),
+                                  color: color(.roadCasing(roadClass)),
                                   zoomFade: Self.classZoomFade(startZoom: Self.casingMinimumCameraZoom),
                                   lineWidthPoints: casingWidthPoints,
                                   pointWidthWorldLockZoom: worldLockZoom,
@@ -462,7 +437,7 @@ extension ProtomapsBasemapDefaultMapStyle {
                                   lineGeometry: makeRoadGeometry(width: casingWidth))
         }
         let fillPass = LinePass(key: fillPassKey,
-                                color: fillColor,
+                                color: color(fillColor),
                                 zoomFade: Self.roadZoomFade,
                                 lineWidthPoints: symbolWidthPoints,
                                 pointWidthWorldLockZoom: worldLockZoom,
@@ -471,7 +446,7 @@ extension ProtomapsBasemapDefaultMapStyle {
         // The name is laid along the street's own symbol: the basemap ships
         // it on the road line, with no label layer of its own.
         let label: LabelTextStyle? = name.isEmpty == false
-            ? labelTextStyle(key: Int(fillKey), appearance: theme.labels.road)
+            ? labelTextStyle(key: Int(fillKey), appearance: theme.labels.road, colors: .slot(.road))
             : nil
         // The arrows of a one-way street: a paint stroke in the detail
         // role, above every fill of the tier, stamped with the arrow
@@ -480,7 +455,7 @@ extension ProtomapsBasemapDefaultMapStyle {
         var decoration: RoadDecorationKind = .none
         if oneway, tunnel == false {
             paint = [LinePass(key: Self.roadMarkingKey(forFillKey: fillKey),
-                              color: theme.layers.roads.marking,
+                              color: color(.roadMarking),
                               zoomFade: Self.roadMarkingZoomFade,
                               lineGeometry: LineGeometryStyle(lineWidth: Self.roadMarkingRibbonWidth))]
             decoration = .onewayArrow()
@@ -559,7 +534,7 @@ extension ProtomapsBasemapDefaultMapStyle {
         let ribbonWidth = Double(Self.railWidthPoints) * FeatureStyle.pointLockedRibbonUnitsPerPoint
         return .road(RoadStyle(
             fill: LinePass(key: tunnel ? 80 : 46,
-                           color: tunnel ? Self.tunnelTone(theme.layers.roads.rail) : theme.layers.roads.rail,
+                           color: color(tunnel ? .railTunnel : .rail),
                            zoomFade: Self.roadZoomFade,
                            lineWidthPoints: Self.railWidthPoints,
                            dashLengthPoints: Self.railDashPoints,
@@ -567,18 +542,5 @@ extension ProtomapsBasemapDefaultMapStyle {
                            lineGeometry: LineGeometryStyle(lineWidth: ribbonWidth)),
             classPriority: 30
         ))
-    }
-
-    /// Road border = the fill colour darkened and made fully opaque, a border
-    /// of the same hue but darker, never see-through, drawn under the lighter
-    /// fill. The step is small and uniform across the channels, so an
-    /// asphalt-grey fill keeps its neutral hue in the edge (a channel-biased
-    /// step would tint the casing against the fill) and the edge defines the
-    /// street without drawing a dark net over the city.
-    func roadCasingColor(from fill: SIMD4<Float>) -> SIMD4<Float> {
-        SIMD4<Float>(max(fill.x - 0.13, 0.0),
-                     max(fill.y - 0.13, 0.0),
-                     max(fill.z - 0.13, 0.0),
-                     1.0)
     }
 }

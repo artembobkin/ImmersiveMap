@@ -23,9 +23,8 @@ final class RendererLabelDrawer {
         var routeShieldStyle: RouteShieldStyleUniform?
     }
 
-    /// `handover` is how far the globe's look has been handed over to the
-    /// plane's (`FrameContext.groundHandover`): a label's colours on the
-    /// globe (`LabelTextStyle.sphereFillColor`) at 0, its own at 1.
+    /// `palette` is the frame's colours (`TilePaletteFrame`), a label's
+    /// look on the globe handed over to the plane's already.
     /// `labelOpacity` is the frame's factor over every label's own
     /// opacity (`FrameContextServices.labelOpacity`), the POIs' for a POI's
     /// plate and name.
@@ -38,7 +37,7 @@ final class RendererLabelDrawer {
                                screenPositionsBuffer: MTLBuffer,
                                labelRuntimeMetaBuffer: MTLBuffer,
                                baseLabelsDrawBatches: [BaseLabelDrawBatch],
-                               handover: Float = 1,
+                               palette: TilePaletteFrame,
                                labelOpacity: LabelOpacityFrame = .solid) {
         var screenMatrixValue = screenMatrix
         // Label geometry is authored in layout points; this is the one place the
@@ -65,10 +64,7 @@ final class RendererLabelDrawer {
                     bindings.isPoiPipelineBound = true
                 }
                 let iconStyle = PoiIconStyleUniform(
-                    backgroundColor: SIMD4<Float>(poiIconRun.style.fillColor.x,
-                                                  poiIconRun.style.fillColor.y,
-                                                  poiIconRun.style.fillColor.z,
-                                                  1.0),
+                    backgroundColor: SIMD4<Float>(palette.rgb(poiIconRun.style.fillColor), 1.0),
                     iconColor: SIMD4<Float>(1.0, 1.0, 1.0, 1.0),
                     opacity: labelOpacity.opacity(of: poiIconRun.style)
                 )
@@ -90,6 +86,7 @@ final class RendererLabelDrawer {
         drawRouteShieldPlates(renderEncoder: renderEncoder,
                               pipelines: pipelines,
                               baseLabelsDrawBatches: baseLabelsDrawBatches,
+                              palette: palette,
                               bindings: &bindings)
 
         renderEncoder.setRenderPipelineState(pipelines.label)
@@ -97,7 +94,7 @@ final class RendererLabelDrawer {
                           screenScale: screenScale,
                           textAtlas: textAtlas,
                           baseLabelsDrawBatches: baseLabelsDrawBatches,
-                          handover: handover,
+                          palette: palette,
                           labelOpacity: labelOpacity,
                           bindings: &bindings)
     }
@@ -113,6 +110,7 @@ final class RendererLabelDrawer {
                                roadDrawLabels: [DrawRoadLabels],
                                sceneDepth: MTLTexture,
                                sceneDepthUniforms: RoadLabelSceneDepthUniforms,
+                               palette: TilePaletteFrame,
                                labelOpacity: LabelOpacityFrame = .solid) {
         guard roadDrawLabels.isEmpty == false else {
             return
@@ -157,8 +155,8 @@ final class RendererLabelDrawer {
             // from the two distance fields at once (shadeGlyph), so nothing
             // is gained by an outline pass under a fill pass except twice the
             // fragments.
-            var textStyle = TextStyleUniform(textColor: style.fillColor,
-                                             strokeColor: style.strokeColor,
+            var textStyle = TextStyleUniform(textColor: palette.rgb(style.fillColor),
+                                             strokeColor: palette.rgb(style.strokeColor),
                                              strokeWidthPx: style.haloWidthPixels(screenScale: screenScale),
                                              fillBiasPx: style.emboldenPixels(screenScale: screenScale),
                                              opacity: labelOpacity.opacity(of: style),
@@ -177,6 +175,7 @@ final class RendererLabelDrawer {
     private static func drawRouteShieldPlates(renderEncoder: MTLRenderCommandEncoder,
                                               pipelines: LabelPipelines,
                                               baseLabelsDrawBatches: [BaseLabelDrawBatch],
+                                              palette: TilePaletteFrame,
                                               bindings: inout EncoderBindings) {
         var isPipelineBound = false
         for drawBatch in baseLabelsDrawBatches {
@@ -188,7 +187,7 @@ final class RendererLabelDrawer {
                     renderEncoder.setRenderPipelineState(pipelines.routeShield)
                     isPipelineBound = true
                 }
-                let style = RouteShieldStyleUniform(run.style)
+                let style = RouteShieldStyleUniform(run.style, palette: palette)
                 if bindings.routeShieldStyle != style {
                     var styleValue = style
                     renderEncoder.setFragmentBytes(&styleValue,
@@ -218,7 +217,7 @@ final class RendererLabelDrawer {
                                           screenScale: ScreenScale,
                                           textAtlas: TextAtlas,
                                           baseLabelsDrawBatches: [BaseLabelDrawBatch],
-                                          handover: Float,
+                                          palette: TilePaletteFrame,
                                           labelOpacity: LabelOpacityFrame,
                                           bindings: inout EncoderBindings) {
         for drawBatch in baseLabelsDrawBatches {
@@ -230,10 +229,10 @@ final class RendererLabelDrawer {
 
                 let style = run.style
                 let texture = textAtlas.texture(for: style.weight)
-                // The colours are the globe's look of the label handed over
-                // to the plane's with the air.
-                var textStyle = TextStyleUniform(textColor: style.fillColor(atHandover: handover),
-                                                 strokeColor: style.strokeColor(atHandover: handover),
+                // The colours are the frame's, the globe's look of the
+                // label handed over to the plane's with the air.
+                var textStyle = TextStyleUniform(textColor: palette.rgb(style.fillColor),
+                                                 strokeColor: palette.rgb(style.strokeColor),
                                                  strokeWidthPx: style.haloWidthPixels(screenScale: screenScale),
                                                  fillBiasPx: style.emboldenPixels(screenScale: screenScale),
                                                  opacity: labelOpacity.opacity(of: style),

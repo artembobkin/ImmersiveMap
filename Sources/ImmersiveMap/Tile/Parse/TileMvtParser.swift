@@ -49,7 +49,7 @@ final class TileMvtParser {
         self.labelReader = LabelFeatureReader(labelDecisions: labelDecisions, mapStyle: mapStyle)
         self.buildingReader = BuildingFeatureReader(options: options)
         self.groundReader = GroundFeatureReader(mapStyle: mapStyle)
-        self.lineReader = LineFeatureReader(labelDecisions: labelDecisions, options: options)
+        self.lineReader = LineFeatureReader(labelDecisions: labelDecisions, options: options, palette: mapStyle.palette)
         self.treeReader = TreeFeatureReader(options: options)
         self.options = options
     }
@@ -399,7 +399,7 @@ final class TileMvtParser {
         let polygons = geometry.polygons(of: feature)
         switch style {
         case .fill(let fill):
-            result.registerStyle(BakedStyle(fill: fill), key: fill.key, placement: .ground)
+            result.registerStyle(BakedStyle(fill: fill, palette: mapStyle.palette), key: fill.key, placement: .ground)
             treeReader.collect(polygons: polygons, fill: fill, tile: tile, into: &result)
             // A fill the flattening will take stays an outline: the
             // flattener tessellates the ground as a whole. A fill drawn
@@ -434,7 +434,7 @@ final class TileMvtParser {
                 result.appendGround(parsedPolygon, key: fill.key, placement: .ground)
             }
         case .extrusion(let extrusion):
-            result.registerStyle(BakedStyle(extrusion: extrusion), key: extrusion.key, placement: .ground)
+            result.registerStyle(BakedStyle(extrusion: extrusion, palette: mapStyle.palette), key: extrusion.key, placement: .ground)
             let extrusionInfo = buildingReader.extrusion(feature: feature,
                                                          facts: facts,
                                                          style: extrusion,
@@ -504,7 +504,7 @@ final class TileMvtParser {
                                       tile: Tile,
                                       tools: TileParseTools,
                                       into result: inout ReadingStageResult) {
-        result.registerStyle(BakedStyle(pass: pass), key: pass.key, placement: placement)
+        result.registerStyle(BakedStyle(pass: pass, palette: mapStyle.palette), key: pass.key, placement: placement)
         let asOutline = placement == .ground && options.flattensGround(tileZoom: tile.z)
         for polygon in polygons {
             if asOutline {

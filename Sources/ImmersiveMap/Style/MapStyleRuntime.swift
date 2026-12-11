@@ -5,7 +5,7 @@ import Mvt
 import simd
 
 /// Everything the runtime derives from the configured map style: the
-/// schema reading, the style itself and the base colors. The tile source
+/// schema reading, the style itself, its palette. The tile source
 /// contributes nothing here; it is only a URL the loader fetches bytes
 /// from.
 ///
@@ -25,19 +25,12 @@ import simd
 struct MapStyleRuntime {
     let schema: any ImmersiveMapTileSchema
     let style: any ImmersiveMapVectorTileStyle
-    /// What no tile paints, as the style states it.
-    let baseColors: ImmersiveMapBaseColors
-    /// How the slopes are shaded where the relief stands, as the style
-    /// states it.
-    let hillshade: ImmersiveMapHillshade
-    /// How the ground is darkened where the terrain hides the sky, as the
-    /// style states it.
-    let terrainOcclusion: ImmersiveMapTerrainOcclusion
-    /// The colours of the trees, as the style states them.
-    let treePalette: ImmersiveMapTreePalette
-    /// How opaque the names and the POIs are by the zoom, as the style
-    /// states it.
-    let labelOpacity: ImmersiveMapLabelOpacity
+    /// The style's colours as the parser reads them: which are opaque and
+    /// which veiled on the globe, what the prepared tiles' passes are
+    /// chosen by. The frame reads the colours themselves from the
+    /// settings' style (`TilePaletteRenderSubsystem`), so a recolour needs
+    /// no runtime of its own.
+    let palette: ImmersiveMapPalette
     /// The style's identity, the namespace its label identities are minted
     /// in.
     let styleID: String
@@ -55,18 +48,16 @@ struct MapStyleRuntime {
         let style = style ?? mapStyle.vectorTileStyle
         self.schema = schema ?? mapStyle.schema
         self.style = style
+        self.palette = style.palette
         self.styleID = style.styleID
-        self.baseColors = style.baseColors
-        self.hillshade = style.hillshade
-        self.terrainOcclusion = style.terrainOcclusion
-        self.treePalette = style.treePalette
-        self.labelOpacity = style.labelOpacity
     }
 
     /// The style's part of the prepared-tile cache identity: the reading's
-    /// and the style's own fingerprints.
+    /// and the style's own fingerprints, and what of the palette the tiles
+    /// are drawn by (`ImmersiveMapPalette.layoutFingerprint`), never its
+    /// colours.
     var preparedTileStyleRevision: UInt32 {
-        schema.cacheFingerprint &* 31 &+ style.cacheFingerprint
+        (schema.cacheFingerprint &* 31 &+ style.cacheFingerprint) &* 31 &+ palette.layoutFingerprint
     }
 
     /// What a feature is, as the schema reading says.
@@ -96,6 +87,6 @@ struct MapStyleRuntime {
     /// ask for the debug borders: the engine's, in a debug red, whatever
     /// the style.
     func debugBorderStyle() -> FillStyle {
-        FillStyle(key: 0, color: SIMD4<Float>(1, 0, 0, 1))
+        FillStyle(key: 0, color: .debugBorder)
     }
 }

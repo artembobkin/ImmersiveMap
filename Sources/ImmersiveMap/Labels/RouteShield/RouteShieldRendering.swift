@@ -9,10 +9,12 @@ import simd
 /// one draw with one uniform. A plate's own size travels in its vertices.
 struct RouteShieldRunStyle: Hashable, Sendable {
     var shape: RouteShieldAppearance.Shape
-    var fillColor: SIMD3<Float>
-    var borderColor: SIMD3<Float>
+    /// The plate's colours, the palette's (`ImmersiveMapColorID`), which
+    /// the frame reads (`TilePaletteFrame`).
+    var fillColor: ImmersiveMapColorID
+    var borderColor: ImmersiveMapColorID
     /// The band across the top, nil for a plate in one colour.
-    var headerColor: SIMD3<Float>?
+    var headerColor: ImmersiveMapColorID?
     /// The band's height as a fraction of the plate's.
     var headerFraction: Float
     var borderWidthPoints: Float
@@ -31,10 +33,11 @@ struct RouteShieldStyleUniform: Equatable {
     var headerFraction: Float
     var shape: UInt32
 
-    init(_ style: RouteShieldRunStyle) {
-        fillColor = SIMD4<Float>(style.fillColor, 1)
-        borderColor = SIMD4<Float>(style.borderColor, 1)
-        headerColor = SIMD4<Float>(style.headerColor ?? style.fillColor, 1)
+    /// The run's uniform in the frame's colours.
+    init(_ style: RouteShieldRunStyle, palette: TilePaletteFrame) {
+        fillColor = SIMD4<Float>(palette.rgb(style.fillColor), 1)
+        borderColor = SIMD4<Float>(palette.rgb(style.borderColor), 1)
+        headerColor = SIMD4<Float>(palette.rgb(style.headerColor ?? style.fillColor), 1)
         borderWidthPoints = style.borderWidthPoints
         cornerRadiusPoints = style.cornerRadiusPoints
         headerFraction = style.headerColor == nil ? 0 : style.headerFraction

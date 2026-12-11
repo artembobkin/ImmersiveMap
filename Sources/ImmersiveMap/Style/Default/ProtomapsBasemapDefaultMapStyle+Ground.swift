@@ -8,7 +8,7 @@ import simd
 /// street zooms, the rivers and the administrative boundaries drawn on it.
 ///
 /// Polygon draw order is by ascending key. The built-up tints
-/// (residential, industrial) are lowered to key 9 while all greenery goes
+/// (industrial 8, residential 9) are lowered while all greenery goes
 /// above them (11-18), otherwise a park lying inside a residential polygon
 /// would be covered and look like bare ground. Greenery stays below water
 /// (key 30) and roads. Each colour gets its own key (the first-wins
@@ -35,6 +35,20 @@ extension ProtomapsBasemapDefaultMapStyle {
     /// The water fill's key: over every painted ground, under the
     /// waterway lines, the ferries and the bridge decks.
     static let waterKey: UInt8 = 30
+
+    /// The land's key: the full-tile background and the basemap's `earth`
+    /// polygon, one colour and no fade, so they share it.
+    static let landKey: UInt8 = 1
+
+    /// The built-up tints of the land use, each its own key: a key is one
+    /// colour of a tile's style table, and the first feature under a key
+    /// gives it its colour, so the industrial ground under the residential
+    /// key took the residential tone in some tiles and kept its own in
+    /// others. Under the greenery, so a park inside a district shows, over
+    /// the protected areas (7) and the land cover (2 to 6), and apart from
+    /// the land cover's cities (10), which fade out with it.
+    static let industrialKey: UInt8 = 8
+    static let residentialKey: UInt8 = 9
 
     /// Whether the tile's land cover and land use give way to the
     /// overview's biomes: the tile zooms through
@@ -70,12 +84,12 @@ extension ProtomapsBasemapDefaultMapStyle {
         let network = theme.layers.overviewRoads
         let isMajor = (rank ?? Int.max) <= network.majorMaximumRank
         let widthPoints = isMajor ? network.majorWidthPoints : network.minorWidthPoints
+        // The veil on the globe (`RoadMetrics.globeOpacity`) is the
+        // palette colour's (`ProtomapsBasemapColor.overviewNetwork`).
         let pass = LinePass(key: isMajor ? 45 : 44,
-                            color: isMajor ? network.major : network.minor,
+                            color: color(.overviewNetwork(major: isMajor)),
                             zoomFade: Self.roadZoomFade,
                             lineWidthPoints: widthPoints,
-                            sphereAlpha: theme.roadMetrics.globeOpacity,
-                            sphereColor: globeColor { isMajor ? $0.overviewRoads.major : $0.overviewRoads.minor },
                             lineGeometry: LineGeometryStyle(
                                 lineWidth: Double(widthPoints) * FeatureStyle.pointLockedRibbonUnitsPerPoint,
                                 lineCapRound: true,
@@ -97,24 +111,24 @@ extension ProtomapsBasemapDefaultMapStyle {
             return hiddenStyle
         }
         let key: UInt8
-        let tone: KeyPath<ProtomapsBasemapTheme.BiomeStyles, SIMD4<Float>>
+        let biome: ProtomapsBasemapColor.Biome
         switch kind {
-        case "tundra": (key, tone) = (3, \.tundra)
-        case "desert": (key, tone) = (4, \.desert)
-        case "montane_grassland": (key, tone) = (6, \.montaneGrassland)
-        case "tropical_grassland": (key, tone) = (7, \.tropicalGrassland)
-        case "mediterranean_scrub": (key, tone) = (9, \.mediterraneanScrub)
-        case "flooded_grassland": (key, tone) = (11, \.floodedGrassland)
-        case "mangrove": (key, tone) = (12, \.mangrove)
-        case "boreal_forest": (key, tone) = (13, \.borealForest)
-        case "temperate_conifer_forest": (key, tone) = (14, \.temperateConiferForest)
-        case "temperate_broadleaf_forest": (key, tone) = (15, \.temperateBroadleafForest)
-        case "tropical_conifer_forest": (key, tone) = (16, \.tropicalConiferForest)
-        case "tropical_dry_forest": (key, tone) = (18, \.tropicalDryForest)
-        case "tropical_moist_forest": (key, tone) = (19, \.tropicalMoistForest)
-        default: (key, tone) = (5, \.temperateGrassland)
+        case "tundra": (key, biome) = (3, .tundra)
+        case "desert": (key, biome) = (4, .desert)
+        case "montane_grassland": (key, biome) = (6, .montaneGrassland)
+        case "tropical_grassland": (key, biome) = (7, .tropicalGrassland)
+        case "mediterranean_scrub": (key, biome) = (9, .mediterraneanScrub)
+        case "flooded_grassland": (key, biome) = (11, .floodedGrassland)
+        case "mangrove": (key, biome) = (12, .mangrove)
+        case "boreal_forest": (key, biome) = (13, .borealForest)
+        case "temperate_conifer_forest": (key, biome) = (14, .temperateConiferForest)
+        case "temperate_broadleaf_forest": (key, biome) = (15, .temperateBroadleafForest)
+        case "tropical_conifer_forest": (key, biome) = (16, .tropicalConiferForest)
+        case "tropical_dry_forest": (key, biome) = (18, .tropicalDryForest)
+        case "tropical_moist_forest": (key, biome) = (19, .tropicalMoistForest)
+        default: (key, biome) = (5, .temperateGrassland)
         }
-        return polygon(key: key, colorOf: { $0.biomes[keyPath: tone] }, zoomFade: Self.landcoverZoomFade)
+        return polygon(key: key, color: .biome(biome), zoomFade: Self.landcoverZoomFade)
     }
 
     /// The overview's `lake`, the lakes of tile zoom 0, where the basemap
@@ -123,7 +137,7 @@ extension ProtomapsBasemapDefaultMapStyle {
         guard overviewPaintsLand(tileZoom: tileZoom) else {
             return hiddenStyle
         }
-        return polygon(key: Self.waterKey, colorOf: \.water)
+        return polygon(key: Self.waterKey, color: .water)
     }
 
     /// The basemap's `landcover`: the continuous Daylight land cover it
@@ -144,7 +158,6 @@ extension ProtomapsBasemapDefaultMapStyle {
     /// zoom 6.7 to 7.1 (`landcoverZoomFade`), with the camera instead of
     /// popping off with the tile level.
     func landcoverStyle(kind: String?, tileZoom: Int) -> FeatureStyle {
-        let colors = theme.layers
         let fade = Self.landcoverZoomFade
         if overviewPaintsLand(tileZoom: tileZoom) {
             // The biomes paint the land. On the globe (under
@@ -162,49 +175,49 @@ extension ProtomapsBasemapDefaultMapStyle {
             // land use of the same ground in its own block over this one
             // (`landuseStyle`): the land cover leaves with the biomes, the
             // land use does not, so they cannot share a fill.
-            let biomes = colors.biomes
+            let biomes = theme.layers.biomes
             let coverDrawn = tileZoom >= biomes.coverMinimumTileZoom
             // The cover comes in with the camera over the first cover
             // zooms (`coverFadeIn`), and leaves with the biomes.
             let coverFade = coverFadeIn(tileZoom: tileZoom) ?? fade
             switch kind {
             case "forest" where coverDrawn:
-                return polygon(key: 20, colorOf: \.biomes.forestCover, zoomFade: coverFade)
+                return polygon(key: 20, color: .biome(.forestCover), zoomFade: coverFade)
             case "farmland" where coverDrawn:
-                return polygon(key: 21, colorOf: \.biomes.farmlandCover, zoomFade: coverFade)
+                return polygon(key: 21, color: .biome(.farmlandCover), zoomFade: coverFade)
             case "barren" where coverDrawn:
-                return polygon(key: 22, colorOf: \.biomes.barrenCover, zoomFade: coverFade)
+                return polygon(key: 22, color: .biome(.barrenCover), zoomFade: coverFade)
             case "glacier":
-                return polygon(key: 23, colorOf: \.ice, zoomFade: fade)
+                return polygon(key: 23, color: .ice, zoomFade: fade)
             case "urban_area":
-                return polygon(key: 24, colorOf: \.residential, zoomFade: fade)
+                return polygon(key: 24, color: .residential, zoomFade: fade)
             default:
                 return hiddenStyle
             }
         }
-        let amount = Self.vegetationBlendAmount(tileZoom: tileZoom)
+        // The vegetation classes blend toward the shared green of the globe
+        // by the tile's zoom, each step a colour of the palette
+        // (`ProtomapsBasemapColor.vegetationStep`).
+        let step = ProtomapsBasemapColor.vegetationStep(tileZoom: tileZoom)
         switch kind {
         case "barren":
-            return polygon(key: 3, colorOf: \.sand, zoomFade: fade)
+            return polygon(key: 3, color: .sand, zoomFade: fade)
         case "grassland", "scrub", nil:
-            return polygon(key: 4,
-                           colorOf: { self.blend($0.land, toward: $0.grass, amount: amount) },
-                           zoomFade: fade)
+            return polygon(key: 4, color: .vegetation(.grassland, step: step), zoomFade: fade)
         case "farmland":
-            return polygon(key: 5,
-                           colorOf: { self.blend($0.farmland, toward: $0.grass, amount: amount) },
-                           zoomFade: fade)
+            return polygon(key: 5, color: .vegetation(.farmland, step: step), zoomFade: fade)
         case "forest":
-            return polygon(key: 6,
-                           colorOf: { self.blend($0.wood, toward: $0.grass, amount: amount * 0.75) },
-                           zoomFade: fade)
+            return polygon(key: 6, color: .vegetation(.forest, step: step), zoomFade: fade)
         case "glacier":
-            return polygon(key: 8, colorOf: \.ice, zoomFade: fade)
+            // Under the other classes, which never overlap it: the land
+            // cover's classes are one partition of the ground. Key 8 is the
+            // land use's built ground.
+            return polygon(key: 2, color: .ice, zoomFade: fade)
         case "urban_area":
             // Cities are the one thing a region view exists to show: the
             // residential tone, clearly apart from the greens, the same the
             // street map's residential land use wears from z8.
-            return polygon(key: 10, colorOf: \.residential, zoomFade: fade)
+            return polygon(key: 10, color: .residential, zoomFade: fade)
         default:
             return landcoverStyle(kind: nil, tileZoom: tileZoom)
         }
@@ -225,39 +238,12 @@ extension ProtomapsBasemapDefaultMapStyle {
         return .fadeIn(from: from, to: from + span)
     }
 
-    /// How far the vegetation classes blend toward the shared tone at a tile
-    /// zoom: 1 is the full massive-overview merge, 0 the unmixed palette.
-    static func vegetationBlendAmount(tileZoom: Int) -> Float {
-        // The full merge exists for the globe (z0-2), where raster blobs must
-        // disappear into one green mass. It releases fast below that: a half
-        // blend held into the country zooms kept every class the same green
-        // family while leaving the blob edges visible, which read as
-        // camouflage blotches over a plain that is two-thirds cropland. By z5
-        // the ground and the fields are back to their own near-cream tones and
-        // forests are the one green left on them.
-        switch tileZoom {
-        case ...2: return 1.0
-        case 3: return 0.5
-        case 4: return 0.3
-        case 5: return 0.15
-        case 6: return 0.08
-        case 7: return 0.04
-        default: return 0.0
-        }
-    }
-
-    func blend(_ base: SIMD4<Float>,
-               toward target: SIMD4<Float>,
-               amount: Float) -> SIMD4<Float> {
-        base + (target - base) * amount
-    }
-
     /// The basemap's `landuse`: the OSM land use and the natural cover,
     /// one kind per feature, on every tile that ships it. It lies over the
     /// land cover of the coarse tiles that carry both. A kind the style
     /// does not name draws in the muted built tone rather than not at all.
     func landuseStyle(kind: String?, tileZoom: Int) -> FeatureStyle {
-        let colors = theme.layers
+        let trees = theme.layers.trees
         let fade = ImmersiveMapZoomFade.none
         if overviewPaintsLand(tileZoom: tileZoom) {
             // The biomes paint the land, and the land use draws over them
@@ -273,41 +259,41 @@ extension ProtomapsBasemapDefaultMapStyle {
             // through to the street map and the z8 tiles take them over in
             // place, with no cover to appear from nowhere. It comes in with
             // the land cover over the first cover zooms (`coverFadeIn`).
-            let biomes = colors.biomes
+            let biomes = theme.layers.biomes
             guard tileZoom >= biomes.coverMinimumTileZoom else {
-                return kind == "glacier" ? polygon(key: 29, colorOf: \.ice) : hiddenStyle
+                return kind == "glacier" ? polygon(key: 29, color: .ice) : hiddenStyle
             }
             let coverFade = coverFadeIn(tileZoom: tileZoom) ?? .none
             switch kind {
             case "forest", "wood":
-                return polygon(key: 25, colorOf: \.biomes.forestCover, zoomFade: coverFade)
+                return polygon(key: 25, color: .biome(.forestCover), zoomFade: coverFade)
             case "farmland", "orchard", "allotments", "vineyard", "plant_nursery":
-                return polygon(key: 26, colorOf: \.biomes.farmlandCover, zoomFade: coverFade)
+                return polygon(key: 26, color: .biome(.farmlandCover), zoomFade: coverFade)
             case "sand", "beach", "bare_rock", "quarry", "scree", "shingle":
-                return polygon(key: 27, colorOf: \.biomes.barrenCover, zoomFade: coverFade)
+                return polygon(key: 27, color: .biome(.barrenCover), zoomFade: coverFade)
             case "wetland":
-                return polygon(key: 28, colorOf: \.wetland, zoomFade: coverFade)
+                return polygon(key: 28, color: .wetland, zoomFade: coverFade)
             case "glacier":
-                return polygon(key: 29, colorOf: \.ice)
+                return polygon(key: 29, color: .ice)
             default:
                 return hiddenStyle
             }
         }
         switch kind {
         case "residential", "neighbourhood", "farmyard":
-            return polygon(key: 9, colorOf: \.residential, zoomFade: fade)
+            return polygon(key: Self.residentialKey, color: .residential, zoomFade: fade)
         case "protected_area":
             // A protected area blankets whole regions and city centres: a
             // faint green over the land, under the built-up tints and every
             // other fill, so it shows only where nothing else is.
-            return polygon(key: 7, colorOf: { self.blend($0.land, toward: $0.grass, amount: 0.25) }, zoomFade: fade)
+            return polygon(key: 7, color: .protectedArea, zoomFade: fade)
         case "commercial", "industrial", "railway", "military",
              "hospital", "school", "university", "college":
             // Schools and hospitals are the muted built tone, not a green:
             // their grounds are courtyards and car parks, not parks.
-            return polygon(key: 9, colorOf: \.industrial, zoomFade: fade)
+            return polygon(key: Self.industrialKey, color: .industrial, zoomFade: fade)
         case "forest", "wood":
-            return polygon(key: 11, colorOf: \.wood, zoomFade: fade, trees: colors.trees.wood)
+            return polygon(key: 11, color: .wood, zoomFade: fade, trees: trees.wood)
         case "park", "garden", "recreation_ground", "cemetery", "zoo",
              "national_park", "nature_reserve", "scrub", "heath",
              "village_green", "camp_site", "picnic_site":
@@ -316,19 +302,19 @@ extension ProtomapsBasemapDefaultMapStyle {
             // trees of a park, the open grass of the next case none, and
             // keeps the park's trees off itself: a pitch in a park is a
             // pitch.
-            return polygon(key: 12, colorOf: \.grass, zoomFade: fade, trees: colors.trees.park)
+            return polygon(key: 12, color: .grass, zoomFade: fade, trees: trees.park)
         case "grass", "meadow", "golf_course", "pitch", "playground", "dog_park", "grassland":
-            return polygon(key: 12, colorOf: \.grass, zoomFade: fade, excludesTrees: true)
+            return polygon(key: 12, color: .grass, zoomFade: fade, excludesTrees: true)
         case "farmland", "orchard", "allotments", "vineyard", "plant_nursery":
-            return polygon(key: 13, colorOf: \.farmland, zoomFade: fade)
+            return polygon(key: 13, color: .farmland, zoomFade: fade)
         case "wetland":
-            return polygon(key: 14, colorOf: \.wetland, zoomFade: fade)
+            return polygon(key: 14, color: .wetland, zoomFade: fade)
         case "glacier":
-            return polygon(key: 17, colorOf: \.ice, zoomFade: fade)
+            return polygon(key: 17, color: .ice, zoomFade: fade)
         case "sand", "beach", "bare_rock", "quarry", "scree", "shingle":
-            return polygon(key: 18, colorOf: \.sand, zoomFade: fade)
+            return polygon(key: 18, color: .sand, zoomFade: fade)
         case "aerodrome", "airfield", "runway", "taxiway", "apron", "helipad":
-            return polygon(key: 19, colorOf: \.aeroway, zoomFade: fade)
+            return polygon(key: 19, color: .aeroway, zoomFade: fade)
         case "pedestrian", "pier":
             // The basemap ships a bridge's deck (`man_made=bridge`) as a
             // `pedestrian` area, the same kind as a paved square. The deck
@@ -337,15 +323,14 @@ extension ProtomapsBasemapDefaultMapStyle {
             // the roads it carries. A square on land in the land tone reads
             // as the ground it is.
             return .fill(FillStyle(key: Self.bridgeDeckKey,
-                                   color: colors.land,
-                                   drawsAmongGroundLines: true,
-                                   sphereColor: globeColor(\.land)))
+                                   color: color(.land),
+                                   drawsAmongGroundLines: true))
         default:
             // Everything else the basemap ships (retail, construction, a
             // platform, a kindergarten, a stadium, a marina, `other`) is
             // built or managed ground: the muted built tone marks where it
             // is without a colour of its own.
-            return polygon(key: 9, colorOf: \.industrial, zoomFade: fade)
+            return polygon(key: Self.industrialKey, color: .industrial, zoomFade: fade)
         }
     }
 
@@ -383,12 +368,10 @@ extension ProtomapsBasemapDefaultMapStyle {
             width = 1.0
             minimumWidthPoints = 0.5
         }
-        let tone: (ProtomapsBasemapTheme.LayerStyles) -> SIMD4<Float> = { isCulvert ? Self.tunnelTone($0.water) : $0.water }
         return line(key: isCulvert ? 31 : 32,
-                    color: tone(theme.layers),
+                    color: isCulvert ? .waterTunnel : .water,
                     width: width,
-                    minimumWidthPoints: minimumWidthPoints,
-                    sphereColor: globeColor(tone))
+                    minimumWidthPoints: minimumWidthPoints)
     }
 
     /// The `boundaries` layer: every level the tile ships. A national
@@ -422,36 +405,23 @@ extension ProtomapsBasemapDefaultMapStyle {
         // ends, ribbon provisioned to host the width. One key per colour.
         let key: UInt8
         let widthPoints: Float
-        // The softening of the palette's boundary tone, the same over the
-        // plane's palette and the globe's.
-        let towardWhite: Float
-        let alpha: Float
+        // The tone of each level is the palette's, the border's softened
+        // toward white and made translucent by its own amounts, over the
+        // globe and a country apart (`ProtomapsBasemapColor.Boundary`).
+        let tone: ProtomapsBasemapColor.Boundary
         switch level {
         case .country:
             key = 103
             widthPoints = 1.0
-            // A national border is a reference line, not the subject of
-            // the map: it draws through the fills, half transparent, and
-            // over a country or the globe it lightens a little. Still the
-            // strongest line of the family at every zoom, so it stands
-            // apart from the regional borders by colour as well as by
-            // being the one solid line among them.
-            (towardWhite, alpha) = tileZoom <= 6 ? (0.15, 0.55) : (0, 0.65)
+            tone = tileZoom <= 6 ? .countryOverview : .country
         case .region:
             key = 100
             widthPoints = 1.1
-            // Regional borders are a step lighter and more transparent
-            // than the national ones at every zoom, and over a country or
-            // the globe, where the lines are the one cold hue in the frame
-            // and a full purple reads as scribble, they lighten further.
-            (towardWhite, alpha) = tileZoom <= 6 ? (0.45, 0.45) : (0.2, 0.6)
+            tone = tileZoom <= 6 ? .regionOverview : .region
         case .local:
             key = 98
             widthPoints = 0.7
-            (towardWhite, alpha) = (0.45, 0.55)
-        }
-        let tone: (ProtomapsBasemapTheme.LayerStyles) -> SIMD4<Float> = {
-            Self.softenedBoundaryColor($0.boundary, towardWhite: towardWhite, alpha: alpha)
+            tone = .local
         }
         // Borders are drawn as lines only: the point-locked mode fills no
         // areas, so a boundary that arrives as a polygon is never a blob.
@@ -469,16 +439,10 @@ extension ProtomapsBasemapDefaultMapStyle {
         }
         return FeatureStyle.pointLockedLine(
             key: disputed ? key - 1 : key,
-            color: tone(theme.layers),
+            color: color(.boundary(tone)),
             widthPoints: widthPoints,
             dashLengthPoints: dashLengthPoints,
-            dashGapPoints: dashGapPoints,
-            sphereColor: globeColor(tone)
+            dashGapPoints: dashGapPoints
         )
-    }
-
-    static func softenedBoundaryColor(_ color: SIMD4<Float>, towardWhite amount: Float, alpha: Float) -> SIMD4<Float> {
-        let softened = color + (SIMD4<Float>(1, 1, 1, color.w) - color) * amount
-        return SIMD4<Float>(softened.x, softened.y, softened.z, color.w * alpha)
     }
 }

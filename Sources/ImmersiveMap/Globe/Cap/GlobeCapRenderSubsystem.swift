@@ -33,6 +33,7 @@ final class GlobeCapRenderSubsystem: RenderSubsystem {
                               globeFrame: GlobeFrameConstantsUniform.make(globe: frameContext.globeRenderUniform,
                                                                           cameraMatrix: frameContext.cameraUniform.matrix),
                               globe: frameContext.globeRenderUniform,
+                              palette: GlobeCapRenderer.makePalette(baseColors: frameContext.services.baseColors),
                               globeLight: GlobeLightUniform.resolve(frameContext: frameContext))
         encoder.setDepthStencilState(depthDisabledState)
     }

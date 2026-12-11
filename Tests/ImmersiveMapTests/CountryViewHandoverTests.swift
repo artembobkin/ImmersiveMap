@@ -21,26 +21,33 @@ final class CountryViewHandoverTests: XCTestCase {
         let road = style.overviewRoadStyle(.init(fillKey: 60, priority: 1),
                                            roadClass: .motorway,
                                            name: "",
-                                           color: SIMD4<Float>(0.5, 0.5, 0.5, 1),
                                            tileZoom: 7,
                                            tunnel: false)
         let pass = try XCTUnwrap(road.lineStyle?.pass ?? road.roadStyle?.fill)
-        XCTAssertEqual(pass.sphereLookUntilZoom, switchZoom)
-        XCTAssertNotNil(pass.sphereColor, "the road wears the globe's highway yellow up to the switch")
-        XCTAssertLessThan(pass.sphereAlpha, 1, "and its veil, which stays translucent until it switches")
+        let color = style.palette[pass.color]
+        XCTAssertEqual(color.globeLookUntilZoom, switchZoom)
+        XCTAssertNotNil(color.globeColor, "the road wears the globe's highway yellow up to the switch")
+        XCTAssertLessThan(color.globeAlpha, 1, "and its veil, which stays translucent until it switches")
     }
 
-    /// The switch zoom rides to the GPU, and a stroke without one has none.
-    func testTheLineStyleCarriesTheSwitchZoom() {
-        let geometry = LineGeometryStyle(lineWidth: 4, lineCapRound: true, lineJoinRound: true)
-        let switching = LinePass(key: 1, color: SIMD4<Float>(0.5, 0.5, 0.5, 1),
-                                 sphereAlpha: 0.6,
-                                 sphereColor: SIMD3<Float>(1, 0.8, 0.3),
-                                 sphereLookUntilZoom: 7,
-                                 lineGeometry: geometry)
-        XCTAssertEqual(TileUnificationStage.makeTileLineStyle(from: switching).sphereLookUntilZoom, 7)
+    /// A colour that switches its look at a zoom wears the globe's look
+    /// below it and its own from it, on either surface and with no blend.
+    func testThePaletteSwitchesTheLookAtTheZoom() {
+        let color = ImmersiveMapPaletteColor(SIMD4<Float>(0.5, 0.5, 0.5, 1),
+                                             globeColor: SIMD3<Float>(1, 0.8, 0.3),
+                                             globeAlpha: 0.6,
+                                             globeLookUntilZoom: 7)
+        for handover: Float in [0, 0.5, 1] {
+            let below = color.resolved(handover: handover, cameraZoom: 6.9)
+            XCTAssertEqual(below, SIMD4<Float>(1, 0.8, 0.3, 0.6))
+            let above = color.resolved(handover: handover, cameraZoom: 7)
+            XCTAssertEqual(above, SIMD4<Float>(0.5, 0.5, 0.5, 1))
+        }
 
-        let plain = LinePass(key: 2, color: SIMD4<Float>(0.5, 0.5, 0.5, 1), lineGeometry: geometry)
-        XCTAssertEqual(TileUnificationStage.makeTileLineStyle(from: plain).sphereLookUntilZoom, 0)
+        let plain = ImmersiveMapPaletteColor(SIMD4<Float>(0.5, 0.5, 0.5, 1),
+                                             globeColor: SIMD3<Float>(1, 0.8, 0.3),
+                                             globeAlpha: 0.6)
+        XCTAssertEqual(plain.resolved(handover: 0, cameraZoom: 12), SIMD4<Float>(1, 0.8, 0.3, 0.6))
+        XCTAssertEqual(plain.resolved(handover: 1, cameraZoom: 2), SIMD4<Float>(0.5, 0.5, 0.5, 1))
     }
 }

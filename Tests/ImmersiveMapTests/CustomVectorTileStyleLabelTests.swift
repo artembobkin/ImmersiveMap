@@ -130,10 +130,11 @@ private struct CustomLabelTestStyle: ImmersiveMapVectorTileStyle {
 
     let cacheFingerprint: UInt32 = 1
     let styleID = "custom"
+    let palette = ImmersiveMapPalette.test
 
     func makeStyle(for feature: ImmersiveMapFeatureStyleContext) -> FeatureStyle {
-        let text = LabelTextStyle(fillColor: SIMD3<Float>(0.1, 0.1, 0.1),
-                                  strokeColor: SIMD3<Float>(1, 1, 1),
+        let text = LabelTextStyle(fillColor: .testColor,
+                                  strokeColor: .testColor,
                                   haloEm: 0.15,
                                   sizePoints: 12,
                                   weight: .thin)

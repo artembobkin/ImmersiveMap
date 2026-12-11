@@ -12,7 +12,7 @@ import XCTest
 /// position as well as by name.
 final class TileLineStyleDashUnitsContractTests: XCTestCase {
     func testSwiftAndMetalStructsAgreeOnTheFlagSlot() throws {
-        XCTAssertEqual(MemoryLayout<TileLineStyle>.stride, 68)
+        XCTAssertEqual(MemoryLayout<TileLineStyle>.stride, 48)
         XCTAssertEqual(MemoryLayout<TileLineStyle>.offset(of: \.dashInTileUnits), 20,
                        "The flag is the sixth float, the slot that was reserved0")
 
@@ -39,17 +39,11 @@ final class TileLineStyleDashUnitsContractTests: XCTestCase {
         // The zoom ramp follows, four floats in the mirror's order.
         XCTAssertEqual(MemoryLayout<TileLineStyle>.offset(of: \.rampStartWidthPoints), 32)
         XCTAssertEqual(MemoryLayout<TileLineStyle>.offset(of: \.rampStartAlpha), 44)
-        // The sphere's veil and colour follow: the thirteenth float and
-        // three packed floats, no padding on either side. The zoom the look
-        // switches at closes the struct.
-        XCTAssertEqual(MemoryLayout<TileLineStyle>.offset(of: \.sphereAlpha), 48)
-        XCTAssertEqual(MemoryLayout<TileLineStyle>.offset(of: \.sphereColorRed), 52)
-        XCTAssertEqual(MemoryLayout<TileLineStyle>.offset(of: \.sphereColorBlue), 60)
-        XCTAssertEqual(MemoryLayout<TileLineStyle>.offset(of: \.sphereLookUntilZoom), 64)
+        // The ramp closes the struct: the globe's look of a stroke is the
+        // palette's (`ImmersiveMapPaletteColor`), not the line style's.
         var cursor = worldLock.upperBound
         for field in ["float rampStartWidthPoints;", "float rampStartZoom;", "float rampEndZoom;",
-                      "float rampStartAlpha;", "float sphereAlpha;", "packed_float3 sphereColor;",
-                      "float sphereLookUntilZoom;"] {
+                      "float rampStartAlpha;"] {
             let range = try XCTUnwrap(body.range(of: field, range: cursor ..< body.endIndex), field)
             cursor = range.upperBound
         }
@@ -75,14 +69,14 @@ final class TileLineStyleDashUnitsContractTests: XCTestCase {
 
     func testParserBakesTheFlagIntoTheGPUStyle() {
         let flagged = LinePass(key: 1,
-                               color: SIMD4<Float>(1, 1, 1, 1),
+                               color: .testColor,
                                lineWidthPoints: 1,
                                dashLengthPoints: 40,
                                dashGapPoints: 80,
                                dashInTileUnits: true,
                                lineGeometry: LineGeometryStyle(lineWidth: 8))
         let plain = LinePass(key: 2,
-                             color: SIMD4<Float>(1, 1, 1, 1),
+                             color: .testColor,
                              lineWidthPoints: 1,
                              dashLengthPoints: 7,
                              dashGapPoints: 3.5,

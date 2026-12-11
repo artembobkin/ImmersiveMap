@@ -70,7 +70,7 @@ final class ExtrudedArenaBuildTests: XCTestCase {
                                                styleIndex: 0)
             ],
             indices: [0, 1, 2],
-            styles: [TilePolygonStyle(color: SIMD4<Float>(0.8, 0.8, 0.8, 1))]
+            styles: [TilePolygonStyle(paletteIndex: 2, flags: TilePolygonStyle.opaqueFlag)]
         )
         return PreparedTileCPU(tile: tile,
                                ground: base.ground,

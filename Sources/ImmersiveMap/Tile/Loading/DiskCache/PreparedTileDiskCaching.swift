@@ -1063,7 +1063,16 @@ final class PreparedTileDiskCaching {
     // (`Entry.glyphFaces`): the atlas places the glyphs when the tile is
     // uploaded (`GlyphAtlasPlacement`). A v167 tile's vertices hold places
     // in the baked atlases.
-    static let preparedFormatVersion: UInt32 = 168
+    // 169: a style table's entry names a colour of the frame's palette and
+    // carries its flags (`TilePolygonStyle.paletteIndex`, `flags`), 8 bytes
+    // in place of the colour's 16, and a line style carries no globe look
+    // (`TileLineStyle`, 48 bytes in place of 68): the frame resolves the
+    // colours (`TilePaletteRenderSubsystem`). A v168 tile holds the colours.
+    // 170: a label's text style and a route sign's plate name colours of
+    // the palette (`LabelTextStyle.fillColor`, `RouteShieldRunStyle`), and
+    // a text style carries no globe colours: the frame resolves them
+    // (`TilePaletteFrame.colors`). A v169 tile holds the colours.
+    static let preparedFormatVersion: UInt32 = 170
 
     private let cacheDirectory: URL
     private let cacheIdentity: PreparedTileCacheIdentity

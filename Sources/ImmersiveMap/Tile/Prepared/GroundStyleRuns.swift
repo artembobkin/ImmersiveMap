@@ -33,8 +33,8 @@ struct GroundStyleRun: Equatable, Sendable {
     /// through the line-field pipeline. Bit 2: the run is a fill of a
     /// flattened ground (`GroundFlattening`): it overlaps no other fill
     /// and draws at one depth with them, opaque, in one pass. Bit 3: the
-    /// run is ribbons whose style keeps less than its whole alpha on the
-    /// sphere (`TileLineStyle.sphereAlpha`), so the sphere drawer paints
+    /// run is ribbons whose colour keeps less than its whole alpha on the
+    /// sphere (`ImmersiveMapPaletteColor.globeAlpha`), so the sphere drawer paints
     /// the tile's ribbons in the two phases that blend a stroke once; a
     /// tile without such a run draws its ribbons in one pass, as before.
     var flags: UInt32
@@ -142,14 +142,12 @@ enum GroundStyleRunScanner {
         var flags: UInt32 = classFlags
         if styleIndex < ground.styles.count {
             let style = ground.styles[styleIndex]
-            if style.color.w >= 1.0 {
+            if style.isOpaque {
                 flags |= GroundStyleRun.alphaOpaqueFlag
             }
-        }
-        if classFlags & GroundStyleRun.linesClassFlag != 0,
-           styleIndex < ground.lineStyles.count,
-           ground.lineStyles[styleIndex].sphereAlpha < 1.0 {
-            flags |= GroundStyleRun.sphereVeiledFlag
+            if classFlags & GroundStyleRun.linesClassFlag != 0, style.isGlobeVeiled {
+                flags |= GroundStyleRun.sphereVeiledFlag
+            }
         }
         let zoomFade = styleIndex < ground.styleZoomFades.count
             ? ground.styleZoomFades[styleIndex] : ImmersiveMapZoomFade.none.shaderPair

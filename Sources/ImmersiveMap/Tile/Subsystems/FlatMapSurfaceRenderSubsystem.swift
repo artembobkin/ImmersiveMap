@@ -88,6 +88,8 @@ final class FlatMapSurfaceRenderSubsystem: RenderSubsystem {
         // the placement prepass has settled which source a pixel shows
         // (`TileSourceStencilPriority`).
         GroundFogUniform.bind(GroundFogUniform.resolve(frameContext: frameContext), encoder: encoder)
+        // The colours of the frame, every style's (`TilePaletteFrame`).
+        frameContext.state[TilePaletteFrame.self].bind(encoder: encoder)
         FlatMapSurfaceDrawer.draw(renderEncoder: encoder,
                                   cameraUniform: frameContext.cameraUniform,
                                   cpuCameraMatrix: frameContext.cameraMatrices.projectionView,

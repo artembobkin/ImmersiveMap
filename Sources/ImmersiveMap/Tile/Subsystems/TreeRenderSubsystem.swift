@@ -26,8 +26,6 @@ final class TreeRenderSubsystem: RenderSubsystem {
 
     private let modelStore: TreeModelStore
     private let pipeline: TreePipeline
-    /// The colours the model is drawn in (`ImmersiveMapTreePalette`).
-    private let palette: ImmersiveMapTreePalette
     /// World-pass trees: scene depth plus the tile-priority stencil test,
     /// raising the surface mask bit where a tree stands, as a building.
     private let stencilTestState: MTLDepthStencilState
@@ -43,7 +41,6 @@ final class TreeRenderSubsystem: RenderSubsystem {
 
     init(modelStore: TreeModelStore,
          pipeline: TreePipeline,
-         palette: ImmersiveMapTreePalette,
          stencilTestState: MTLDepthStencilState,
          groundDepthState: MTLDepthStencilState,
          depthDisabledState: MTLDepthStencilState,
@@ -51,7 +48,6 @@ final class TreeRenderSubsystem: RenderSubsystem {
          riseSeconds: TimeInterval) {
         self.modelStore = modelStore
         self.pipeline = pipeline
-        self.palette = palette
         self.stencilTestState = stencilTestState
         self.groundDepthState = groundDepthState
         self.depthDisabledState = depthDisabledState
@@ -109,6 +105,9 @@ final class TreeRenderSubsystem: RenderSubsystem {
             return
         }
         let lightDirection = frameContext.services.settings.scene.light.direction
+        // The colours the model is drawn in (`ImmersiveMapTreePalette`), the
+        // settings' style's, read every frame.
+        let palette = frameContext.services.settings.mapStyle.frameLook.treePalette
         switch layer {
         case .buildingExtrusion:
             GroundFogUniform.bind(GroundFogUniform.resolveForBuildings(frameContext: frameContext), encoder: encoder)

@@ -20,7 +20,7 @@ import simd
 /// Nothing in them is public: the members are
 /// internal only so that the extensions can share them across files.
 public struct ProtomapsBasemapDefaultMapStyle: ImmersiveMapVectorTileStyle {
-    static let implementationRevision: UInt32 = 27
+    static let implementationRevision: UInt32 = 28
     /// The style draws what the tile carries and adds no zoom gate of its
     /// own: the basemap already thins every layer per tile level, so a
     /// feature in a tile is a feature on the map. A road shows from the
@@ -39,7 +39,7 @@ public struct ProtomapsBasemapDefaultMapStyle: ImmersiveMapVectorTileStyle {
     static let landcoverZoomFade = ImmersiveMapZoomFade.fadeOut(from: 6.7, to: 7.1)
     /// The camera zoom the roads switch from the globe's look, the highway
     /// yellow under its veil, to their own colour and alpha, at once
-    /// (`LinePass.sphereLookUntilZoom`): where the globe has finished its
+    /// (`ImmersiveMapPaletteColor.globeLookUntilZoom`): where the globe has finished its
     /// unroll and the land cover is fading out (`landcoverZoomFade`).
     static let roadLookSwitchZoom: Float = 7.0
     let theme: ProtomapsBasemapTheme
@@ -72,7 +72,8 @@ public struct ProtomapsBasemapDefaultMapStyle: ImmersiveMapVectorTileStyle {
         self.theme = theme
     }
 
-    /// The palette's fingerprint and the rules' revision: a change to either
+    /// The theme's fingerprint, its colours left out (they are the
+    /// palette's, `palette`), and the rules' revision: a change to either
     /// re-prepares every tile.
     public var cacheFingerprint: UInt32 {
         theme.cacheFingerprint &+ Self.implementationRevision
@@ -89,7 +90,7 @@ public struct ProtomapsBasemapDefaultMapStyle: ImmersiveMapVectorTileStyle {
     /// quad only guards a tile with no earth feature (open ocean, where it
     /// lies under the water fill) and the holes an ocean's islands cut.
     public func backgroundStyle(tileZoom: Int) -> FeatureStyle {
-        polygon(key: 1, colorOf: \.land)
+        polygon(key: Self.landKey, color: .land)
     }
 
     /// The basemap ships the ocean names as points of `water` from z0, so
@@ -136,7 +137,7 @@ public struct ProtomapsBasemapDefaultMapStyle: ImmersiveMapVectorTileStyle {
 
         switch layer {
         case "earth":
-            return polygon(key: 2, colorOf: \.land)
+            return polygon(key: Self.landKey, color: .land)
         case "landcover":
             return landcoverStyle(kind: kind, tileZoom: z)
         case "landuse":
@@ -155,7 +156,7 @@ public struct ProtomapsBasemapDefaultMapStyle: ImmersiveMapVectorTileStyle {
                 return waterwayStyle(kind: kind, kindDetail: kindDetail, props: props)
             case .polygon, .unknown:
                 // No tree stands in a pond or a river.
-                return polygon(key: Self.waterKey, colorOf: \.water, excludesTrees: true)
+                return polygon(key: Self.waterKey, color: .water, excludesTrees: true)
             }
         case "buildings":
             if data.geometry == .point {
@@ -190,51 +191,29 @@ public struct ProtomapsBasemapDefaultMapStyle: ImmersiveMapVectorTileStyle {
         .hidden
     }
 
+    /// A fill in a colour of the palette (`ProtomapsBasemapColor`), which
+    /// holds its look on the plane and on the globe. `trees` are the trees
+    /// the fill grows on the plane (`TreeFillStyle`), `excludesTrees` keeps
+    /// every tree off it (`FillStyle.excludesTrees`).
     func polygon(key: UInt8,
-                 color: SIMD4<Float>,
+                 color: ProtomapsBasemapColor,
                  zoomFade: ImmersiveMapZoomFade = .none,
-                 sphereColor: SIMD3<Float>? = nil,
                  trees: TreeFillStyle? = nil,
                  excludesTrees: Bool = false) -> FeatureStyle {
-        .fill(FillStyle(key: key, color: color, zoomFade: zoomFade, sphereColor: sphereColor,
+        .fill(FillStyle(key: key, color: color.id, zoomFade: zoomFade,
                         trees: trees, excludesTrees: excludesTrees))
     }
 
-    /// A fill whose colour is one pick from the palette: the plane's from
-    /// `layers`, the globe's from `globeLayers` where the theme has one,
-    /// so one rule colours both surfaces. `trees` are the trees the fill
-    /// grows on the plane (`TreeFillStyle`), `excludesTrees` keeps every
-    /// tree off it (`FillStyle.excludesTrees`).
-    func polygon(key: UInt8,
-                 colorOf pick: (ProtomapsBasemapTheme.LayerStyles) -> SIMD4<Float>,
-                 zoomFade: ImmersiveMapZoomFade = .none,
-                 trees: TreeFillStyle? = nil,
-                 excludesTrees: Bool = false) -> FeatureStyle {
-        polygon(key: key, color: pick(theme.layers), zoomFade: zoomFade, sphereColor: globeColor(pick),
-                trees: trees, excludesTrees: excludesTrees)
-    }
-
-    /// The colour a pick from the palette wears on the globe, nil where the
-    /// theme has no globe palette (the pick's own colour then).
-    func globeColor(_ pick: (ProtomapsBasemapTheme.LayerStyles) -> SIMD4<Float>) -> SIMD3<Float>? {
-        theme.globeLayers.map { globe in
-            let color = pick(globe)
-            return SIMD3<Float>(color.x, color.y, color.z)
-        }
-    }
-
     func line(key: UInt8,
-              color: SIMD4<Float>,
+              color: ProtomapsBasemapColor,
               width: Double,
               dashLength: Double = 0,
               dashGap: Double = 0,
-              minimumWidthPoints: Float = 0,
-              sphereColor: SIMD3<Float>? = nil) -> FeatureStyle {
+              minimumWidthPoints: Float = 0) -> FeatureStyle {
         .line(LineStyle(pass: LinePass(
             key: key,
-            color: color,
+            color: color.id,
             minimumWidthPoints: minimumWidthPoints,
-            sphereColor: sphereColor,
             lineGeometry: LineGeometryStyle(lineWidth: width,
                                             lineCapRound: true,
                                             lineJoinRound: true,

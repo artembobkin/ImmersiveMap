@@ -117,6 +117,7 @@ final class RoadLabelDrawSubsystem: RenderSubsystem, RenderPassAvailabilityProvi
                                            roadDrawLabels: roadLabelState.drawLabels,
                                            sceneDepth: sceneDepth ?? fallbackDepthTexture,
                                            sceneDepthUniforms: sceneDepthUniforms,
+                                           palette: frameContext.state[TilePaletteFrame.self],
                                            labelOpacity: frameContext.services.labelOpacity)
         encoder.setDepthStencilState(depthDisabledState)
     }

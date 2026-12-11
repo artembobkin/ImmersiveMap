@@ -46,7 +46,7 @@ public extension ProtomapsBasemapTheme {
         /// band sunk (`sunkPlate`), the edge a step further so it does not
         /// ring the plate, and a light number dimmed to a grey, a dark one
         /// as it is.
-        func sunkSign(_ sign: RouteShieldAppearance) -> RouteShieldAppearance {
+        func sunkSign(_ sign: RouteShieldLook) -> RouteShieldLook {
             func number(_ color: SIMD3<Float>) -> SIMD3<Float> {
                 (color.x + color.y + color.z) > 1.5 ? color * 0.74 : color
             }

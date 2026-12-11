@@ -27,7 +27,8 @@ final class TileSourceStyleSeparationTests: XCTestCase {
 
         XCTAssertEqual(settings.tiles.network.tileArchiveURL,
                        URL(string: "https://example.com/api/v1/map/planet.pmtiles"))
-        XCTAssertEqual(settings.mapStyle.configurationFingerprint, mapStyle.configurationFingerprint)
+        XCTAssertEqual(settings.mapStyle.configurationFingerprint,
+                       AnyImmersiveMapMapStyle(mapStyle).configurationFingerprint)
 
         let runtime = MapStyleRuntime(settings: settings)
         XCTAssertEqual(runtime.style.cacheFingerprint, 77)

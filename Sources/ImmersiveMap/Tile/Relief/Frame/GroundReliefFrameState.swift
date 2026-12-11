@@ -48,11 +48,11 @@ final class GroundReliefFrameState {
     let cameraClearanceMetres: Float
 
     /// How the slopes are shaded (`ImmersiveMapHillshade`, the style's).
-    private let hillshadeStyle: ImmersiveMapHillshade
+    private var hillshadeStyle: ImmersiveMapHillshade
     /// How the ground is darkened where the terrain hides the sky
     /// (`ImmersiveMapTerrainOcclusion`): the style's, or the debug panel's
     /// over it (`setOcclusion`).
-    private let occlusionStyle: ImmersiveMapTerrainOcclusion
+    private var occlusionStyle: ImmersiveMapTerrainOcclusion
     private var occlusion: ImmersiveMapTerrainOcclusion
     /// Whether the frame draws the occlusion alone, in grey, in place of
     /// the map (the debug panel's view of it).
@@ -276,6 +276,14 @@ final class GroundReliefFrameState {
     /// zoom (`setFrame`) and rise (`setWorldScale`). `fade` replaces the
     /// style's fade and `amounts` its amounts (the debug panel's), nil
     /// keeps the style's.
+    /// The style's hillshade and occlusion this frame (`RenderFrameEngine`,
+    /// once a frame, before `setLight` and `setOcclusion`), the settings'
+    /// style's, so a style changed on an open map takes effect at once.
+    func setStyle(hillshade: ImmersiveMapHillshade, occlusion: ImmersiveMapTerrainOcclusion) {
+        hillshadeStyle = hillshade
+        occlusionStyle = occlusion
+    }
+
     func setLight(direction: SIMD3<Float>,
                   cameraEye: SIMD3<Float>,
                   fade: GroundReliefHillshade.Fade? = nil,

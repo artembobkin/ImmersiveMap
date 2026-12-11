@@ -75,12 +75,33 @@ final class TileSourceAndStyleSettingsTests: XCTestCase {
         XCTAssertEqual(revision(hosted.tileArchive(URL(string: "https://tiles.example.com/planet.pmtiles")!)), archive.finalize())
     }
 
-    func testMapStyleChangeRebuildsPreparedData() {
+    /// A recolour is the palette's: the open map draws the new colours
+    /// from the tiles it has, the renderer and the prepared tiles stay.
+    func testMapStyleRecolourAppliesLive() {
         let oldSettings = ImmersiveMapSettings.default
             .mapStyle(ProtomapsBasemapMapStyle(theme: .default))
         let newSettings = ImmersiveMapSettings.default
             .mapStyle(ProtomapsBasemapMapStyle(theme: .default.layers { layers in
                 layers.water = SIMD4<Float>(0.12, 0.34, 0.56, 1.0)
+                layers.land = SIMD4<Float>(0.9, 0.9, 0.8, 1.0)
+            }))
+        XCTAssertNotEqual(oldSettings.mapStyle, newSettings.mapStyle)
+
+        let plan = ImmersiveMapSettingsApplicationPlanner.makePlan(from: oldSettings, to: newSettings)
+
+        XCTAssertEqual(plan.changedDomains, [.style])
+        XCTAssertEqual(plan.actions, [.liveApply])
+        XCTAssertFalse(plan.requiresRendererRecreation)
+    }
+
+    /// A colour that turns translucent changes how the tiles are drawn
+    /// (the passes are chosen by it), so the tiles are prepared again.
+    func testMapStyleColourTurningTranslucentRebuildsPreparedData() {
+        let oldSettings = ImmersiveMapSettings.default
+            .mapStyle(ProtomapsBasemapMapStyle(theme: .default))
+        let newSettings = ImmersiveMapSettings.default
+            .mapStyle(ProtomapsBasemapMapStyle(theme: .default.layers { layers in
+                layers.water = SIMD4<Float>(0.12, 0.34, 0.56, 0.5)
             }))
 
         let plan = ImmersiveMapSettingsApplicationPlanner.makePlan(from: oldSettings, to: newSettings)
@@ -88,6 +109,27 @@ final class TileSourceAndStyleSettingsTests: XCTestCase {
         XCTAssertEqual(plan.changedDomains, [.style])
         XCTAssertEqual(plan.actions, [.invalidateCaches, .rebuildPreparedData, .rebuildGPUResources, .recreateRenderer])
         XCTAssertTrue(plan.requiresRendererRecreation)
+    }
+
+    /// The labels' colours are the palette's too: a recolour of a name
+    /// applies live, and only its size or weight prepares the tiles again.
+    func testMapStyleLabelColourAppliesLiveAndItsSizeRebuilds() {
+        let oldSettings = ImmersiveMapSettings.default
+            .mapStyle(ProtomapsBasemapMapStyle(theme: .default))
+        let recoloured = ImmersiveMapSettings.default
+            .mapStyle(ProtomapsBasemapMapStyle(theme: .default.labels { labels in
+                labels.city.fillColor = SIMD3<Float>(1, 0, 0)
+            }))
+        let resized = ImmersiveMapSettings.default
+            .mapStyle(ProtomapsBasemapMapStyle(theme: .default.labels { labels in
+                labels.city.sizePoints += 2
+            }))
+
+        XCTAssertEqual(ImmersiveMapSettingsApplicationPlanner.makePlan(from: oldSettings, to: recoloured).actions,
+                       [.liveApply])
+        let resizedPlan = ImmersiveMapSettingsApplicationPlanner.makePlan(from: oldSettings, to: resized)
+        XCTAssertTrue(resizedPlan.requiresRendererRecreation)
+        XCTAssertTrue(resizedPlan.actions.contains(.rebuildPreparedData))
     }
 
     /// The overview is laid into the tiles by the load pipeline, built with

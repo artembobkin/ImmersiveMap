@@ -255,8 +255,8 @@ final class TileLabelDecisionsTests: XCTestCase {
 
     func testTextLabelCanUseDecisionRuntimeKey() {
         let style = LabelTextStyle(key: 31,
-                                   fillColor: SIMD3<Float>(0.1, 0.2, 0.3),
-                                   strokeColor: SIMD3<Float>(1, 1, 1),
+                                   fillColor: .testColor,
+                                   strokeColor: .testColor,
                                    haloEm: 0.15,
                                    sizePoints: 24,
                                    weight: .bold)

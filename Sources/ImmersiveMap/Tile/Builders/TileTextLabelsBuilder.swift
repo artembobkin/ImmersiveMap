@@ -267,8 +267,8 @@ final class TileTextLabelsBuilder {
     private struct LabelRunStyleIdentity: Hashable {
         let key: Int
         let weight: LabelFontWeight
-        let fillColor: SIMD3<Float>
-        let strokeColor: SIMD3<Float>
+        let fillColor: ImmersiveMapColorID
+        let strokeColor: ImmersiveMapColorID
         /// Halo width in device pixels is resolved at draw time from `haloEm`
         /// and the em size, so two labels that share an em ratio but not a size
         /// no longer share a run.
@@ -295,13 +295,8 @@ final class TileTextLabelsBuilder {
             if lhs.haloWidthPoints != rhs.haloWidthPoints { return lhs.haloWidthPoints < rhs.haloWidthPoints }
             if lhs.emboldenPoints != rhs.emboldenPoints { return lhs.emboldenPoints < rhs.emboldenPoints }
             if lhs.opacity != rhs.opacity { return lhs.opacity < rhs.opacity }
-            for index in 0..<3 where lhs.fillColor[index] != rhs.fillColor[index] {
-                return lhs.fillColor[index] < rhs.fillColor[index]
-            }
-            for index in 0..<3 where lhs.strokeColor[index] != rhs.strokeColor[index] {
-                return lhs.strokeColor[index] < rhs.strokeColor[index]
-            }
-            return false
+            if lhs.fillColor != rhs.fillColor { return lhs.fillColor.index < rhs.fillColor.index }
+            return lhs.strokeColor.index < rhs.strokeColor.index
         }
     }
 

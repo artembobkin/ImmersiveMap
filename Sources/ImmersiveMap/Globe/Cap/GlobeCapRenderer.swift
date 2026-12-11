@@ -25,12 +25,11 @@ final class GlobeCapRenderer {
     private let pipeline: GlobeCapPipeline
     private let northCapBuffers: MapSurfaceGridBuffers
     private let southCapBuffers: MapSurfaceGridBuffers
-    private let palette: GlobeCapPalette
 
     /// The style-independent half of the renderer: the pipeline and the polar
     /// cap grids are pure functions of the device, so one set serves every map
-    /// view in the process. Only the palette bakes style colors and stays per
-    /// instance.
+    /// view in the process. The colours are the frame's
+    /// (`FrameContextServices.baseColors`).
     struct SharedResources {
         let pipeline: GlobeCapPipeline
         let northCapBuffers: MapSurfaceGridBuffers
@@ -68,17 +67,16 @@ final class GlobeCapRenderer {
     }
 
     init(sharedResources: SharedResources,
-         maxLatitude: Double,
-         baseColors: ImmersiveMapBaseColors) {
+         maxLatitude: Double) {
         pipeline = sharedResources.pipeline
         northCapBuffers = sharedResources.northCapBuffers
         southCapBuffers = sharedResources.southCapBuffers
-        palette = Self.makePalette(baseColors: baseColors)
     }
 
     func draw(renderEncoder: MTLRenderCommandEncoder,
               globeFrame: GlobeFrameConstantsUniform,
               globe: GlobeUniform,
+              palette: GlobeCapPalette,
               globeLight: GlobeLightUniform = .disabled) {
         pipeline.selectPipeline(renderEncoder: renderEncoder)
         // The sun on the globe: the caps are planet and shade with the tiles.
@@ -99,8 +97,8 @@ final class GlobeCapRenderer {
 
         for pole in GlobeCapPole.allCases {
             switch pole {
-            case .north: drawNorthCap(renderEncoder: renderEncoder)
-            case .south: drawSouthCap(renderEncoder: renderEncoder)
+            case .north: drawNorthCap(renderEncoder: renderEncoder, params: palette.north)
+            case .south: drawSouthCap(renderEncoder: renderEncoder, params: palette.south)
             }
         }
         // The world pass shares one encoder; restore the defaults the later
@@ -121,8 +119,8 @@ final class GlobeCapRenderer {
         SIMD4<Float>(color.x, color.y, color.z, 1)
     }
 
-    private func drawNorthCap(renderEncoder: MTLRenderCommandEncoder) {
-        var capParams = palette.north
+    private func drawNorthCap(renderEncoder: MTLRenderCommandEncoder, params: GlobeCapParams) {
+        var capParams = params
         renderEncoder.setFragmentBytes(&capParams, length: MemoryLayout<GlobeCapParams>.stride, index: 0)
         renderEncoder.setVertexBuffer(northCapBuffers.verticesBuffer, offset: 0, index: 0)
         renderEncoder.drawIndexedPrimitives(type: .triangle,
@@ -132,8 +130,8 @@ final class GlobeCapRenderer {
                                             indexBufferOffset: 0)
     }
 
-    private func drawSouthCap(renderEncoder: MTLRenderCommandEncoder) {
-        var capParams = palette.south
+    private func drawSouthCap(renderEncoder: MTLRenderCommandEncoder, params: GlobeCapParams) {
+        var capParams = params
         renderEncoder.setFragmentBytes(&capParams, length: MemoryLayout<GlobeCapParams>.stride, index: 0)
         renderEncoder.setVertexBuffer(southCapBuffers.verticesBuffer, offset: 0, index: 0)
         renderEncoder.drawIndexedPrimitives(type: .triangle,

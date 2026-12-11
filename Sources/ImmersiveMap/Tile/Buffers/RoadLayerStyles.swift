@@ -77,7 +77,7 @@ struct RoadLayerStyles {
                                            as: SIMD2<Float>.self)
             let line = lines.loadUnaligned(fromByteOffset: index * MemoryLayout<TileLineStyle>.stride,
                                            as: TileLineStyle.self)
-            return Style(isAlphaOpaque: color.color.w >= 1,
+            return Style(isAlphaOpaque: color.isOpaque,
                          zoomFade: fade,
                          rampStartAlpha: line.rampStartAlpha,
                          rampStartZoom: line.rampStartZoom,

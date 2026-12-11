@@ -8,8 +8,8 @@ import XCTest
 /// The `FeatureStyle` factories are the drawing modes a custom style states
 /// with one call; each must set every knob the mode consists of.
 final class FeatureStyleFactoryTests: XCTestCase {
-    private let textStyle = LabelTextStyle(fillColor: SIMD3<Float>(0.2, 0.2, 0.18),
-                                           strokeColor: SIMD3<Float>(1.0, 0.98, 0.92),
+    private let textStyle = LabelTextStyle(fillColor: .testColor,
+                                           strokeColor: .testColor,
                                            haloEm: 0.15,
                                            sizePoints: 14,
                                            weight: .bold)
@@ -20,7 +20,7 @@ final class FeatureStyleFactoryTests: XCTestCase {
         XCTAssertEqual(style.key, 70)
         XCTAssertNil(style.primaryPass, "A label draws no geometry of its own")
         XCTAssertEqual(style.labelTextStyle?.key, 70, "The text style carries the feature style's key")
-        XCTAssertEqual(style.labelTextStyle?.fillColor, SIMD3<Float>(0.2, 0.2, 0.18))
+        XCTAssertEqual(style.labelTextStyle?.fillColor, .testColor)
         XCTAssertEqual(style.labelTextStyle?.sizePoints, 14)
         XCTAssertEqual(style.labelTextStyle?.weight, .bold)
         XCTAssertEqual(style.labelMinCameraZoom, 9)
@@ -36,11 +36,11 @@ final class FeatureStyleFactoryTests: XCTestCase {
 
     func testRoadLabelIsALineWithTheNameAlongIt() {
         let style = FeatureStyle.roadLabel(key: 40,
-                                           color: SIMD4<Float>(0.96, 0.94, 0.90, 1.0),
+                                           color: .testColor,
                                            width: 1.6,
                                            textStyle: textStyle)
 
-        XCTAssertEqual(style.color, SIMD4<Float>(0.96, 0.94, 0.90, 1.0))
+        XCTAssertEqual(style.color, .testColor)
         XCTAssertEqual(style.lineGeometry.lineWidth, 1.6, accuracy: 0.0001)
         XCTAssertTrue(style.includeRoadLabelPath)
         XCTAssertNil(style.labelTextStyle)
@@ -49,7 +49,7 @@ final class FeatureStyleFactoryTests: XCTestCase {
     }
 
     func testPointLockedLineCarriesTheWholePrinciple() {
-        let color = SIMD4<Float>(0.4, 0.3, 0.5, 0.9)
+        let color = ImmersiveMapColorID.testColor
         let style = FeatureStyle.pointLockedLine(key: 100,
                                                  color: color,
                                                  widthPoints: 1.3,
@@ -74,7 +74,7 @@ final class FeatureStyleFactoryTests: XCTestCase {
     }
 
     func testPlainLineOptsIntoNoneOfIt() {
-        let style = FeatureStyle.line(key: 44, color: SIMD4<Float>(1, 1, 1, 1), width: 2)
+        let style = FeatureStyle.line(key: 44, color: .testColor, width: 2)
 
         XCTAssertEqual(style.lineWidthPoints, 0)
         XCTAssertEqual(style.lineGeometry.lineWidth, 2, "A plain line width lives in tile units")
@@ -83,9 +83,9 @@ final class FeatureStyleFactoryTests: XCTestCase {
     }
 
     func testExtrudedPolygonRisesAndAPolygonDoesNot() {
-        XCTAssertTrue(FeatureStyle.extrudedPolygon(key: 30, color: SIMD4<Float>(1, 1, 1, 1), fallbackHeight: 8).isExtruded)
-        XCTAssertEqual(FeatureStyle.extrudedPolygon(key: 30, color: SIMD4<Float>(1, 1, 1, 1), fallbackHeight: 8).extrusionFallbackHeight, 8)
-        XCTAssertFalse(FeatureStyle.polygon(key: 30, color: SIMD4<Float>(1, 1, 1, 1)).isExtruded)
+        XCTAssertTrue(FeatureStyle.extrudedPolygon(key: 30, color: .testColor, fallbackHeight: 8).isExtruded)
+        XCTAssertEqual(FeatureStyle.extrudedPolygon(key: 30, color: .testColor, fallbackHeight: 8).extrusionFallbackHeight, 8)
+        XCTAssertFalse(FeatureStyle.polygon(key: 30, color: .testColor).isExtruded)
     }
 
     func testHiddenIsKeyZero() {

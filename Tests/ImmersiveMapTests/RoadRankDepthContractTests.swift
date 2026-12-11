@@ -120,8 +120,9 @@ final class RoadRankDepthContractTests: XCTestCase {
         }
         func style(_ key: UInt8) -> BakedStyle {
             BakedStyle(pass: LinePass(key: key,
-                                      color: SIMD4<Float>(Float(key), 0, 0, 1),
-                                      lineGeometry: LineGeometryStyle(lineWidth: 8)))
+                                      color: ImmersiveMapColorID(index: UInt16(key)),
+                                      lineGeometry: LineGeometryStyle(lineWidth: 8)),
+                       palette: ImmersiveMapPalette())
         }
         // The higher class has the lower key: the priority decides, not the
         // key.
@@ -132,7 +133,7 @@ final class RoadRankDepthContractTests: XCTestCase {
             sortedRoadPolygons: roads.sorted(by: OrderedRoadPolygon.sort),
             stylesByKey: [9: style(9), 40: style(40)]
         )
-        XCTAssertEqual(layer.styles.map(\.color.x), [40, 9], "the lower class takes the farther rank")
+        XCTAssertEqual(layer.styles.map(\.paletteIndex), [40, 9], "the lower class takes the farther rank")
         let vertices = layer.drawing.vertices
         XCTAssertEqual(vertices.map(\.styleIndex), [1, 1, 1, 1, 1, 1, 0, 0, 0])
         XCTAssertEqual([vertices[0].position.x, vertices[3].position.x, vertices[6].position.x], [30, 10, 20],

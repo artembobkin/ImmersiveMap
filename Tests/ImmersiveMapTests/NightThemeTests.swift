@@ -7,14 +7,14 @@ import XCTest
 /// The map of a night out of the box: the night palette, the night's air
 /// and the one modifier that sets both.
 final class NightThemeTests: XCTestCase {
-    /// The night is its own palette, baked into its own tiles: a dark land
+    /// The night is its own palette over the day's tiles: a dark land
     /// and water, light grey labels, the globe's biomes sunk into the dark,
     /// with the day's metrics and visibility.
-    func testTheNightPaletteIsDarkAndItsOwnCacheIdentity() throws {
+    func testTheNightPaletteIsDarkOverTheDaysTiles() throws {
         let day = ProtomapsBasemapTheme.default
         let night = ProtomapsBasemapTheme.night
 
-        XCTAssertNotEqual(night.cacheFingerprint, day.cacheFingerprint)
+        XCTAssertEqual(night.cacheFingerprint, day.cacheFingerprint)
         XCTAssertLessThan(night.layers.land.x + night.layers.land.y + night.layers.land.z, 0.5)
         XCTAssertLessThan(night.layers.water.y, day.layers.water.y)
         XCTAssertGreaterThan(night.labels.city.fillColor.x, 0.75, "Labels are light on the dark")
@@ -59,16 +59,20 @@ final class NightThemeTests: XCTestCase {
         XCTAssertNil(day.globeLayers, "The day's globe is the day's own palette")
         XCTAssertNil(day.globeLabels)
         let planetLetteredByNight = night.apply { $0.globeLabels = nil }
-        XCTAssertNotEqual(planetLetteredByNight.cacheFingerprint, night.cacheFingerprint,
-                          "The globe's labels are baked into the tiles")
+        XCTAssertEqual(planetLetteredByNight.cacheFingerprint, night.cacheFingerprint,
+                       "The globe's labels are the palette's, read by the frame")
+        XCTAssertNotEqual(ProtomapsBasemapDefaultMapStyle(theme: planetLetteredByNight).palette,
+                          ProtomapsBasemapDefaultMapStyle(theme: night).palette)
         let ownLettering = day.globeLabels { $0.country.fillColor = SIMD3<Float>(1, 0, 1) }
         XCTAssertEqual(ownLettering.globeLabels?.country.fillColor, SIMD3<Float>(1, 0, 1))
         XCTAssertEqual(ownLettering.globeLabels?.city, day.labels.city, "The builder starts from the plane's labels")
         XCTAssertEqual(night.baseColors.northCap, day.layers.water, "The caps are the globe's")
         XCTAssertEqual(night.baseColors.southCap, day.layers.ice)
         let planetOfTheNight = night.apply { $0.globeLayers = nil }
-        XCTAssertNotEqual(planetOfTheNight.cacheFingerprint, night.cacheFingerprint,
-                          "The globe's palette is baked into the tiles")
+        XCTAssertEqual(planetOfTheNight.cacheFingerprint, night.cacheFingerprint,
+                       "The globe's colours are the palette's, read by the frame, not baked into the tiles")
+        XCTAssertNotEqual(ProtomapsBasemapDefaultMapStyle(theme: planetOfTheNight).palette,
+                          ProtomapsBasemapDefaultMapStyle(theme: night).palette)
         let ownGlobe = day.globeLayers { $0.water = SIMD4<Float>(1, 0, 1, 1) }
         XCTAssertEqual(ownGlobe.globeLayers?.water, SIMD4<Float>(1, 0, 1, 1))
         XCTAssertEqual(ownGlobe.globeLayers?.land, day.layers.land, "The builder starts from the plane's palette")
@@ -80,46 +84,45 @@ final class NightThemeTests: XCTestCase {
     func testTheNightsGroundWearsTheDaysColoursOnTheGlobe() throws {
         let day = ProtomapsBasemapTheme.default
         let night = ProtomapsBasemapDefaultMapStyle(theme: .night)
-        func fill(_ style: FeatureStyle) throws -> FillStyle {
+        func fill(_ style: FeatureStyle, of mapStyle: ProtomapsBasemapDefaultMapStyle) throws -> ImmersiveMapPaletteColor {
             guard case .fill(let fill) = style else { throw XCTSkip("not a fill") }
-            return fill
+            return mapStyle.palette[fill.color]
         }
-        func line(_ style: FeatureStyle) throws -> LinePass {
+        func line(_ style: FeatureStyle, of mapStyle: ProtomapsBasemapDefaultMapStyle) throws -> ImmersiveMapPaletteColor {
             guard case .line(let line) = style else { throw XCTSkip("not a line") }
-            return line.pass
+            return mapStyle.palette[line.pass.color]
         }
         func rgb(_ color: SIMD4<Float>) -> SIMD3<Float> { SIMD3<Float>(color.x, color.y, color.z) }
 
-        let forest = try fill(night.biomeStyle(kind: "temperate_broadleaf_forest", tileZoom: 3))
+        let forest = try fill(night.biomeStyle(kind: "temperate_broadleaf_forest", tileZoom: 3), of: night)
         XCTAssertEqual(forest.color, ProtomapsBasemapTheme.night.layers.biomes.temperateBroadleafForest)
-        XCTAssertEqual(forest.sphereColor, rgb(day.layers.biomes.temperateBroadleafForest))
-        let lake = try fill(night.overviewLakeStyle(tileZoom: 0))
-        XCTAssertEqual(lake.sphereColor, rgb(day.layers.water))
+        XCTAssertEqual(forest.globeColor, rgb(day.layers.biomes.temperateBroadleafForest))
+        let lake = try fill(night.overviewLakeStyle(tileZoom: 0), of: night)
+        XCTAssertEqual(lake.globeColor, rgb(day.layers.water))
         let ocean = try fill(night.makeStyle(data: DetFeatureStyleData(layerName: "water", properties: [:],
-                                                                       tile: Tile(x: 0, y: 0, z: 2))))
+                                                                       tile: Tile(x: 0, y: 0, z: 2))), of: night)
         XCTAssertEqual(ocean.color, ProtomapsBasemapTheme.night.layers.water)
-        XCTAssertEqual(ocean.sphereColor, rgb(day.layers.water))
+        XCTAssertEqual(ocean.globeColor, rgb(day.layers.water))
         let earth = try fill(night.makeStyle(data: DetFeatureStyleData(layerName: "earth", properties: [:],
-                                                                       tile: Tile(x: 0, y: 0, z: 2))))
-        XCTAssertEqual(earth.sphereColor, rgb(day.layers.land))
-        let cover = try fill(night.landcoverStyle(kind: "forest", tileZoom: 4))
-        XCTAssertEqual(cover.sphereColor, rgb(day.layers.biomes.forestCover))
-        let highway = try line(night.overviewRoadNetworkStyle(rank: 1, tileZoom: 3))
-        XCTAssertEqual(highway.sphereColor, rgb(day.layers.overviewRoads.major))
-        let border = try line(night.boundaryStyle(kind: "country", props: [:], tileZoom: 3))
-        XCTAssertEqual(border.sphereColor,
-                       rgb(ProtomapsBasemapDefaultMapStyle.softenedBoundaryColor(day.layers.boundary, towardWhite: 0.15, alpha: 0.55)))
+                                                                       tile: Tile(x: 0, y: 0, z: 2))), of: night)
+        XCTAssertEqual(earth.globeColor, rgb(day.layers.land))
+        let cover = try fill(night.landcoverStyle(kind: "forest", tileZoom: 4), of: night)
+        XCTAssertEqual(cover.globeColor, rgb(day.layers.biomes.forestCover))
+        let highway = try line(night.overviewRoadNetworkStyle(rank: 1, tileZoom: 3), of: night)
+        XCTAssertEqual(highway.globeColor, rgb(day.layers.overviewRoads.major))
+        let border = try line(night.boundaryStyle(kind: "country", props: [:], tileZoom: 3), of: night)
+        XCTAssertEqual(border.globeColor,
+                       rgb(ProtomapsBasemapColor.softenedBoundaryColor(day.layers.boundary, towardWhite: 0.15, alpha: 0.55)))
 
         let dayStyle = ProtomapsBasemapDefaultMapStyle(theme: day)
-        XCTAssertNil(try fill(dayStyle.biomeStyle(kind: "desert", tileZoom: 3)).sphereColor)
-        XCTAssertNil(try fill(dayStyle.overviewLakeStyle(tileZoom: 0)).sphereColor)
-        XCTAssertNil(try line(dayStyle.boundaryStyle(kind: "country", props: [:], tileZoom: 3)).sphereColor)
+        XCTAssertNil(try fill(dayStyle.biomeStyle(kind: "desert", tileZoom: 3), of: dayStyle).globeColor)
+        XCTAssertNil(try fill(dayStyle.overviewLakeStyle(tileZoom: 0), of: dayStyle).globeColor)
+        XCTAssertNil(try line(dayStyle.boundaryStyle(kind: "country", props: [:], tileZoom: 3), of: dayStyle).globeColor)
     }
 
-    /// The names of the globe's zooms state the day's fill and halo as
-    /// what they wear on the globe, in the night's own size and weight,
-    /// and the names never on the globe, and a theme without globe labels,
-    /// state none.
+    /// The names state the day's fill and halo as the colours they wear
+    /// on the globe, in the night's own size and weight, and a POI's plate
+    /// and a theme without globe labels state none.
     func testTheNightsNamesWearTheDaysLetteringOnTheGlobe() throws {
         let day = ProtomapsBasemapTheme.default
         let night = ProtomapsBasemapDefaultMapStyle(theme: .night)
@@ -127,41 +130,47 @@ final class NightThemeTests: XCTestCase {
             guard case .pointLabel(let label) = style else { throw XCTSkip("not a label") }
             return label.text
         }
+        let palette = night.palette
 
         let country = try text(night.placeLabelStyle(kind: "country", kindDetail: nil, props: [:]))
-        XCTAssertEqual(country.fillColor, ProtomapsBasemapTheme.night.labels.country.fillColor)
-        XCTAssertEqual(country.sphereFillColor, day.labels.country.fillColor)
-        XCTAssertEqual(country.sphereStrokeColor, day.labels.country.strokeColor)
+        XCTAssertEqual(palette[country.fillColor].color,
+                       SIMD4<Float>(ProtomapsBasemapTheme.night.labels.country.fillColor, 1))
+        XCTAssertEqual(palette[country.fillColor].globeColor, day.labels.country.fillColor)
+        XCTAssertEqual(palette[country.strokeColor].globeColor, day.labels.country.strokeColor)
         let capital = try text(night.placeLabelStyle(kind: "locality", kindDetail: "city", props: ["capital": .string("yes")]))
         XCTAssertEqual(capital.weight, .bold, "The capital's weight is the night's own rule")
-        XCTAssertEqual(capital.sphereFillColor, day.labels.city.fillColor)
+        XCTAssertEqual(palette[capital.fillColor].globeColor, day.labels.city.fillColor)
         let ocean = try text(night.waterLabelStyle(kind: "ocean", props: [:], tileZoom: 0))
-        XCTAssertEqual(ocean.sphereFillColor, day.labels.water.fillColor)
+        XCTAssertEqual(palette[ocean.fillColor].globeColor, day.labels.water.fillColor)
         let poi = try text(night.poiLabelStyle(kind: "park", props: [:]))
-        XCTAssertNil(poi.sphereFillColor, "A POI is never on the globe")
+        XCTAssertNil(palette[poi.fillColor].globeColor, "A POI's plate is never on the globe")
 
-        let dayCountry = try text(ProtomapsBasemapDefaultMapStyle(theme: day)
-            .placeLabelStyle(kind: "country", kindDetail: nil, props: [:]))
-        XCTAssertNil(dayCountry.sphereFillColor)
-        XCTAssertNil(dayCountry.sphereStrokeColor)
+        let dayStyle = ProtomapsBasemapDefaultMapStyle(theme: day)
+        let dayCountry = try text(dayStyle.placeLabelStyle(kind: "country", kindDetail: nil, props: [:]))
+        XCTAssertNil(dayStyle.palette[dayCountry.fillColor].globeColor)
+        XCTAssertNil(dayStyle.palette[dayCountry.strokeColor].globeColor)
     }
 
-    /// The colours the drawers read: the globe's at a handover of 0, the
-    /// label's own at 1 and where it states none, mixed between.
-    func testALabelsColoursFollowTheHandover() {
-        let lettered = LabelTextStyle(fillColor: SIMD3<Float>(1, 1, 1), strokeColor: SIMD3<Float>(0, 0, 0),
-                                      haloEm: 0.1, sizePoints: 12, weight: .bold,
-                                      sphereFillColor: SIMD3<Float>(0, 0, 0), sphereStrokeColor: SIMD3<Float>(1, 1, 1))
-        XCTAssertEqual(lettered.fillColor(atHandover: 0), SIMD3<Float>(0, 0, 0))
-        XCTAssertEqual(lettered.strokeColor(atHandover: 0), SIMD3<Float>(1, 1, 1))
-        XCTAssertEqual(lettered.fillColor(atHandover: 1), SIMD3<Float>(1, 1, 1))
-        XCTAssertEqual(lettered.fillColor(atHandover: 0.25), SIMD3<Float>(0.25, 0.25, 0.25))
-        XCTAssertEqual(lettered.fillColor(atHandover: 2), SIMD3<Float>(1, 1, 1), "Clamped")
+    /// The labels read the frame's colours by their palette's places, RGB
+    /// alone, and a place the palette has not is transparent.
+    func testALabelReadsTheFramesColours() {
+        var frame = TilePaletteFrame()
+        frame.colors = [SIMD4<Float>(0, 0, 0, 0), SIMD4<Float>(1, 0, 0, 1), SIMD4<Float>(0.2, 0.4, 0.6, 0.5)]
+        XCTAssertEqual(frame.rgb(ImmersiveMapColorID(index: 2)), SIMD3<Float>(0.2, 0.4, 0.6))
+        XCTAssertEqual(frame.color(ImmersiveMapColorID(index: 9)), SIMD4<Float>(repeating: 0))
+    }
 
-        let own = LabelTextStyle(fillColor: SIMD3<Float>(1, 1, 1), strokeColor: SIMD3<Float>(0, 0, 0),
-                                 haloEm: 0.1, sizePoints: 12, weight: .bold)
-        XCTAssertEqual(own.fillColor(atHandover: 0), SIMD3<Float>(1, 1, 1))
-        XCTAssertEqual(own.strokeColor(atHandover: 0), SIMD3<Float>(0, 0, 0))
+    /// Day and night are one map in two sets of colours: the night draws
+    /// from the day's prepared tiles, and the switch applies to an open map.
+    func testTheNightIsTheDayRecoloured() {
+        let day = AnyImmersiveMapMapStyle(ProtomapsBasemapMapStyle(theme: .default))
+        let night = AnyImmersiveMapMapStyle(ProtomapsBasemapMapStyle.night)
+        XCTAssertEqual(ProtomapsBasemapTheme.night.cacheFingerprint, ProtomapsBasemapTheme.default.cacheFingerprint)
+        XCTAssertTrue(day.preparesTilesAlike(night))
+        XCTAssertNotEqual(day, night)
+        let plan = ImmersiveMapSettingsApplicationPlanner.makePlan(from: ImmersiveMapSettings.default.mapStyle(ProtomapsBasemapMapStyle(theme: .default)),
+                                                                   to: ImmersiveMapSettings.default.mapStyle(ProtomapsBasemapMapStyle.night))
+        XCTAssertEqual(plan.actions, [.liveApply])
     }
 
     /// One modifier sets the palette and the air, and takes both back.
@@ -178,14 +187,15 @@ final class NightThemeTests: XCTestCase {
         XCTAssertEqual(day.scene.fog, ImmersiveMapSettings.FogSettings())
     }
 
-    /// The change of palette re-prepares the tiles, as any change of style,
-    /// and the air applies live with it.
+    /// The night is a change of style that the frame reads, the palette
+    /// and the air alike, so it applies live with no tile prepared again.
     func testTheNightIsAStyleChangeForThePlanner() {
         let day = ImmersiveMapSettings.default
         let plan = ImmersiveMapSettingsApplicationPlanner.makePlan(from: day, to: day.night())
 
         XCTAssertTrue(plan.changedDomains.contains(.style))
-        XCTAssertTrue(plan.actions.contains(.rebuildPreparedData))
+        XCTAssertFalse(plan.actions.contains(.rebuildPreparedData))
+        XCTAssertFalse(plan.requiresRendererRecreation)
     }
 
     /// The style reads as `.night` without its type name, like `.default`.

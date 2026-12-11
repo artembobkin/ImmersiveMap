@@ -186,6 +186,7 @@ vertex VertexOut tileVertexShader(VertexIn vertexIn [[stage_in]],
                                   constant float2* styleZoomFades [[buffer(4)]],
                                   constant LineStyle* lineStyles [[buffer(5)]],
                                   constant FlatDepthBand& depthBand [[buffer(7)]],
+                                  constant TilePaletteColor* palette [[buffer(kTilePaletteBufferIndex)]],
                                   constant OverviewFadeUniform& overviewFade [[buffer(8)]],
                                   constant GroundReliefUniform& relief [[buffer(9), function_constant(kTileGroundRelief)]],
                                   texture2d<float> reliefHeights [[texture(0), function_constant(kTileGroundRelief)]]) {
@@ -340,11 +341,10 @@ vertex VertexOut tileVertexShader(VertexIn vertexIn [[stage_in]],
         out.widthAxis = widthAxis;
     }
     if (kTileRoadRibbons) {
-        // The road's colour is final here: the style's, with the zoom fade
-        // and the width ramp's alpha, all functions of the style and the
-        // frame only.
-        out.color = half4(styles[vertexIn.styleIndex].color);
-        out.color = tileLineZoomLook(lineStyles[vertexIn.styleIndex], out.color, overviewFade.cameraZoom);
+        // The road's colour is final here: the palette's for the frame,
+        // with the zoom fade and the width ramp's alpha, all functions of
+        // the style and the frame only.
+        out.color = tileStyleColor(styles, palette, vertexIn.styleIndex);
         out.color.a *= tileStyleFade(styleZoomFades[vertexIn.styleIndex], overviewFade);
         out.color.a *= half(tilePointWidthRampAlpha(lineStyles[vertexIn.styleIndex], overviewFade.cameraZoom));
         // A road that is invisible this frame is cut whole, so it writes no
@@ -354,7 +354,7 @@ vertex VertexOut tileVertexShader(VertexIn vertexIn [[stage_in]],
         }
     }
     if (kTileFillFields) {
-        TileVertexStyle style = tileVertexStyle(vertexIn, styles, styleZoomFades, lineStyles);
+        TileVertexStyle style = tileVertexStyle(vertexIn, styles, palette, styleZoomFades, lineStyles);
         out.color = style.color;
         // The zoom fade folds into the alpha here: a function of the style
         // and the frame only, so the fills fragment neither interpolates
@@ -414,6 +414,7 @@ static inline half4 tileFragmentColor(FragmentIn in,
                                       constant Shadow& shadow,
                                       constant LineDashUniform& lineDash,
                                       constant Style* styles,
+                                      constant TilePaletteColor* palette,
                                       constant float2* styleZoomFades,
                                       constant LineStyle* lineStyles,
                                       depth2d_array<float> shadowMap,
@@ -430,7 +431,7 @@ static inline half4 tileFragmentColor(FragmentIn in,
     if (kTileLineFields) {
         float deferredEdgePx = tileFragmentDeferredEdgePx(in, lineStyles, overviewFade);
         color = tileLineFragmentColor(in.styleIndex, in.lineDistance, in.lineParameterRaw,
-                                      styles, styleZoomFades, lineStyles,
+                                      styles, palette, styleZoomFades, lineStyles,
                                       overviewFade, lineDash, deferredEdgePx);
     } else {
         color = in.color;
@@ -451,12 +452,13 @@ fragment half4 tileFragmentShader(FragmentIn in [[stage_in]],
                                   constant Style* styles [[buffer(5), function_constant(kTileLineFields)]],
                                   constant float2* styleZoomFades [[buffer(6), function_constant(kTileLineFields)]],
                                   constant LineStyle* lineStyles [[buffer(7), function_constant(kTileLineFields)]],
+                                  constant TilePaletteColor* palette [[buffer(kTilePaletteBufferIndex), function_constant(kTileLineFields)]],
                                   depth2d_array<float> shadowMap [[texture(0), function_constant(kSamplesShadowCascades)]],
                                   texture2d<half> groundShadowMask [[texture(1), function_constant(kGroundShadowMaskEnabled)]],
                                   constant GroundReliefUniform& relief [[buffer(9), function_constant(kTileGroundReliefShade)]],
                                   texture2d<float> reliefHeights [[texture(3), function_constant(kTileGroundReliefShade)]],
                                   texture2d<float> reliefOcclusion [[texture(4), function_constant(kTileGroundReliefShade)]]) {
-    half4 color = tileFragmentColor(in, overviewFade, shadow, lineDash, styles, styleZoomFades, lineStyles,
+    half4 color = tileFragmentColor(in, overviewFade, shadow, lineDash, styles, palette, styleZoomFades, lineStyles,
                                     shadowMap, groundShadowMask, relief, reliefHeights, reliefOcclusion);
     color.rgb = applyGroundFog(color.rgb, in.worldPos, groundFog);
     return color;

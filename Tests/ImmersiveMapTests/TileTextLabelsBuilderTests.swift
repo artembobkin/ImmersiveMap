@@ -31,12 +31,12 @@ final class TileTextLabelsBuilderTests: XCTestCase {
         let boldLabel = makeBuiltLabel(index: 0,
                                        key: 70,
                                        weight: .bold,
-                                       fillColor: SIMD3<Float>(0.2, 0.2, 0.2),
+                                       fillColor: ImmersiveMapColorID(index: 2),
                                        uv: SIMD2<Float>(0.1, 0.1))
         let thinLabel = makeBuiltLabel(index: 1,
                                        key: 70,
                                        weight: .thin,
-                                       fillColor: SIMD3<Float>(0.3, 0.3, 0.3),
+                                       fillColor: ImmersiveMapColorID(index: 3),
                                        uv: SIMD2<Float>(0.9, 0.9))
 
         let result = TileTextLabelsBuilder.makeTextLabels(from: [boldLabel, thinLabel])
@@ -50,19 +50,19 @@ final class TileTextLabelsBuilderTests: XCTestCase {
         // Each run must carry only the glyphs built for its own weight/atlas.
         XCTAssertEqual(boldRun.localGlyphVertices.map { $0.uv }, [SIMD2<Float>(0.1, 0.1)])
         XCTAssertEqual(thinRun.localGlyphVertices.map { $0.uv }, [SIMD2<Float>(0.9, 0.9)])
-        XCTAssertEqual(boldRun.style.fillColor, SIMD3<Float>(0.2, 0.2, 0.2))
-        XCTAssertEqual(thinRun.style.fillColor, SIMD3<Float>(0.3, 0.3, 0.3))
+        XCTAssertEqual(boldRun.style.fillColor, ImmersiveMapColorID(index: 2))
+        XCTAssertEqual(thinRun.style.fillColor, ImmersiveMapColorID(index: 3))
     }
 
     private func makeBuiltLabel(index: Int,
                                 key: Int,
                                 weight: LabelFontWeight = .thin,
-                                fillColor: SIMD3<Float> = SIMD3<Float>(1, 1, 1),
+                                fillColor: ImmersiveMapColorID = .testColor,
                                 uv: SIMD2<Float> = .zero,
                                 withIcon: Bool = false) -> TileTextLabelsBuilder.BuiltBaseLabel {
         let style = LabelTextStyle(key: key,
                                    fillColor: fillColor,
-                                   strokeColor: SIMD3<Float>(1, 1, 1),
+                                   strokeColor: .testColor,
                                    haloEm: 0.15,
                                    sizePoints: 20,
                                    weight: weight)
