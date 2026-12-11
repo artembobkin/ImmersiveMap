@@ -40,7 +40,7 @@ final class RenderPersistentContext {
     let sceneModelSource: SceneModelRenderSource
     let sceneModelMeshStore: SceneModelMeshStore
     /// The models of the model archive, nil for a map without one.
-    let modelTileStore: ModelTileStore?
+    private(set) var modelTileStore: ModelTileStore?
     /// The ground relief: the terrain the flattened ground rises by and
     /// the state the frames draw it by, nil while the relief is off
     /// (`TileSettings.GroundReliefSettings`).
@@ -65,6 +65,8 @@ final class RenderPersistentContext {
     let tileTraceRecorder: TileTraceRecorder
     let baseLabelTraceRecorder: BaseLabelTraceRecorder
     let tileLoadingStatusReporter: TileLoadingStatusReporter?
+    /// The settings the tile store was last made or reconfigured with.
+    private var appliedSettings: ImmersiveMapSettings
 
     // MARK: - Initialization
 
@@ -87,6 +89,7 @@ final class RenderPersistentContext {
         self.tileTraceRecorder = tileTraceRecorder
         self.baseLabelTraceRecorder = baseLabelTraceRecorder
         self.tileLoadingStatusReporter = config.debug.enableDebugPanel ? TileLoadingStatusReporter() : nil
+        self.appliedSettings = config
 
         // The starfield renderer bakes the star-generation settings, so it
         // stays per renderer. Only its pipeline is shared.
@@ -150,6 +153,38 @@ final class RenderPersistentContext {
 
     func applySettings(_ settings: ImmersiveMapSettings) {
         debugOverlayRenderer.apply(settings: settings.debug)
+        // The tile store works out by itself whether the tiles are
+        // prepared again, the loader alone replaced, or nothing done. It
+        // is asked only when something it is made of has changed: the
+        // settings change with every move of a slider.
+        // Another model archive, or other budgets for it, is another
+        // store: the map's own tiles do not depend on the models.
+        let archive = settings.modelArchive
+        if appliedSettings.modelArchive.withDrawing(of: archive) != archive {
+            let eventSink = modelTileStore?.eventSink ?? tileRenderStore.eventSink
+            modelTileStore = ModelTileStore.make(settings: settings,
+                                                 device: metalContext.device,
+                                                 schema: settings.mapStyle.schema)
+            modelTileStore?.eventSink = eventSink
+        }
+        if Self.preparesTilesAlike(appliedSettings, settings) == false {
+            tileRenderStore.reconfigure(styleRuntime: MapStyleRuntime(settings: settings), config: settings)
+        }
+        appliedSettings = settings
+    }
+
+    /// Whether two settings give the tile store the same parser and the
+    /// same loader: the style's rules (never its colours), the tiles'
+    /// settings, what of the labels the parser bakes, and the scene's
+    /// settings the parser reads (the buildings' zoom, the trees).
+    static func preparesTilesAlike(_ lhs: ImmersiveMapSettings, _ rhs: ImmersiveMapSettings) -> Bool {
+        lhs.mapStyle.preparesTilesAlike(rhs.mapStyle)
+            && lhs.tiles == rhs.tiles
+            && lhs.labels.language == rhs.labels.language
+            && lhs.labels.fallbackPolicy == rhs.labels.fallbackPolicy
+            && lhs.labels.isPrepared == rhs.labels.isPrepared
+            && lhs.scene.extrusion == rhs.scene.extrusion
+            && lhs.scene.trees == rhs.scene.trees
     }
 
 }

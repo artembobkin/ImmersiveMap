@@ -96,6 +96,18 @@ final class OverviewTileSource: @unchecked Sendable {
         return OverviewTileSource(archiveURL: archiveURL)
     }
 
+    /// The overview the settings ask for: nil when it is off, or when the
+    /// engine's own archive is missing from the bundle.
+    static func make(settings: ImmersiveMapSettings.TileSettings.OverviewSettings) -> OverviewTileSource? {
+        guard settings.isEnabled else { return nil }
+        switch settings.source {
+        case .builtIn:
+            return bundled()
+        case .archive(let url):
+            return OverviewTileSource(archiveURL: url)
+        }
+    }
+
     /// An overview read from the archive at the URL, on disk or over the
     /// network: the tests write their own.
     init(archiveURL: URL) {

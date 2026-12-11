@@ -58,14 +58,16 @@ final class BuildingExtrusionToggleTests: XCTestCase {
         XCTAssertTrue(ProtomapsBasemapTheme.default.features.buildingExtrusion, "Buildings rise unless asked not to")
     }
 
-    func testTogglingTheSwitchIsAHeavySettingsChange() {
+    /// The tiles are prepared again behind the ones on screen: the
+    /// renderer stays.
+    func testTogglingTheSwitchPreparesTheTilesAgain() {
         let old = ImmersiveMapSettings.default
         let new = old.mapStyle(ProtomapsBasemapMapStyle(theme: Self.theme(extrusion: false)))
         let plan = ImmersiveMapSettingsApplicationPlanner.makePlan(from: old, to: new)
         XCTAssertTrue(plan.actions.contains(.rebuildPreparedData),
                       "Extrusions are baked at parse time: the prepared tiles must rebuild")
         XCTAssertTrue(plan.actions.contains(.invalidateCaches))
-        XCTAssertTrue(plan.requiresRendererRecreation)
+        XCTAssertFalse(plan.requiresRendererRecreation)
     }
 }
 

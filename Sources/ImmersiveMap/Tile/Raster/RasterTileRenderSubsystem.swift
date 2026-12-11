@@ -75,8 +75,11 @@ final class RasterTileRenderSubsystem: RenderSubsystem {
     private let device: MTLDevice
     private let pipeline: RasterTilePipeline
     private let grid: RasterTileGrid
-    private let sampler: MTLSamplerState?
-    private let mipLevelBias: Float
+    /// The sampler of the tiles' textures, made for the frame's
+    /// rasterization settings and again when they change.
+    private var sampler: MTLSamplerState?
+    private var settings: ImmersiveMapSettings.TileSettings.RasterizationSettings
+    private var mipLevelBias: Float { settings.mipLevelBias }
     private let groundOwnerState: MTLDepthStencilState
     private let sphereOpaqueOwnerState: MTLDepthStencilState
     private let depthDisabledState: MTLDepthStencilState
@@ -129,18 +132,8 @@ final class RasterTileRenderSubsystem: RenderSubsystem {
         self.pipeline = pipeline
         self.groundFlattening = groundFlattening
         self.grid = RasterTileGrid(device: device)
-        let descriptor = MTLSamplerDescriptor()
-        descriptor.minFilter = .linear
-        descriptor.magFilter = .linear
-        descriptor.mipFilter = .linear
-        descriptor.maxAnisotropy = min(max(settings.maximumAnisotropy, 1), 16)
-        // The edge texels repeat past the tile: a tile's mips never reach
-        // into the texture's opposite side.
-        descriptor.sAddressMode = .clampToEdge
-        descriptor.tAddressMode = .clampToEdge
-        descriptor.label = "RasterTileSampler"
-        self.sampler = device.makeSamplerState(descriptor: descriptor)
-        self.mipLevelBias = settings.mipLevelBias
+        self.settings = settings
+        self.sampler = Self.makeSampler(device: device, settings: settings)
         self.groundOwnerState = groundOwnerState
         self.sphereOpaqueOwnerState = sphereOpaqueOwnerState
         self.depthDisabledState = depthDisabledState
@@ -159,7 +152,31 @@ final class RasterTileRenderSubsystem: RenderSubsystem {
     /// placed at, at full extent. The placement prepass has settled which
     /// source a pixel shows (`TileSourceStencilPriority`), and the sources
     /// are ordered finest first for the pipeline's sake alone.
+    private static func makeSampler(device: MTLDevice,
+                                    settings: ImmersiveMapSettings.TileSettings.RasterizationSettings) -> MTLSamplerState? {
+        let descriptor = MTLSamplerDescriptor()
+        descriptor.minFilter = .linear
+        descriptor.magFilter = .linear
+        descriptor.mipFilter = .linear
+        descriptor.maxAnisotropy = min(max(settings.maximumAnisotropy, 1), 16)
+        // The edge texels repeat past the tile: a tile's mips never reach
+        // into the texture's opposite side.
+        descriptor.sAddressMode = .clampToEdge
+        descriptor.tAddressMode = .clampToEdge
+        descriptor.label = "RasterTileSampler"
+        return device.makeSamplerState(descriptor: descriptor)
+    }
+
     func update(frameContext: FrameContext) {
+        // The frame's rasterization settings: the baked textures do not
+        // depend on them, only how they are sampled.
+        let frameSettings = frameContext.services.settings.tiles.rasterization
+        if frameSettings != settings {
+            if frameSettings.maximumAnisotropy != settings.maximumAnisotropy {
+                sampler = Self.makeSampler(device: device, settings: frameSettings)
+            }
+            settings = frameSettings
+        }
         let placements = frameContext.state[TilePlacementState.self].placeTilesContext.tilePlacements
         sources.removeAll(keepingCapacity: true)
         pendingBakes.removeAll(keepingCapacity: true)

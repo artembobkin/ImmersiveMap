@@ -152,7 +152,6 @@ final class GroundReliefOffscreenRenderTests: XCTestCase {
         var settings = ImmersiveMapSettings.default
             .mapStyle(ProtomapsBasemapMapStyle.default.apply { theme in
                 theme.layers.roads.primary = Self.roadColour
-                theme.layers.roads.casing = Self.roadColour
                 theme.features.buildingFillColor = Self.buildingColour
                 // The geometry alone: the slopes' shading would tint the
                 // park's colour the pixels are told by.

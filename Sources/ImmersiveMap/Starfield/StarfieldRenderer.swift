@@ -29,9 +29,10 @@ final class StarfieldRenderer {
     private let pipeline: StarfieldPipeline
     /// Nil when the model is empty (`starCount == 0`) or the buffer allocation failed:
     /// the star pass is then skipped, space (the pass clear color) still shows.
-    private let verticesBuffer: MTLBuffer?
-    private let verticesCount: Int
-    private let config: ImmersiveMapSettings.StarfieldSettings
+    private var verticesBuffer: MTLBuffer?
+    private var verticesCount: Int
+    private var config: ImmersiveMapSettings.StarfieldSettings
+    private let metalDevice: MTLDevice
     private var cachedAspect: Float?
     private var cachedProjection: matrix_float4x4?
 
@@ -40,8 +41,24 @@ final class StarfieldRenderer {
          config: ImmersiveMapSettings.StarfieldSettings) {
         self.pipeline = pipeline
         self.config = config
+        self.metalDevice = metalDevice
 
         let stars = StarfieldModel.makeStars(config: config)
+        let buffer = Self.makeVerticesBuffer(metalDevice: metalDevice, stars: stars)
+        verticesBuffer = buffer
+        verticesCount = buffer == nil ? 0 : stars.count
+    }
+
+    /// Takes the frame's starfield settings: the stars are made anew when
+    /// what they are made of changes (their count, sizes and brightness),
+    /// and the rest is read at the next draw.
+    func apply(config newConfig: ImmersiveMapSettings.StarfieldSettings) {
+        guard newConfig != config else { return }
+        let starsChanged = StarfieldModel.makesSameStars(config, newConfig) == false
+        config = newConfig
+        cachedProjection = nil
+        guard starsChanged else { return }
+        let stars = StarfieldModel.makeStars(config: newConfig)
         let buffer = Self.makeVerticesBuffer(metalDevice: metalDevice, stars: stars)
         verticesBuffer = buffer
         verticesCount = buffer == nil ? 0 : stars.count

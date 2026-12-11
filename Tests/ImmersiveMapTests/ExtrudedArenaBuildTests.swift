@@ -29,10 +29,6 @@ final class ExtrudedArenaBuildTests: XCTestCase {
                                                  textRevision: 1,
                                                  labelLanguage: .english,
                                                  labelFallbackPolicy: .international,
-                                                 capitalMaximumZoom: 12,
-                                                 cityMaximumZoom: 12,
-                                                 smallSettlementMaximumZoom: 12,
-                                                 landmarkMinimumZoom: 15,
                                                  addTestBorders: false,
                                       labelsEnabled: true)
         let encoded = try PreparedTileDiskCodec.encode(preparedTile: prepared,

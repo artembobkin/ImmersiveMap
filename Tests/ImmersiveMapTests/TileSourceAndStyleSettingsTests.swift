@@ -107,8 +107,8 @@ final class TileSourceAndStyleSettingsTests: XCTestCase {
         let plan = ImmersiveMapSettingsApplicationPlanner.makePlan(from: oldSettings, to: newSettings)
 
         XCTAssertEqual(plan.changedDomains, [.style])
-        XCTAssertEqual(plan.actions, [.invalidateCaches, .rebuildPreparedData, .rebuildGPUResources, .recreateRenderer])
-        XCTAssertTrue(plan.requiresRendererRecreation)
+        XCTAssertEqual(plan.actions, [.invalidateCaches, .rebuildPreparedData])
+        XCTAssertFalse(plan.requiresRendererRecreation)
     }
 
     /// The labels' colours are the palette's too: a recolour of a name
@@ -128,13 +128,13 @@ final class TileSourceAndStyleSettingsTests: XCTestCase {
         XCTAssertEqual(ImmersiveMapSettingsApplicationPlanner.makePlan(from: oldSettings, to: recoloured).actions,
                        [.liveApply])
         let resizedPlan = ImmersiveMapSettingsApplicationPlanner.makePlan(from: oldSettings, to: resized)
-        XCTAssertTrue(resizedPlan.requiresRendererRecreation)
+        XCTAssertFalse(resizedPlan.requiresRendererRecreation)
         XCTAssertTrue(resizedPlan.actions.contains(.rebuildPreparedData))
     }
 
-    /// The overview is laid into the tiles by the load pipeline, built with
-    /// the renderer, and baked into the prepared tiles: switching it
-    /// rebuilds both.
+    /// The overview is laid into the tiles by the load pipeline and baked
+    /// into the prepared tiles: switching it makes the pipeline again and
+    /// prepares the tiles anew, behind the ones on screen.
     func testOverviewTilesChangeRebuildsThePipelineAndThePreparedData() {
         let oldSettings = ImmersiveMapSettings.default
         XCTAssertTrue(oldSettings.tiles.overview.isEnabled, "The overview is on by default")
@@ -144,7 +144,7 @@ final class TileSourceAndStyleSettingsTests: XCTestCase {
 
         XCTAssertEqual(plan.changedDomains, [.tiles, .attribution],
                        "The overview's credit leaves the badge with the overview")
-        XCTAssertEqual(plan.actions, [.invalidateCaches, .rebuildPreparedData, .recreateRenderer, .liveApply])
-        XCTAssertTrue(plan.requiresRendererRecreation)
+        XCTAssertEqual(plan.actions, [.invalidateCaches, .rebuildPreparedData, .liveApply])
+        XCTAssertFalse(plan.requiresRendererRecreation)
     }
 }

@@ -326,7 +326,6 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         /// ever showing the whole globe.
         public var minimumZoom: Double
         public var maximumZoom: Double
-        public var focusedMarkerZoom: Double
         /// How far the camera may rotate away from north, in radians, symmetric
         /// around it; `nil` (the default) leaves rotation unbounded. The cap
         /// applies on both surfaces. With a `globeBearingLimit` the globe's
@@ -435,7 +434,6 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
                     minimumPitch: Float = 0,
                     minimumZoom: Double = 0,
                     maximumZoom: Double,
-                    focusedMarkerZoom: Double,
                     maximumAbsoluteBearing: Float? = nil,
                     globeBearingLimit: GlobeBearingLimit? = nil,
                     globeUprightPull: GlobeUprightPull? = GlobeUprightPull(),
@@ -476,7 +474,6 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
             self.minimumPitch = minimumPitch
             self.minimumZoom = minimumZoom
             self.maximumZoom = maximumZoom
-            self.focusedMarkerZoom = focusedMarkerZoom
             self.maximumAbsoluteBearing = maximumAbsoluteBearing
             self.globeBearingLimit = globeBearingLimit
             self.globeUprightPull = globeUprightPull
@@ -1234,10 +1231,20 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
             /// re-parse.
             public var creditMaximumZoom: Double
 
+            /// Where the overview's tiles come from
+            /// (`ImmersiveMapOverviewSource`): the archive the engine ships
+            /// by default, or a PMTiles archive of the map's own, for a map
+            /// that paints its overview zooms with other data. Part of the
+            /// prepared tiles' identity, so a change prepares them again,
+            /// behind the tiles on screen.
+            public var source: ImmersiveMapOverviewSource
+
             public init(isEnabled: Bool = true,
-                        creditMaximumZoom: Double = 8) {
+                        creditMaximumZoom: Double = 8,
+                        source: ImmersiveMapOverviewSource = .builtIn) {
                 self.isEnabled = isEnabled
                 self.creditMaximumZoom = creditMaximumZoom
+                self.source = source
             }
         }
 
@@ -1290,28 +1297,6 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
     }
 
     public struct LabelSettings: Equatable, Sendable {
-        public struct SettlementVisibilitySettings: Equatable, Sendable {
-            public var capitalMaximumZoom: Int
-            public var cityMaximumZoom: Int
-            public var smallSettlementMaximumZoom: Int
-
-            public init(capitalMaximumZoom: Int = 12,
-                        cityMaximumZoom: Int = 12,
-                        smallSettlementMaximumZoom: Int = 12) {
-                self.capitalMaximumZoom = capitalMaximumZoom
-                self.cityMaximumZoom = cityMaximumZoom
-                self.smallSettlementMaximumZoom = smallSettlementMaximumZoom
-            }
-        }
-
-        public struct LandmarkSettings: Equatable, Sendable {
-            public var minimumZoom: Int
-
-            public init(minimumZoom: Int = 15) {
-                self.minimumZoom = minimumZoom
-            }
-        }
-
         public struct BaseSettings: Equatable, Sendable {
             /// Collision grid cell in layout points. In points rather than device
             /// pixels so that label density per unit of perceived screen area is
@@ -1362,8 +1347,6 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         }
 
         public struct RoadSettings: Equatable, Sendable {
-            /// Collision grid cell in layout points, as for `BaseSettings`.
-            public var gridCellSizePoints: Float
             public var maxGlyphTurnRadians: Float
             /// The camera zoom from which the extruded buildings and the scene
             /// models paint over the road names behind them, pixel by pixel,
@@ -1376,10 +1359,8 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
             /// name. Read once, when the map is created, like the fades.
             public var hidesBehindBuildingsFromZoom: Float
 
-            public init(gridCellSizePoints: Float,
-                        maxGlyphTurnRadians: Float,
+            public init(maxGlyphTurnRadians: Float,
                         hidesBehindBuildingsFromZoom: Float = 16) {
-                self.gridCellSizePoints = gridCellSizePoints
                 self.maxGlyphTurnRadians = maxGlyphTurnRadians
                 self.hidesBehindBuildingsFromZoom = hidesBehindBuildingsFromZoom
             }
@@ -1412,8 +1393,6 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         public var glyphs: ImmersiveMapTextGlyphs
         public var language: LabelLanguage
         public var fallbackPolicy: LabelFallbackPolicy
-        public var settlementVisibility: SettlementVisibilitySettings
-        public var landmarks: LandmarkSettings
         public var base: BaseSettings
         public var road: RoadSettings
 
@@ -1422,8 +1401,6 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
                     glyphs: ImmersiveMapTextGlyphs = .system,
                     language: LabelLanguage,
                     fallbackPolicy: LabelFallbackPolicy = .international,
-                    settlementVisibility: SettlementVisibilitySettings = SettlementVisibilitySettings(),
-                    landmarks: LandmarkSettings = LandmarkSettings(),
                     base: BaseSettings,
                     road: RoadSettings) {
             self.isEnabled = isEnabled
@@ -1431,8 +1408,6 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
             self.glyphs = glyphs
             self.language = language
             self.fallbackPolicy = fallbackPolicy
-            self.settlementVisibility = settlementVisibility
-            self.landmarks = landmarks
             self.base = base
             self.road = road
         }
@@ -1737,15 +1712,6 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
             self.skyColor = skyColor
             self.horizonColor = horizonColor
         }
-
-        /// The air of a night, for the night palette
-        /// (`ProtomapsBasemapTheme.night`): the sky a deep navy, the
-        /// horizon a shade lighter in the hue of the palette's water, so
-        /// the far city sinks into the night and the ground fog, which
-        /// takes the horizon's colour unless it states its own, meets the
-        /// sky at the line.
-        public static let night = FogSettings(skyColor: SIMD3<Float>(0.03, 0.05, 0.11),
-                                              horizonColor: SIMD3<Float>(0.09, 0.12, 0.22))
     }
 
     /// When the extruded buildings and the models of a model archive
@@ -2493,8 +2459,8 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         /// The settings drawing as `other` does: its bias and its zooms,
         /// which a frame reads from the settings. What tells a change of
         /// those alone, applied live, from a change of the archive or its
-        /// budgets, which rebuilds the renderer
-        /// (`ImmersiveMapSettingsApplicationPlanner`).
+        /// budgets, which makes the models' store again in place
+        /// (`RenderPersistentContext.applySettings`).
         func withDrawing(of other: ModelArchiveSettings) -> ModelArchiveSettings {
             var settings = self
             settings.depthBias = other.depthBias
@@ -2739,7 +2705,6 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
                                // can drop blocks of the near ground: a map that
                                // turns the flattening off lowers this with it.
                                maximumZoom: 20.0,
-                               focusedMarkerZoom: 15.25,
                                highZoomPitchExtension: 0,
                                highZoomPitchExtensionStartZoom: 15.0,
                                highZoomPitchExtensionEndZoom: 16.0,
@@ -2774,15 +2739,10 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
                             parsing: TileSettings.ParsingSettings(addTestBorders: false)),
         labels: LabelSettings(language: .english,
                               fallbackPolicy: .international,
-                              settlementVisibility: LabelSettings.SettlementVisibilitySettings(capitalMaximumZoom: 12,
-                                                                                               cityMaximumZoom: 12,
-                                                                                               smallSettlementMaximumZoom: 12),
-                              landmarks: LabelSettings.LandmarkSettings(minimumZoom: 15),
                               base: LabelSettings.BaseSettings(gridCellSizePoints: 16.0,
                                                                fadeInSeconds: 0.15,
                                                                fadeOutSeconds: 0.25),
-                              road: LabelSettings.RoadSettings(gridCellSizePoints: 16.0,
-                                                               maxGlyphTurnRadians: .pi / 6.0)),
+                              road: LabelSettings.RoadSettings(maxGlyphTurnRadians: Float(Double.pi / 6))),
         scene: SceneSettings(space: SpaceSettings(clearColor: SIMD4<Double>(0.008, 0.012, 0.032, 1.0)),
                              starfield: StarfieldSettings(starCount: 3400,
                                                           sizeMin: 0.9,
@@ -3212,11 +3172,15 @@ public extension ImmersiveMapSettings {
 
     /// The overview of the globe laid into the tiles of zooms 0 to 7, or
     /// not, and the camera zoom its credit stays on the attribution line
-    /// up to (`TileSettings.OverviewSettings`). Nil leaves a field
-    /// unchanged.
+    /// up to, and the archive it is read from
+    /// (`TileSettings.OverviewSettings`). Nil leaves a field unchanged.
     func overviewTiles(isEnabled: Bool? = nil,
-                       creditMaximumZoom: Double? = nil) -> ImmersiveMapSettings {
+                       creditMaximumZoom: Double? = nil,
+                       source: ImmersiveMapOverviewSource? = nil) -> ImmersiveMapSettings {
         var settings = self
+        if let source {
+            settings.tiles.overview.source = source
+        }
         if let isEnabled {
             settings.tiles.overview.isEnabled = isEnabled
         }
@@ -3417,19 +3381,6 @@ public extension ImmersiveMapSettings {
     func fogSettings(_ fog: FogSettings) -> ImmersiveMapSettings {
         var settings = self
         settings.scene.fog = fog
-        return settings
-    }
-
-    /// The map of a night, or of a day again: the night palette
-    /// (`ProtomapsBasemapMapStyle.night`) with the night's air
-    /// (`FogSettings.night`), the ground fog following the horizon, or the
-    /// built-in style with the day's air. A change of style re-prepares
-    /// the tiles, the air applies live.
-    func night(_ isEnabled: Bool = true) -> ImmersiveMapSettings {
-        var settings = self
-        settings.mapStyle = AnyImmersiveMapMapStyle(isEnabled ? ProtomapsBasemapMapStyle.night : .default)
-        settings.scene.fog = isEnabled ? .night : FogSettings()
-        settings.scene.groundFog.color = nil
         return settings
     }
 
@@ -3850,7 +3801,7 @@ public extension ImmersiveMapSettings {
         guard resolved.isEmpty == false else {
             return resolved
         }
-        if tiles.overview.isEnabled {
+        if tiles.overview.isEnabled, tiles.overview.source == .builtIn {
             resolved = resolved.appending(OverviewTileSource.credit(maximumZoom: tiles.overview.creditMaximumZoom))
         }
         if let reliefCredit = tiles.groundRelief.credit {

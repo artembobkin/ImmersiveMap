@@ -825,10 +825,6 @@ final class PreparedTileDiskCodecTests: XCTestCase {
                                   textRevision: textRevision,
                                   labelLanguage: labelLanguage,
                                   labelFallbackPolicy: fallbackPolicy,
-                                  capitalMaximumZoom: 12,
-                                  cityMaximumZoom: 12,
-                                  smallSettlementMaximumZoom: 12,
-                                  landmarkMinimumZoom: 13,
                                   addTestBorders: false,
                                       labelsEnabled: true)
     }

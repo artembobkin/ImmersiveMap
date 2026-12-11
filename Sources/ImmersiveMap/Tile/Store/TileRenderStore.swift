@@ -15,9 +15,34 @@ final class TileRenderStore: @unchecked Sendable {
 
     private var mapNeedsTile: ImmersiveMapNeedsTile?
     private var workingSet: TileWorkingSetStore!
-    private let preparedDataBuilder: TilePreparedDataBuilder
     private let metalTileFactory: MetalTileFactory
     private let tileTraceRecorder: TileTraceRecorder
+    private let tileLoadingStatusReporter: TileLoadingStatusReporter?
+    private let textLayout: TextLayout
+
+    /// What the tiles are prepared by, and the revision of the working
+    /// set they are prepared for (`TileWorkingSetStore.advanceRevision`).
+    /// A loader carries the one it was made with, so a tile it lands
+    /// after the settings changed is known for what it is.
+    struct Preparation: @unchecked Sendable {
+        let builder: TilePreparedDataBuilder
+        let revision: UInt64
+    }
+
+    /// What the loader and the parser were last made of: a change of
+    /// settings that leaves it as it was touches neither.
+    private struct Applied: Equatable {
+        /// The prepared tiles' identity (`PreparedTileCacheIdentity`):
+        /// everything that decides what a prepared tile holds.
+        let namespace: String
+        let network: ImmersiveMapSettings.TileSettings.NetworkSettings
+        let cache: ImmersiveMapSettings.TileSettings.CacheSettings
+        let maximumConcurrentParses: Int
+    }
+
+    private let preparationLock = NSLock()
+    private var preparation: Preparation
+    private var applied: Applied
 
     weak var eventSink: RenderFrameEventSink? {
         didSet { textReadySignal.setSink(eventSink) }
@@ -37,6 +62,24 @@ final class TileRenderStore: @unchecked Sendable {
         tileLoadingStatusReporter: TileLoadingStatusReporter?
     ) {
         self.tileTraceRecorder = tileTraceRecorder
+        self.tileLoadingStatusReporter = tileLoadingStatusReporter
+        self.textLayout = textLayout
+        let made = Self.makePreparing(styleRuntime: styleRuntime, textLayout: textLayout, config: config)
+        self.preparation = Preparation(builder: made.builder, revision: 0)
+        self.applied = Self.applied(identity: made.identity, config: config)
+        self.metalTileFactory = MetalTileFactory(metalDevice: metalDevice,
+                                                 glyphAtlas: glyphAtlas,
+                                                 onTextReady: { [textReadySignal] in textReadySignal.fire() })
+        workingSet = TileWorkingSetStore(tileTraceRecorder: tileTraceRecorder)
+        mapNeedsTile = makeLoader(config: config, identity: made.identity, preparation: preparation)
+    }
+
+    /// The parser and the builders of a style and its settings, and the
+    /// identity of the tiles they prepare.
+    private static func makePreparing(styleRuntime: MapStyleRuntime,
+                                      textLayout: TextLayout,
+                                      config: ImmersiveMapSettings)
+        -> (builder: TilePreparedDataBuilder, identity: PreparedTileCacheIdentity) {
         let parseOptions = TileParseOptions(settings: config)
         let preparedTileCacheIdentity = PreparedTileCacheIdentity(
             preparedFormatVersion: PreparedTileDiskCaching.preparedFormatVersion,
@@ -45,10 +88,6 @@ final class TileRenderStore: @unchecked Sendable {
             textRevision: textLayout.preparedTileTextRevision,
             labelLanguage: config.labels.language,
             labelFallbackPolicy: config.labels.fallbackPolicy,
-            capitalMaximumZoom: UInt32(max(0, config.labels.settlementVisibility.capitalMaximumZoom)),
-            cityMaximumZoom: UInt32(max(0, config.labels.settlementVisibility.cityMaximumZoom)),
-            smallSettlementMaximumZoom: UInt32(max(0, config.labels.settlementVisibility.smallSettlementMaximumZoom)),
-            landmarkMinimumZoom: UInt32(max(0, config.labels.landmarks.minimumZoom)),
             addTestBorders: config.tiles.parsing.addTestBorders,
             labelsEnabled: config.labels.isPrepared,
             groundFlatteningFromTileZoom: parseOptions.groundFlatteningFromTileZoom,
@@ -58,6 +97,7 @@ final class TileRenderStore: @unchecked Sendable {
             buildingMinimumSourceZoom: parseOptions.buildingMinimumSourceZoom,
             buildingDeepestSourceZoom: parseOptions.buildingDeepestSourceZoom,
             overviewTilesEnabled: config.tiles.overview.isEnabled,
+            overviewSourceRevision: config.tiles.overview.source.preparedTileRevision,
             treeMinimumSourceZoom: parseOptions.treeMinimumSourceZoom,
             treeMaximumPerTile: parseOptions.treeMaximumPerTile
         )
@@ -70,14 +110,23 @@ final class TileRenderStore: @unchecked Sendable {
                                        options: parseOptions)
         let textLabelsBuilder = TileTextLabelsBuilder(textLayout: textLayout)
         let roadLabelsBuilder = TileRoadLabelsBuilder(textLayout: textLayout)
-        self.preparedDataBuilder = TilePreparedDataBuilder(tileParser: tileParser,
-                                                           textLabelsBuilder: textLabelsBuilder,
-                                                           roadLabelsBuilder: roadLabelsBuilder,
-                                                           surfaceLabelsBuilder: TileSurfaceLabelsBuilder(textLayout: textLayout))
-        self.metalTileFactory = MetalTileFactory(metalDevice: metalDevice,
-                                                 glyphAtlas: glyphAtlas,
-                                                 onTextReady: { [textReadySignal] in textReadySignal.fire() })
-        workingSet = TileWorkingSetStore(tileTraceRecorder: tileTraceRecorder)
+        let builder = TilePreparedDataBuilder(tileParser: tileParser,
+                                              textLabelsBuilder: textLabelsBuilder,
+                                              roadLabelsBuilder: roadLabelsBuilder,
+                                              surfaceLabelsBuilder: TileSurfaceLabelsBuilder(textLayout: textLayout))
+        return (builder, preparedTileCacheIdentity)
+    }
+
+    private static func applied(identity: PreparedTileCacheIdentity, config: ImmersiveMapSettings) -> Applied {
+        Applied(namespace: identity.namespaceComponent,
+                network: config.tiles.network,
+                cache: config.tiles.cache,
+                maximumConcurrentParses: config.tiles.parsing.maximumConcurrentParses)
+    }
+
+    private func makeLoader(config: ImmersiveMapSettings,
+                            identity: PreparedTileCacheIdentity,
+                            preparation: Preparation) -> ImmersiveMapNeedsTile {
         // The factory owns the MTLIO capability decision: the transport that
         // writes file entries is selected only when the queue that loads them
         // actually exists, so a queue-creation failure degrades to inline
@@ -87,20 +136,55 @@ final class TileRenderStore: @unchecked Sendable {
                 ? MTLIOPreparedTileGeometryTransport(
                     compressionEnabled: config.tiles.cache.preparedDiskCompressionEnabled)
                 : InlinePreparedTileGeometryTransport()
-        mapNeedsTile = ImmersiveMapNeedsTile(tileRenderStore: self,
-                                             config: config,
-                                             preparedTileCacheIdentity: preparedTileCacheIdentity,
-                                             geometryTransport: geometryTransport,
-                                             tileTraceRecorder: tileTraceRecorder,
-                                             tileLoadingStatusReporter: tileLoadingStatusReporter)
+        let loader = ImmersiveMapNeedsTile(tileRenderStore: self,
+                                           preparation: preparation,
+                                           config: config,
+                                           preparedTileCacheIdentity: identity,
+                                           geometryTransport: geometryTransport,
+                                           tileTraceRecorder: tileTraceRecorder,
+                                           tileLoadingStatusReporter: tileLoadingStatusReporter)
         // Backoff-window expiry wakes the on-demand renderer: the frame reruns
         // requestTiles and retries the failed tiles. Without this, a hole left
         // by a load failure hangs until the next camera gesture.
-        mapNeedsTile!.onFrameNeeded = { [weak self] in
+        loader.onFrameNeeded = { [weak self] in
             self?.eventSink?.invalidate(.tileRetryDue)
         }
+        return loader
     }
-    
+
+    /// Takes changed settings on the open map, without the renderer made
+    /// anew. Where what a prepared tile holds has changed (the style's
+    /// rules, the source, the labels' language, anything of the tiles'
+    /// identity), the tiles are prepared again behind the ones on screen:
+    /// every resident tile becomes one of an earlier revision, which the
+    /// planner keeps drawing and the store asks for again, and each is
+    /// replaced as its successor lands. Where only how the tiles are
+    /// loaded has changed (a request header's value, a budget), the
+    /// loader is replaced and the tiles stay as they are. On the main
+    /// thread.
+    func reconfigure(styleRuntime: MapStyleRuntime, config: ImmersiveMapSettings) {
+        let made = Self.makePreparing(styleRuntime: styleRuntime, textLayout: textLayout, config: config)
+        let nowApplied = Self.applied(identity: made.identity, config: config)
+        guard nowApplied != applied else {
+            return
+        }
+        let contentChanged = nowApplied.namespace != applied.namespace
+        applied = nowApplied
+        // The loads in flight were asked of the loader that goes: what
+        // they land is told apart by its revision.
+        mapNeedsTile?.cancelAll()
+        preparationLock.lock()
+        if contentChanged {
+            preparation = Preparation(builder: made.builder, revision: workingSet.advanceRevision())
+        } else {
+            workingSet.touch()
+        }
+        let preparation = self.preparation
+        preparationLock.unlock()
+        mapNeedsTile = makeLoader(config: config, identity: made.identity, preparation: preparation)
+        eventSink?.invalidate(.tileAvailable)
+    }
+
     func getMetalTile(tile: Tile) -> MetalTile? {
         return workingSet.tile(forKey: tile)
     }
@@ -128,16 +212,19 @@ final class TileRenderStore: @unchecked Sendable {
         var request: [Tile] = []
         var readyTilesCount = 0
         for tile in tiles {
-            let metalTile = getMetalTile(tile: tile)
-
+            let residency = workingSet.residency(of: tile)
             // No ready tile to display; request it, load from disk or network
             // Also parse it and then store it in the working set
-            if metalTile == nil {
+            if residency.isResident == false {
                 request.append(tile)
             } else {
                 readyTilesCount += 1
+                // Prepared under settings that have changed since: it
+                // draws until the one prepared anew replaces it.
+                if residency.isCurrent == false {
+                    request.append(tile)
+                }
             }
-
         }
         
         
@@ -152,10 +239,18 @@ final class TileRenderStore: @unchecked Sendable {
                                  requestedTilesCount: request.count)
     }
 
-    func prepareTile(tile: Tile, data: Data) async -> PreparedTileLoadResult? {
+    private var currentPreparation: Preparation {
+        preparationLock.lock()
+        defer { preparationLock.unlock() }
+        return preparation
+    }
+
+    /// `preparation` is the loader's own, the store's current one when
+    /// nil (a test or a harness that parses a tile by hand).
+    func prepareTile(tile: Tile, data: Data, preparation: Preparation? = nil) async -> PreparedTileLoadResult? {
         tileTraceRecorder.record(.tilePrepareStart(tile))
         do {
-            let result = try preparedDataBuilder.build(tile: tile, data: data)
+            let result = try (preparation ?? currentPreparation).builder.build(tile: tile, data: data)
             tileTraceRecorder.record(.tilePrepareSuccess(tile, layerTimings: result.parseLayerTimings))
             return result
         } catch {
@@ -170,7 +265,8 @@ final class TileRenderStore: @unchecked Sendable {
     /// `plan` is the tile's arena plan when the caller already built one
     /// (the loader shares it with the disk save so the layout work runs once).
     func materializePreparedTile(_ preparedTile: PreparedTileCPU,
-                                 plan: TileArenaImagePlan? = nil) async -> Bool {
+                                 plan: TileArenaImagePlan? = nil,
+                                 revision: UInt64? = nil) async -> Bool {
         tileTraceRecorder.record(.tileMaterializeStart(preparedTile.tile))
         guard let metalTile = metalTileFactory.makeTile(from: preparedTile, plan: plan) else {
             // Backing allocation failed (memory pressure): report a
@@ -183,7 +279,7 @@ final class TileRenderStore: @unchecked Sendable {
             return false
         }
 
-        await publishMaterializedTile(metalTile, forKey: preparedTile.tile)
+        await publishMaterializedTile(metalTile, forKey: preparedTile.tile, revision: revision)
         tileTraceRecorder.record(.tileMaterializeSuccess(preparedTile.tile))
         return true
     }
@@ -191,7 +287,8 @@ final class TileRenderStore: @unchecked Sendable {
     /// The arena-image sibling of `materializePreparedTile`: a disk hit is
     /// blob bytes plus a span table, so the factory copies (or MTLIO-loads)
     /// instead of rebuilding buffers from decoded arrays.
-    func materializeArenaImage(_ image: PreparedTileArenaImage) async -> PreparedTileMaterializeOutcome {
+    func materializeArenaImage(_ image: PreparedTileArenaImage,
+                               revision: UInt64? = nil) async -> PreparedTileMaterializeOutcome {
         tileTraceRecorder.record(.tileMaterializeStart(image.tile))
         let result = await metalTileFactory.makeTile(fromImage: image)
         let metalTile: MetalTile
@@ -206,7 +303,7 @@ final class TileRenderStore: @unchecked Sendable {
             return .imageUnreadable
         }
 
-        await publishMaterializedTile(metalTile, forKey: image.tile)
+        await publishMaterializedTile(metalTile, forKey: image.tile, revision: revision)
         tileTraceRecorder.record(.tileMaterializeSuccess(image.tile))
         return .materialized
     }
@@ -214,9 +311,10 @@ final class TileRenderStore: @unchecked Sendable {
     /// Shared tail of both materialize paths: stores the tile and invalidates
     /// a frame so the on-demand renderer draws it.
     private func publishMaterializedTile(_ metalTile: MetalTile,
-                                         forKey key: Tile) async {
+                                         forKey key: Tile,
+                                         revision: UInt64?) async {
         await MainActor.run {
-            self.workingSet.insert(metalTile, forKey: key)
+            self.workingSet.insert(metalTile, forKey: key, revision: revision)
             eventSink?.invalidate(.tileAvailable)
         }
     }

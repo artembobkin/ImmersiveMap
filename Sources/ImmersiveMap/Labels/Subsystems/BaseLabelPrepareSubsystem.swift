@@ -42,25 +42,29 @@ final class BaseLabelPrepareSubsystem: RenderSubsystem {
     /// The labels the frame works on (`LabelActiveSpans`): each tile's
     /// labels its zoom shows, and the ones still fading out.
     private var activeSpans = LabelActiveSpans()
+    /// The label settings the frames place by, the frame's own
+    /// (`FrameContextServices.settings`): taken at the head of every
+    /// update, so a change applies to the open map with the next frame.
+    private var settings: ImmersiveMapSettings.LabelSettings
     /// `BaseSettings.localDetailMaximumDistanceMeters`, which the debug
     /// panel overrides while it runs.
-    private let localDetailMaximumDistanceMeters: Float
+    private var localDetailMaximumDistanceMeters: Float { settings.base.localDetailMaximumDistanceMeters }
     /// The distance scale the labels were last projected and placed with.
     private var projectedMaximumDistanceScale: Float?
     /// The distance the local detail was last resolved for.
     private var resolvedLocalDetailDistance: Float?
     private let screenPositionsBufferStore: FrameSlottedDynamicMetalBuffer<ScreenPointOutput>
     private let roadRuntimeMetaBufferStore: FrameSlottedDynamicMetalBuffer<LabelRuntimeMeta>
-    private let fadeInSeconds: TimeInterval
-    private let fadeOutSeconds: TimeInterval
-    private let maxGlyphTurnRadians: Float
-    private let collisionGridCellSizePoints: Float
+    private var fadeInSeconds: TimeInterval { settings.base.fadeInSeconds }
+    private var fadeOutSeconds: TimeInterval { settings.base.fadeOutSeconds }
+    private var maxGlyphTurnRadians: Float { settings.road.maxGlyphTurnRadians }
+    private var collisionGridCellSizePoints: Float { max(4.0, settings.base.gridCellSizePoints) }
     /// Half of `collisionSpacingPoints`: what every base label's collision
     /// box grows by on each side, so two kept labels never touch.
-    private let collisionMarginPoints: Float
+    private var collisionMarginPoints: Float { max(0, settings.base.collisionSpacingPoints) * 0.5 }
     /// `BaseSettings.perspectiveMinimumScale`, clamped to 0...1, which the
     /// debug panel overrides while it runs.
-    private let perspectiveMinimumScale: Float
+    private var perspectiveMinimumScale: Float { min(max(settings.base.perspectiveMinimumScale, 0), 1) }
     /// The floor the base labels were last projected with.
     private var projectedPerspectiveMinimumScale: Float?
 
@@ -128,19 +132,28 @@ final class BaseLabelPrepareSubsystem: RenderSubsystem {
         self.roadLabelCache = roadLabelCache
         self.baseLabelTraceRecorder = baseLabelTraceRecorder
         self.debugOverlayControls = debugOverlayControls
-        self.localDetailMaximumDistanceMeters = settings.base.localDetailMaximumDistanceMeters
+        self.settings = settings
         self.screenPositionsBufferStore = FrameSlottedDynamicMetalBuffer(metalDevice: metalDevice,
                                                                          slotsCount: InFlightFramePool.inFlightFramesCount,
                                                                          options: [.storageModeShared])
         self.roadRuntimeMetaBufferStore = FrameSlottedDynamicMetalBuffer(metalDevice: metalDevice,
                                                                          slotsCount: InFlightFramePool.inFlightFramesCount,
                                                                          options: [.storageModeShared])
-        self.fadeInSeconds = settings.base.fadeInSeconds
-        self.fadeOutSeconds = settings.base.fadeOutSeconds
-        self.maxGlyphTurnRadians = settings.road.maxGlyphTurnRadians
-        self.collisionGridCellSizePoints = max(4.0, settings.base.gridCellSizePoints)
-        self.collisionMarginPoints = max(0, settings.base.collisionSpacingPoints) * 0.5
-        self.perspectiveMinimumScale = min(max(settings.base.perspectiveMinimumScale, 0), 1)
+    }
+
+    /// Takes the frame's label settings. What the frames place and collide
+    /// by (the grid, the spacing, the turn of a road name) is worked out
+    /// again on a change, as on a camera move: the placement is kept from
+    /// frame to frame while nothing moves.
+    private func adopt(_ frameSettings: ImmersiveMapSettings.LabelSettings) {
+        guard frameSettings.base != settings.base || frameSettings.road != settings.road else {
+            settings = frameSettings
+            return
+        }
+        settings = frameSettings
+        projectedCameraFingerprint = nil
+        solvedCameraFingerprint = nil
+        solvedPixelsPerPoint = 0
     }
 
     func update(frameContext: FrameContext) {
@@ -148,7 +161,8 @@ final class BaseLabelPrepareSubsystem: RenderSubsystem {
         // screen go out by their fades, and once the last is dark the
         // frames keep no working set and do no work. Labels on again
         // packs the set anew and the labels fade in.
-        let labelsShown = frameContext.services.settings.labels.isEnabled
+        adopt(frameContext.services.settings.labels)
+        let labelsShown = settings.isEnabled
         if labelsShown {
             isReleasedWhileHidden = false
         } else if isReleasedWhileHidden {

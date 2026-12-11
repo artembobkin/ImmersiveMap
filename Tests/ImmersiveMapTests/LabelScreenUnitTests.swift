@@ -98,7 +98,6 @@ final class LabelScreenUnitTests: XCTestCase {
     func testCollisionGridCellIsExpressedInPoints() {
         let settings = ImmersiveMapSettings.default.labels
         XCTAssertEqual(settings.base.gridCellSizePoints, 16, accuracy: 0.0001)
-        XCTAssertEqual(settings.road.gridCellSizePoints, 16, accuracy: 0.0001)
         XCTAssertEqual(ScreenScale(pixelsPerPoint: 2).pixels(settings.base.gridCellSizePoints), 32, accuracy: 0.0001)
         XCTAssertEqual(ScreenScale(pixelsPerPoint: 3).pixels(settings.base.gridCellSizePoints), 48, accuracy: 0.0001)
     }

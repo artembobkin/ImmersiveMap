@@ -40,6 +40,9 @@ final class TileWorkingSetStore {
     private struct Entry {
         let metalTile: MetalTile
         let byteCount: Int
+        /// The revision of the settings the tile was prepared under
+        /// (`advanceRevision`).
+        let revision: UInt64
     }
 
     private let stateLock = NSLock()
@@ -47,6 +50,12 @@ final class TileWorkingSetStore {
     private var entries: [Tile: Entry] = [:]
     private var demandedTiles: Set<Tile> = []
     private var mutationVersion: UInt64 = 0
+    /// What the tiles are prepared under now. A resident tile of an
+    /// earlier revision was prepared under settings that have changed
+    /// since: it stays and draws, and is asked for again
+    /// (`TileRenderStore.requestTiles`), so the map keeps its ground while
+    /// the tiles are prepared anew behind it.
+    private var currentRevision: UInt64 = 0
     private var residentBytes = 0
     /// The tiles the last frame's placements drew (`updateDemandedTiles`):
     /// kept while the demand does not name them, as the planner shows
@@ -181,10 +190,19 @@ final class TileWorkingSetStore {
     /// moved on is released by the next `updateDemandedTiles`. Offscreen
     /// harnesses rely on the same grace period when they parse tiles before
     /// any frame has demanded them.
-    func insert(_ metalTile: MetalTile, forKey key: Tile) {
+    ///
+    /// `revision` is the one the tile was prepared under, the current one
+    /// when nil. A tile that lands late, prepared under settings since
+    /// changed, never replaces one prepared under later ones.
+    func insert(_ metalTile: MetalTile, forKey key: Tile, revision: UInt64? = nil) {
         let byteCount = Self.residentByteSize(of: metalTile)
         stateLock.lock()
-        let replaced = entries.updateValue(Entry(metalTile: metalTile, byteCount: byteCount),
+        let revision = revision ?? currentRevision
+        if let resident = entries[key], resident.revision > revision {
+            stateLock.unlock()
+            return
+        }
+        let replaced = entries.updateValue(Entry(metalTile: metalTile, byteCount: byteCount, revision: revision),
                                            forKey: key)
         residentBytes = max(0, residentBytes + byteCount - (replaced?.byteCount ?? 0))
         mutationVersion &+= 1
@@ -195,6 +213,36 @@ final class TileWorkingSetStore {
                                                   replaced: replaced != nil,
                                                   residentCount: snapshot.count,
                                                   residentBytes: snapshot.bytes))
+    }
+
+    /// The settings the tiles are prepared under have changed: every
+    /// resident tile is now of an earlier revision. Returns the new one.
+    @discardableResult
+    func advanceRevision() -> UInt64 {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        currentRevision &+= 1
+        mutationVersion &+= 1
+        return currentRevision
+    }
+
+    /// Asks the demand pass to run again though no tile changed: the
+    /// loader behind the store was replaced.
+    func touch() {
+        stateLock.lock()
+        mutationVersion &+= 1
+        stateLock.unlock()
+    }
+
+    /// Whether the tile is resident, and whether it was prepared under the
+    /// current revision.
+    func residency(of key: Tile) -> (isResident: Bool, isCurrent: Bool) {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        guard let entry = entries[key] else {
+            return (false, false)
+        }
+        return (true, entry.revision == currentRevision)
     }
 
     /// Residency without the lookup trace, for the per-frame checks that

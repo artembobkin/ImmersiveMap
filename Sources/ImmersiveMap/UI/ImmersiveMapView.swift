@@ -875,22 +875,13 @@ public extension ImmersiveMapView {
         self.mapStyle(AnyImmersiveMapMapStyle(mapStyle))
     }
 
-    /// The map of a night: the night palette (`ProtomapsBasemapTheme.night`,
-    /// the land a deep blue-grey, the water a navy, the labels a light grey)
-    /// with the night's air (`ImmersiveMapSettings.FogSettings.night`, a
-    /// navy sky and horizon the ground fog follows). `night(false)` is the
-    /// day again: the built-in style and the day's air. Both are live
-    /// switches, and the change of palette re-prepares the tiles as any
-    /// change of style does:
-    ///
-    ///     ImmersiveMapView()
-    ///         .night()
-    ///
-    /// For a night of your own, `.mapStyle(.night.apply { theme in ... })`
-    /// and `.fogSettings(...)` set the two apart.
-    func night(_ isEnabled: Bool = true) -> ImmersiveMapView {
+    /// Lays a style file's settings over the view's: a setting the file
+    /// holds takes the file's value, the rest keep what the modifiers before
+    /// set, and a modifier after it changes the file's value in turn. See
+    /// `ImmersiveMapStyleFile`.
+    func styleFile(_ styleFile: ImmersiveMapStyleFile) -> ImmersiveMapView {
         var view = self
-        view.settings = view.settings.night(isEnabled)
+        view.settings = view.settings.styleFile(styleFile)
         return view
     }
 
@@ -1429,18 +1420,23 @@ public extension ImmersiveMapView {
     /// for the layers. Part of the prepared tiles' identity, so a change
     /// re-parses them. `creditMaximumZoom` is the camera zoom the
     /// overview's credit stays on the attribution line up to, 8 by default,
-    /// where the built-in style has faded the biomes out. An omitted value
-    /// is left as configured:
+    /// where the built-in style has faded the biomes out. `source` is the
+    /// archive the overview is read from, the engine's own by default
+    /// (`ImmersiveMapOverviewSource`): a PMTiles archive of the map's own
+    /// paints the overview zooms with other data, and the engine's credit
+    /// then leaves the badge. An omitted value is left as configured:
     ///
     ///     ImmersiveMapView()
     ///         .overviewTiles(isEnabled: false)
     ///
     /// See `ImmersiveMapSettings.TileSettings.OverviewSettings`.
     func overviewTiles(isEnabled: Bool? = nil,
-                       creditMaximumZoom: Double? = nil) -> ImmersiveMapView {
+                       creditMaximumZoom: Double? = nil,
+                       source: ImmersiveMapOverviewSource? = nil) -> ImmersiveMapView {
         var view = self
         view.settings = view.settings.overviewTiles(isEnabled: isEnabled,
-                                                    creditMaximumZoom: creditMaximumZoom)
+                                                    creditMaximumZoom: creditMaximumZoom,
+                                                    source: source)
         return view
     }
 

@@ -138,6 +138,7 @@ final class ImmersiveMapNeedsTile: @unchecked Sendable {
     
     // Production initializer: assembles the standard pipeline (disk + network + parse into TileRenderStore).
     convenience init(tileRenderStore: TileRenderStore,
+                     preparation: TileRenderStore.Preparation? = nil,
                      config: ImmersiveMapSettings,
                      preparedTileCacheIdentity: PreparedTileCacheIdentity,
                      geometryTransport: any PreparedTileGeometryTransporting,
@@ -145,6 +146,7 @@ final class ImmersiveMapNeedsTile: @unchecked Sendable {
                      tileLoadingStatusReporter: TileLoadingStatusReporter?) {
         self.init(config: config,
                   loadPipeline: DefaultTileLoadPipeline(tileRenderStore: tileRenderStore,
+                                                        preparation: preparation,
                                                         config: config,
                                                         preparedTileCacheIdentity: preparedTileCacheIdentity,
                                                         geometryTransport: geometryTransport),

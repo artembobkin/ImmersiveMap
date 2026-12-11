@@ -83,7 +83,6 @@ enum RenderGraphFactory {
                                                             labelDepthState: depth.scene,
                                                             depthDisabledState: depth.disabled,
                                                             fallbackDepthTexture: shared.get(RoadLabelSharedResources.self).sceneDepthFallbackTexture,
-                                                            hidesBehindBuildingsFromZoom: settings.labels.road.hidesBehindBuildingsFromZoom,
                                                             metalDevice: context.metalContext.device)
         let pinSubsystem = PinRenderSubsystem(pinsRenderer: context.pinsRenderer,
                                                     pinSource: context.pinSource,

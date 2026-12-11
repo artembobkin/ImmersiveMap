@@ -33,8 +33,8 @@ final class TreeRenderSubsystem: RenderSubsystem {
     /// building standing nearer than the ground it lies on, no writes.
     private let groundDepthState: MTLDepthStencilState
     private let depthDisabledState: MTLDepthStencilState
-    private let settings: ImmersiveMapSettings.TreeSettings
-    private let riseSeconds: TimeInterval
+    private var settings: ImmersiveMapSettings.TreeSettings
+    private var riseSeconds: TimeInterval
     private var rise = ExtrusionRise<VisibleTile>()
     private var items: [TreeDrawer.Item] = []
     private var level = 0
@@ -56,6 +56,9 @@ final class TreeRenderSubsystem: RenderSubsystem {
     }
 
     func update(frameContext: FrameContext) {
+        // The frame's settings: a change applies to the open map.
+        settings = frameContext.services.settings.scene.trees
+        riseSeconds = frameContext.services.settings.scene.extrusion.riseSeconds
         let zoom = frameContext.planningZoom
         let isRaised = settings.isEnabled
             && frameContext.renderSurfaceMode == .flat

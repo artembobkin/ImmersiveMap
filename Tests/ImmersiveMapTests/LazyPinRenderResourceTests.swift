@@ -41,8 +41,8 @@ final class LazyPinRenderResourceTests: XCTestCase {
     func testRendererStoresEveryAtlasAsLazyResource() throws {
         let source = try rendererSource()
         let declarations = [
-            "private let pinAtlasResource: LazyPinRenderResource<PinTextureAtlas>",
-            "private let countBadgeAtlasResource: LazyPinRenderResource<PinCountBadgeAtlas>"
+            "private var pinAtlasResource: LazyPinRenderResource<PinTextureAtlas>",
+            "private var countBadgeAtlasResource: LazyPinRenderResource<PinCountBadgeAtlas>"
         ]
 
         for declaration in declarations {

@@ -47,10 +47,6 @@ final class LabelsEnabledParseTests: XCTestCase {
                                       textRevision: 3,
                                       labelLanguage: .english,
                                       labelFallbackPolicy: .international,
-                                      capitalMaximumZoom: 10,
-                                      cityMaximumZoom: 12,
-                                      smallSettlementMaximumZoom: 14,
-                                      landmarkMinimumZoom: 15,
                                       addTestBorders: false,
                                       labelsEnabled: labelsEnabled).namespaceComponent
         }

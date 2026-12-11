@@ -29,11 +29,4 @@ public struct ImmersiveMapTreePalette: Equatable, Sendable {
     /// The day's trees: a crown a touch deeper than the map's wood, so a
     /// tree reads on it, lightening to the wood's own tone at the top.
     public static let `default` = ImmersiveMapTreePalette()
-
-    /// The night's trees, for the night palette
-    /// (`ProtomapsBasemapTheme.night`): the crown a dim green over the
-    /// night's wood, the trunk nearly lost in the dark.
-    public static let night = ImmersiveMapTreePalette(crownColor: SIMD3<Float>(0.17, 0.30, 0.22),
-                                                      crownShadeColor: SIMD3<Float>(0.08, 0.16, 0.13),
-                                                      trunkColor: SIMD3<Float>(0.14, 0.12, 0.11))
 }

@@ -341,3 +341,48 @@ final class TileWorkingSetStoreTests: XCTestCase {
         MetalTile(tile: tile, tileBuffers: try TileBuffersFixtures.makeEmptyTileBuffers())
     }
 }
+
+/// The revisions of the working set: what lets the settings a tile is
+/// prepared under change on an open map, with the tiles on screen kept
+/// until the ones prepared anew replace them.
+final class TileWorkingSetRevisionTests: XCTestCase {
+    func testAResidentTileIsOfAnEarlierRevisionOnceTheSettingsChange() throws {
+        let store = TileWorkingSetStore(tileTraceRecorder: TileTraceRecorder())
+        let tile = Tile(x: 5, y: 6, z: 10)
+        XCTAssertFalse(store.residency(of: tile).isResident)
+        store.insert(try makeMetalTile(tile), forKey: tile)
+        XCTAssertTrue(store.residency(of: tile).isCurrent)
+
+        let version = store.contentVersion
+        store.advanceRevision()
+        XCTAssertTrue(store.residency(of: tile).isResident, "The tile stays, and draws")
+        XCTAssertFalse(store.residency(of: tile).isCurrent)
+        XCTAssertNotEqual(store.contentVersion, version, "The demand pass runs again")
+
+        let successor = try makeMetalTile(tile)
+        store.insert(successor, forKey: tile)
+        XCTAssertTrue(store.residency(of: tile).isCurrent)
+        XCTAssertTrue(store.tile(forKey: tile) === successor)
+    }
+
+    /// A load that was in flight when the settings changed lands late: it
+    /// fills an empty place, and never replaces a tile prepared anew.
+    func testATileThatLandsLateNeverReplacesItsSuccessor() throws {
+        let store = TileWorkingSetStore(tileTraceRecorder: TileTraceRecorder())
+        let tile = Tile(x: 5, y: 6, z: 10)
+        let revision = store.advanceRevision()
+        let successor = try makeMetalTile(tile)
+        store.insert(successor, forKey: tile, revision: revision)
+        store.insert(try makeMetalTile(tile), forKey: tile, revision: revision - 1)
+        XCTAssertTrue(store.tile(forKey: tile) === successor)
+
+        let other = Tile(x: 7, y: 6, z: 10)
+        store.insert(try makeMetalTile(other), forKey: other, revision: revision - 1)
+        XCTAssertTrue(store.residency(of: other).isResident)
+        XCTAssertFalse(store.residency(of: other).isCurrent, "And is asked for again")
+    }
+
+    private func makeMetalTile(_ tile: Tile) throws -> MetalTile {
+        MetalTile(tile: tile, tileBuffers: try TileBuffersFixtures.makeEmptyTileBuffers())
+    }
+}

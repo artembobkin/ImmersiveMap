@@ -1,0 +1,30 @@
+{
+  "scene": {
+    "fog": { "skyColor": [0.2, 0.3, 0.9] },
+    "groundFog": { "color": [0.8, 0.85, 0.9], "maximumOpacity": { "8": 0, "10": 0.7 } },
+    "shadows": { "strength": { "14": 0, "15.5": 0.4 } }
+  },
+  "tiles": {
+    "groundRelief": { "exaggeration": 1.5 },
+    "network": { "tileArchiveURL": "https://example.com/planet.pmtiles" }
+  },
+  "camera": {
+    "maximumAbsoluteBearing": null,
+    "bounds": {
+      "southWest": { "latitude": 55.57, "longitude": 37.36 },
+      "northEast": { "latitude": 55.92, "longitude": 37.86 },
+      "pullZoomRange": { "lowerBound": 1, "upperBound": 2 },
+      "pullCurve": { "x1": 0.42, "y1": 0, "x2": 0.58, "y2": 1 },
+      "edgeBehavior": { "kind": "elastic", "maximumStretch": 120, "pullHalfLife": 0.25, "pullProgression": 2 }
+    }
+  },
+  "pins": { "size": 128, "shape": {
+      "kind": "paths",
+      "anchor": { "x": 0.5, "y": 1 },
+      "pictureArea": { "x": 0, "y": 0, "width": 1, "height": 1 },
+      "paths": ["M0 0H1V1H0Z"]
+    }
+  },
+  "attribution": { "position": "topLeading" },
+  "modelArchive": { "archiveURL": null }
+}

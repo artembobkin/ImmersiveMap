@@ -133,6 +133,10 @@ let package = Package(
                 // The tree model the woods and the parks stand
                 // (`TreeModelContents`): copied whole, as the GPU reads it.
                 .copy("Tile/Trees/Resources/tree_broadleaf.immtree"),
+                // The .imstyle schema's table, ImmersiveMapCore's
+                // (`StyleFileSchema`), written by Tools/StyleFile.
+                .copy("StyleFile/Resources/style_file_schema.json"),
+                .copy("StyleFile/Resources/night.imstyle"),
             ],
             plugins: ["MetalLibraryPlugin"]
         ),
@@ -189,7 +193,10 @@ let package = Package(
             name: "ImmersiveMapTests",
             dependencies: ["ImmersiveMap", "ImmersiveMapDebug", "ImmersiveMapBakedText", "Mvt", "MvtTestSupport",
                            "PMTilesTestSupport",
-                           "ModelTileFormat", "ModelTileFormatTestSupport"]
+                           "ModelTileFormat", "ModelTileFormatTestSupport"],
+            // The core's example .imstyle file and its patch, read by path
+            // (`StyleFileTests`), written by Tools/StyleFile.
+            exclude: ["StyleFile/Fixtures"]
         )
     ],
     swiftLanguageModes: [.v6]

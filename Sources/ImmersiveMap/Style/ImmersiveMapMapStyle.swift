@@ -60,6 +60,13 @@ public struct AnyImmersiveMapMapStyle: Equatable, Sendable {
     func preparesTilesAlike(_ other: AnyImmersiveMapMapStyle) -> Bool {
         configurationFingerprint == other.configurationFingerprint
     }
+
+    /// Whether the two read a tile's features by the same schema. What is
+    /// built of the schema with the renderer (the model tiles' reading of
+    /// the buildings they replace) holds for both.
+    func readsTilesAlike(_ other: AnyImmersiveMapMapStyle) -> Bool {
+        schema.cacheFingerprint == other.schema.cacheFingerprint
+    }
 }
 
 /// What every frame reads of a map style besides its palette, from the

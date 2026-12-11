@@ -41,7 +41,8 @@ final class GlobeNightOffscreenRenderTests: XCTestCase {
 
     @MainActor
     private func makeHarness(globe: Bool) throws -> OffscreenFrameHarness {
-        let theme = ProtomapsBasemapTheme.night
+        let night = ImmersiveMapSettings.default.styleFile(.night).mapStyle.basemapTheme ?? .default
+        let theme = night
             .layers { $0.water = Self.planeWater }
             .globeLayers { $0.water = Self.globeWater }
         var settings = ImmersiveMapSettings.default

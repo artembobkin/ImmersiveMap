@@ -41,7 +41,7 @@ final class BuildingExtrusionRenderSubsystem: RenderSubsystem {
     /// stand in for some of their buildings, shared by the world pass and
     /// the casters.
     private let hiddenBuildingIndexBuffers = HiddenBuildingIndexBuffers()
-    private let extrusion: ImmersiveMapSettings.ExtrusionSettings
+    private var extrusion: ImmersiveMapSettings.ExtrusionSettings
     private var rise = ExtrusionRise<VisibleTile>()
     /// How far each of the frame's building placements has risen,
     /// index-aligned with them, 0 for one not drawn.
@@ -77,6 +77,8 @@ final class BuildingExtrusionRenderSubsystem: RenderSubsystem {
     }
 
     func update(frameContext: FrameContext) {
+        // The frame's settings: a change applies to the open map.
+        extrusion = frameContext.services.settings.scene.extrusion
         let isRaised = frameContext.renderSurfaceMode == .flat
             && frameContext.planningZoom >= extrusion.buildingsMinimumZoom
         let placements = frameContext.state[TilePlacementState.self].buildingPlaceTilesContext.tilePlacements

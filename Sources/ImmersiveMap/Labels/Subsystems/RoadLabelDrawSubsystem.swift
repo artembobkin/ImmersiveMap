@@ -36,7 +36,6 @@ final class RoadLabelDrawSubsystem: RenderSubsystem, RenderPassAvailabilityProvi
     /// Bound where the frame keeps no world depth: a depth texture of 1.0,
     /// which nothing is behind.
     private let fallbackDepthTexture: MTLTexture
-    private let hidesBehindBuildingsFromZoom: Float
 
     private(set) var hasRenderableLabels: Bool = false
 
@@ -45,20 +44,18 @@ final class RoadLabelDrawSubsystem: RenderSubsystem, RenderPassAvailabilityProvi
          labelDepthState: MTLDepthStencilState,
          depthDisabledState: MTLDepthStencilState,
          fallbackDepthTexture: MTLTexture,
-         hidesBehindBuildingsFromZoom: Float,
          metalDevice _: MTLDevice) {
         self.textAtlas = textAtlas
         self.pipelines = pipelines
         self.labelDepthState = labelDepthState
         self.depthDisabledState = depthDisabledState
         self.fallbackDepthTexture = fallbackDepthTexture
-        self.hidesBehindBuildingsFromZoom = hidesBehindBuildingsFromZoom
     }
 
     func update(frameContext: FrameContext) {
         hasRenderableLabels = frameContext.state[RoadLabelState.self].drawLabels.isEmpty == false
         if hasRenderableLabels, Self.paintsOverNames(frameContext: frameContext,
-                                                     fromZoom: hidesBehindBuildingsFromZoom) {
+                                                     fromZoom: frameContext.services.settings.labels.road.hidesBehindBuildingsFromZoom) {
             frameContext.state[SceneDepthFrameState.self].isRequestedForLabels = true
         }
     }

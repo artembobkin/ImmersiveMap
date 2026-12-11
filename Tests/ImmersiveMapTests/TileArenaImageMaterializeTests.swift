@@ -537,10 +537,6 @@ final class TileArenaImageMaterializeTests: XCTestCase {
                                   textRevision: 4,
                                   labelLanguage: .english,
                                   labelFallbackPolicy: .international,
-                                  capitalMaximumZoom: 12,
-                                  cityMaximumZoom: 12,
-                                  smallSettlementMaximumZoom: 12,
-                                  landmarkMinimumZoom: 13,
                                   addTestBorders: false,
                                       labelsEnabled: true)
     }

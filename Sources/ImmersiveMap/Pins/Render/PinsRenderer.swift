@@ -16,17 +16,23 @@ private enum PinInstanceFlags {
 }
 
 final class PinsRenderer {
-    private let config: ImmersiveMapSettings.PinSettings
+    private var config: ImmersiveMapSettings.PinSettings
+    private let metalDevice: MTLDevice
+    private let pinSDF: PinSDFResource
     private let pinPipeline: PinPipeline
     private let beamPipeline: PinBeamPipeline
     private let countBadgePipeline: PinCountBadgePipeline
-    private let pinAtlasResource: LazyPinRenderResource<PinTextureAtlas>
-    private let countBadgeAtlasResource: LazyPinRenderResource<PinCountBadgeAtlas>
-    private let shapeTextureResource: LazyPinRenderResource<MTLTexture?>
-    private let pinStyle: PinStyle
-    private let countBadgeStyle: PinCountBadgeStyle
-    private let beamStyle: PinBeamStyleGPU
-    private let collisionGeometry: PinCollisionGeometry
+    /// What is made of the pin settings: the atlases, the shape's
+    /// distance field and the styles worked out of the sizes. Made with
+    /// the renderer and again, part by part, when the settings change
+    /// (`apply(config:)`).
+    private var pinAtlasResource: LazyPinRenderResource<PinTextureAtlas>
+    private var countBadgeAtlasResource: LazyPinRenderResource<PinCountBadgeAtlas>
+    private var shapeTextureResource: LazyPinRenderResource<MTLTexture?>
+    private var pinStyle: PinStyle
+    private var countBadgeStyle: PinCountBadgeStyle
+    private var beamStyle: PinBeamStyleGPU
+    private var collisionGeometry: PinCollisionGeometry
     private let selectionProjector = PinSelectionProjector()
     private let collisionLayoutSolver = PinCollisionLayoutSolver()
     private let visibilityFadeStateStore = PinVisibilityFadeStateStore()
@@ -116,23 +122,88 @@ final class PinsRenderer {
                                                                     slotsCount: InFlightFramePool.inFlightFramesCount,
                                                                     options: [.storageModeShared])
         self.presentationStateStore = PinPresentationStateStore()
-        self.pinAtlasResource = LazyPinRenderResource {
+        self.metalDevice = metalDevice
+        self.pinSDF = sharedResources.pinSDF
+        self.pinAtlasResource = Self.makePinAtlas(metalDevice: metalDevice, config: config)
+        self.shapeTextureResource = Self.makeShapeTexture(metalDevice: metalDevice,
+                                                          pinSDF: sharedResources.pinSDF,
+                                                          shape: config.shape)
+        let styles = Self.makeStyles(config: config, pinSDF: sharedResources.pinSDF)
+        self.pinStyle = styles.pin
+        self.countBadgeStyle = styles.countBadge
+        self.beamStyle = styles.beam
+        self.collisionGeometry = styles.collision
+        self.countBadgeAtlasResource = Self.makeCountBadgeAtlas(metalDevice: metalDevice,
+                                                                style: styles.countBadge)
+    }
+
+    /// Takes the frame's pin settings. A part is made again only when
+    /// what it is made of changes: the image atlas by its sizes, the
+    /// shape's distance field by the shape, the badge atlas by the badge's
+    /// size. A new atlas is empty and fills as the pins are drawn, as the
+    /// first did. The pins keep their places and their fades.
+    func apply(config newConfig: ImmersiveMapSettings.PinSettings) {
+        guard newConfig != config else { return }
+        let old = config
+        config = newConfig
+        if newConfig.atlasSizePx != old.atlasSizePx
+            || newConfig.size != old.size
+            || newConfig.atlasPagesMax != old.atlasPagesMax {
+            pinAtlasResource = Self.makePinAtlas(metalDevice: metalDevice, config: newConfig)
+        }
+        if newConfig.shape != old.shape {
+            shapeTextureResource = Self.makeShapeTexture(metalDevice: metalDevice, pinSDF: pinSDF, shape: newConfig.shape)
+        }
+        let styles = Self.makeStyles(config: newConfig, pinSDF: pinSDF)
+        let badgeSizeChanged = styles.countBadge.sizePx != countBadgeStyle.sizePx
+        pinStyle = styles.pin
+        countBadgeStyle = styles.countBadge
+        beamStyle = styles.beam
+        collisionGeometry = styles.collision
+        if badgeSizeChanged {
+            countBadgeAtlasResource = Self.makeCountBadgeAtlas(metalDevice: metalDevice, style: styles.countBadge)
+        }
+    }
+
+    private static func makePinAtlas(metalDevice: MTLDevice,
+                                     config: ImmersiveMapSettings.PinSettings) -> LazyPinRenderResource<PinTextureAtlas> {
+        LazyPinRenderResource {
             PinTextureAtlas(device: metalDevice,
                                atlasSize: config.atlasSizePx,
                                cellSize: config.size.rawValue,
                                pagesMax: config.atlasPagesMax)
         }
-        // The built-in bubble has its distance field in the resources. Any
-        // other shape's is baked when the first pin is drawn, so a map
-        // without pins never pays for it.
-        let shape = config.shape
-        let pinSDF = sharedResources.pinSDF
+    }
+
+    /// The built-in bubble has its distance field in the resources. Any
+    /// other shape's is baked when the first pin is drawn, so a map
+    /// without pins never pays for it.
+    private static func makeShapeTexture(metalDevice: MTLDevice,
+                                         pinSDF: PinSDFResource,
+                                         shape: PinShape) -> LazyPinRenderResource<MTLTexture?> {
         let isBuiltInBubble = shape.outline == .bubble
-        self.shapeTextureResource = LazyPinRenderResource {
+        return LazyPinRenderResource {
             isBuiltInBubble
                 ? pinSDF.texture
                 : PinShapeDistanceField.makeTexture(device: metalDevice, shape: shape)
         }
+    }
+
+    private static func makeCountBadgeAtlas(metalDevice: MTLDevice,
+                                            style: PinCountBadgeStyle) -> LazyPinRenderResource<PinCountBadgeAtlas> {
+        LazyPinRenderResource {
+            PinCountBadgeAtlas(
+                device: metalDevice,
+                badgePixelSize: max(1, Int(style.sizePx.x.rounded()))
+            )
+        }
+    }
+
+    private static func makeStyles(config: ImmersiveMapSettings.PinSettings,
+                                   pinSDF: PinSDFResource)
+        -> (pin: PinStyle, countBadge: PinCountBadgeStyle, beam: PinBeamStyleGPU, collision: PinCollisionGeometry) {
+        let shape = config.shape
+        let isBuiltInBubble = shape.outline == .bubble
         let pinSizePx = Float(config.size.rawValue) * config.sizeScale
         let pinStyle = PinStyle(sizePx: pinSizePx,
                                 outlineWidthPx: config.borderWidthPx,
@@ -144,22 +215,15 @@ final class PinsRenderer {
                                     ? pinSDF.params.distanceRangeTexels
                                     : PinShapeDistanceField.distanceRangeTexels,
                                 distanceInAlpha: isBuiltInBubble)
-        self.pinStyle = pinStyle
         let countBadgeStyle = PinCountBadgeStyle(sizePx: pinSizePx,
                                                     pinStyle: pinStyle)
-        self.countBadgeStyle = countBadgeStyle
-        self.beamStyle = PinBeamStyleGPU(pinCenterOffsetPx: pinStyle.bodyCenterOffsetPx,
-                                         pinBodyHalfMinPx: pinStyle.circleRadiusPx)
-        self.collisionGeometry = PinCollisionGeometry(pinSizePx: pinSizePx,
-                                                         bodyRadiusPx: pinStyle.bodyRadiusPx,
-                                                         circleBodyRadiusPx: pinStyle.circleRadiusPx,
-                                                         bodyCenterOffsetPx: pinStyle.bodyCenterOffsetPx)
-        self.countBadgeAtlasResource = LazyPinRenderResource {
-            PinCountBadgeAtlas(
-                device: metalDevice,
-                badgePixelSize: max(1, Int(countBadgeStyle.sizePx.x.rounded()))
-            )
-        }
+        let beamStyle = PinBeamStyleGPU(pinCenterOffsetPx: pinStyle.bodyCenterOffsetPx,
+                                        pinBodyHalfMinPx: pinStyle.circleRadiusPx)
+        let collisionGeometry = PinCollisionGeometry(pinSizePx: pinSizePx,
+                                                        bodyRadiusPx: pinStyle.bodyRadiusPx,
+                                                        circleBodyRadiusPx: pinStyle.circleRadiusPx,
+                                                        bodyCenterOffsetPx: pinStyle.bodyCenterOffsetPx)
+        return (pinStyle, countBadgeStyle, beamStyle, collisionGeometry)
     }
 
     func update(controller: ImmersiveMapPinsController?, time: TimeInterval) {

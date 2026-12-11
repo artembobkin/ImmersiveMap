@@ -54,6 +54,7 @@ final class StarfieldRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPro
               Self.frameShowsSky(frameContext: frameContext) else {
             return
         }
+        starfieldRenderer.apply(config: frameContext.services.settings.scene.starfield)
 
         // The sky draws after the globe surface, at the far plane: the
         // depth test rejects every fragment the sphere covered, so only

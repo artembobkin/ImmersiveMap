@@ -93,14 +93,12 @@ final class RasterTileTests: XCTestCase {
         XCTAssertEqual(changed.tiles.rasterization.maximumAnisotropy, base.tiles.rasterization.maximumAnisotropy)
     }
 
-    /// The sampler is built with the renderer, and the prepared tiles do
-    /// not depend on these settings.
-    func testAChangeRecreatesTheRendererAndKeepsTheCaches() {
+    /// The sampler is made again in place, and the prepared tiles do not
+    /// depend on these settings.
+    func testAChangeAppliesLiveAndKeepsTheCaches() {
         let old = FixtureTiles.tilelessSettings()
         let new = old.tileRasterization(maximumAnisotropy: 4)
         let plan = ImmersiveMapSettingsApplicationPlanner.makePlan(from: old, to: new)
-        XCTAssertTrue(plan.requiresRendererRecreation)
-        XCTAssertFalse(plan.actions.contains(.invalidateCaches))
-        XCTAssertFalse(plan.actions.contains(.rebuildPreparedData))
+        XCTAssertEqual(plan.actions, [.liveApply])
     }
 }

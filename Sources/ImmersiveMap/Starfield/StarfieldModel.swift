@@ -17,6 +17,15 @@ enum StarfieldModel {
         let halo: Float
     }
 
+    /// Whether two settings make the same stars: the model reads the
+    /// count and the ranges of size and brightness, nothing else.
+    static func makesSameStars(_ lhs: ImmersiveMapSettings.StarfieldSettings,
+                               _ rhs: ImmersiveMapSettings.StarfieldSettings) -> Bool {
+        lhs.starCount == rhs.starCount
+            && lhs.sizeMin == rhs.sizeMin && lhs.sizeMax == rhs.sizeMax
+            && lhs.brightnessMin == rhs.brightnessMin && lhs.brightnessMax == rhs.brightnessMax
+    }
+
     static func makeStars(config: ImmersiveMapSettings.StarfieldSettings,
                           seed: UInt64 = 0x5A17_F1E1_DA7A_CE01) -> [Star] {
         guard config.starCount > 0 else { return [] }

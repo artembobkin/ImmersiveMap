@@ -363,7 +363,6 @@ public struct ProtomapsBasemapTheme: Equatable, Sendable {
         public var service: SIMD4<Float>
         public var path: SIMD4<Float>
         public var rail: SIMD4<Float>
-        public var casing: SIMD4<Float>
         /// The paint on the asphalt: the arrows of a one-way street. Fully
         /// opaque, since two overlapping quads of a translucent colour
         /// composite twice and stamp a denser patch.
@@ -378,7 +377,6 @@ public struct ProtomapsBasemapTheme: Equatable, Sendable {
                     service: SIMD4<Float>,
                     path: SIMD4<Float>,
                     rail: SIMD4<Float>,
-                    casing: SIMD4<Float>,
                     marking: SIMD4<Float> = RoadLayerStyles.defaultMarking) {
             self.motorway = motorway
             self.trunk = trunk
@@ -389,7 +387,6 @@ public struct ProtomapsBasemapTheme: Equatable, Sendable {
             self.service = service
             self.path = path
             self.rail = rail
-            self.casing = casing
             self.marking = marking
         }
 
@@ -819,7 +816,6 @@ public struct ProtomapsBasemapTheme: Equatable, Sendable {
         public var ice: SIMD4<Float>
         public var sand: SIMD4<Float>
         public var wetland: SIMD4<Float>
-        public var park: SIMD4<Float>
         public var residential: SIMD4<Float>
         public var industrial: SIMD4<Float>
         public var boundary: SIMD4<Float>
@@ -841,7 +837,6 @@ public struct ProtomapsBasemapTheme: Equatable, Sendable {
                     ice: SIMD4<Float>,
                     sand: SIMD4<Float>,
                     wetland: SIMD4<Float>,
-                    park: SIMD4<Float>,
                     residential: SIMD4<Float>,
                     industrial: SIMD4<Float>,
                     boundary: SIMD4<Float>,
@@ -858,7 +853,6 @@ public struct ProtomapsBasemapTheme: Equatable, Sendable {
             self.ice = ice
             self.sand = sand
             self.wetland = wetland
-            self.park = park
             self.residential = residential
             self.industrial = industrial
             self.boundary = boundary
@@ -1147,7 +1141,6 @@ public extension ProtomapsBasemapTheme.LayerStyles {
         // Wetland/bog covers huge areas in Russia's lowlands; a near-grey tint made
         // whole regions read as desaturated. A muted green reads as the vegetation it is.
         wetland: SIMD4<Float>(0.741, 0.855, 0.698, 1.0),
-        park: SIMD4<Float>(0.757, 0.886, 0.643, 1.0),
         // The built-up tints sit a hair under the ground: enough that a city
         // reads as a city over a region view, not enough to grey the streets.
         residential: SIMD4<Float>(0.961, 0.945, 0.914, 1.0),
@@ -1180,8 +1173,7 @@ public extension ProtomapsBasemapTheme.RoadLayerStyles {
         // to be the exact ground off-white, which made every path invisible
         // until it crossed a park.
         path: SIMD4<Float>(0.898, 0.871, 0.812, 1.0),
-        rail: SIMD4<Float>(0.741, 0.741, 0.765, 1.0),
-        casing: SIMD4<Float>(0.718, 0.725, 0.735, 1.0)
+        rail: SIMD4<Float>(0.741, 0.741, 0.765, 1.0)
     )
 }
 

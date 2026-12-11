@@ -10,10 +10,6 @@ struct PreparedTileCacheIdentity {
     let textRevision: UInt32
     let labelLanguage: ImmersiveMapSettings.LabelLanguage
     let labelFallbackPolicy: ImmersiveMapSettings.LabelFallbackPolicy
-    let capitalMaximumZoom: UInt32
-    let cityMaximumZoom: UInt32
-    let smallSettlementMaximumZoom: UInt32
-    let landmarkMinimumZoom: UInt32
     let addTestBorders: Bool
     /// With labels off the parser bakes no text at all (no place names, no
     /// points of interest, no road names), so the switch
@@ -46,6 +42,10 @@ struct PreparedTileCacheIdentity {
     /// must not answer a map that wants the source's land cover, and vice
     /// versa.
     var overviewTilesEnabled: Bool = true
+    /// Which archive the overview is read from
+    /// (`ImmersiveMapOverviewSource.preparedTileRevision`): 0 for the
+    /// engine's own.
+    var overviewSourceRevision: UInt64 = 0
     /// The coarsest tile zoom that stands trees and the most a tile keeps
     /// (`TileParseOptions.treeMinimumSourceZoom`, `treeMaximumPerTile`):
     /// a tile prepared without its trees must not answer a map that draws
@@ -53,7 +53,7 @@ struct PreparedTileCacheIdentity {
     var treeMinimumSourceZoom: Int?
     var treeMaximumPerTile: Int = 0
     var namespaceComponent: String {
-        return "s\(styleRevision)-u\(String(tileSourceRevision, radix: 16))-t\(textRevision)-l\(labelLanguage.preparedTileCacheNamespaceKey)-f\(labelFallbackPolicy.rawValue)-c\(capitalMaximumZoom)-y\(cityMaximumZoom)-m\(smallSettlementMaximumZoom)-k\(landmarkMinimumZoom)-b\(addTestBorders ? 1 : 0)-n\(labelsEnabled ? 1 : 0)-g\(groundFlatteningFromTileZoom ?? -1)x\(groundFlatteningGrid)\(groundFlatteningGridByTileZoomKey.isEmpty ? "" : "[" + groundFlatteningGridByTileZoomKey + "]")\(groundReliefEnabled ? "r" : "")-e\(buildingMinimumSourceZoom)\(buildingDeepestSourceZoom.map { "m\($0)" } ?? "")-o\(overviewTilesEnabled ? 1 : 0)-w\(treeMinimumSourceZoom ?? -1)x\(treeMaximumPerTile)"
+        return "s\(styleRevision)-u\(String(tileSourceRevision, radix: 16))-t\(textRevision)-l\(labelLanguage.preparedTileCacheNamespaceKey)-f\(labelFallbackPolicy.rawValue)-b\(addTestBorders ? 1 : 0)-n\(labelsEnabled ? 1 : 0)-g\(groundFlatteningFromTileZoom ?? -1)x\(groundFlatteningGrid)\(groundFlatteningGridByTileZoomKey.isEmpty ? "" : "[" + groundFlatteningGridByTileZoomKey + "]")\(groundReliefEnabled ? "r" : "")-e\(buildingMinimumSourceZoom)\(buildingDeepestSourceZoom.map { "m\($0)" } ?? "")-o\(overviewTilesEnabled ? 1 : 0)\(overviewTilesEnabled && overviewSourceRevision != 0 ? "a" + String(overviewSourceRevision, radix: 16) : "")-w\(treeMinimumSourceZoom ?? -1)x\(treeMaximumPerTile)"
     }
 
     static func tileSourceRevision(for network: ImmersiveMapSettings.TileSettings.NetworkSettings) -> UInt64 {
@@ -131,6 +131,7 @@ final class PreparedTileDiskIOCoordinator: @unchecked Sendable {
     private var indexedFilesByPath: [String: IndexedFile] = [:]
     private var indexedByteCount: Int64 = 0
     private var isRootIndexPrepared = false
+    private var hasClearedOnLaunch = false
     // The per-directory availability indexes (`PreparedTileAvailabilityIndex`):
     // handed out synchronously to each cache instance for its own namespace
     // directory, so the registry has its own lock, the one piece of state the
@@ -242,7 +243,13 @@ final class PreparedTileDiskIOCoordinator: @unchecked Sendable {
         policy = Policy(byteQuota: max(0, byteQuota), timeToLive: timeToLive)
 
         let rootExists = fileManager.fileExists(atPath: rootDirectory.path)
-        if clearOnLaunch, rootExists {
+        // Once a process: a cache made again later in it (the settings
+        // changed on an open map) must not wipe what this launch stored.
+        let clearsNow = clearOnLaunch && hasClearedOnLaunch == false
+        if clearOnLaunch {
+            hasClearedOnLaunch = true
+        }
+        if clearsNow, rootExists {
             try fileManager.removeItem(at: rootDirectory)
             resetIndex()
             isRootIndexPrepared = true

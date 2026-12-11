@@ -162,12 +162,18 @@ final class RenderFrameEngine {
         }
         // Over a terrain the camera looks at a point on it
         // (`GroundReliefFrameState.makeTerrainFollow`).
-        if let groundRelief = persistentContext.groundRelief {
-            renderCamera.setTerrainFollow(groundRelief.makeTerrainFollow(
-                tileSettings: settings.tiles,
-                globeRadiusScale: settings.presentation.globeRadiusScale,
-                cameraZoom: { [weak renderCamera] in renderCamera?.currentCameraState().zoom ?? 0 }))
-        }
+        followTerrain(settings: settings)
+    }
+
+    /// Over a terrain the camera looks at a point on it, by the relief's
+    /// clearance and the render world's scale: made with the engine and
+    /// again when the settings change.
+    private func followTerrain(settings: ImmersiveMapSettings) {
+        guard let groundRelief = persistentContext.groundRelief else { return }
+        renderCamera.setTerrainFollow(groundRelief.makeTerrainFollow(
+            tileSettings: settings.tiles,
+            globeRadiusScale: settings.presentation.globeRadiusScale,
+            cameraZoom: { [weak renderCamera] in renderCamera?.currentCameraState().zoom ?? 0 }))
     }
 
     // MARK: - Rendering
@@ -246,6 +252,11 @@ final class RenderFrameEngine {
         renderCamera.applyCameraSettings(settings.camera)
         presentationStateResolver.applySettings(settings)
         persistentContext.applySettings(settings)
+        if settings.tiles.groundRelief != self.settings.tiles.groundRelief
+            || settings.presentation.globeRadiusScale != self.settings.presentation.globeRadiusScale {
+            persistentContext.groundRelief?.apply(settings: settings.tiles.groundRelief)
+            followTerrain(settings: settings)
+        }
         self.settings = settings
     }
 

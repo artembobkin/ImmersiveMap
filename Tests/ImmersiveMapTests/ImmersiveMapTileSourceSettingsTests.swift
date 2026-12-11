@@ -237,7 +237,6 @@ final class ImmersiveMapTileSourceSettingsTests: XCTestCase {
                                                                  labelFadeFramesPerSecond: 15)
         let camera = ImmersiveMapSettings.CameraSettings(maximumPitch: 1,
                                                          maximumZoom: 17,
-                                                         focusedMarkerZoom: 14,
                                                          globeBearingLimit: .init(minimumAbsoluteBearing: 0.5,
                                                                                   unlockZoom: 4),
                                                          gesturePanTranslationScale: 1,

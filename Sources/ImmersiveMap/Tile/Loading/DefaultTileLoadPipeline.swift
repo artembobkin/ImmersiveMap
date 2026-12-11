@@ -22,12 +22,17 @@ final class DefaultTileLoadPipeline: TileLoadPipeline {
     private let archiveDepths: (depths: TileArchiveDepths, sourceRevision: UInt64)?
     private let archiveDepthCheck = OSAllocatedUnfairLock(initialState: false)
     private weak var tileRenderStore: TileRenderStore?
+    /// What this pipeline's tiles are prepared by and the revision they
+    /// land as, nil to take the store's current one.
+    private let preparation: TileRenderStore.Preparation?
 
     convenience init(tileRenderStore: TileRenderStore,
+                     preparation: TileRenderStore.Preparation? = nil,
                      config: ImmersiveMapSettings,
                      preparedTileCacheIdentity: PreparedTileCacheIdentity,
                      geometryTransport: any PreparedTileGeometryTransporting) {
         self.init(tileRenderStore: tileRenderStore,
+                  preparation: preparation,
                   preparedTileDiskCaching: config.tiles.cache.preparedTileCacheEnabled
                       ? PreparedTileDiskCaching(config: config,
                                                 cacheIdentity: preparedTileCacheIdentity,
@@ -36,13 +41,14 @@ final class DefaultTileLoadPipeline: TileLoadPipeline {
                   tileDownloader: TileDownloader(config: config),
                   archiveVersion: TileArchiveVersion(sourceRevision: preparedTileCacheIdentity.tileSourceRevision,
                                                      clearsRemembered: config.tiles.cache.clearDiskCachesOnLaunch),
-                  overviewTileSource: config.tiles.overview.isEnabled ? OverviewTileSource.bundled() : nil,
+                  overviewTileSource: OverviewTileSource.make(settings: config.tiles.overview),
                   archiveDepths: config.tiles.network.tileArchiveURL == nil
                       ? nil
                       : (.shared, preparedTileCacheIdentity.tileSourceRevision))
     }
 
     init(tileRenderStore: TileRenderStore?,
+         preparation: TileRenderStore.Preparation? = nil,
          preparedTileDiskCaching: PreparedTileDiskCaching?,
          tileDownloader: TileDownloader,
          archiveVersion: TileArchiveVersion? = nil,
@@ -54,6 +60,7 @@ final class DefaultTileLoadPipeline: TileLoadPipeline {
         self.preparedTileDiskCaching = preparedTileDiskCaching
         self.tileDownloader = tileDownloader
         self.tileRenderStore = tileRenderStore
+        self.preparation = preparation
     }
 
     var hasPreparedDiskCache: Bool {
@@ -159,7 +166,7 @@ final class DefaultTileLoadPipeline: TileLoadPipeline {
         guard let tileRenderStore else {
             return nil
         }
-        return await tileRenderStore.prepareTile(tile: tile, data: data)
+        return await tileRenderStore.prepareTile(tile: tile, data: data, preparation: preparation)
     }
 
     func materialize(preparedTile: PreparedTileCPU,
@@ -168,7 +175,8 @@ final class DefaultTileLoadPipeline: TileLoadPipeline {
             return .allocationOrStoreFailed
         }
         let isMaterialized = await tileRenderStore.materializePreparedTile(preparedTile,
-                                                                           plan: plan)
+                                                                           plan: plan,
+                                                                           revision: preparation?.revision)
         return isMaterialized ? .materialized : .allocationOrStoreFailed
     }
 
@@ -176,6 +184,6 @@ final class DefaultTileLoadPipeline: TileLoadPipeline {
         guard let tileRenderStore else {
             return .allocationOrStoreFailed
         }
-        return await tileRenderStore.materializeArenaImage(image)
+        return await tileRenderStore.materializeArenaImage(image, revision: preparation?.revision)
     }
 }

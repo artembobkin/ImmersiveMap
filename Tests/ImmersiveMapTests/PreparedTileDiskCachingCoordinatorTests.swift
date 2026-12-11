@@ -36,6 +36,32 @@ final class PreparedTileDiskCachingCoordinatorTests: XCTestCase {
         XCTAssertFalse(fileManager.fileExists(atPath: relaxedCache.cachePathFor(tile: tile).path))
     }
 
+    /// The caches are cleared on launch once a process: a cache made again
+    /// later in it, when the settings change on an open map, keeps what
+    /// this launch stored.
+    func testClearingOnLaunchHappensOnceAProcess() async {
+        let fileManager = FileManager.default
+        let baseDirectory = fileManager.temporaryDirectory
+            .appendingPathComponent("PreparedTileDiskCache-clear-\(UUID().uuidString)")
+        defer { try? fileManager.removeItem(at: baseDirectory) }
+        var config = ImmersiveMapSettings.default
+        config.tiles.cache.clearDiskCachesOnLaunch = true
+
+        let first = PreparedTileDiskCaching(config: config,
+                                            cacheIdentity: makeCacheIdentity(),
+                                            baseCachesDirectory: baseDirectory)
+        let tile = Tile(x: 1, y: 2, z: 3)
+        await first.saveOnDisk(tile: tile, preparedTile: makePreparedTile(tile: tile), sourceETag: nil)
+        _ = await first.requestPreparedDiskCached(tile: Tile(x: 90, y: 90, z: 9), matchingETag: nil)
+        XCTAssertTrue(fileManager.fileExists(atPath: first.cachePathFor(tile: tile).path))
+
+        let second = PreparedTileDiskCaching(config: config,
+                                             cacheIdentity: makeCacheIdentity(),
+                                             baseCachesDirectory: baseDirectory)
+        _ = await second.requestPreparedDiskCached(tile: Tile(x: 91, y: 91, z: 9), matchingETag: nil)
+        XCTAssertTrue(fileManager.fileExists(atPath: first.cachePathFor(tile: tile).path))
+    }
+
     func testAwaitingSaveReturnsOnlyAfterFileIsPersisted() async throws {
         let fileManager = FileManager.default
         let baseDirectory = fileManager.temporaryDirectory
@@ -73,10 +99,6 @@ final class PreparedTileDiskCachingCoordinatorTests: XCTestCase {
                                   textRevision: 4,
                                   labelLanguage: .english,
                                   labelFallbackPolicy: .international,
-                                  capitalMaximumZoom: 12,
-                                  cityMaximumZoom: 12,
-                                  smallSettlementMaximumZoom: 12,
-                                  landmarkMinimumZoom: 13,
                                   addTestBorders: false,
                                       labelsEnabled: true)
     }

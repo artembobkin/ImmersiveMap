@@ -62,7 +62,7 @@ final class TileWorkingSetSubsystem: RenderSubsystem {
     /// The tile zoom the buildings draw from
     /// (`BuildingCoveragePlanner.minimumDrawZoom(settings:)`): no coarser
     /// frame plans them.
-    private let buildingsMinimumTileZoom: Int
+    private var buildingsMinimumTileZoom: Int
 
     init(tileRenderStore: TileRenderStore,
          tileTraceRecorder: TileTraceRecorder,
@@ -162,6 +162,8 @@ final class TileWorkingSetSubsystem: RenderSubsystem {
     }
 
     func update(frameContext: FrameContext) {
+        // The frame's settings: a change applies to the open map.
+        buildingsMinimumTileZoom = BuildingCoveragePlanner.minimumDrawZoom(settings: frameContext.services.settings)
         // The coverage: the frame's targets, every tile at the zoom its
         // place on screen wants (`TileCulling`).
         let visibleContent = frameContext.visibleContent

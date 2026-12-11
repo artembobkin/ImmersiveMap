@@ -52,7 +52,10 @@ final class ModelTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPro
     /// The tiles around a tile in view that are wanted with it, in tiles.
     static let neighbourRing = 1
 
-    private let store: ModelTileStore?
+    /// The archive's store, asked for every frame: another archive set on
+    /// the open map is another store (`RenderPersistentContext`).
+    private let storeProvider: () -> ModelTileStore?
+    private var store: ModelTileStore? { storeProvider() }
     private let pipeline: ModelTilePipeline
     private let extrudedDepthState: MTLDepthStencilState
     private let surfaceMaskState: MTLDepthStencilState
@@ -66,7 +69,7 @@ final class ModelTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPro
     /// from the frame it is first drawn in: when the camera reaches the
     /// zoom, and when the tile loads later. A tile taking over the ground
     /// of standing models, another level's, keeps their height.
-    private let riseSeconds: TimeInterval
+    private var riseSeconds: TimeInterval
     private var rise = ExtrusionRise<WantedTile>()
     /// The level of detail the last frame showed
     /// (`ModelTilePlanner.detail`).
@@ -77,7 +80,7 @@ final class ModelTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPro
 
     /// `store` is nil for a map without a model archive: the subsystem then
     /// does nothing.
-    init(store: ModelTileStore?,
+    init(store: @escaping @autoclosure () -> ModelTileStore?,
          pipeline: ModelTilePipeline,
          extrudedDepthState: MTLDepthStencilState,
          surfaceMaskState: MTLDepthStencilState,
@@ -85,7 +88,7 @@ final class ModelTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPro
          shadowMapTextureProvider: @escaping () -> MTLTexture?,
          shadowFallbackTexture: MTLTexture,
          riseSeconds: TimeInterval = 0) {
-        self.store = store
+        self.storeProvider = store
         self.riseSeconds = riseSeconds
         self.pipeline = pipeline
         self.extrudedDepthState = extrudedDepthState
@@ -96,6 +99,8 @@ final class ModelTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPro
     }
 
     func update(frameContext: FrameContext) {
+        // The frame's settings: a change applies to the open map.
+        riseSeconds = frameContext.services.settings.scene.extrusion.riseSeconds
         drawItems.removeAll(keepingCapacity: true)
         shadowCasterItems.removeAll(keepingCapacity: true)
         guard let store else { return }

@@ -27,17 +27,17 @@ final class GroundReliefFrameState {
     /// The terrain tiles.
     let store: GroundReliefStore
 
-    private let configuredExaggeration: Float
+    private var configuredExaggeration: Float
     private let appearZoom: Double
-    private let collapseZoom: Double
+    private var collapseZoom: Double
     /// Whether the relief collapses where the source has no terrain at the
     /// zoom the near ring reads it (`GroundReliefSettings
     /// .collapsesWhereTerrainIsMissing`).
-    private let collapsesWhereTerrainIsMissing: Bool
+    private var collapsesWhereTerrainIsMissing: Bool
     /// The tileset's deepest zoom, which bounds the near ring's tile zoom
     /// (`TileCoverageZoomPolicy`).
     private let deepestTileZoom: Int
-    private let transitionSeconds: TimeInterval
+    private var transitionSeconds: TimeInterval
     /// The frame's tile zoom the ground rises from, the tile zoom of
     /// `GroundReliefSettings.appearZoom` (`tileZoom(deepestTileZoom:)`), the
     /// zoom the ground is flattened from too: a frame of coarser tiles, and
@@ -45,7 +45,7 @@ final class GroundReliefFrameState {
     /// over such a frame.
     let fromTileZoom: Int
     /// The least height the camera keeps over the relief under it.
-    let cameraClearanceMetres: Float
+    private(set) var cameraClearanceMetres: Float
 
     /// How the slopes are shaded (`ImmersiveMapHillshade`, the style's).
     private var hillshadeStyle: ImmersiveMapHillshade
@@ -99,6 +99,21 @@ final class GroundReliefFrameState {
     private(set) var isActive = true
     /// The frame's datum (`setDatum`).
     private var datumMetres: Float = 0
+
+    /// Takes changed settings on the open map, what the frames draw the
+    /// relief by: how high it stands, where it collapses, how long it
+    /// takes to rise, how far the camera keeps over it. The rise follows
+    /// the new height over `transitionSeconds`, as it follows the zoom.
+    /// What the store and the tiles are made of (the source, whether the
+    /// relief stands at all, the zoom it appears at) is not taken here:
+    /// the renderer is made anew for those.
+    func apply(settings: ImmersiveMapSettings.TileSettings.GroundReliefSettings) {
+        configuredExaggeration = settings.exaggeration
+        collapseZoom = settings.collapseZoom
+        collapsesWhereTerrainIsMissing = settings.collapsesWhereTerrainIsMissing
+        transitionSeconds = max(settings.transitionSeconds, 0)
+        cameraClearanceMetres = max(0, settings.cameraClearanceMetres)
+    }
 
     /// The relief of a map's settings, its store loading the terrain from
     /// the settings' URL template: nil while the relief is off. `hillshade`

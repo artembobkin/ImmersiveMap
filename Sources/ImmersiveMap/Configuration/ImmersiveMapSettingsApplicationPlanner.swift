@@ -63,10 +63,14 @@ public enum ImmersiveMapSettingsApplicationPlanner {
         // A style that draws from the same prepared tiles and differs only
         // by its colours (the palette and the base colours, read by every
         // frame) recolours the open map. Any other change of the style
-        // prepares the tiles again.
+        // prepares the tiles again, behind the ones on screen
+        // (`TileRenderStore.reconfigure`). Only another reading of the
+        // tiles, a schema, makes the renderer anew.
         if oldValue.mapStyle != newValue.mapStyle {
             if oldValue.mapStyle.preparesTilesAlike(newValue.mapStyle) {
                 mark(.style, actions: [.liveApply])
+            } else if oldValue.mapStyle.readsTilesAlike(newValue.mapStyle) {
+                mark(.style, actions: [.invalidateCaches, .rebuildPreparedData])
             } else {
                 mark(.style, actions: [.invalidateCaches, .rebuildPreparedData, .rebuildGPUResources, .recreateRenderer])
             }
@@ -91,9 +95,23 @@ public enum ImmersiveMapSettingsApplicationPlanner {
         if sceneLiveChanged {
             mark(.scene, actions: [.liveApply])
         }
-        let sceneBootstrapChanged = oldValue.scene.starfield != newValue.scene.starfield
-        if sceneBootstrapChanged {
-            mark(.scene, actions: [.rebuildGPUResources, .recreateRenderer])
+        // The stars are made anew in place when their settings change.
+        if oldValue.scene.starfield != newValue.scene.starfield {
+            mark(.scene, actions: [.liveApply])
+        }
+        // The buildings' and the trees' drawers read their settings per
+        // frame. What the parser keeps of a tile by them (the zoom the
+        // buildings start at, whether a tile stands trees and how many) is
+        // part of the tiles' identity: a change of those prepares the
+        // tiles again behind the ones on screen.
+        if oldValue.scene.extrusion != newValue.scene.extrusion
+            || oldValue.scene.trees != newValue.scene.trees {
+            let before = TileParseOptions(settings: oldValue)
+            let after = TileParseOptions(settings: newValue)
+            let parsedAlike = before.buildingMinimumSourceZoom == after.buildingMinimumSourceZoom
+                && before.treeMinimumSourceZoom == after.treeMinimumSourceZoom
+                && before.treeMaximumPerTile == after.treeMaximumPerTile
+            mark(.scene, actions: parsedAlike ? [.liveApply] : [.invalidateCaches, .rebuildPreparedData])
         }
 
         // The depth decides how the tiles are parsed (the quarters a tile
@@ -105,37 +123,77 @@ public enum ImmersiveMapSettingsApplicationPlanner {
         } else if oldValue.tiles.coverage != newValue.tiles.coverage {
             mark(.tiles, actions: [.liveApply])
         }
+        // The source, its headers and the caches are the loader's, which
+        // the tile store makes again in place: the tiles of another source
+        // are prepared behind the ones on screen, and a header's value or
+        // a budget changes no tile.
         if oldValue.tiles.network != newValue.tiles.network
             || oldValue.tiles.cache != newValue.tiles.cache {
-            mark(.tiles, actions: [.invalidateCaches, .recreateRenderer])
+            mark(.tiles, actions: [.invalidateCaches])
         }
         if oldValue.tiles.parsing != newValue.tiles.parsing {
+            mark(.tiles, actions: [.invalidateCaches, .rebuildPreparedData])
+        }
+        // The flattening's grid is how the tiles are parsed and part of
+        // their identity, and the drawers that walk it are built with the
+        // renderer.
+        if oldValue.tiles.groundFlattening != newValue.tiles.groundFlattening {
             mark(.tiles, actions: [.invalidateCaches, .rebuildPreparedData, .recreateRenderer])
         }
-        // The raster tiles' sampler is built with the renderer, and the
-        // textures are drawn anew every frame.
+        // The relief's terrain store is built with the renderer, and
+        // whether the relief stands and the zoom it appears at are part of
+        // the prepared tiles' identity. How the frames draw it (its
+        // height, where it collapses, its shadows, the camera's clearance,
+        // the surroundings it reports) is taken in place.
+        var reliefDrawnAsBefore = newValue.tiles.groundRelief
+        reliefDrawnAsBefore.castsShadows = oldValue.tiles.groundRelief.castsShadows
+        reliefDrawnAsBefore.surroundings = oldValue.tiles.groundRelief.surroundings
+        reliefDrawnAsBefore.exaggeration = oldValue.tiles.groundRelief.exaggeration
+        reliefDrawnAsBefore.collapseZoom = oldValue.tiles.groundRelief.collapseZoom
+        reliefDrawnAsBefore.collapsesWhereTerrainIsMissing = oldValue.tiles.groundRelief.collapsesWhereTerrainIsMissing
+        reliefDrawnAsBefore.transitionSeconds = oldValue.tiles.groundRelief.transitionSeconds
+        reliefDrawnAsBefore.cameraClearanceMetres = oldValue.tiles.groundRelief.cameraClearanceMetres
+        if oldValue.tiles.groundRelief != reliefDrawnAsBefore {
+            mark(.tiles, actions: [.invalidateCaches, .rebuildPreparedData, .recreateRenderer])
+        } else if oldValue.tiles.groundRelief != newValue.tiles.groundRelief {
+            mark(.tiles, actions: [.liveApply])
+        }
+        // The raster tiles' textures do not depend on how they are sampled:
+        // the sampler is made again in place.
         if oldValue.tiles.rasterization != newValue.tiles.rasterization {
-            mark(.tiles, actions: [.recreateRenderer])
+            mark(.tiles, actions: [.liveApply])
         }
-        // The overview is laid into the tiles by the load pipeline, built
-        // with the renderer, and baked into the prepared tiles, whose
-        // identity it is part of.
-        if oldValue.tiles.overview.isEnabled != newValue.tiles.overview.isEnabled {
-            mark(.tiles, actions: [.invalidateCaches, .rebuildPreparedData, .recreateRenderer])
+        // The overview is laid into the tiles by the load pipeline and
+        // baked into the prepared tiles, whose identity it and its archive
+        // are part of. The archive of an overview that is off is nothing.
+        let overviewBefore = oldValue.tiles.overview
+        let overviewAfter = newValue.tiles.overview
+        if overviewBefore.isEnabled != overviewAfter.isEnabled
+            || (overviewAfter.isEnabled && overviewBefore.source != overviewAfter.source) {
+            mark(.tiles, actions: [.invalidateCaches, .rebuildPreparedData])
         }
 
-        // Whether the labels show is read every frame. Every other label
-        // field changes what a prepared tile carries, `isPrepared` among
-        // them: without it the parser bakes no text.
-        var shownAsBefore = newValue.labels
-        shownAsBefore.isEnabled = oldValue.labels.isEnabled
-        if oldValue.labels != shownAsBefore {
-            mark(.labels, actions: [.invalidateCaches, .rebuildPreparedData, .recreateRenderer])
-        } else if oldValue.labels.isEnabled != newValue.labels.isEnabled {
+        // What a prepared tile carries of its labels is baked by the
+        // parser: the language and its fallback, and `isPrepared`, without
+        // which no text is baked at all. A change prepares the tiles again
+        // behind the ones on screen. The glyphs' source is another atlas,
+        // which the tiles on screen and the ones prepared anew cannot
+        // share: the renderer is made anew. The rest is read every frame:
+        // whether the labels show, and what the frames place and collide
+        // them by (`base`, `road`).
+        if oldValue.labels.glyphs != newValue.labels.glyphs {
+            mark(.labels, actions: [.invalidateCaches, .rebuildPreparedData, .rebuildGPUResources, .recreateRenderer])
+        } else if oldValue.labels.language != newValue.labels.language
+            || oldValue.labels.fallbackPolicy != newValue.labels.fallbackPolicy
+            || oldValue.labels.isPrepared != newValue.labels.isPrepared {
+            mark(.labels, actions: [.invalidateCaches, .rebuildPreparedData])
+        } else if oldValue.labels != newValue.labels {
             mark(.labels, actions: [.liveApply])
         }
+        // The pins' renderer takes the frame's settings and makes again
+        // only the atlas or the shape a change touches.
         if oldValue.pins != newValue.pins {
-            mark(.pins, actions: [.rebuildGPUResources, .recreateRenderer])
+            mark(.pins, actions: [.liveApply])
         }
         // The badge shows the resolved attribution, which the overview's
         // credit is part of: its zoom is badge text, applied in place.
@@ -157,16 +215,12 @@ public enum ImmersiveMapSettingsApplicationPlanner {
             }
         }
 
-        // The archive client, the disk cache and the memory budget are
-        // built with the renderer. The map's own tiles are untouched: they
-        // do not depend on the models. The depth bias and the zooms of the
-        // levels of detail are read per frame.
+        // Another archive or other budgets for it are another store of
+        // the models, made in place. The map's own tiles are untouched:
+        // they do not depend on the models. The depth bias and the zooms
+        // of the levels of detail are read per frame.
         if oldValue.modelArchive != newValue.modelArchive {
-            if oldValue.modelArchive.withDrawing(of: newValue.modelArchive) == newValue.modelArchive {
-                mark(.modelArchive, actions: [.liveApply])
-            } else {
-                mark(.modelArchive, actions: [.recreateRenderer])
-            }
+            mark(.modelArchive, actions: [.liveApply])
         }
 
         // The grid is rebuilt from the settings every frame.

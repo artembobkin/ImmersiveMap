@@ -49,7 +49,7 @@ final class TileSourceStyleSeparationTests: XCTestCase {
         let plan = ImmersiveMapSettingsApplicationPlanner.makePlan(from: oldSettings, to: newSettings)
 
         XCTAssertEqual(plan.changedDomains, [.style])
-        XCTAssertEqual(plan.actions, [.invalidateCaches, .rebuildPreparedData, .rebuildGPUResources, .recreateRenderer])
+        XCTAssertEqual(plan.actions, [.invalidateCaches, .rebuildPreparedData])
     }
 
     func testChangingOnlyTheArchiveIsATileChange() {
@@ -63,7 +63,7 @@ final class TileSourceStyleSeparationTests: XCTestCase {
         let plan = ImmersiveMapSettingsApplicationPlanner.makePlan(from: oldSettings, to: newSettings)
 
         XCTAssertEqual(plan.changedDomains, [.tiles])
-        XCTAssertEqual(plan.actions, [.invalidateCaches, .recreateRenderer])
+        XCTAssertEqual(plan.actions, [.invalidateCaches])
     }
 }
 
