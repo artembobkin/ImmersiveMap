@@ -27,6 +27,8 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
     /// Cyrillic letters only, so with them a name in another alphabet
     /// (Japanese, Chinese, Arabic, Greek and the rest) cannot be drawn
     /// and falls back too.
+    ///
+    /// The default is `system`, the language of the person using the map.
     public struct LabelLanguage: Hashable, Codable, Sendable {
         public let code: String
 
@@ -51,6 +53,37 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
                     return "_"
                 }
             })
+        }
+
+        /// The language of the person using the map: the first of the
+        /// system's preferred languages, which is the app's own language
+        /// where the person chose one for the app. The default of the
+        /// settings. Set a language explicitly for a map that reads the
+        /// same for everyone.
+        public static var system: LabelLanguage {
+            LabelLanguage(systemLanguage: Locale.preferredLanguages.first ?? english.code)
+        }
+
+        /// The map's language for one of the system's (`"ru-RU"`,
+        /// `"zh-Hant-TW"`, `"nb"`): its language part alone, since the
+        /// tiles name a place by language and not by region. Chinese keeps
+        /// its script, the one the region writes in when the identifier
+        /// names none, and the two written Norwegians are the tiles' one.
+        init(systemLanguage identifier: String) {
+            let language = Locale.Language(identifier: identifier)
+            guard let code = language.languageCode?.identifier.lowercased(), !code.isEmpty else {
+                self = Self.english
+                return
+            }
+            switch code {
+            case "zh":
+                let script = language.script ?? Locale.Language(identifier: language.maximalIdentifier).script
+                self = script == .hanTraditional ? Self.chineseTraditional : Self.chineseSimplified
+            case "nb", "nn":
+                self = Self.norwegian
+            default:
+                self.init(code)
+            }
         }
 
         public static let arabic = LabelLanguage("ar")
@@ -2737,7 +2770,7 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
                             cache: TileSettings.CacheSettings(clearDiskCachesOnLaunch: false,
                                                               preparedDiskTimeToLive: 7 * 24 * 60 * 60),
                             parsing: TileSettings.ParsingSettings(addTestBorders: false)),
-        labels: LabelSettings(language: .english,
+        labels: LabelSettings(language: .system,
                               fallbackPolicy: .international,
                               base: LabelSettings.BaseSettings(gridCellSizePoints: 16.0,
                                                                fadeInSeconds: 0.15,

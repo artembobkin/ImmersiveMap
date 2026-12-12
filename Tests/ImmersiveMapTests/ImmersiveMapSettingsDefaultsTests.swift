@@ -5,8 +5,34 @@
 import XCTest
 
 final class ImmersiveMapSettingsDefaultsTests: XCTestCase {
-    func testDefaultLabelLanguageIsEnglish() {
-        XCTAssertEqual(ImmersiveMapSettings.default.labels.language, .english)
+    func testDefaultLabelLanguageIsTheSystems() {
+        XCTAssertEqual(ImmersiveMapSettings.default.labels.language, .system)
+    }
+
+    func testSystemLanguageIsItsLanguagePartAlone() {
+        typealias Language = ImmersiveMapSettings.LabelLanguage
+        XCTAssertEqual(Language(systemLanguage: "en-US"), .english)
+        XCTAssertEqual(Language(systemLanguage: "ru-RU"), .russian)
+        XCTAssertEqual(Language(systemLanguage: "pt-BR"), .portuguese)
+        XCTAssertEqual(Language(systemLanguage: "ka"), Language("ka"))
+    }
+
+    func testSystemChineseKeepsItsScript() {
+        typealias Language = ImmersiveMapSettings.LabelLanguage
+        XCTAssertEqual(Language(systemLanguage: "zh-Hans-CN"), .chineseSimplified)
+        XCTAssertEqual(Language(systemLanguage: "zh-Hant-HK"), .chineseTraditional)
+        XCTAssertEqual(Language(systemLanguage: "zh-TW"), .chineseTraditional)
+        XCTAssertEqual(Language(systemLanguage: "zh"), .chineseSimplified)
+    }
+
+    func testSystemNorwegianIsTheTilesOne() {
+        typealias Language = ImmersiveMapSettings.LabelLanguage
+        XCTAssertEqual(Language(systemLanguage: "nb-NO"), .norwegian)
+        XCTAssertEqual(Language(systemLanguage: "nn"), .norwegian)
+    }
+
+    func testSystemLanguageWithNoCodeIsEnglish() {
+        XCTAssertEqual(ImmersiveMapSettings.LabelLanguage(systemLanguage: ""), .english)
     }
 
     func testDefaultLabelsAreEnabled() {
