@@ -65,13 +65,13 @@ extension ProtomapsBasemapTheme {
         /// The tile zoom a road class first carries its signs at.
         public var minimumTileZoom: RoadClassValues<Int>
 
-        public init(rules: [Rule] = RouteShields.defaultRules,
-                    fallback: RouteShieldLook? = RouteShields.defaultFallback,
-                    sizePoints: Float = 11,
-                    weight: LabelFontWeight = .bold,
-                    spacingPoints: Float = 220,
-                    maximumCount: Int = 2,
-                    minimumTileZoom: RoadClassValues<Int> = RouteShields.defaultMinimumTileZoom) {
+        public init(rules: [Rule],
+                    fallback: RouteShieldLook?,
+                    sizePoints: Float,
+                    weight: LabelFontWeight,
+                    spacingPoints: Float,
+                    maximumCount: Int,
+                    minimumTileZoom: RoadClassValues<Int>) {
             self.rules = rules
             self.fallback = fallback
             self.sizePoints = sizePoints
@@ -162,15 +162,15 @@ extension ProtomapsBasemapTheme {
         /// See `RouteShieldAppearance.headerFraction`.
         public var headerFraction: Float
 
-        public init(shape: RouteShieldAppearance.Shape = .rectangle,
+        public init(shape: RouteShieldAppearance.Shape,
                     fillColor: SIMD3<Float>,
                     textColor: SIMD3<Float>,
-                    borderColor: SIMD3<Float>? = nil,
-                    borderEm: Float = 0,
-                    cornerRadiusEm: Float = 0.2,
-                    paddingEm: Float = 0.35,
-                    headerColor: SIMD3<Float>? = nil,
-                    headerFraction: Float = 0.25) {
+                    borderColor: SIMD3<Float>?,
+                    borderEm: Float,
+                    cornerRadiusEm: Float,
+                    paddingEm: Float,
+                    headerColor: SIMD3<Float>?,
+                    headerFraction: Float) {
             self.shape = shape
             self.fillColor = fillColor
             self.textColor = textColor
@@ -199,113 +199,4 @@ extension ProtomapsBasemapTheme {
 }
 
 public extension ProtomapsBasemapTheme.RouteShields {
-    /// A plain plate for a route of a network no rule names: white, with a
-    /// grey edge and a dark number, a sign that says "route" without
-    /// claiming any country's colours.
-    static let defaultFallback: ProtomapsBasemapTheme.RouteShieldLook? = ProtomapsBasemapTheme.RouteShieldLook(
-        fillColor: SIMD3<Float>(1, 1, 1),
-        textColor: SIMD3<Float>(0.25, 0.25, 0.27),
-        borderColor: SIMD3<Float>(0.58, 0.59, 0.61),
-        borderEm: 0.08
-    )
-
-    /// The motorways and trunks carry their signs from the first road-path
-    /// tile, z8. The lesser classes follow as the map gets room for them,
-    /// and the service roads and paths carry none.
-    static let defaultMinimumTileZoom = ProtomapsBasemapTheme.RoadClassValues<Int>(
-        motorway: 8,
-        trunk: 8,
-        primary: 9,
-        secondary: 11,
-        tertiary: 12,
-        minor: 13,
-        service: 99,
-        path: 99,
-        other: 99
-    )
-
-    /// The signs as each country posts them on its roads: the colours of
-    /// the plate and of the number, and the white or black edge the plate
-    /// has. The national networks come first, so a road that is also a
-    /// European route leads with its national number, and the European
-    /// routes follow on their green plate. The Asian Highway numbers, the
-    /// US truck, historic and auto-trail routes and the US county routes
-    /// are not signed.
-    static let defaultRules: [Rule] = {
-        let white = SIMD3<Float>(1, 1, 1)
-        let black = SIMD3<Float>(0.08, 0.08, 0.08)
-        let red = SIMD3<Float>(0.827, 0.133, 0.145)
-        let green = SIMD3<Float>(0.0, 0.502, 0.271)
-        let blue = SIMD3<Float>(0.0, 0.345, 0.667)
-        let yellow = SIMD3<Float>(1.0, 0.8, 0.0)
-        let border: Float = 0.09
-
-        let whiteOnRed = ProtomapsBasemapTheme.RouteShieldLook(fillColor: red, textColor: white, borderColor: white, borderEm: border)
-        let whiteOnGreen = ProtomapsBasemapTheme.RouteShieldLook(fillColor: green, textColor: white, borderColor: white, borderEm: border)
-        let whiteOnBlue = ProtomapsBasemapTheme.RouteShieldLook(fillColor: blue, textColor: white, borderColor: white, borderEm: border)
-        let blackOnYellow = ProtomapsBasemapTheme.RouteShieldLook(fillColor: yellow, textColor: black, borderColor: black, borderEm: 0.07)
-
-        return [
-            // Russia: sign 6.14.1, a white number on red.
-            Rule(network: "ru:national", appearance: whiteOnRed),
-            // Germany: the Autobahn on blue, the Bundesstraße on yellow.
-            Rule(network: "BAB", appearance: whiteOnBlue),
-            Rule(network: "DE:national", appearance: blackOnYellow),
-            // The United Kingdom's motorways, on their lighter blue.
-            Rule(network: "UK:motorway",
-                 appearance: ProtomapsBasemapTheme.RouteShieldLook(fillColor: SIMD3<Float>(0.0, 0.475, 0.757),
-                                                   textColor: white, borderColor: white, borderEm: border)),
-            // France: the autoroutes and routes nationales on red, the
-            // départementales on yellow.
-            Rule(network: "FR:A-road", appearance: whiteOnRed),
-            Rule(network: "FR:N-road", appearance: whiteOnRed),
-            Rule(network: "FR:*:D-road", appearance: blackOnYellow),
-            // Italy: the autostrade on green, the strade statali on blue.
-            Rule(network: "IT:A-road", appearance: whiteOnGreen),
-            Rule(network: "IT", appearance: whiteOnBlue),
-            // Spain: the autovías and autopistas on blue.
-            Rule(network: "ES:A-road", appearance: whiteOnBlue),
-            Rule(network: "ES:AP-highway", appearance: whiteOnBlue),
-            Rule(network: "ES:R-highway", appearance: whiteOnBlue),
-            // Poland: the motorways, expressways and national roads on
-            // red, the voivodeship roads on yellow.
-            Rule(network: "PL:motorway", appearance: whiteOnRed),
-            Rule(network: "PL:expressway", appearance: whiteOnRed),
-            Rule(network: "PL:national", appearance: whiteOnRed),
-            Rule(network: "PL:regional", appearance: blackOnYellow),
-            // Japan: the expressway numbers on green, the national routes
-            // on blue.
-            Rule(network: "JP:E", appearance: whiteOnGreen),
-            Rule(network: "JP:national", appearance: whiteOnBlue),
-            // The United States: the Interstate's blue shield under its red
-            // crown, the US highway's white shield, and the state routes on
-            // a white oval.
-            Rule(network: "US:I",
-                 appearance: ProtomapsBasemapTheme.RouteShieldLook(shape: .escutcheon,
-                                                   fillColor: SIMD3<Float>(0.0, 0.247, 0.529),
-                                                   textColor: white,
-                                                   borderColor: white,
-                                                   borderEm: border,
-                                                   headerColor: SIMD3<Float>(0.686, 0.118, 0.176))),
-            Rule(network: "US:US",
-                 appearance: ProtomapsBasemapTheme.RouteShieldLook(shape: .escutcheon,
-                                                   fillColor: white,
-                                                   textColor: black,
-                                                   borderColor: black,
-                                                   borderEm: border)),
-            Rule(network: "US:I:*", appearance: nil),
-            Rule(network: "US:US:*", appearance: nil),
-            Rule(network: "US:*:*", appearance: nil),
-            Rule(network: "US:*",
-                 appearance: ProtomapsBasemapTheme.RouteShieldLook(shape: .capsule,
-                                                   fillColor: white,
-                                                   textColor: black,
-                                                   borderColor: black,
-                                                   borderEm: border)),
-            // The European routes, after every national network.
-            Rule(network: "e-road", appearance: whiteOnGreen),
-            Rule(network: "AsianHighway", appearance: nil),
-            Rule(network: "AH", appearance: nil)
-        ]
-    }()
 }

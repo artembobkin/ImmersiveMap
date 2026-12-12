@@ -81,7 +81,9 @@ final class GroundReliefFrameState {
     /// `GroundReliefStore.ringTerrainIsMissing`): the relief lies in the
     /// plane there as past `collapseZoom`.
     private var terrainIsMissing = false
-    private var lightDirection = ImmersiveMapSettings.SceneLightSettings().direction
+    /// The scene's light (`setFrame`), from straight above until the first
+    /// frame says where it is.
+    private var lightDirection = SIMD3<Float>(0, 0, 1)
     private var cameraEye = SIMD3<Float>(0, 0, 1)
     private var hillshadeFade: GroundReliefHillshade.Fade?
     private var hillshadeAmounts: GroundReliefHillshade.Amounts?
@@ -120,7 +122,7 @@ final class GroundReliefFrameState {
     /// and `occlusion` are the style's (`MapStyleRuntime`).
     static func make(settings: ImmersiveMapSettings,
                      hillshade: ImmersiveMapHillshade,
-                     occlusion: ImmersiveMapTerrainOcclusion = ImmersiveMapTerrainOcclusion(),
+                     occlusion: ImmersiveMapTerrainOcclusion,
                      device: MTLDevice) -> GroundReliefFrameState? {
         let relief = settings.tiles.groundRelief
         guard relief.isEnabled else {
@@ -143,9 +145,9 @@ final class GroundReliefFrameState {
     /// occlusion's key from here on.
     init(store: GroundReliefStore,
          settings: ImmersiveMapSettings.TileSettings.GroundReliefSettings,
-         deepestTileZoom: Int = ImmersiveMapSettings.default.tiles.coverage.resolvedMaximumZoomLevel,
-         hillshade: ImmersiveMapHillshade = ImmersiveMapHillshade(),
-         occlusion: ImmersiveMapTerrainOcclusion = ImmersiveMapTerrainOcclusion()) {
+         deepestTileZoom: Int,
+         hillshade: ImmersiveMapHillshade,
+         occlusion: ImmersiveMapTerrainOcclusion) {
         self.store = store
         self.configuredExaggeration = settings.exaggeration
         self.appearZoom = settings.appearZoom

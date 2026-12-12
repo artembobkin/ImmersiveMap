@@ -4,14 +4,12 @@
 import Foundation
 
 /// The built-in style: draws the Protomaps basemap tiles of the hosted
-/// archive. The default for a bare `ImmersiveMapView()`, and
-/// `.default.apply { ... }` is the same look with a few colours changed (see
-/// `ProtomapsBasemapTheme`). A source in another schema pairs a
-/// `VectorTileMapStyle` with its own schema and per-feature style instead.
+/// archive in a theme, which a style file holds (`mapStyle.theme`). The
+/// style of a map made from a style file, and `.mapTheme { ... }` is the
+/// same look with a few colours changed (see `ProtomapsBasemapTheme`). A
+/// source in another schema pairs a `VectorTileMapStyle` with its own
+/// schema and per-feature style instead.
 public struct ProtomapsBasemapMapStyle: ImmersiveMapMapStyle {
-    /// The built-in look, unchanged.
-    public static let `default` = ProtomapsBasemapMapStyle()
-
     public let theme: ProtomapsBasemapTheme
 
     public var configurationFingerprint: UInt64 {
@@ -30,7 +28,7 @@ public struct ProtomapsBasemapMapStyle: ImmersiveMapMapStyle {
         ProtomapsBasemapDefaultMapStyle(theme: theme)
     }
 
-    public init(theme: ProtomapsBasemapTheme = .default) {
+    public init(theme: ProtomapsBasemapTheme) {
         self.theme = theme
     }
 
@@ -47,10 +45,4 @@ extension AnyImmersiveMapMapStyle {
     public var basemapTheme: ProtomapsBasemapTheme? {
         (vectorTileStyle as? ProtomapsBasemapDefaultMapStyle)?.theme
     }
-}
-
-extension ImmersiveMapMapStyle where Self == ProtomapsBasemapMapStyle {
-    /// The built-in style, so `.mapStyle(.default)` and
-    /// `.mapStyle(.default.apply { ... })` read without the type name.
-    public static var `default`: ProtomapsBasemapMapStyle { ProtomapsBasemapMapStyle.default }
 }

@@ -13,8 +13,8 @@ final class AttributionBadgeMarginTests: XCTestCase {
     private let zeroInsets = PlatformEdgeInsets(top: 0, left: 0, bottom: 0, right: 0)
 
     func testTheDefaultMarginIsZero() {
-        XCTAssertEqual(ImmersiveMapSettings.AttributionSettings().margin, 0)
-        XCTAssertEqual(ImmersiveMapSettings.default.attribution.margin, 0)
+        XCTAssertEqual(ImmersiveMapSettings.day.attribution.margin, 0)
+        XCTAssertEqual(ImmersiveMapSettings.day.attribution.margin, 0)
     }
 
     func testZeroMarginPinsTheBadgeIntoTheCorner() {
@@ -66,13 +66,13 @@ final class AttributionBadgeMarginTests: XCTestCase {
     }
 
     func testMarginBuilderTouchesOnlyTheMargin() {
-        let settings = ImmersiveMapSettings.default
+        let settings = ImmersiveMapSettings.day
             .attributionSettings(margin: 12)
 
         XCTAssertEqual(settings.attribution.margin, 12)
         XCTAssertEqual(settings.attribution.position,
-                       ImmersiveMapSettings.default.attribution.position)
+                       ImmersiveMapSettings.day.attribution.position)
         XCTAssertEqual(settings.attribution.size,
-                       ImmersiveMapSettings.default.attribution.size)
+                       ImmersiveMapSettings.day.attribution.size)
     }
 }

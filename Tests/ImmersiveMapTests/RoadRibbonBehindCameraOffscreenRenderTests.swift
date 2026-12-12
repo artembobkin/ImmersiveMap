@@ -83,7 +83,7 @@ final class RoadRibbonBehindCameraOffscreenRenderTests: XCTestCase {
     /// frame.
     @MainActor
     private func renderRoad(points: [(Int32, Int32)]) async throws -> RenderedFrame {
-        let theme = ProtomapsBasemapTheme.default.layers { $0.roads.primary = Self.fixtureRoad }
+        let theme = ProtomapsBasemapTheme.day.layers { $0.roads.primary = Self.fixtureRoad }
         var settings = FixtureTiles.tilelessSettings()
             .mapStyle(ProtomapsBasemapMapStyle(theme: theme))
         settings.scene.starfield.starCount = 0

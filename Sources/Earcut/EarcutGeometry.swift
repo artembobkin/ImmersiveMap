@@ -50,7 +50,7 @@ extension EarcutCore {
         nodes[Int(a)].x == nodes[Int(b)].x && nodes[Int(a)].y == nodes[Int(b)].y
     }
 
-    /// Whether two segments intersect. By default a collinear boundary
+    /// Whether two segments intersect. In the engine's style files a collinear boundary
     /// touch counts as an intersection.
     func intersects(_ p1: Int32, _ q1: Int32, _ p2: Int32, _ q2: Int32, includeBoundary: Bool = true) -> Bool {
         let o1 = area(p1, q1, p2)

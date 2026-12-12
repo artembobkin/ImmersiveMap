@@ -13,7 +13,7 @@ import XCTest
 /// continuous across the antimeridian.
 final class GeoSurfaceFrameMathTests: XCTestCase {
     private let drawSize = CGSize(width: 800, height: 600)
-    private let presentationSettings = ImmersiveMapSettings.default.presentation
+    private let presentationSettings = ImmersiveMapSettings.day.presentation
 
     // MARK: - Agreement with the geo projector
 

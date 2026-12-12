@@ -19,7 +19,7 @@ final class GroundReliefBuildingParseTests: XCTestCase {
             .building(id: 1, ring: [(512, 1024), (1024, 1024), (1024, 1536), (512, 1536)], height: "30"),
             .building(id: 2, ring: [(2048, 2560), (3072, 2560), (3072, 3584), (2048, 3584)], height: "12")
         ])
-        let parsed = try TileMvtParser.forTests(settings: .default).parse(tile: Self.tile, mvtData: data)
+        let parsed = try TileMvtParser.forTests(settings: .day).parse(tile: Self.tile, mvtData: data)
         let extruded = parsed.drawingExtruded
         XCTAssertEqual(extruded.buildingAnchors.count, 2)
         // Render space is y up: the anchors' y is the extent less the tile y.

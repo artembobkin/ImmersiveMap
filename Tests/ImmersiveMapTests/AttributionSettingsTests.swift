@@ -11,7 +11,7 @@ final class AttributionSettingsTests: XCTestCase {
     /// engine ships adds its own credit after it, and the engine's own
     /// opens the line, a courtesy the app may drop.
     func testDefaultAttributionCreditsTheEngineFirstAndOpenStreetMapNext() {
-        let attribution = ImmersiveMapSettings.default.resolvedAttribution
+        let attribution = ImmersiveMapSettings.day.resolvedAttribution
 
         XCTAssertEqual(attribution.credits.first, ImmersiveMapAttribution.engineCredit)
         XCTAssertNil(attribution.credits.first?.zoomRange, "The engine's credit stays at every zoom")
@@ -21,7 +21,7 @@ final class AttributionSettingsTests: XCTestCase {
         XCTAssertEqual(ImmersiveMapTilesService.attribution.credits.count, 1,
                        "The service credits its own data alone")
 
-        let plain = ImmersiveMapSettings.default.attributionSettings(showsEngineCredit: false).resolvedAttribution
+        let plain = ImmersiveMapSettings.day.attributionSettings(showsEngineCredit: false).resolvedAttribution
         XCTAssertFalse(plain.credits.contains { $0.text.contains("ImmersiveMap") })
         XCTAssertEqual(plain.credits.first?.text, "© OpenStreetMap")
     }
@@ -31,7 +31,7 @@ final class AttributionSettingsTests: XCTestCase {
     /// faded them out by, and not past it, where the map draws none of
     /// them.
     func testTheOverviewIsCreditedAtTheZoomsItIsDrawnAt() {
-        let attribution = ImmersiveMapSettings.default.resolvedAttribution
+        let attribution = ImmersiveMapSettings.day.resolvedAttribution
 
         // The engine's, the tiles' and the biomes': the relief, and its
         // terrain's credit, are off by default.
@@ -50,11 +50,11 @@ final class AttributionSettingsTests: XCTestCase {
     /// biomes to another zoom, and goes with the overview when the
     /// overview is off.
     func testTheOverviewCreditFollowsItsSetting() {
-        let raised = ImmersiveMapSettings.default.overviewTiles(creditMaximumZoom: 10).resolvedAttribution
+        let raised = ImmersiveMapSettings.day.overviewTiles(creditMaximumZoom: 10).resolvedAttribution
         XCTAssertEqual(raised.credits[2].zoomRange, 0..<10)
         XCTAssertTrue(raised.credits(atZoom: 9).contains { $0.text.hasPrefix("Biomes") })
 
-        let off = ImmersiveMapSettings.default.overviewTiles(isEnabled: false).resolvedAttribution
+        let off = ImmersiveMapSettings.day.overviewTiles(isEnabled: false).resolvedAttribution
         XCTAssertEqual(off.credits.map(\.text), ["Powered by ImmersiveMap", "© OpenStreetMap"])
     }
 
@@ -63,7 +63,7 @@ final class AttributionSettingsTests: XCTestCase {
     /// where no terrain is read. The relief is off by default, and turned
     /// on here.
     func testTheTerrainIsCreditedAtTheZoomsTheReliefRisesAt() {
-        let attribution = ImmersiveMapSettings.default.groundRelief(isEnabled: true).resolvedAttribution
+        let attribution = ImmersiveMapSettings.day.groundRelief(isEnabled: true).resolvedAttribution
 
         let terrain = attribution.credits[3]
         XCTAssertEqual(terrain.text, "© Mapterhorn")
@@ -76,7 +76,7 @@ final class AttributionSettingsTests: XCTestCase {
     /// The terrain's credit follows the relief's zooms, and goes with the
     /// relief when it is off, never rises, or reads another source.
     func testTheTerrainCreditFollowsTheRelief() {
-        let reliefOn = ImmersiveMapSettings.default.groundRelief(isEnabled: true)
+        let reliefOn = ImmersiveMapSettings.day.groundRelief(isEnabled: true)
         var settings = reliefOn
         settings.tiles.groundRelief.appearZoom = 8
         settings.tiles.groundRelief.collapseZoom = 15
@@ -91,11 +91,16 @@ final class AttributionSettingsTests: XCTestCase {
         neverRises.tiles.groundRelief.collapseZoom = 14
         XCTAssertFalse(neverRises.resolvedAttribution.credits.contains { $0.text == "© Mapterhorn" })
 
-        let elsewhere = reliefOn.terrain(ImmersiveMapTerrainSource(tileURLTemplate: "https://example.com/terrain/{z}/{x}/{y}.png"))
+        let elsewhere = reliefOn.terrain(changed(ImmersiveMapSettings.day.tiles.groundRelief.source) {
+            $0.tileURLTemplate = "https://example.com/terrain/{z}/{x}/{y}.png"
+            $0.credit = nil
+        })
         XCTAssertFalse(elsewhere.resolvedAttribution.credits.contains { $0.text == "© Mapterhorn" })
 
-        let credited = reliefOn.terrain(ImmersiveMapTerrainSource(tileURLTemplate: "https://example.com/terrain/{z}/{x}/{y}.png",
-                                                                  credit: "© Example Terrain"))
+        let credited = reliefOn.terrain(changed(ImmersiveMapSettings.day.tiles.groundRelief.source) {
+            $0.tileURLTemplate = "https://example.com/terrain/{z}/{x}/{y}.png"
+            $0.credit = "© Example Terrain"
+        })
         XCTAssertEqual(credited.resolvedAttribution.credits.last,
                        ImmersiveMapAttribution.Credit("© Example Terrain",
                                                       zoomRange: reliefOn.tiles.groundRelief.appearZoom..<reliefOn.tiles.groundRelief.collapseZoom),
@@ -109,8 +114,10 @@ final class AttributionSettingsTests: XCTestCase {
     func testApplicationOverrideLeadsTheLineAndTheOverviewFollows() {
         let override = ImmersiveMapAttribution(credits: [.init("Custom source"), .init("© Custom data")],
                                                linkURL: URL(string: "https://example.com/licence"))
-        let settings = ImmersiveMapSettings.default.groundRelief(isEnabled: true)
-            .attributionSettings(ImmersiveMapSettings.AttributionSettings(attributionOverride: override))
+        let settings = ImmersiveMapSettings.day.groundRelief(isEnabled: true)
+            .attributionSettings(changed(ImmersiveMapSettings.day.attribution) {
+                $0.attributionOverride = override
+            })
 
         let resolved = settings.resolvedAttribution
         XCTAssertEqual(resolved.linkURL, override.linkURL)
@@ -124,8 +131,10 @@ final class AttributionSettingsTests: XCTestCase {
     /// credit over, the overview's with it. More honest than a made-up
     /// credit for data the engine knows nothing about.
     func testEmptyOverrideResolvesToEmpty() {
-        let settings = ImmersiveMapSettings.default
-            .attributionSettings(ImmersiveMapSettings.AttributionSettings(attributionOverride: ImmersiveMapAttribution.none))
+        let settings = ImmersiveMapSettings.day
+            .attributionSettings(changed(ImmersiveMapSettings.day.attribution) {
+                $0.attributionOverride = ImmersiveMapAttribution.none
+            })
 
         XCTAssertTrue(settings.resolvedAttribution.isEmpty)
         XCTAssertTrue(settings.resolvedAttribution.credits.isEmpty)
@@ -152,10 +161,11 @@ final class AttributionSettingsTests: XCTestCase {
     /// The badge text changes with the override, so the planner must mark the
     /// attribution domain.
     func testOverrideChangeMarksAttributionForLiveApply() {
-        let oldSettings = ImmersiveMapSettings.default
+        let oldSettings = ImmersiveMapSettings.day
         let newSettings = oldSettings
-            .attributionSettings(ImmersiveMapSettings.AttributionSettings(
-                attributionOverride: ImmersiveMapAttribution("© Example Data")))
+            .attributionSettings(changed(ImmersiveMapSettings.day.attribution) {
+                $0.attributionOverride = ImmersiveMapAttribution("© Example Data")
+            })
 
         let plan = ImmersiveMapSettingsApplicationPlanner.makePlan(from: oldSettings, to: newSettings)
 
@@ -165,7 +175,7 @@ final class AttributionSettingsTests: XCTestCase {
     /// The overview credit's zoom is badge text: applied in place, no
     /// re-parse, the tiles do not change.
     func testOverviewCreditZoomChangeIsLiveApplyOnly() {
-        let oldSettings = ImmersiveMapSettings.default
+        let oldSettings = ImmersiveMapSettings.day
         let newSettings = oldSettings.overviewTiles(creditMaximumZoom: 9)
 
         let plan = ImmersiveMapSettingsApplicationPlanner.makePlan(from: oldSettings, to: newSettings)
@@ -177,7 +187,7 @@ final class AttributionSettingsTests: XCTestCase {
     /// Badge restyling is host-view chrome: it must apply live, never through
     /// a renderer recreation.
     func testSizeAndPositionChangeIsLiveApplyOnly() {
-        let oldSettings = ImmersiveMapSettings.default
+        let oldSettings = ImmersiveMapSettings.day
         let newSettings = oldSettings.attributionSettings(size: .large, position: .topLeading)
 
         let plan = ImmersiveMapSettingsApplicationPlanner.makePlan(from: oldSettings, to: newSettings)
@@ -189,10 +199,12 @@ final class AttributionSettingsTests: XCTestCase {
     /// The partial builder only touches what it is given.
     func testPartialBuilderLeavesOmittedFieldsUnchanged() {
         let override = ImmersiveMapAttribution("Custom")
-        let base = ImmersiveMapSettings.default
-            .attributionSettings(ImmersiveMapSettings.AttributionSettings(isVisible: false,
-                                                                          textColor: SIMD4<Float>(1, 0, 0, 1),
-                                                                          attributionOverride: override))
+        let base = ImmersiveMapSettings.day
+            .attributionSettings(changed(ImmersiveMapSettings.day.attribution) {
+                $0.isVisible = false
+                $0.textColor = SIMD4<Float>(1, 0, 0, 1)
+                $0.attributionOverride = override
+            })
 
         let updated = base.attributionSettings(size: .small)
 
@@ -206,10 +218,10 @@ final class AttributionSettingsTests: XCTestCase {
     }
 
     func testAttributionProvidedExternallySetsOnlyTheFlag() {
-        let settings = ImmersiveMapSettings.default.attributionProvidedExternally()
+        let settings = ImmersiveMapSettings.day.attributionProvidedExternally()
 
         XCTAssertTrue(settings.attribution.isProvidedExternally)
-        XCTAssertEqual(settings.attribution.size, ImmersiveMapSettings.default.attribution.size)
+        XCTAssertEqual(settings.attribution.size, ImmersiveMapSettings.day.attribution.size)
         XCTAssertTrue(settings.attribution.isVisible)
     }
 }

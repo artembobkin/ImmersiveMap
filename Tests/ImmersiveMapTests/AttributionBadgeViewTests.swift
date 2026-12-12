@@ -16,7 +16,7 @@ final class AttributionBadgeViewTests: XCTestCase {
     }
 
     func testDefaultAttributionBadgeIsInteractive() {
-        let settings = ImmersiveMapSettings.default
+        let settings = ImmersiveMapSettings.day
         let view = AttributionBadgeView(attribution: settings.resolvedAttribution,
                                         settings: settings.attribution)
 
@@ -28,7 +28,7 @@ final class AttributionBadgeViewTests: XCTestCase {
     /// glyph in a dark halo so it reads on any map colour underneath.
     func testTheBadgeIsOneLineOfPlainTextInAHaloForAnyBackground() throws {
         // The relief on, so the terrain's credit is on the line too.
-        let settings = ImmersiveMapSettings.default.groundRelief(isEnabled: true)
+        let settings = ImmersiveMapSettings.day.groundRelief(isEnabled: true)
         let view = AttributionBadgeView(attribution: settings.resolvedAttribution,
                                         settings: settings.attribution)
 
@@ -47,7 +47,7 @@ final class AttributionBadgeViewTests: XCTestCase {
     /// drawn at and off it past them, and the badge narrows with the line.
     func testACreditLeavesTheLineWithTheZoom() throws {
         // The relief on, so the terrain's credit is on the line too.
-        let settings = ImmersiveMapSettings.default.groundRelief(isEnabled: true)
+        let settings = ImmersiveMapSettings.day.groundRelief(isEnabled: true)
         let view = AttributionBadgeView(attribution: settings.resolvedAttribution,
                                         settings: settings.attribution)
 
@@ -109,7 +109,7 @@ final class AttributionBadgeViewTests: XCTestCase {
     /// preset: a line cut at the frame's edge is the frame's width.
     func testSizePresetsScaleTheBadge() {
         func badgeSize(_ size: ImmersiveMapSettings.AttributionSettings.Size) -> CGSize {
-            let settings = ImmersiveMapSettings.default
+            let settings = ImmersiveMapSettings.day
             let view = AttributionBadgeView(
                 attribution: settings.resolvedAttribution,
                 settings: ImmersiveMapSettings.AttributionSettings(size: size)

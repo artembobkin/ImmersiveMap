@@ -33,7 +33,7 @@ final class ModelTilePlannerTests: XCTestCase {
     // MARK: - The level
 
     func testTheLevelIsTheCameraZooms() {
-        let settings = Archive()
+        let settings = ImmersiveMapSettings.day.modelArchive
 
         XCTAssertEqual(ModelTilePlanner.detail(atZoom: 14.5, current: nil, settings: settings), .low)
         XCTAssertEqual(ModelTilePlanner.detail(atZoom: 15, current: nil, settings: settings), .medium)
@@ -45,14 +45,23 @@ final class ModelTilePlannerTests: XCTestCase {
     /// Below the models' zoom the level is the one that zoom shows, so its
     /// tiles are the ones loaded when the camera arrives.
     func testBelowTheMinimumZoomTheLevelIsTheOneItShows() {
-        let settings = Archive(minimumZoom: 14.5, mediumDetailZoom: 14, highDetailZoom: 16)
+        let settings = changed(ImmersiveMapSettings.day.modelArchive) {
+            $0.minimumZoom = 14.5
+            $0.mediumDetailZoom = 14
+            $0.highDetailZoom = 16
+        }
 
         XCTAssertEqual(ModelTilePlanner.detail(atZoom: 12, current: nil, settings: settings), .medium)
     }
 
     /// A camera resting on a level's zoom keeps the level it has.
     func testALevelReturnsOnlyPastTheMargin() {
-        let settings = Archive(minimumZoom: 12, mediumDetailZoom: 14, highDetailZoom: 15.5, detailSwitchMargin: 0.2)
+        let settings = changed(ImmersiveMapSettings.day.modelArchive) {
+            $0.minimumZoom = 12
+            $0.mediumDetailZoom = 14
+            $0.highDetailZoom = 15.5
+            $0.detailSwitchMargin = 0.2
+        }
 
         XCTAssertEqual(ModelTilePlanner.detail(atZoom: 14, current: .low, settings: settings), .medium, "Up at the zoom")
         XCTAssertEqual(ModelTilePlanner.detail(atZoom: 13.9, current: .medium, settings: settings), .medium)

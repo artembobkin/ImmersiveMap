@@ -18,7 +18,7 @@ import Foundation
 /// supported codecs natively.
 public struct ImmersiveMapVideoExportConfiguration: Sendable, Equatable {
     public enum Codec: Sendable, Equatable {
-        /// HEVC (H.265): what Apple devices record by default. Smaller files
+        /// HEVC (H.265): what Apple devices record in the engine's style files. Smaller files
         /// at equal quality; slightly less universal outside the Apple
         /// ecosystem.
         case hevc

@@ -1,8 +1,8 @@
 // Copyright (c) 2025-2026 Artem Bobkin.
 // SPDX-License-Identifier: MIT
 
-/// A setting of a style file in the engine's shape, the patch every port
-/// reads a file into (the core's `to_engine_json`): a group an object of
+/// A setting of a style file in the engines' shared shape, which every
+/// port reads a file into (the core's `to_engine_json`): a group an object of
 /// its settings by name, a colour `[r, g, b]`, a curve `{ "15": 0.2 }`, a
 /// union `{ "kind": "elastic", … }`, a list an array, and `null` where a
 /// setting is set to none.

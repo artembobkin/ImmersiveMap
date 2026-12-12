@@ -5,11 +5,11 @@ import Foundation
 import simd
 
 /// A setting's value as the engine holds it, made from its value in a
-/// style file's patch.
+/// style file.
 protocol StyleFileScalar {
-    /// The value, nil where the patch's is not one of this kind.
+    /// The value, nil where the file's is not one of this kind.
     init?(styleFile value: StyleFileValue)
-    /// What the patch's value should have been, for a problem's message.
+    /// What the file's value should have been, for a problem's message.
     static var styleFileExpectation: String { get }
 }
 
@@ -153,7 +153,7 @@ extension Dictionary: StyleFileScalar where Key: StyleFileRecordKey, Value: Styl
     static var styleFileExpectation: String { "a map" }
 }
 
-/// A key of a map setting, as the patch names it.
+/// A key of a map setting, as the file names it.
 protocol StyleFileRecordKey: Hashable {
     init?(styleFileKey: String)
 }

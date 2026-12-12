@@ -153,7 +153,7 @@ final class DebugOverlayHUDView: NSView {
     private let labelNamesOpacityGraph = DebugOverlayZoomCurveView()
     private let labelPoisOpacityLabel = NSTextField(labelWithString: "")
     private let labelPoisOpacityGraph = DebugOverlayZoomCurveView()
-    private var labelOpacity = ImmersiveMapLabelOpacity()
+    private var labelOpacity: ImmersiveMapLabelOpacity
 
     /// How far a distant label may shrink, as a fraction of its size.
     private static let labelMinimumScaleRange: ClosedRange<Double> = 0.3...1
@@ -222,14 +222,14 @@ final class DebugOverlayHUDView: NSView {
     private let occlusionDebugViewLabel = NSTextField(labelWithString: "")
     private let occlusionDebugViewSwitch = NSSwitch()
     private let occlusionStatusLabel = NSTextField(wrappingLabelWithString: "")
-    private var terrainOcclusion = ImmersiveMapTerrainOcclusion()
+    private var terrainOcclusion: ImmersiveMapTerrainOcclusion
     /// The hillshade's fade, metres from the eye by the zoom, on two graphs
     /// (`GroundReliefHillshade.Fade`): where it starts and where it is out.
     private let hillshadeFadeStartLabel = NSTextField(labelWithString: "")
     private let hillshadeFadeStartGraph = DebugOverlayZoomCurveView()
     private let hillshadeFadeEndLabel = NSTextField(labelWithString: "")
     private let hillshadeFadeEndGraph = DebugOverlayZoomCurveView()
-    private var hillshadeFade = GroundReliefHillshade.Fade(style: ImmersiveMapHillshade())
+    private var hillshadeFade: GroundReliefHillshade.Fade
     /// The hillshade's amounts (`GroundReliefHillshade.Amounts`): the
     /// intensity, and how far a slope goes toward the shadow colour and
     /// toward the highlight colour, each 0 to 1.
@@ -414,14 +414,17 @@ final class DebugOverlayHUDView: NSView {
     private var isPanelEnabled = false
     /// The panel opens collapsed, its header alone over the map.
     private var isCollapsed = true
-    private var shadowSettings = ImmersiveMapSettings.ShadowSettings()
-    private var sunDirection = ImmersiveMapSettings.SceneLightSettings().direction
-    private var fogSettings = ImmersiveMapSettings.FogSettings()
-    private var atmosphereSettings = ImmersiveMapSettings.AtmosphereSettings()
-    private var globeLightSettings = ImmersiveMapSettings.GlobeLightSettings()
+    private var shadowSettings: ImmersiveMapSettings.ShadowSettings
+    private var sunDirection: SIMD3<Float>
+    private var fogSettings: ImmersiveMapSettings.FogSettings
+    private var atmosphereSettings: ImmersiveMapSettings.AtmosphereSettings
+    private var globeLightSettings: ImmersiveMapSettings.GlobeLightSettings
+    /// The models' depth bias as the map's settings have it, which the
+    /// graph shows greyed on a map without a model archive.
+    private var configuredModelDepthBias: ImmersiveMapZoomCurve
     /// The models' depth bias, nil on a map without a model archive.
     private var modelDepthBias: ImmersiveMapZoomCurve?
-    private var plainGroundFogSettings = ImmersiveMapSettings.GroundFogSettings()
+    private var plainGroundFogSettings: ImmersiveMapSettings.GroundFogSettings
     private var mountainGroundFogSettings: ImmersiveMapSettings.GroundFogSettings?
     /// Which air the Air group's controls show and edit: the mountains'
     /// while it is on and chosen, else the plain's.
@@ -440,8 +443,8 @@ final class DebugOverlayHUDView: NSView {
             }
         }
     }
-    private var groundFogHorizonColor = ImmersiveMapSettings.FogSettings().horizonColor
-    private var terrainSurroundingsSettings = ImmersiveMapSettings.TileSettings.TerrainSurroundingsSettings()
+    private var groundFogHorizonColor: SIMD3<Float>
+    private var terrainSurroundingsSettings: ImmersiveMapSettings.TileSettings.TerrainSurroundingsSettings
     /// The camera zoom the fog's curves are read and edited at, from the
     /// frame snapshot.
     private var groundFogCameraZoom: Double = 0
@@ -520,8 +523,24 @@ final class DebugOverlayHUDView: NSView {
 
     override var isFlipped: Bool { true }
 
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
+    /// The panel over a map that runs with `settings`: every control
+    /// starts from the map's own value, and the runtime hands over each
+    /// change after that (`apply`).
+    init(settings: ImmersiveMapSettings) {
+        let style = settings.mapStyle.vectorTileStyle
+        labelOpacity = style.labelOpacity
+        terrainOcclusion = style.terrainOcclusion
+        hillshadeFade = GroundReliefHillshade.Fade(style: style.hillshade)
+        shadowSettings = settings.scene.shadows
+        sunDirection = settings.scene.light.direction
+        fogSettings = settings.scene.fog
+        atmosphereSettings = settings.scene.atmosphere
+        globeLightSettings = settings.scene.globeLight
+        configuredModelDepthBias = settings.modelArchive.depthBias
+        plainGroundFogSettings = settings.scene.groundFog
+        groundFogHorizonColor = settings.scene.fog.horizonColor
+        terrainSurroundingsSettings = settings.tiles.groundRelief.surroundings
+        super.init(frame: .zero)
         isHidden = true
 
         containerView.wantsLayer = true
@@ -2384,7 +2403,7 @@ final class DebugOverlayHUDView: NSView {
     }
 
     private func updateModelControls() {
-        let depthBias = modelDepthBias ?? ImmersiveMapSettings.ModelArchiveSettings.defaultDepthBias
+        let depthBias = modelDepthBias ?? configuredModelDepthBias
         modelDepthBiasGraph.curve = depthBias
         modelDepthBiasGraph.cameraZoom = groundFogCameraZoom
         modelDepthBiasGraph.isEnabled = modelDepthBias != nil

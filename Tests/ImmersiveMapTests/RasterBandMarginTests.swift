@@ -17,9 +17,9 @@ final class RasterBandMarginTests: XCTestCase {
     }
 
     func testTheDefaultMarginIsAQuarterAndTheModifierSetsIt() {
-        XCTAssertEqual(ImmersiveMapSettings.default.tiles.coverage.rasterBandMarginShare, 0.25)
-        XCTAssertEqual(ImmersiveMapSettings.default.tileCoverage(rasterBandMarginShare: 0.5).tiles.coverage.rasterBandMarginShare, 0.5)
-        XCTAssertEqual(ImmersiveMapSettings.default.tileCoverage(rasterBandMarginShare: -1).tiles.coverage.rasterBandMarginShare, 0,
+        XCTAssertEqual(ImmersiveMapSettings.day.tiles.coverage.rasterBandMarginShare, 0.25)
+        XCTAssertEqual(ImmersiveMapSettings.day.tileCoverage(rasterBandMarginShare: 0.5).tiles.coverage.rasterBandMarginShare, 0.5)
+        XCTAssertEqual(ImmersiveMapSettings.day.tileCoverage(rasterBandMarginShare: -1).tiles.coverage.rasterBandMarginShare, 0,
                        "Never under none")
     }
 }

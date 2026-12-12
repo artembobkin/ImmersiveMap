@@ -159,7 +159,7 @@ final class ImmersiveMapAnnotationRuntimeTests: XCTestCase {
     private func makeEnvironment() -> Environment {
         let runtime = ImmersiveMapAnnotationRuntime(
             viewportRuntime: ImmersiveMapViewportRuntime(),
-            renderRuntime: ImmersiveMapRenderRuntime(configuration: ImmersiveMapSettings.default.renderLoop))
+            renderRuntime: ImmersiveMapRenderRuntime(configuration: ImmersiveMapSettings.day.renderLoop))
         let hostView = AnnotationOverlayPlatformView(frame: hostBounds)
         runtime.attach(hostView: hostView)
         return Environment(runtime: runtime, hostView: hostView)

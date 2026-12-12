@@ -6,18 +6,15 @@ import XCTest
 
 /// The schema says how soon a changed setting shows on an open map
 /// (`StyleFileSchema.Apply`), and the engine keeps the promise: every
-/// setting of the standard's defaults is changed alone, and the plan the
+/// setting of the day's file is changed alone, and the plan the
 /// engine makes for the change is never costlier than the schema's class.
 /// A setting made slower here fails this, and so does one the schema
 /// promises too much of.
 final class StyleFileApplyClassTests: XCTestCase {
     func testNoSettingAppliesLaterThanTheSchemaSays() throws {
         let schema = try StyleFileSchema.shared()
-        let json = try JSONSerialization.jsonObject(with: Data(StyleFileTests.fixture("defaults.json")))
-        guard case .object(let defaults)? = StyleFileValue(json: json) else {
-            return XCTFail("The defaults are a group")
-        }
-        let patch = StyleFileSettingsPatch(schema: schema, glyphs: [])
+        let day = try StyleFileTests.day()
+        let builder = StyleFileSettingsBuilder(schema: schema, glyphs: [], assets: [:])
         var late: [String] = []
         var measured = 0
 
@@ -30,10 +27,10 @@ final class StyleFileApplyClassTests: XCTestCase {
             }
             // The first other value the engine takes for the setting.
             for candidate in Self.otherValues(of: value) {
-                var settings = ImmersiveMapSettings.default
-                let problems = patch.apply(Self.patch(at: path, candidate), to: &settings)
-                guard problems.isEmpty, settings != .default else { continue }
-                let plan = ImmersiveMapSettingsApplicationPlanner.makePlan(from: .default, to: settings)
+                var values = day
+                StyleFileTests.set(path.joined(separator: "."), candidate, in: &values)
+                guard let settings = builder.build(values).settings, settings != .day else { continue }
+                let plan = ImmersiveMapSettingsApplicationPlanner.makePlan(from: .day, to: settings)
                 let cost = Self.cost(of: plan)
                 let promised = schema.applyClass(of: path)
                 measured += 1
@@ -43,7 +40,7 @@ final class StyleFileApplyClassTests: XCTestCase {
                 break
             }
         }
-        visit([], .object(defaults))
+        visit([], .object(day))
 
         XCTAssertEqual(late.sorted(), [])
         XCTAssertGreaterThan(measured, 400, "The walk reaches the settings")
@@ -84,13 +81,5 @@ final class StyleFileApplyClassTests: XCTestCase {
         default:
             return []
         }
-    }
-
-    private static func patch(at path: [String], _ value: StyleFileValue) -> [String: StyleFileValue] {
-        var nested = value
-        for key in path.dropFirst().reversed() {
-            nested = .object([key: nested])
-        }
-        return [path[0]: nested]
     }
 }

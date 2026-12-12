@@ -126,7 +126,7 @@ final class BaseLabelPrepareSubsystem: RenderSubsystem {
          roadLabelCache: RoadLabelCache? = nil,
          baseLabelTraceRecorder: BaseLabelTraceRecorder = BaseLabelTraceRecorder(),
          metalDevice: MTLDevice,
-         settings: ImmersiveMapSettings.LabelSettings = ImmersiveMapSettings.default.labels,
+         settings: ImmersiveMapSettings.LabelSettings,
          debugOverlayControls: DebugOverlayControlState? = nil) {
         self.baseLabelCache = baseLabelCache
         self.roadLabelCache = roadLabelCache

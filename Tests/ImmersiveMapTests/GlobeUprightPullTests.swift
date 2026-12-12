@@ -10,8 +10,11 @@ final class GlobeUprightPullTests: XCTestCase {
     private let constraints = CameraConstraints(bearing: CameraBearingConstraint(maximumAbsoluteBearing: nil),
                                                 pitch: CameraPitchConstraint(minimumPitch: 0, maximumPitch: 1.2))
 
-    func testThePullIsOnByDefault() {
-        XCTAssertEqual(ImmersiveMapSettings.default.camera.globeUprightPull, Settings())
+    /// The pull the tests below read the window of: zooms 3 to 6.
+    private static let pull = Settings(zoomRange: 3...6, halfLife: 0.2)
+
+    func testThePullIsOnInTheDaysFile() {
+        XCTAssertNotNil(ImmersiveMapSettings.day.camera.globeUprightPull)
     }
 
     func testWindowIsUprightAtTheLowerBoundAndBelowIt() {
@@ -46,7 +49,7 @@ final class GlobeUprightPullTests: XCTestCase {
     }
 
     func testAnEmptyZoomRangeSwitchesAtItsZoom() {
-        let settings = Settings(zoomRange: 4...4)
+        let settings = Settings(zoomRange: 4...4, halfLife: 0.2)
 
         XCTAssertEqual(window(at: 3.9, settings: settings),
                        GlobeUprightWindow(maximumAbsoluteBearing: 0, maximumPitch: 0))
@@ -106,7 +109,7 @@ final class GlobeUprightPullTests: XCTestCase {
     }
 
     private func window(at zoom: Double,
-                        settings: Settings? = Settings(),
+                        settings: Settings? = GlobeUprightPullTests.pull,
                         renderSurfaceMode: ViewMode = .spherical,
                         constraints: CameraConstraints? = nil) -> GlobeUprightWindow? {
         GlobeUprightPull.window(zoom: zoom,

@@ -38,7 +38,7 @@ public struct ImmersiveMapLayer: Identifiable, Equatable, Sendable {
     /// The camera zooms the layer draws at.
     public var zoomRange: ClosedRange<Double>
     /// Whether the ground relief nearer the camera hides the layer: a
-    /// mountain in front of a zone covers it. Off by default, the layer
+    /// mountain in front of a zone covers it. Off in the engine's style files, the layer
     /// shows over the ground everywhere, over the mountains as on the
     /// plain, since it lies on the plane and not on the slopes. Either way
     /// the buildings, the models and the trees standing in front of it

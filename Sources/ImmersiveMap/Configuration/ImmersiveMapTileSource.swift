@@ -7,7 +7,9 @@ import Foundation
 /// all of them in one PMTiles archive. The tiles are the same MVT either way,
 /// and how they are parsed and drawn is the map style's.
 ///
-/// The hosted tiles come by address (`hosted`): a tile is one small file the
+/// The hosted tiles come by address
+/// (`ImmersiveMapTilesService.tileURLTemplate`, which the style files the
+/// engine ships name): a tile is one small file the
 /// CDN keeps close to whoever asks for it, with nothing to read before the
 /// first one. An archive is one file any static host serves, or an app ships
 /// in its bundle.
@@ -22,8 +24,4 @@ public enum ImmersiveMapTileSource: Equatable, Sendable {
     /// is sent as written, so a key can live there. See
     /// `ImmersiveMapView.tileURLTemplate(_:maximumZoom:headers:)`.
     case tileURLTemplate(String, maximumZoom: Int)
-
-    /// The hosted tiles, the default (`ImmersiveMapTilesService.tileURLTemplate`).
-    public static let hosted = ImmersiveMapTileSource.tileURLTemplate(ImmersiveMapTilesService.tileURLTemplate,
-                                                                      maximumZoom: ImmersiveMapTilesService.maximumTileZoomLevel)
 }

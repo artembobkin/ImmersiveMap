@@ -13,7 +13,7 @@ extension FeatureStyle {
 
 extension LinePass {
     /// A stroke whose width is stated in on-screen points and held there at
-    /// every zoom: by default coming in over the first zoom level off the
+    /// every zoom: in the engine's style files coming in over the first zoom level off the
     /// whole-planet view (camera zoom 0 to 1) and opaque from there, butt
     /// ends, plain joins, the dash pattern in points, and a ribbon
     /// provisioned to host the width.

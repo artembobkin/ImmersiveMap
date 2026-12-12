@@ -29,9 +29,6 @@ import MetalKit
 final class ImmersiveMapNeedsTile: @unchecked Sendable {
     typealias RetryPolicy = TileRetryController.Policy
 
-    // Default CPU-stage limit, the settings' (`ParsingSettings.maximumConcurrentParses`).
-    static let defaultMaxConcurrentPrepares = ImmersiveMapSettings.TileSettings.ParsingSettings.defaultMaximumConcurrentParses
-
     // Default disk-stage limit. The file read itself is serialized on the
     // prepared cache's shared IO queue, so slots only buy overlap of the
     // per-tile decode (LZFSE, plist, checksum) and materialize; half the
@@ -159,7 +156,7 @@ final class ImmersiveMapNeedsTile: @unchecked Sendable {
     init(config: ImmersiveMapSettings,
          loadPipeline: TileLoadPipeline,
          retryPolicy: RetryPolicy = .default,
-         maxConcurrentPrepares: Int = ImmersiveMapNeedsTile.defaultMaxConcurrentPrepares,
+         maxConcurrentPrepares: Int? = nil,
          maxConcurrentDiskLoads: Int = ImmersiveMapNeedsTile.defaultMaxConcurrentDiskLoads,
          stageDeadlines: StageDeadlines = .default,
          now: @escaping () -> Date = Date.init,
@@ -170,7 +167,7 @@ final class ImmersiveMapNeedsTile: @unchecked Sendable {
          tileTraceRecorder: TileTraceRecorder = TileTraceRecorder(),
          tileLoadingStatusReporter: TileLoadingStatusReporter? = nil) {
         self.maxConcurrentFetches = config.tiles.network.maxConcurrentFetches
-        self.maxConcurrentPrepares = max(1, maxConcurrentPrepares)
+        self.maxConcurrentPrepares = max(1, maxConcurrentPrepares ?? config.tiles.parsing.maximumConcurrentParses)
         self.maxConcurrentDiskLoads = max(1, maxConcurrentDiskLoads)
         self.stageDeadlines = stageDeadlines
         self.usesDiskStage = loadPipeline.hasPreparedDiskCache

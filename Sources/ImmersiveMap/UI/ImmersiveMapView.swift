@@ -22,7 +22,13 @@ import AppKit
 // launch environment, no keys or secrets.
 
 public struct ImmersiveMapView: View {
-    var settings: ImmersiveMapSettings
+    /// The settings the map draws by: a style file's, changed by the
+    /// modifiers. Nil where the file gave none (`styleFileError`), and the
+    /// view then says why in the map's place.
+    var settings: ImmersiveMapSettings?
+    /// Why there are no settings: a file the engine ships whose resource
+    /// could not be read.
+    private var styleFileError: ImmersiveMapStyleFileError?
     private var cameraPosition: ImmersiveMapCameraPosition?
     private var pinsController: ImmersiveMapPinsController?
     private var sceneModelsController: ImmersiveMapSceneModelsController?
@@ -46,10 +52,28 @@ public struct ImmersiveMapView: View {
     /// The debug panel to install over the map (`debugPanel(_:zoomBadge:)`).
     private var debugPanel: ImmersiveMapDebugPanel?
 
-    /// A map with `settings`. Everything else is a modifier: the camera
-    /// (`cameraPosition(_:)`, `cameraController(_:)`), the pins
-    /// (`pins(_:)`) and the selection (`selection(_:)`) among them.
-    public init(settings: ImmersiveMapSettings = .default) {
+    /// A map drawn by a style file: the day or the night the engine ships
+    /// (`.day`, `.night`), or a file of the app's own. The file is the one
+    /// source of the map's settings, so a map is always made from one, and
+    /// the modifiers change its values from the app's code. Everything
+    /// else is a modifier too: the camera (`cameraPosition(_:)`,
+    /// `cameraController(_:)`), the pins (`pins(_:)`) and the selection
+    /// (`selection(_:)`) among them.
+    ///
+    /// A file of the engine's whose resource cannot be read leaves the map
+    /// without settings, and the view says so in the map's place.
+    public init(styleFile: ImmersiveMapStyleFile = .day) {
+        switch styleFile.contents {
+        case .success(let settings):
+            self.settings = settings
+        case .failure(let error):
+            styleFileError = error
+        }
+    }
+
+    /// A map with `settings`, which came from a style file
+    /// (`ImmersiveMapSettings(styleFile:)`).
+    public init(settings: ImmersiveMapSettings) {
         self.settings = settings
     }
 
@@ -57,7 +81,14 @@ public struct ImmersiveMapView: View {
     /// toggling `enableCameraUIControls` must not change the tree type,
     /// otherwise SwiftUI destroys and recreates the entire platform map view
     /// (renderer, caches, controller bindings).
+    @ViewBuilder
     public var body: some View {
+        StyleFileGate(settings: settings, error: styleFileError) { settings in
+            map(settings: settings)
+        }
+    }
+
+    private func map(settings: ImmersiveMapSettings) -> some View {
         let cameraController = resolvedCameraController
         return ImmersiveMapUIViewRepresentable(settings: settings,
                                         pinsController: pinsController,
@@ -79,7 +110,7 @@ public struct ImmersiveMapView: View {
                 isEnabled: isCameraUIControlsEnabled && settings.controls.isHidden == false,
                 camera: cameraController,
                 initialCameraPosition: cameraPosition ?? Self.defaultCameraControlsPosition,
-                maximumPitch: cameraUIControls?.maximumPitch ?? ImmersiveMapSettings.default.camera.maximumPitch
+                maximumPitch: cameraUIControls?.maximumPitch ?? settings.camera.maximumPitch
             )
     }
 
@@ -271,8 +302,16 @@ public extension ImmersiveMapView {
     /// - Parameter settings: the settings the map views will use; only the
     ///   multisample count of ``ImmersiveMapSettings/PostProcessingSettings``
     ///   selects a resource set.
-    static func prewarm(settings: ImmersiveMapSettings = .default) async {
+    static func prewarm(settings: ImmersiveMapSettings) async {
         await SharedRenderResources.prewarm(sampleCount: settings.postProcessing.multisampleCount)
+    }
+
+    /// The same for the map views of a style file. A file of the engine's
+    /// whose resource cannot be read builds nothing: the map view says why
+    /// in the map's place.
+    static func prewarm(styleFile: ImmersiveMapStyleFile = .day) async {
+        guard let settings = try? styleFile.settings() else { return }
+        await prewarm(settings: settings)
     }
 
     func pins(_ controller: ImmersiveMapPinsController?) -> ImmersiveMapView {
@@ -319,8 +358,12 @@ public extension ImmersiveMapView {
     ///
     ///     ImmersiveMapView()
     ///         .enableCameraUIControls()
+    ///
+    /// - Parameter maximumPitch: how far the pitch button tilts, in radians
+    ///   from straight down. Nil is the camera's own ceiling
+    ///   (`CameraSettings.maximumPitch`).
     func enableCameraUIControls(_ isEnabled: Bool = true,
-                                maximumPitch: Float = ImmersiveMapSettings.default.camera.maximumPitch) -> ImmersiveMapView {
+                                maximumPitch: Float? = nil) -> ImmersiveMapView {
         var view = self
         view.cameraUIControls = CameraUIControls(isEnabled: isEnabled, maximumPitch: maximumPitch)
         return view
@@ -336,7 +379,7 @@ public extension ImmersiveMapView {
     /// An omitted bound is left as configured.
     func zoomRange(minimum: Double? = nil, maximum: Double? = nil) -> ImmersiveMapView {
         var view = self
-        view.settings = view.settings.zoomRange(minimum: minimum, maximum: maximum)
+        view.settings = view.settings?.zoomRange(minimum: minimum, maximum: maximum)
         return view
     }
 
@@ -358,7 +401,7 @@ public extension ImmersiveMapView {
     /// See `ImmersiveMapSettings.CameraSettings.animatedZoomHalfLife`.
     func animatedZoom(halfLife: Double) -> ImmersiveMapView {
         var view = self
-        view.settings = view.settings.animatedZoom(halfLife: halfLife)
+        view.settings = view.settings?.animatedZoom(halfLife: halfLife)
         return view
     }
 
@@ -372,12 +415,12 @@ public extension ImmersiveMapView {
     /// An omitted bound is left as configured.
     func pitchRange(minimum: Float? = nil, maximum: Float? = nil) -> ImmersiveMapView {
         var view = self
-        view.settings = view.settings.pitchRange(minimum: minimum, maximum: maximum)
+        view.settings = view.settings?.pitchRange(minimum: minimum, maximum: maximum)
         return view
     }
 
     /// Caps how far the camera may rotate away from north, in radians, symmetric
-    /// around it, on both surfaces. `nil` (the default) leaves rotation
+    /// around it, on both surfaces. `nil` (as in the engine's style files) leaves rotation
     /// unbounded. With a `globeBearingLimit` the cap becomes the widest the
     /// globe's window opens instead of the full half turn.
     ///
@@ -386,13 +429,13 @@ public extension ImmersiveMapView {
     ///         .bearingLimit(nil)       // unbounded again
     func bearingLimit(_ maximumAbsoluteBearing: Float?) -> ImmersiveMapView {
         var view = self
-        view.settings = view.settings.bearingLimit(maximumAbsoluteBearing)
+        view.settings = view.settings?.bearingLimit(maximumAbsoluteBearing)
         return view
     }
 
     /// Narrows how far a zoomed-out globe may rotate away from north: at zoom 0
     /// at most `minimum` radians, opening linearly to the `bearingLimit` (or
-    /// the half turn) at `unlockZoom`. Off by default, so the globe turns as
+    /// the half turn) at `unlockZoom`. Off in the engine's style files, so the globe turns as
     /// freely as the flat map.
     ///
     ///     ImmersiveMapView()
@@ -405,12 +448,14 @@ public extension ImmersiveMapView {
     /// Sets or clears (`nil`) the globe's zoom-dependent rotation window.
     func globeBearingLimit(_ limit: ImmersiveMapSettings.CameraSettings.GlobeBearingLimit?) -> ImmersiveMapView {
         var view = self
-        view.settings = view.settings.globeBearingLimit(limit)
+        view.settings = view.settings?.globeBearingLimit(limit)
         return view
     }
 
     /// Tunes the pull that keeps a zoomed-out globe upright, north up and
-    /// seen from straight above. It is on by default. Across `zoomRange` the
+    /// seen from straight above, a value left out staying as the style
+    /// file has it (and nothing changing where the file has no pull and
+    /// one of the two is left out). Across `zoomRange` the
     /// bearing and the pitch the camera may rest at close in, from the
     /// camera's own limits at the upper bound to upright at the lower bound
     /// and below it. A camera outside that is eased back, halving what is
@@ -420,10 +465,11 @@ public extension ImmersiveMapView {
     ///
     ///     ImmersiveMapView()
     ///         .globeUprightPull(zoomRange: 2...5, halfLife: 0.3)
-    func globeUprightPull(zoomRange: ClosedRange<Double> = 3...6,
-                          halfLife: Double = 0.2) -> ImmersiveMapView {
-        globeUprightPull(ImmersiveMapSettings.CameraSettings.GlobeUprightPull(zoomRange: zoomRange,
-                                                                              halfLife: halfLife))
+    func globeUprightPull(zoomRange: ClosedRange<Double>? = nil,
+                          halfLife: Double? = nil) -> ImmersiveMapView {
+        var view = self
+        view.settings = view.settings?.globeUprightPull(zoomRange: zoomRange, halfLife: halfLife)
+        return view
     }
 
     /// Sets the globe's upright pull, or turns it off with `nil`: the globe
@@ -433,7 +479,7 @@ public extension ImmersiveMapView {
     ///         .globeUprightPull(nil)
     func globeUprightPull(_ pull: ImmersiveMapSettings.CameraSettings.GlobeUprightPull?) -> ImmersiveMapView {
         var view = self
-        view.settings = view.settings.globeUprightPull(pull)
+        view.settings = view.settings?.globeUprightPull(pull)
         return view
     }
 
@@ -441,7 +487,7 @@ public extension ImmersiveMapView {
     /// the lower bound of `pullZoomRange` the whole world is open, so the
     /// zoomed-out globe turns freely. Across the range the area the map
     /// center belongs in closes in on the region along `pullCurve`, and from
-    /// the upper bound it is the region itself. With the default elastic
+    /// the upper bound it is the region itself. With an elastic
     /// `edgeBehavior` the camera may leave the area, and a pull that grows
     /// with the distance draws it back all the time, during a gesture too. `.hard` makes the edge a wall that
     /// gestures, camera commands and flights all stop at. Flights always
@@ -456,9 +502,9 @@ public extension ImmersiveMapView {
     ///                       edgeBehavior: .elastic(maximumStretch: 150, pullHalfLife: 0.3, pullProgression: 2))
     func cameraBounds(southWest: GeoCoordinate,
                       northEast: GeoCoordinate,
-                      pullZoomRange: ClosedRange<Double> = 1...2,
-                      pullCurve: ImmersiveMapSettings.CameraSettings.Bounds.PullCurve = .easeInOut,
-                      edgeBehavior: ImmersiveMapSettings.CameraSettings.Bounds.EdgeBehavior = .elastic()) -> ImmersiveMapView {
+                      pullZoomRange: ClosedRange<Double>,
+                      pullCurve: ImmersiveMapSettings.CameraSettings.Bounds.PullCurve,
+                      edgeBehavior: ImmersiveMapSettings.CameraSettings.Bounds.EdgeBehavior) -> ImmersiveMapView {
         cameraBounds(ImmersiveMapSettings.CameraSettings.Bounds(southWest: southWest,
                                                                 northEast: northEast,
                                                                 pullZoomRange: pullZoomRange,
@@ -469,7 +515,7 @@ public extension ImmersiveMapView {
     /// Sets or clears (`nil`, the whole world) the region the camera is held to.
     func cameraBounds(_ bounds: ImmersiveMapSettings.CameraSettings.Bounds?) -> ImmersiveMapView {
         var view = self
-        view.settings = view.settings.cameraBounds(bounds)
+        view.settings = view.settings?.cameraBounds(bounds)
         return view
     }
 
@@ -495,7 +541,7 @@ public extension ImmersiveMapView {
     /// A padding the controller has set stays until this one changes.
     func cameraPadding(_ padding: ImmersiveMapCameraPadding) -> ImmersiveMapView {
         var view = self
-        view.settings = view.settings.cameraPadding(padding)
+        view.settings = view.settings?.cameraPadding(padding)
         return view
     }
 
@@ -504,16 +550,16 @@ public extension ImmersiveMapView {
     /// the two-finger vertical drag on touch platforms and to the tilt drag
     /// (right button, or Option-drag) on macOS. Positive tilts as the fingers
     /// pull down, negative inverts the drag so pulling up tilts instead, and
-    /// zero leaves the drag without effect. The default is 2: half the view
+    /// zero leaves the drag without effect. The engine's style files have 2: half the view
     /// height covers the whole pitch range.
     ///
     ///     ImmersiveMapView()
     ///         .tiltGestureSensitivity(3)    // faster
-    ///         .tiltGestureSensitivity(-2)   // inverted, default speed
+    ///         .tiltGestureSensitivity(-2)   // inverted
     ///         .tiltGestureSensitivity(0)    // tilt drags do nothing
     func tiltGestureSensitivity(_ sensitivity: Float) -> ImmersiveMapView {
         var view = self
-        view.settings = view.settings.tiltGestureSensitivity(sensitivity)
+        view.settings = view.settings?.tiltGestureSensitivity(sensitivity)
         return view
     }
 
@@ -522,21 +568,21 @@ public extension ImmersiveMapView {
     /// rotation gesture on touch screens and on the macOS trackpad. Positive
     /// turns the map with the fingers, as the system maps do, negative
     /// inverts it so the map turns against them, and zero leaves the gesture
-    /// without effect. The default is 0.6.
+    /// without effect. The engine's style files have 0.6.
     ///
     ///     ImmersiveMapView()
     ///         .rotationGestureSensitivity(1)      // map follows the fingers exactly
-    ///         .rotationGestureSensitivity(-0.6)   // inverted, default speed
+    ///         .rotationGestureSensitivity(-0.6)   // inverted
     ///         .rotationGestureSensitivity(0)      // rotation gesture does nothing
     func rotationGestureSensitivity(_ sensitivity: Float) -> ImmersiveMapView {
         var view = self
-        view.settings = view.settings.rotationGestureSensitivity(sensitivity)
+        view.settings = view.settings?.rotationGestureSensitivity(sensitivity)
         return view
     }
 
     /// Turns the double tap zoom on or off: the double tap, or the double
     /// click on macOS, that zooms the map in by one level toward the
-    /// point. On by default. While it is on, a single tap waits for the
+    /// point. On in the engine's style files. While it is on, a single tap waits for the
     /// system's double tap interval before it acts, and two quick taps on
     /// one place are the zoom and not two taps. Turn it off where a tap
     /// must act at once and a second tap on the same place must count: on
@@ -551,7 +597,7 @@ public extension ImmersiveMapView {
     /// Applies live.
     func doubleTapZoom(isEnabled: Bool) -> ImmersiveMapView {
         var view = self
-        view.settings = view.settings.doubleTapZoom(isEnabled: isEnabled)
+        view.settings = view.settings?.doubleTapZoom(isEnabled: isEnabled)
         return view
     }
 
@@ -559,16 +605,16 @@ public extension ImmersiveMapView {
     /// of a mouse button and still make a click, in points, on macOS. A
     /// drag of the map begins only past it, so a click made with a moving
     /// hand picks what is under it and does not shift the map. The
-    /// default is 4. Raise it for a mouse that slips under a click, lower
+    /// engine's style files have 4. Raise it for a mouse that slips under a click, lower
     /// it for a drag that answers sooner. Touch screens use the system's
     /// own tolerance. Applies live.
     func tapMovementTolerance(points: Float) -> ImmersiveMapView {
         var view = self
-        view.settings = view.settings.tapMovementTolerance(points: points)
+        view.settings = view.settings?.tapMovementTolerance(points: points)
         return view
     }
 
-    /// Controls reuse of dismantled map views (on by default). When the screen
+    /// Controls reuse of dismantled map views (on in the engine's style files). When the screen
     /// with this map goes away, the platform view (renderer, GPU tile cache,
     /// text atlases) is parked briefly and the next `ImmersiveMapView` adopts
     /// it warm, so switching between map screens skips the first-frame rebuild.
@@ -579,19 +625,19 @@ public extension ImmersiveMapView {
     ///         .viewReuse(false)   // always build a fresh renderer
     func viewReuse(_ isEnabled: Bool = true) -> ImmersiveMapView {
         var view = self
-        view.settings = view.settings.viewReuse(isEnabled)
+        view.settings = view.settings?.viewReuse(isEnabled)
         return view
     }
 
     func viewReuseSettings(_ viewReuse: ImmersiveMapSettings.ViewReuseSettings) -> ImmersiveMapView {
         var view = self
-        view.settings = view.settings.viewReuseSettings(viewReuse)
+        view.settings = view.settings?.viewReuseSettings(viewReuse)
         return view
     }
 
     /// The invisible one-thumb camera drag zones in the bottom corners:
     /// dragging in the bottom leading corner tilts the camera, dragging in the
-    /// bottom trailing one zooms. Both are on by default. A zone captures the
+    /// bottom trailing one zooms. Both are on in the engine's style files. A zone captures the
     /// drags that would otherwise pan the map there and nothing on screen
     /// announces it, so turn one off where the corner holds the app's own
     /// controls.
@@ -604,7 +650,7 @@ public extension ImmersiveMapView {
     /// Pointer scroll zoom (trackpad, mouse wheel) is independent of these zones.
     func cameraControlZones(pitch: Bool = true, zoom: Bool = true) -> ImmersiveMapView {
         var view = self
-        view.settings = view.settings.cameraControlZones(pitch: pitch, zoom: zoom)
+        view.settings = view.settings?.cameraControlZones(pitch: pitch, zoom: zoom)
         return view
     }
 
@@ -760,23 +806,23 @@ public extension ImmersiveMapView {
 
     func renderLoopSettings(_ renderLoop: ImmersiveMapSettings.RenderLoopSettings) -> ImmersiveMapView {
         var view = self
-        view.settings = view.settings.renderLoopSettings(renderLoop)
+        view.settings = view.settings?.renderLoopSettings(renderLoop)
         return view
     }
 
     func cameraSettings(_ camera: ImmersiveMapSettings.CameraSettings) -> ImmersiveMapView {
         var view = self
-        view.settings = view.settings.cameraSettings(camera)
+        view.settings = view.settings?.cameraSettings(camera)
         return view
     }
 
     func presentationSettings(_ presentation: ImmersiveMapSettings.PresentationSettings) -> ImmersiveMapView {
         var view = self
-        view.settings = view.settings.presentationSettings(presentation)
+        view.settings = view.settings?.presentationSettings(presentation)
         return view
     }
 
-    /// Whether the map is a globe at low zoom. On by default: the world is
+    /// Whether the map is a globe at low zoom. On in the engine's style files: the world is
     /// a sphere until the camera zooms in and unrolls it into the plane.
     /// Off, the world is the Mercator plane at every zoom, with no sphere,
     /// no morph and no stars, and the flat map's sky and haze from zoom 0
@@ -787,7 +833,7 @@ public extension ImmersiveMapView {
     /// fractions `0...1` of the transition window, the globe's air (the
     /// atmosphere over space and the stars) gives way to the plane's (the
     /// sky over the map's colour, the world tile under the far ground):
-    /// 0.7 to 0.9 by default, the end where the unroll's geometry is a
+    /// 0.7 to 0.9 in the engine's style files, the end where the unroll's geometry is a
     /// finished plane. An omitted value is left as configured:
     ///
     ///     ImmersiveMapView()
@@ -798,7 +844,7 @@ public extension ImmersiveMapView {
                airHandoverStart: Float? = nil,
                airHandoverEnd: Float? = nil) -> ImmersiveMapView {
         var view = self
-        view.settings = view.settings.globe(isEnabled: isEnabled,
+        view.settings = view.settings?.globe(isEnabled: isEnabled,
                                             airHandoverStart: airHandoverStart,
                                             airHandoverEnd: airHandoverEnd)
         return view
@@ -819,8 +865,8 @@ public extension ImmersiveMapView {
     ///                  headers: ["Authorization": "Bearer xxx"])
     ///
     /// The source is only where bytes come from. How they are parsed and drawn
-    /// is configured separately by `.mapStyle(_:)`: the default
-    /// `ProtomapsBasemapMapStyle` draws Protomaps basemap tiles, and any
+    /// is configured separately by `.mapStyle(_:)`: the
+    /// `ProtomapsBasemapMapStyle` of a style file draws Protomaps basemap tiles, and any
     /// other schema pairs the archive with
     /// `VectorTileMapStyle(style:schema:)`.
     ///
@@ -840,7 +886,7 @@ public extension ImmersiveMapView {
     func tileArchive(_ archiveURL: URL,
                      headers: [String: String] = [:]) -> ImmersiveMapView {
         var view = self
-        view.settings = view.settings.tileArchive(archiveURL, headers: headers)
+        view.settings = view.settings?.tileArchive(archiveURL, headers: headers)
         return view
     }
 
@@ -856,7 +902,7 @@ public extension ImmersiveMapView {
     /// and `headers` are added to every request, for credentials that travel
     /// as headers. An HTTP 204 or 404 is a tile with nothing in it.
     ///
-    /// The hosted tiles come this way by default
+    /// The hosted tiles come this way in the engine's style files
     /// (`ImmersiveMapTilesService.tileURLTemplate`). Tiles at addresses suit
     /// a CDN, which keeps the ones people look at. One file on a static host,
     /// or in the app's bundle, is `tileArchive(_:headers:)`.
@@ -867,7 +913,7 @@ public extension ImmersiveMapView {
                          maximumZoom: Int,
                          headers: [String: String] = [:]) -> ImmersiveMapView {
         var view = self
-        view.settings = view.settings.tileURLTemplate(template, maximumZoom: maximumZoom, headers: headers)
+        view.settings = view.settings?.tileURLTemplate(template, maximumZoom: maximumZoom, headers: headers)
         return view
     }
 
@@ -875,27 +921,46 @@ public extension ImmersiveMapView {
         self.mapStyle(AnyImmersiveMapMapStyle(mapStyle))
     }
 
-    /// Lays a style file's settings over the view's: a setting the file
-    /// holds takes the file's value, the rest keep what the modifiers before
-    /// set, and a modifier after it changes the file's value in turn. See
+    /// Draws the map by another style file: the file's settings take the
+    /// place of the view's, every one of them, so the modifiers before it
+    /// are left behind and the ones after it change the file's values. See
     /// `ImmersiveMapStyleFile`.
     func styleFile(_ styleFile: ImmersiveMapStyleFile) -> ImmersiveMapView {
         var view = self
-        view.settings = view.settings.styleFile(styleFile)
+        switch styleFile.contents {
+        case .success(let settings):
+            view.settings = settings
+            view.styleFileError = nil
+        case .failure(let error):
+            view.settings = nil
+            view.styleFileError = error
+        }
         return view
     }
 
-    /// The built-in style, spelled without its type name:
-    /// `.mapStyle(.default)` or `.mapStyle(.default.apply { theme in ... })`.
-    /// A concrete overload, so the leading dot resolves on the built-in style
-    /// whatever the closure body does.
+    /// Changes the theme of the built-in style the style file draws by:
+    /// the file's colours and label looks with a few differences made in
+    /// code. Nothing changes on a map that draws another style.
+    ///
+    ///     ImmersiveMapView()
+    ///         .mapTheme { theme in
+    ///             theme.layers.water = SIMD4<Float>(0.60, 0.78, 0.92, 1)
+    ///         }
+    func mapTheme(_ change: (inout ProtomapsBasemapTheme) -> Void) -> ImmersiveMapView {
+        var view = self
+        view.settings = view.settings?.mapTheme(change)
+        return view
+    }
+
+    /// The built-in style in a theme of the app's own. A concrete
+    /// overload, so the built-in style is passed without a type erasure.
     func mapStyle(_ mapStyle: ProtomapsBasemapMapStyle) -> ImmersiveMapView {
         self.mapStyle(AnyImmersiveMapMapStyle(mapStyle))
     }
 
     func mapStyle(_ mapStyle: AnyImmersiveMapMapStyle) -> ImmersiveMapView {
         var view = self
-        view.settings = view.settings.mapStyle(mapStyle)
+        view.settings = view.settings?.mapStyle(mapStyle)
         return view
     }
 
@@ -971,7 +1036,7 @@ public extension ImmersiveMapView {
     /// ``ImmersiveMapSettings/TileGridSettings``.
     func tileGridSettings(_ tileGrid: ImmersiveMapSettings.TileGridSettings) -> ImmersiveMapView {
         var view = self
-        view.settings = view.settings.tileGridSettings(tileGrid)
+        view.settings = view.settings?.tileGridSettings(tileGrid)
         return view
     }
 
@@ -986,14 +1051,14 @@ public extension ImmersiveMapView {
     /// - Parameters:
     ///   - zoomRange: The zooms whose tiles the grid shows: the tiles of
     ///     the camera's zoom clamped into the range, so `15...15` shows the
-    ///     zoom 15 tiles alone at any camera zoom. Every zoom by default.
+    ///     zoom 15 tiles alone at any camera zoom. Every zoom in the engine's style files.
     ///   - minimumTileScreenPoints: The grid hides while a tile is narrower
     ///     on screen than this, and the far tiles under a tilted camera
-    ///     fade by it. 48 by default.
+    ///     fade by it. 48 in the engine's style files.
     ///   - labelMinimumTileScreenPoints: The texts hide while a tile is
-    ///     narrower on screen than this. 96 by default.
+    ///     narrower on screen than this. 96 in the engine's style files.
     ///   - maximumDrawnTiles: The most tiles drawn in a frame, the nearest
-    ///     to where the camera looks first. 512 by default.
+    ///     to where the camera looks first. 512 in the engine's style files.
     ///   - lineColor: The color of the borders.
     ///   - lineWidthPoints: The width of a border, the same at every zoom.
     ///   - labelColor: The color of the text.
@@ -1034,7 +1099,7 @@ public extension ImmersiveMapView {
                           selectionGesture: ImmersiveMapSettings.TileGridSettings.SelectionGesture? = nil,
                           selectionMode: ImmersiveMapSettings.TileGridSettings.SelectionMode? = nil) -> ImmersiveMapView {
         var view = self
-        view.settings = view.settings.tileGridSettings(zoomRange: zoomRange,
+        view.settings = view.settings?.tileGridSettings(zoomRange: zoomRange,
                                                        minimumTileScreenPoints: minimumTileScreenPoints,
                                                        labelMinimumTileScreenPoints: labelMinimumTileScreenPoints,
                                                        maximumDrawnTiles: maximumDrawnTiles,
@@ -1069,13 +1134,13 @@ public extension ImmersiveMapView {
     /// Applies live.
     func tileGridSelection(limit: Int?, selectableBounds: ImmersiveMapGeoBounds?) -> ImmersiveMapView {
         var view = self
-        view.settings = view.settings.tileGridSelection(limit: limit, selectableBounds: selectableBounds)
+        view.settings = view.settings?.tileGridSelection(limit: limit, selectableBounds: selectableBounds)
         return view
     }
 
     /// Loads the 3D models of the map's buildings from an archive of model
     /// tiles. A map shows the models of the hosted archive
-    /// (`ImmersiveMapTilesService.modelArchiveURL`) by default, and this
+    /// (`ImmersiveMapTilesService.modelArchiveURL`) in the engine's style files, and this
     /// points it at another one:
     ///
     ///     ImmersiveMapView()
@@ -1106,7 +1171,7 @@ public extension ImmersiveMapView {
     func modelArchive(_ archiveURL: URL?,
                       headers: [String: String] = [:]) -> ImmersiveMapView {
         var view = self
-        view.settings = view.settings.modelArchive(archiveURL, headers: headers)
+        view.settings = view.settings?.modelArchive(archiveURL, headers: headers)
         return view
     }
 
@@ -1114,7 +1179,7 @@ public extension ImmersiveMapView {
     /// ``ImmersiveMapSettings/ModelArchiveSettings``.
     func modelArchiveSettings(_ modelArchive: ImmersiveMapSettings.ModelArchiveSettings) -> ImmersiveMapView {
         var view = self
-        view.settings = view.settings.modelArchiveSettings(modelArchive)
+        view.settings = view.settings?.modelArchiveSettings(modelArchive)
         return view
     }
 
@@ -1132,7 +1197,7 @@ public extension ImmersiveMapView {
     /// share of their distance from the camera, by the camera zoom, so a
     /// model covers the map's own building it stands in for where the map
     /// could not leave it out, and a building well in front of it still
-    /// covers the model: by default 0.05 at zoom 14 and 0.01 from zoom
+    /// covers the model: in the engine's style files 0.05 at zoom 14 and 0.01 from zoom
     /// 15.5, and it applies live.
     ///
     /// The zooms say which level of detail the camera sees, and apply
@@ -1142,12 +1207,12 @@ public extension ImmersiveMapView {
     ///         .modelArchiveSettings(minimumZoom: 14.5, mediumDetailZoom: 15.5, highDetailZoom: 16.5)
     ///
     /// `minimumZoom` is the camera zoom the models draw from, at the
-    /// lightest level, 14 by default. `mediumDetailZoom` is the zoom the
-    /// middle level shows from, 15 by default, and `highDetailZoom` the
-    /// zoom the models show in full from, 16 by default.
+    /// lightest level, 14 in the engine's style files. `mediumDetailZoom` is the zoom the
+    /// middle level shows from, 15 in the engine's style files, and `highDetailZoom` the
+    /// zoom the models show in full from, 16 in the engine's style files.
     /// `detailSwitchMargin` is how far back under a level's zoom the
     /// camera goes before the level before it returns, 0.15 of a zoom
-    /// level by default, so a camera resting on a level's zoom does not
+    /// level in the engine's style files, so a camera resting on a level's zoom does not
     /// swap the two with every small move. See
     /// ``ImmersiveMapSettings/ModelArchiveSettings``.
     func modelArchiveSettings(memoryBudgetInBytes: Int? = nil,
@@ -1158,7 +1223,7 @@ public extension ImmersiveMapView {
                               highDetailZoom: Double? = nil,
                               detailSwitchMargin: Double? = nil) -> ImmersiveMapView {
         var view = self
-        view.settings = view.settings.modelArchiveSettings(memoryBudgetInBytes: memoryBudgetInBytes,
+        view.settings = view.settings?.modelArchiveSettings(memoryBudgetInBytes: memoryBudgetInBytes,
                                                            diskCacheSizeInBytes: diskCacheSizeInBytes,
                                                            depthBias: depthBias,
                                                            minimumZoom: minimumZoom,
@@ -1170,7 +1235,7 @@ public extension ImmersiveMapView {
 
     func tileSettings(_ tiles: ImmersiveMapSettings.TileSettings) -> ImmersiveMapView {
         var view = self
-        view.settings = view.settings.tileSettings(tiles)
+        view.settings = view.settings?.tileSettings(tiles)
         return view
     }
 
@@ -1178,15 +1243,15 @@ public extension ImmersiveMapView {
     /// ask for their tiles, as a share of the footprint's reach from the
     /// camera (`ImmersiveMapSettings.TileSettings.CoverageSettings
     /// .rasterBandMarginShare`): a turn of the camera then finds the far
-    /// tiles in already. 0.25 by default, 0 for none. Applies live.
+    /// tiles in already. 0.25 in the engine's style files, 0 for none. Applies live.
     func tileCoverage(rasterBandMarginShare: Float) -> ImmersiveMapView {
         var view = self
-        view.settings = view.settings.tileCoverage(rasterBandMarginShare: rasterBandMarginShare)
+        view.settings = view.settings?.tileCoverage(rasterBandMarginShare: rasterBandMarginShare)
         return view
     }
 
     /// A cap on the tile zoom the map asks the tile source for. Without
-    /// one, the default, the map reads how deep an archive goes from its
+    /// one, as in the engine's style files, the map reads how deep an archive goes from its
     /// header, or takes the depth the tiles' addresses were given with, and
     /// asks for every zoom there is. A cap under the source's depth leaves its
     /// deepest zooms unread, which saves the downloads and the parses of
@@ -1197,11 +1262,11 @@ public extension ImmersiveMapView {
     ///         .tileMaximumZoomLevel(14)
     func tileMaximumZoomLevel(_ maximumZoomLevel: Int?) -> ImmersiveMapView {
         var view = self
-        view.settings = view.settings.tileMaximumZoomLevel(maximumZoomLevel)
+        view.settings = view.settings?.tileMaximumZoomLevel(maximumZoomLevel)
         return view
     }
 
-    /// How many tiles are parsed at once, 4 by default
+    /// How many tiles are parsed at once, 4 in the engine's style files
     /// (`ImmersiveMapSettings.TileSettings.ParsingSettings.maximumConcurrentParses`).
     /// Lower it when a fast zoom crowds a small device, raise it on a
     /// machine with cores to spare. An omitted value is left as
@@ -1211,7 +1276,7 @@ public extension ImmersiveMapView {
     ///         .tileParsing(maximumConcurrentParses: 2)
     func tileParsing(maximumConcurrentParses: Int? = nil) -> ImmersiveMapView {
         var view = self
-        view.settings = view.settings.tileParsing(maximumConcurrentParses: maximumConcurrentParses)
+        view.settings = view.settings?.tileParsing(maximumConcurrentParses: maximumConcurrentParses)
         return view
     }
 
@@ -1222,8 +1287,7 @@ public extension ImmersiveMapView {
     ///     ImmersiveMapView()
     ///         .preparedTileDiskCacheSize(.gigabytes(4))
     ///
-    /// The default is 2 GB
-    /// (`ImmersiveMapSettings.TileSettings.CacheSettings.defaultPreparedDiskCacheSizeInBytes`).
+    /// The engine's style files have 2 GB.
     /// Tiles stay in GPU memory only while a frame draws them, so this quota
     /// decides how much of a revisited area returns without a re-download and
     /// re-parse: a looped tour wants it to hold every tile of a lap, an app
@@ -1233,7 +1297,7 @@ public extension ImmersiveMapView {
     /// regardless of it.
     func preparedTileDiskCacheSize(_ size: ImmersiveMapByteCount) -> ImmersiveMapView {
         var view = self
-        view.settings = view.settings.preparedTileDiskCacheSize(size)
+        view.settings = view.settings?.preparedTileDiskCacheSize(size)
         return view
     }
 
@@ -1243,15 +1307,15 @@ public extension ImmersiveMapView {
     /// Nothing of such a ground has to be ordered in depth, which keeps the
     /// near ground whole when the camera stands in the street with the
     /// tiles blown up to many screens, and the mesh is ready for a
-    /// heightmap. The default is the tileset's deepest zoom
+    /// heightmap. The engine's style files have the tileset's deepest zoom
     /// (`tileMaximumZoomLevel(_:)`, 15 for the hosted archive), on a grid
     /// of 16. `gridByTileZoom` gives a zoom a grid of its own, over `grid`:
     /// with the ground relief on from a coarse zoom, a coarse tile's cell
-    /// covers far more ground, and more cells keep its relief as fine. By
-    /// default the relief's zooms take a cell of about the same ground,
+    /// covers far more ground, and more cells keep its relief as fine. In
+    /// the engine's style files the relief's zooms take a cell of about the same ground,
     /// 128 cells at zooms 9 to 12, 64 at 13 and 32 at 14, and
     /// the globe's zooms the grid the sphere was split by, 64 at 0 and 1
-    /// and 32 at 2 and 3 (`GroundFlatteningSettings.defaultGridByTileZoom`).
+    /// and 32 at 2 and 3.
     /// An omitted value is left as configured:
     ///
     ///     ImmersiveMapView()
@@ -1261,17 +1325,17 @@ public extension ImmersiveMapView {
     /// `ImmersiveMapSettings.TileSettings.GroundFlatteningSettings`.
     func groundFlattening(fromTileZoom: Int? = nil, grid: Int? = nil, gridByTileZoom: [Int: Int]? = nil) -> ImmersiveMapView {
         var view = self
-        view.settings = view.settings.groundFlattening(fromTileZoom: fromTileZoom, grid: grid, gridByTileZoom: gridByTileZoom)
+        view.settings = view.settings?.groundFlattening(fromTileZoom: fromTileZoom, grid: grid, gridByTileZoom: gridByTileZoom)
         return view
     }
 
     /// The flattened ground raised by a heightmap: each flattened tile
     /// takes its heights from the terrain tile of its address, images
     /// behind `tileURLTemplate` (`{z}`, `{x}` and `{y}` in it) in the
-    /// `encoding` (Terrarium by default, or Mapbox's), and its ground
+    /// `encoding` (Terrarium in the engine's style files, or Mapbox's), and its ground
     /// rises `exaggeration` times as high as the terrain is. The relief
     /// rises out of the plane when the camera zoom crosses `appearZoom`
-    /// (10 by default) and collapses into it when the zoom crosses
+    /// (10 in the engine's style files) and collapses into it when the zoom crosses
     /// `collapseZoom` (13.7), each a short animation over
     /// `transitionSeconds` (0.3), everywhere alike, and never a scaling
     /// with the zoom, which would breathe with every drag over the
@@ -1280,7 +1344,7 @@ public extension ImmersiveMapView {
     /// ground reads is the ring rules' (`FlatRingRule.terrainZoomDrop`,
     /// edited in the debug panel's Tiles tab): each ring reads the
     /// terrain so many zooms coarser than its own tiles, the near ring its
-    /// own zoom's by default. The camera flies over one map at every zoom,
+    /// own zoom's in the engine's style files. The camera flies over one map at every zoom,
     /// the terrain tiles of `cameraTerrainZoom` (10), and the ground's
     /// vertices rise by terrain no finer than `displacementMaximumZoom`
     /// (10), the finer terrain of a near ring shading its slopes pixel by
@@ -1301,7 +1365,7 @@ public extension ImmersiveMapView {
     /// live with the tiles they raise, and `maximumConcurrentLoads` of them
     /// load at once, the frame's nearest first. `releasedCacheBytes` of the
     /// terrain the frame stops reading is kept for a zoom or a pan back,
-    /// 50 MB by default. Off by default:
+    /// 50 MB in the engine's style files. Off in the engine's style files:
     /// `isEnabled: true` raises the ground on the terrain of `terrain(_:)`,
     /// Mapterhorn's open terrain unless the map names another. An omitted
     /// value is left as configured:
@@ -1325,7 +1389,7 @@ public extension ImmersiveMapView {
                       cameraClearanceMetres: Float? = nil,
                       castsShadows: Bool? = nil) -> ImmersiveMapView {
         var view = self
-        view.settings = view.settings.groundRelief(isEnabled: isEnabled,
+        view.settings = view.settings?.groundRelief(isEnabled: isEnabled,
                                                    exaggeration: exaggeration,
                                                    appearZoom: appearZoom,
                                                    collapseZoom: collapseZoom,
@@ -1342,8 +1406,8 @@ public extension ImmersiveMapView {
 
     /// Where the ground relief reads its heights from: terrain tiles at a
     /// URL template, in an encoding, with the credit their license asks
-    /// for. Mapterhorn's open terrain by default
-    /// (`ImmersiveMapTerrainSource.mapterhorn`). The source alone: the
+    /// for. Mapterhorn's open terrain in the engine's style files. The
+    /// source alone: the
     /// relief is turned on and drawn by `groundRelief(...)`, whichever
     /// order the two are written in.
     ///
@@ -1354,7 +1418,7 @@ public extension ImmersiveMapView {
     ///         .groundRelief(isEnabled: true)
     func terrain(_ source: ImmersiveMapTerrainSource) -> ImmersiveMapView {
         var view = self
-        view.settings = view.settings.terrain(source)
+        view.settings = view.settings?.terrain(source)
         return view
     }
 
@@ -1376,7 +1440,7 @@ public extension ImmersiveMapView {
                              mountainsAboveMetres: Float? = nil,
                              smoothingHalfLife: TimeInterval? = nil) -> ImmersiveMapView {
         var view = self
-        view.settings = view.settings.terrainSurroundings(sampleRadiusMetres: sampleRadiusMetres,
+        view.settings = view.settings?.terrainSurroundings(sampleRadiusMetres: sampleRadiusMetres,
                                                           plainBelowMetres: plainBelowMetres,
                                                           mountainsAboveMetres: mountainsAboveMetres,
                                                           smoothingHalfLife: smoothingHalfLife)
@@ -1397,7 +1461,7 @@ public extension ImmersiveMapView {
     func tileRasterization(maximumAnisotropy: Int? = nil,
                            mipLevelBias: Float? = nil) -> ImmersiveMapView {
         var view = self
-        view.settings = view.settings.tileRasterization(maximumAnisotropy: maximumAnisotropy,
+        view.settings = view.settings?.tileRasterization(maximumAnisotropy: maximumAnisotropy,
                                                         mipLevelBias: mipLevelBias)
         return view
     }
@@ -1406,7 +1470,7 @@ public extension ImmersiveMapView {
     /// every zoom, as before the flattening.
     func groundFlattening(isEnabled: Bool) -> ImmersiveMapView {
         var view = self
-        view.settings = view.settings.groundFlattening(isEnabled: isEnabled)
+        view.settings = view.settings?.groundFlattening(isEnabled: isEnabled)
         return view
     }
 
@@ -1415,13 +1479,13 @@ public extension ImmersiveMapView {
     /// raster-derived land cover, which the built-in style paints and draws
     /// the land cover over (`ProtomapsBasemapTheme.BiomeStyles`, with the
     /// zooms of both).
-    /// On by default. Off, the overview zooms draw the tile source's own
+    /// On in the engine's style files. Off, the overview zooms draw the tile source's own
     /// land cover: for a source in another schema whose style has no use
     /// for the layers. Part of the prepared tiles' identity, so a change
     /// re-parses them. `creditMaximumZoom` is the camera zoom the
-    /// overview's credit stays on the attribution line up to, 8 by default,
+    /// overview's credit stays on the attribution line up to, 8 in the engine's style files,
     /// where the built-in style has faded the biomes out. `source` is the
-    /// archive the overview is read from, the engine's own by default
+    /// archive the overview is read from, the engine's own in the engine's style files
     /// (`ImmersiveMapOverviewSource`): a PMTiles archive of the map's own
     /// paints the overview zooms with other data, and the engine's credit
     /// then leaves the badge. An omitted value is left as configured:
@@ -1434,7 +1498,7 @@ public extension ImmersiveMapView {
                        creditMaximumZoom: Double? = nil,
                        source: ImmersiveMapOverviewSource? = nil) -> ImmersiveMapView {
         var view = self
-        view.settings = view.settings.overviewTiles(isEnabled: isEnabled,
+        view.settings = view.settings?.overviewTiles(isEnabled: isEnabled,
                                                     creditMaximumZoom: creditMaximumZoom,
                                                     source: source)
         return view
@@ -1447,7 +1511,7 @@ public extension ImmersiveMapView {
                       preparedDiskTimeToLive: TimeInterval? = nil,
                       preparedDiskCacheSizeInBytes: Int? = nil) -> ImmersiveMapView {
         var view = self
-        view.settings = view.settings.tileSettings(clearDiskCachesOnLaunch: clearDiskCachesOnLaunch,
+        view.settings = view.settings?.tileSettings(clearDiskCachesOnLaunch: clearDiskCachesOnLaunch,
                                                    preparedTileCacheEnabled: preparedTileCacheEnabled,
                                                    preparedDiskCompressionEnabled: preparedDiskCompressionEnabled,
                                                    preparedDiskTimeToLive: preparedDiskTimeToLive,
@@ -1457,7 +1521,7 @@ public extension ImmersiveMapView {
 
     func labelSettings(_ labels: ImmersiveMapSettings.LabelSettings) -> ImmersiveMapView {
         var view = self
-        view.settings = view.settings.labelSettings(labels)
+        view.settings = view.settings?.labelSettings(labels)
         return view
     }
 
@@ -1474,7 +1538,7 @@ public extension ImmersiveMapView {
     func labelSettings(language: ImmersiveMapSettings.LabelLanguage? = nil,
                        fallbackPolicy: ImmersiveMapSettings.LabelFallbackPolicy? = nil) -> ImmersiveMapView {
         var view = self
-        view.settings = view.settings.labelSettings(language: language, fallbackPolicy: fallbackPolicy)
+        view.settings = view.settings?.labelSettings(language: language, fallbackPolicy: fallbackPolicy)
         return view
     }
 
@@ -1500,9 +1564,9 @@ public extension ImmersiveMapView {
     /// the prepared tiles, so a change re-prepares them and rebuilds the
     /// renderer: set it once, not from a control.
     ///
-    /// Both are on by default.
+    /// Both are on in the engine's style files.
     ///
-    /// `glyphs` is where the letters come from. By default the system's
+    /// `glyphs` is where the letters come from. In the engine's style files the system's
     /// fonts draw them (`.system`), in every script the system has a font
     /// for. A map that wants the same letters on every system, of an
     /// atlas shipped with the app, links `ImmersiveMapBakedText` and
@@ -1520,31 +1584,27 @@ public extension ImmersiveMapView {
                 isPrepared: Bool? = nil,
                 glyphs: ImmersiveMapTextGlyphs? = nil) -> ImmersiveMapView {
         var view = self
-        view.settings = view.settings.labels(isEnabled: isEnabled, isPrepared: isPrepared, glyphs: glyphs)
+        view.settings = view.settings?.labels(isEnabled: isEnabled, isPrepared: isPrepared, glyphs: glyphs)
         return view
     }
 
     /// The extruded buildings and the models of a model archive: the
-    /// camera zoom the buildings draw from, how long a layer takes to
-    /// rise out of the ground when the camera reaches its zoom, and
-    /// whether it rises at all (`ImmersiveMapSettings.ExtrusionSettings`).
-    /// The buildings grow from the ground to their height, the models come
-    /// up out of it whole. `risesFromTheGround` off stands a layer up at
-    /// once, on it takes `riseSeconds`, or the default 0.6 seconds when
-    /// that is zero. An omitted value is left as configured:
+    /// camera zoom the buildings draw from, and how long a layer takes to
+    /// rise out of the ground when the camera reaches its zoom
+    /// (`ImmersiveMapSettings.ExtrusionSettings`). The buildings grow from
+    /// the ground to their height, the models come up out of it whole. A
+    /// rise of zero seconds stands a layer up at once. An omitted value is
+    /// left as the style file has it:
     ///
     ///     ImmersiveMapView()
     ///         .buildingExtrusion(buildingsMinimumZoom: 14, riseSeconds: 0.6)
-    ///         .buildingExtrusion(risesFromTheGround: false)
     ///
     /// Applies live.
     func buildingExtrusion(buildingsMinimumZoom: Double? = nil,
-                           riseSeconds: TimeInterval? = nil,
-                           risesFromTheGround: Bool? = nil) -> ImmersiveMapView {
+                           riseSeconds: TimeInterval? = nil) -> ImmersiveMapView {
         var view = self
-        view.settings = view.settings.buildingExtrusion(buildingsMinimumZoom: buildingsMinimumZoom,
-                                                        riseSeconds: riseSeconds,
-                                                        risesFromTheGround: risesFromTheGround)
+        view.settings = view.settings?.buildingExtrusion(buildingsMinimumZoom: buildingsMinimumZoom,
+                                                        riseSeconds: riseSeconds)
         return view
     }
 
@@ -1567,7 +1627,7 @@ public extension ImmersiveMapView {
                nearDetailZoom: Double? = nil,
                maximumPerTile: Int? = nil) -> ImmersiveMapView {
         var view = self
-        view.settings = view.settings.trees(isEnabled: isEnabled,
+        view.settings = view.settings?.trees(isEnabled: isEnabled,
                                             minimumZoom: minimumZoom,
                                             fullDensityZoom: fullDensityZoom,
                                             nearDetailZoom: nearDetailZoom,
@@ -1577,7 +1637,7 @@ public extension ImmersiveMapView {
 
     func sceneSettings(_ scene: ImmersiveMapSettings.SceneSettings) -> ImmersiveMapView {
         var view = self
-        view.settings = view.settings.sceneSettings(scene)
+        view.settings = view.settings?.sceneSettings(scene)
         return view
     }
 
@@ -1589,7 +1649,7 @@ public extension ImmersiveMapView {
     /// clipped to a circle.
     func transparentSpace(_ isTransparent: Bool = true) -> ImmersiveMapView {
         var view = self
-        view.settings = view.settings.transparentSpace(isTransparent)
+        view.settings = view.settings?.transparentSpace(isTransparent)
         return view
     }
 
@@ -1598,7 +1658,7 @@ public extension ImmersiveMapView {
     /// cast their shadows.
     func sceneLight(direction: SIMD3<Float>) -> ImmersiveMapView {
         var view = self
-        view.settings = view.settings.sceneLight(direction: direction)
+        view.settings = view.settings?.sceneLight(direction: direction)
         return view
     }
 
@@ -1606,17 +1666,17 @@ public extension ImmersiveMapView {
     /// presentation.
     func shadowSettings(_ shadows: ImmersiveMapSettings.ShadowSettings) -> ImmersiveMapView {
         var view = self
-        view.settings = view.settings.shadowSettings(shadows)
+        view.settings = view.settings?.shadowSettings(shadows)
         return view
     }
 
     /// The globe's atmosphere: the halo of scattered light around the
     /// planet's limb and the glow on the surface toward it. Globe
     /// presentation only; it fades into the flat map's fog band through the
-    /// morph. On by default.
+    /// morph. On in the engine's style files.
     func atmosphereSettings(_ atmosphere: ImmersiveMapSettings.AtmosphereSettings) -> ImmersiveMapView {
         var view = self
-        view.settings = view.settings.atmosphereSettings(atmosphere)
+        view.settings = view.settings?.atmosphereSettings(atmosphere)
         return view
     }
 
@@ -1624,7 +1684,7 @@ public extension ImmersiveMapView {
     /// whole. Applies live.
     func globeLightSettings(_ globeLight: ImmersiveMapSettings.GlobeLightSettings) -> ImmersiveMapView {
         var view = self
-        view.settings = view.settings.globeLightSettings(globeLight)
+        view.settings = view.settings?.globeLightSettings(globeLight)
         return view
     }
 
@@ -1632,7 +1692,7 @@ public extension ImmersiveMapView {
     /// against a sun fixed over the subsolar point
     /// (`subsolarLatitudeDegrees`, `subsolarLongitudeDegrees`), the night
     /// side drawn toward `nightColor`, `strength` by the camera zoom and
-    /// the terminator `terminatorSoftness` wide. On by default. An omitted
+    /// the terminator `terminatorSoftness` wide. On in the engine's style files. An omitted
     /// value is left as configured:
     ///
     ///     ImmersiveMapView()
@@ -1646,7 +1706,7 @@ public extension ImmersiveMapView {
                     terminatorSoftness: Float? = nil,
                     nightColor: SIMD3<Float>? = nil) -> ImmersiveMapView {
         var view = self
-        view.settings = view.settings.globeLight(isEnabled: isEnabled,
+        view.settings = view.settings?.globeLight(isEnabled: isEnabled,
                                                  subsolarLatitudeDegrees: subsolarLatitudeDegrees,
                                                  subsolarLongitudeDegrees: subsolarLongitudeDegrees,
                                                  strength: strength,
@@ -1660,7 +1720,7 @@ public extension ImmersiveMapView {
     /// tile mesh's edge; the flat map's fog band is not affected.
     func atmosphere(isEnabled: Bool = true) -> ImmersiveMapView {
         var view = self
-        view.settings = view.settings.atmosphere(isEnabled: isEnabled)
+        view.settings = view.settings?.atmosphere(isEnabled: isEnabled)
         return view
     }
 
@@ -1672,14 +1732,14 @@ public extension ImmersiveMapView {
     /// `heightMeters` how high it rises, `startDistanceMeters` where it
     /// begins and `startSoftnessMeters` how far past that it takes to come
     /// in, all in meters on the ground, `color` its colour (the horizon's
-    /// by default) and `maximumOpacity` the most it veils. `veilsBuildings`
-    /// sinks the buildings and the models into it with the ground (on by
-    /// default), and `takesSkyColor` turns the fog into the sky's colour
-    /// above the horizon line (off by default). On the ground relief
+    /// in the engine's style files) and `maximumOpacity` the most it veils. `veilsBuildings`
+    /// sinks the buildings and the models into it with the ground (on in
+    /// the engine's style files), and `takesSkyColor` turns the fog into the sky's colour
+    /// above the horizon line (off in the engine's style files). On the ground relief
     /// `heightsFromSeaLevel` measures the fog's height from sea level (on
-    /// by default), so the valleys lie deeper in it than the summits, and
+    /// in the engine's style files), so the valleys lie deeper in it than the summits, and
     /// `baseAltitudeMeters` is the altitude the density is stated at. On
-    /// by default, and the globe has none.
+    /// in the engine's style files, and the globe has none.
     ///
     /// Every value but the colour is a value or a curve over the camera
     /// zoom (`ImmersiveMapZoomCurve`), so the fog never changes at a step.
@@ -1706,7 +1766,7 @@ public extension ImmersiveMapView {
                    heightsFromSeaLevel: Bool? = nil,
                    baseAltitudeMeters: Float? = nil) -> ImmersiveMapView {
         var view = self
-        view.settings = view.settings.groundFog(isEnabled: isEnabled,
+        view.settings = view.settings?.groundFog(isEnabled: isEnabled,
                                                 densityPerKilometer: densityPerKilometer,
                                                 heightMeters: heightMeters,
                                                 startDistanceMeters: startDistanceMeters,
@@ -1748,7 +1808,7 @@ public extension ImmersiveMapView {
                            heightsFromSeaLevel: Bool? = nil,
                            baseAltitudeMeters: Float? = nil) -> ImmersiveMapView {
         var view = self
-        view.settings = view.settings.mountainGroundFog(isEnabled: isEnabled,
+        view.settings = view.settings?.mountainGroundFog(isEnabled: isEnabled,
                                                         densityPerKilometer: densityPerKilometer,
                                                         heightMeters: heightMeters,
                                                         startDistanceMeters: startDistanceMeters,
@@ -1766,7 +1826,7 @@ public extension ImmersiveMapView {
     /// nil for one air everywhere.
     func mountainGroundFog(_ fog: ImmersiveMapSettings.GroundFogSettings?) -> ImmersiveMapView {
         var view = self
-        view.settings = view.settings.mountainGroundFog(fog)
+        view.settings = view.settings?.mountainGroundFog(fog)
         return view
     }
 
@@ -1777,7 +1837,7 @@ public extension ImmersiveMapView {
     /// Applies live.
     func fogSettings(_ fog: ImmersiveMapSettings.FogSettings) -> ImmersiveMapView {
         var view = self
-        view.settings = view.settings.fogSettings(fog)
+        view.settings = view.settings?.fogSettings(fog)
         return view
     }
 
@@ -1785,17 +1845,17 @@ public extension ImmersiveMapView {
     /// `groundFog(...)` sets single values of it.
     func groundFogSettings(_ groundFog: ImmersiveMapSettings.GroundFogSettings) -> ImmersiveMapView {
         var view = self
-        view.settings = view.settings.groundFogSettings(groundFog)
+        view.settings = view.settings?.groundFogSettings(groundFog)
         return view
     }
 
-    /// The flat map's sky on or off. On by default. Off leaves the sky the
+    /// The flat map's sky on or off. On in the engine's style files. Off leaves the sky the
     /// map's clear colour and keeps only a thin band at the horizon line
     /// that hides the seam between the far ground and the sky. The ground
     /// fog has its own switch.
     func fog(isEnabled: Bool = true) -> ImmersiveMapView {
         var view = self
-        view.settings = view.settings.fog(isEnabled: isEnabled)
+        view.settings = view.settings?.fog(isEnabled: isEnabled)
         return view
     }
 
@@ -1823,7 +1883,7 @@ public extension ImmersiveMapView {
                  softness: Float? = nil,
                  tint: SIMD3<Float>? = nil) -> ImmersiveMapView {
         var view = self
-        view.settings = view.settings.shadows(isEnabled: isEnabled,
+        view.settings = view.settings?.shadows(isEnabled: isEnabled,
                                               strength: strength,
                                               mapResolution: mapResolution,
                                               nearCoverageMeters: nearCoverageMeters,
@@ -1839,7 +1899,7 @@ public extension ImmersiveMapView {
 
     func pinSettings(_ pins: ImmersiveMapSettings.PinSettings) -> ImmersiveMapView {
         var view = self
-        view.settings = view.settings.pinSettings(pins)
+        view.settings = view.settings?.pinSettings(pins)
         return view
     }
 
@@ -1862,7 +1922,7 @@ public extension ImmersiveMapView {
                         smoothing: Float? = nil,
                         spreadsApart: Bool? = nil) -> ImmersiveMapView {
         var view = self
-        view.settings = view.settings.pinSettings(shape: shape,
+        view.settings = view.settings?.pinSettings(shape: shape,
                                                      size: size,
                                                      sizeScale: sizeScale,
                                                      compressedScale: compressedScale,
@@ -1885,20 +1945,20 @@ public extension ImmersiveMapView {
 
     func attributionSettings(_ attribution: ImmersiveMapSettings.AttributionSettings) -> ImmersiveMapView {
         var view = self
-        view.settings = view.settings.attributionSettings(attribution)
+        view.settings = view.settings?.attributionSettings(attribution)
         return view
     }
 
     /// Restyles the attribution badge without replacing the whole settings
     /// value: `nil` leaves a field unchanged. Because of that, `textColor`
-    /// cannot be reset to the default here; pass a full `AttributionSettings`
+    /// cannot be reset to `nil` here; pass a full `AttributionSettings`
     /// to `attributionSettings(_:)` instead.
     ///
     ///     ImmersiveMapView()
     ///         .attributionSettings(size: .large, position: .topLeading)
     ///
     /// `respectsBottomSafeArea: true` keeps a bottom badge above the home
-    /// indicator of a map that runs under the safe area. By default it sits
+    /// indicator of a map that runs under the safe area. In the engine's style files it sits
     /// at the very bottom (`AttributionSettings.respectsBottomSafeArea`).
     ///
     /// A line wider than the map scrolls along the edge to show every
@@ -1918,7 +1978,7 @@ public extension ImmersiveMapView {
                              scrollSpeed: Double? = nil,
                              scrollPauseSeconds: Double? = nil) -> ImmersiveMapView {
         var view = self
-        view.settings = view.settings.attributionSettings(isVisible: isVisible,
+        view.settings = view.settings?.attributionSettings(isVisible: isVisible,
                                                           size: size,
                                                           position: position,
                                                           margin: margin,
@@ -1942,27 +2002,27 @@ public extension ImmersiveMapView {
     /// https://github.com/artembobkin/ImmersiveMap#attribution
     func attributionProvidedExternally(_ isProvidedExternally: Bool = true) -> ImmersiveMapView {
         var view = self
-        view.settings = view.settings.attributionProvidedExternally(isProvidedExternally)
+        view.settings = view.settings?.attributionProvidedExternally(isProvidedExternally)
         return view
     }
 
     func postProcessingSettings(_ postProcessing: ImmersiveMapSettings.PostProcessingSettings) -> ImmersiveMapView {
         var view = self
-        view.settings = view.settings.postProcessingSettings(postProcessing)
+        view.settings = view.settings?.postProcessingSettings(postProcessing)
         return view
     }
 
-    /// FXAA over the finished frame, applied as the last pass. Off by
-    /// default: the map's own lines are antialiased analytically, and FXAA
+    /// FXAA over the finished frame, applied as the last pass. Off in
+    /// the engine's style files: the map's own lines are antialiased analytically, and FXAA
     /// adds the optional smoothing of geometry silhouettes (building edges
     /// most visibly) at the price of one fullscreen pass.
     func fxaa(isEnabled: Bool = true) -> ImmersiveMapView {
         var view = self
-        view.settings = view.settings.fxaa(isEnabled: isEnabled)
+        view.settings = view.settings?.fxaa(isEnabled: isEnabled)
         return view
     }
 
-    /// MSAA 4x on the world pass. Off by default: four depth and colour
+    /// MSAA 4x on the world pass. Off in the engine's style files: four depth and colour
     /// samples per pixel clean geometry silhouettes (buildings, models most
     /// visibly) at a real cost in memory bandwidth, while the map's own
     /// lines are antialiased analytically either way. Falls back to what
@@ -1970,13 +2030,13 @@ public extension ImmersiveMapView {
     /// `PostProcessingSettings.multisampleCount` for other counts.
     func msaa(isEnabled: Bool = true) -> ImmersiveMapView {
         var view = self
-        view.settings = view.settings.msaa(isEnabled: isEnabled)
+        view.settings = view.settings?.msaa(isEnabled: isEnabled)
         return view
     }
 
     func debugSettings(_ debug: ImmersiveMapSettings.DebugSettings) -> ImmersiveMapView {
         var view = self
-        view.settings = view.settings.debugSettings(debug)
+        view.settings = view.settings?.debugSettings(debug)
         return view
     }
 
@@ -1988,7 +2048,7 @@ public extension ImmersiveMapView {
     /// turns it on (`DebugSettings.enableDebugPanel`). `zoomBadge` shows
     /// or hides the panel's zoom badge in the map's top trailing corner,
     /// the camera's zoom and the planning zoom
-    /// (`DebugSettings.showsZoomBadge`, on by default), an omitted value
+    /// (`DebugSettings.showsZoomBadge`, on in the engine's style files), an omitted value
     /// left as configured:
     ///
     ///     import ImmersiveMapDebug
@@ -2001,7 +2061,7 @@ public extension ImmersiveMapView {
     func debugPanel(_ panel: ImmersiveMapDebugPanel, zoomBadge: Bool? = nil) -> ImmersiveMapView {
         var view = self
         view.debugPanel = panel
-        view.settings = view.settings.debugPanel(true, zoomBadge: zoomBadge)
+        view.settings = view.settings?.debugPanel(true, zoomBadge: zoomBadge)
         return view
     }
 
@@ -2019,7 +2079,7 @@ public extension ImmersiveMapView {
     /// See `ImmersiveMapSettings.ControlsSettings`.
     func controlsHidden(_ isHidden: Bool = true) -> ImmersiveMapView {
         var view = self
-        view.settings = view.settings.controlsHidden(isHidden)
+        view.settings = view.settings?.controlsHidden(isHidden)
         return view
     }
 
@@ -2028,7 +2088,7 @@ public extension ImmersiveMapView {
 private extension ImmersiveMapView {
     struct CameraUIControls {
         let isEnabled: Bool
-        let maximumPitch: Float
+        let maximumPitch: Float?
     }
 
     static var defaultCameraControlsPosition: ImmersiveMapCameraPosition {

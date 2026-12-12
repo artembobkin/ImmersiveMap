@@ -5,7 +5,7 @@
 import XCTest
 
 final class CameraConstraintResolverTests: XCTestCase {
-    private let settings = ImmersiveMapSettings.default.camera
+    private let settings = ImmersiveMapSettings.day.camera
 
     func testFlatPitchLimitIsAlwaysEightyFiveDegrees() {
         XCTAssertEqual(flatMaximumPitch(at: 0), degrees(85), accuracy: 0.0001)

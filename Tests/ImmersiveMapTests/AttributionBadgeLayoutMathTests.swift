@@ -157,11 +157,11 @@ final class AttributionBadgeLayoutMathTests: XCTestCase {
 
     /// The modifier sets the setting and leaves the rest of the badge alone.
     func testTheModifierSetsTheBottomSafeArea() {
-        XCTAssertFalse(ImmersiveMapSettings.default.attribution.respectsBottomSafeArea)
+        XCTAssertFalse(ImmersiveMapSettings.day.attribution.respectsBottomSafeArea)
         let settings = ImmersiveMapView()
             .attributionSettings(position: .bottomCenter)
             .attributionSettings(respectsBottomSafeArea: true)
-            .settings
+            .settings!
             .attribution
         XCTAssertTrue(settings.respectsBottomSafeArea)
         XCTAssertEqual(settings.position, .bottomCenter)
@@ -246,12 +246,12 @@ final class AttributionBadgeLayoutMathTests: XCTestCase {
     }
 
     func testTheScrollIsOnByDefaultAndTheModifierSetsIt() {
-        let defaults = ImmersiveMapSettings.AttributionSettings()
+        let defaults = ImmersiveMapSettings.day.attribution
         XCTAssertTrue(defaults.scrollsWhenOverflowing)
         XCTAssertEqual(defaults.scrollSpeed, 30)
         XCTAssertEqual(defaults.scrollPauseSeconds, 2)
 
-        let settings = ImmersiveMapSettings.default.attributionSettings(scrollsWhenOverflowing: false, scrollSpeed: 45)
+        let settings = ImmersiveMapSettings.day.attributionSettings(scrollsWhenOverflowing: false, scrollSpeed: 45)
         XCTAssertFalse(settings.attribution.scrollsWhenOverflowing)
         XCTAssertEqual(settings.attribution.scrollSpeed, 45)
         XCTAssertEqual(settings.attribution.scrollPauseSeconds, 2, "An omitted value is left as configured")

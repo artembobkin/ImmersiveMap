@@ -14,22 +14,26 @@ import Foundation
 /// a change needs no re-parse, and the debug panel's Labels tab drags both
 /// curves live over the style's.
 ///
-///     ProtomapsBasemapMapStyle.default.apply { theme in
-///         theme.labelOpacity.pois = [14: 0.6, 16: 1]
-///     }
+///     ImmersiveMapView()
+///         .mapTheme { theme in
+///             theme.labelOpacity.pois = [14: 0.6, 16: 1]
+///         }
 public struct ImmersiveMapLabelOpacity: Hashable, Sendable {
     /// Every name but the POIs': the places, the countries and the
-    /// regions, the waters and the streets. 1 at every zoom by default.
+    /// regions, the waters and the streets.
     public var names: ImmersiveMapZoomCurve
-    /// The POIs, their icon plates and their names alike. 1 at every zoom
-    /// by default.
+    /// The POIs, their icon plates and their names alike.
     public var pois: ImmersiveMapZoomCurve
 
-    public init(names: ImmersiveMapZoomCurve = 1,
-                pois: ImmersiveMapZoomCurve = 1) {
+    public init(names: ImmersiveMapZoomCurve,
+                pois: ImmersiveMapZoomCurve) {
         self.names = names
         self.pois = pois
     }
+
+    /// Every label as opaque as its own style has it, at every zoom: what a
+    /// style that fades nothing answers with.
+    public static let solid = ImmersiveMapLabelOpacity(names: 1, pois: 1)
 
     /// The two factors at a zoom, each held to 0...1.
     func frame(atZoom zoom: Double) -> LabelOpacityFrame {

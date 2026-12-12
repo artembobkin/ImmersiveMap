@@ -12,16 +12,20 @@ public extension ImmersiveMapCameraPosition {
     ///
     /// The answer is the flat map's. The globe has the same scale from
     /// zoom 4 on, and below that shows more ground than this away from the
-    /// equator. Pass `globeRadiusScale` when the map sets
-    /// `PresentationSettings.globeRadiusScale` to other than its default.
+    /// equator. `globeRadiusScale` is the map's own
+    /// (`PresentationSettings.globeRadiusScale`, which its style file
+    /// holds): the scale of the ground depends on it.
     ///
-    ///     let metres = ImmersiveMapCameraPosition.metersPerPoint(zoom: 15,
-    ///                                                            latitudeDegrees: 55.75,
-    ///                                                            viewHeight: geometry.size.height)
+    ///     let settings = try ImmersiveMapSettings(styleFile: .day)
+    ///     let metres = ImmersiveMapCameraPosition.metersPerPoint(
+    ///         zoom: 15,
+    ///         latitudeDegrees: 55.75,
+    ///         viewHeight: geometry.size.height,
+    ///         globeRadiusScale: settings.presentation.globeRadiusScale)
     static func metersPerPoint(zoom: Double,
                                latitudeDegrees: Double,
                                viewHeight: Double,
-                               globeRadiusScale: Double = ImmersiveMapSettings.PresentationSettings.defaultGlobeRadiusScale) -> Double {
+                               globeRadiusScale: Double) -> Double {
         CameraGroundScale.metresPerPoint(zoom: zoom,
                                          latitude: latitudeDegrees * .pi / 180,
                                          viewHeight: viewHeight,
@@ -36,7 +40,7 @@ public extension ImmersiveMapCameraPosition {
     static func zoom(metersPerPoint: Double,
                      latitudeDegrees: Double,
                      viewHeight: Double,
-                     globeRadiusScale: Double = ImmersiveMapSettings.PresentationSettings.defaultGlobeRadiusScale) -> Double? {
+                     globeRadiusScale: Double) -> Double? {
         CameraGroundScale.zoom(metresPerPoint: metersPerPoint,
                                latitude: latitudeDegrees * .pi / 180,
                                viewHeight: viewHeight,
@@ -56,7 +60,10 @@ public extension ImmersiveMapCameraPosition {
     ///
     ///     GeometryReader { geometry in
     ///         ImmersiveMapView()
-    ///             .cameraPosition(.fitting(center: place, radiusMeters: 60, viewSize: geometry.size))
+    ///             .cameraPosition(.fitting(center: place,
+    ///                                      radiusMeters: 60,
+    ///                                      viewSize: geometry.size,
+    ///                                      globeRadiusScale: settings.presentation.globeRadiusScale))
     ///     }
     ///
     /// To keep the user from zooming out past the circle, give the zoom of
@@ -67,7 +74,7 @@ public extension ImmersiveMapCameraPosition {
                         padding: ImmersiveMapCameraPadding = .zero,
                         bearing: Float = 0,
                         pitch: Float = 0,
-                        globeRadiusScale: Double = ImmersiveMapSettings.PresentationSettings.defaultGlobeRadiusScale) -> ImmersiveMapCameraPosition? {
+                        globeRadiusScale: Double) -> ImmersiveMapCameraPosition? {
         let available = padding.insetSize(of: viewSize)
         let side = min(Double(available.width), Double(available.height))
         guard radiusMeters > 0, radiusMeters.isFinite, side > 0 else { return nil }
@@ -103,7 +110,7 @@ public extension ImmersiveMapCameraPosition {
                         padding: ImmersiveMapCameraPadding = .zero,
                         bearing: Float = 0,
                         pitch: Float = 0,
-                        globeRadiusScale: Double = ImmersiveMapSettings.PresentationSettings.defaultGlobeRadiusScale) -> ImmersiveMapCameraPosition? {
+                        globeRadiusScale: Double) -> ImmersiveMapCameraPosition? {
         let available = padding.insetSize(of: viewSize)
         guard available.width > 0, available.height > 0 else { return nil }
 

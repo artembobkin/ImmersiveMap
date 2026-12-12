@@ -69,8 +69,12 @@ final class GroundReliefTests: XCTestCase {
 
     func testTheURLTemplateTakesTheAddress() throws {
         let device = try Self.device()
-        let settings = ImmersiveMapSettings.TileSettings.GroundReliefSettings(isEnabled: true,
-                                                                              source: ImmersiveMapTerrainSource(tileURLTemplate: "https://terrain.example/{z}/{x}/{y}.png"))
+        let settings = changed(ImmersiveMapSettings.day.tiles.groundRelief) {
+            $0.isEnabled = true
+            $0.source = changed(ImmersiveMapSettings.day.tiles.groundRelief.source) {
+                $0.tileURLTemplate = "https://terrain.example/{z}/{x}/{y}.png"
+            }
+        }
         _ = try Self.device()
         let source = GroundReliefURLTerrainSource(settings: settings, fetch: { _ in .missing })
         XCTAssertEqual(source.url(for: Tile(x: 3, y: 5, z: 4))?.absoluteString, "https://terrain.example/4/3/5.png")
@@ -82,7 +86,10 @@ final class GroundReliefTests: XCTestCase {
     func testTheWantedTilesOnTheirWayAreCounted() throws {
         let device = try Self.device()
         let image = try Self.png(size: 2, pixels: Array(repeating: (128, 10, 0), count: 4))
-        let settings = ImmersiveMapSettings.TileSettings.GroundReliefSettings(isEnabled: true, minimumSourceZoom: 14)
+        let settings = changed(ImmersiveMapSettings.day.tiles.groundRelief) {
+            $0.isEnabled = true
+            $0.minimumSourceZoom = 14
+        }
         let present = Tile(x: 4823, y: 6160, z: 14)
         let absent = Tile(x: 4824, y: 6160, z: 14)
         let ground = makeTestRelief(device: device, settings: settings, fetch: { url in
@@ -108,9 +115,13 @@ final class GroundReliefTests: XCTestCase {
     func testATileWithoutTerrainOfItsOwnRisesByItsParents() throws {
         let device = try Self.device()
         let parentImage = try Self.png(size: 2, pixels: Array(repeating: (128, 10, 0), count: 4))
-        let settings = ImmersiveMapSettings.TileSettings.GroundReliefSettings(isEnabled: true,
-                                                                              source: ImmersiveMapTerrainSource(tileURLTemplate: "https://terrain.example/{z}/{x}/{y}.png"),
-                                                                              minimumSourceZoom: 12)
+        let settings = changed(ImmersiveMapSettings.day.tiles.groundRelief) {
+            $0.isEnabled = true
+            $0.source = changed(ImmersiveMapSettings.day.tiles.groundRelief.source) {
+                $0.tileURLTemplate = "https://terrain.example/{z}/{x}/{y}.png"
+            }
+            $0.minimumSourceZoom = 12
+        }
         let ground = makeTestRelief(device: device, settings: settings, fetch: { url in
             url.absoluteString.contains("/15/") ? .missing : .image(parentImage)
         })
@@ -131,7 +142,10 @@ final class GroundReliefTests: XCTestCase {
     func testTheElevationUnderAPointIsReadBackBilinearly() throws {
         let device = try Self.device()
         let image = try Self.png(size: 2, pixels: [(128, 0, 0), (128, 100, 0), (128, 0, 0), (128, 100, 0)])
-        let settings = ImmersiveMapSettings.TileSettings.GroundReliefSettings(isEnabled: true, minimumSourceZoom: 15)
+        let settings = changed(ImmersiveMapSettings.day.tiles.groundRelief) {
+            $0.isEnabled = true
+            $0.minimumSourceZoom = 15
+        }
         let ground = makeTestRelief(device: device, settings: settings, fetch: { _ in .image(image) })
         let tile = Tile(x: 9647, y: 12321, z: 15)
         _ = try XCTUnwrap(waitForRelief(of: tile, in: ground))
@@ -147,11 +161,13 @@ final class GroundReliefTests: XCTestCase {
     func testTheTerrainUnderThePointLookedAtIsTheDatum() throws {
         let device = try Self.device()
         let image = try Self.png(size: 2, pixels: Array(repeating: (128, 100, 0), count: 4))
-        let settings = ImmersiveMapSettings.TileSettings.GroundReliefSettings(isEnabled: true,
-                                                                              exaggeration: 2,
-                                                                              minimumSourceZoom: 15,
-                                                                              cameraTerrainZoom: 15,
-                                                                              cameraClearanceMetres: 30)
+        let settings = changed(ImmersiveMapSettings.day.tiles.groundRelief) {
+            $0.isEnabled = true
+            $0.exaggeration = 2
+            $0.minimumSourceZoom = 15
+            $0.cameraTerrainZoom = 15
+            $0.cameraClearanceMetres = 30
+        }
         let ground = makeTestRelief(device: device, settings: settings, fetch: { _ in .image(image) })
         let tile = Tile(x: 9647, y: 12321, z: 15)
         _ = try XCTUnwrap(waitForRelief(of: tile, in: ground))
@@ -178,9 +194,11 @@ final class GroundReliefTests: XCTestCase {
         let image = try Self.png(size: 2, pixels: Array(repeating: (128, 100, 0), count: 4))
         // Outside a frame the ring of zoom 16 reads its own terrain, and
         // the zoom 15 tile in stands in for it.
-        let settings = ImmersiveMapSettings.TileSettings.GroundReliefSettings(isEnabled: true,
-                                                                              exaggeration: 2,
-                                                                              minimumSourceZoom: 15)
+        let settings = changed(ImmersiveMapSettings.day.tiles.groundRelief) {
+            $0.isEnabled = true
+            $0.exaggeration = 2
+            $0.minimumSourceZoom = 15
+        }
         let ground = makeTestRelief(device: device, settings: settings, fetch: { _ in .image(image) })
         let tile = Tile(x: 9647, y: 12321, z: 15)
         _ = try XCTUnwrap(waitForRelief(of: tile, in: ground))
@@ -223,7 +241,10 @@ final class GroundReliefTests: XCTestCase {
     /// the tile flat, and stops asking.
     func testATileWithoutAnyTerrainStaysFlat() throws {
         let device = try Self.device()
-        let settings = ImmersiveMapSettings.TileSettings.GroundReliefSettings(isEnabled: true, minimumSourceZoom: 14)
+        let settings = changed(ImmersiveMapSettings.day.tiles.groundRelief) {
+            $0.isEnabled = true
+            $0.minimumSourceZoom = 14
+        }
         let ground = makeTestRelief(device: device, settings: settings, fetch: { _ in .missing })
         let tile = Tile(x: 9647, y: 12321, z: 15)
         for _ in 0 ..< 20 {
@@ -234,12 +255,12 @@ final class GroundReliefTests: XCTestCase {
     }
 
     func testTheReliefIsOffByDefault() {
-        XCTAssertFalse(ImmersiveMapSettings.default.tiles.groundRelief.isEnabled)
-        XCTAssertTrue(ImmersiveMapSettings.default.groundRelief(isEnabled: true).tiles.groundRelief.isEnabled)
-        let settings = ImmersiveMapSettings.defaultWithoutRelief.groundRelief(isEnabled: true, exaggeration: 3)
+        XCTAssertFalse(ImmersiveMapSettings.day.tiles.groundRelief.isEnabled)
+        XCTAssertTrue(ImmersiveMapSettings.day.groundRelief(isEnabled: true).tiles.groundRelief.isEnabled)
+        let settings = ImmersiveMapSettings.dayWithoutRelief.groundRelief(isEnabled: true, exaggeration: 3)
         XCTAssertTrue(settings.tiles.groundRelief.isEnabled)
         XCTAssertEqual(settings.tiles.groundRelief.exaggeration, 3)
-        XCTAssertEqual(settings.tiles.groundRelief.source, .mapterhorn, "An omitted value is left as configured")
+        XCTAssertEqual(settings.tiles.groundRelief.source, ImmersiveMapSettings.day.tiles.groundRelief.source, "An omitted value is left as configured")
     }
 
     /// The relief and the flattening start at one zoom: the tile zoom of
@@ -247,7 +268,7 @@ final class GroundReliefTests: XCTestCase {
     /// rises, whatever the flattening's own zoom. A coarser tile, which the
     /// relief shows only from a texture, is parsed in layers.
     func testTheReliefFlattensFromTheZoomItAppearsAt() {
-        var settings = ImmersiveMapSettings.defaultWithoutRelief
+        var settings = ImmersiveMapSettings.dayWithoutRelief
         XCTAssertEqual(settings.tiles.resolvedGroundFlatteningFromTileZoom, 15, "Off, the flattening's own zoom")
         settings = settings.groundRelief(isEnabled: true)
         XCTAssertEqual(settings.tiles.groundRelief.appearZoom, 10)
@@ -270,19 +291,19 @@ final class GroundReliefTests: XCTestCase {
 
     /// A zoom may take a grid of its own, which is prepared-cache identity.
     func testAZoomMayTakeAGridOfItsOwn() {
-        let settings = ImmersiveMapSettings.default.groundFlattening(grid: 32, gridByTileZoom: [12: 128, 13: 96])
+        let settings = ImmersiveMapSettings.day.groundFlattening(grid: 32, gridByTileZoom: [12: 128, 13: 96])
         let options = TileParseOptions(settings: settings)
         XCTAssertEqual(options.groundFlatteningGrid(forTileZoom: 12), 128)
         XCTAssertEqual(options.groundFlatteningGrid(forTileZoom: 13), 96)
         XCTAssertEqual(options.groundFlatteningGrid(forTileZoom: 15), 32)
         XCTAssertEqual(options.groundFlatteningGridByTileZoomKey, "12=128,13=96")
-        XCTAssertEqual(TileParseOptions(settings: .default).groundFlatteningGridByTileZoomKey,
+        XCTAssertEqual(TileParseOptions(settings: .day).groundFlatteningGridByTileZoomKey,
                        "0=64,1=64,2=32,3=32,9=128,10=128,11=128,12=128,13=64,14=32",
                        "128 cells on the relief's zooms, a vertex per height of the zoom 10 map from zoom 12 on, and the globe's the sphere's split")
-        XCTAssertEqual(TileParseOptions(settings: .default).groundFlatteningGrid(forTileZoom: 15), 16)
-        XCTAssertEqual(TileParseOptions(settings: .default).groundFlatteningGrid(forTileZoom: 8), 16, "Beyond the named zooms, the grid")
+        XCTAssertEqual(TileParseOptions(settings: .day).groundFlatteningGrid(forTileZoom: 15), 16)
+        XCTAssertEqual(TileParseOptions(settings: .day).groundFlatteningGrid(forTileZoom: 8), 16, "Beyond the named zooms, the grid")
         for zoom in 0 ... 3 {
-            XCTAssertEqual(TileParseOptions(settings: .default).groundFlatteningGrid(forTileZoom: zoom),
+            XCTAssertEqual(TileParseOptions(settings: .day).groundFlatteningGrid(forTileZoom: zoom),
                            4096 / (GroundGeometrySubdivider.step(forTileZoom: zoom) ?? 4096),
                            "The globe's flattened tiles are as fine as the sphere's split was at zoom \(zoom)")
         }
@@ -301,9 +322,11 @@ final class GroundReliefTests: XCTestCase {
     func testAFrameOffTheTerrainLiesOnThePlane() throws {
         let device = try Self.device()
         let image = try Self.png(size: 2, pixels: Array(repeating: (128, 100, 0), count: 4))
-        let settings = ImmersiveMapSettings.TileSettings.GroundReliefSettings(isEnabled: true,
-                                                                              appearZoom: 12,
-                                                                              minimumSourceZoom: 10)
+        let settings = changed(ImmersiveMapSettings.day.tiles.groundRelief) {
+            $0.isEnabled = true
+            $0.appearZoom = 12
+            $0.minimumSourceZoom = 10
+        }
         let ground = makeTestRelief(device: device, settings: settings, fetch: { _ in .image(image) })
         let deep = Tile(x: 9647, y: 12321, z: 15)
         let coarse = Tile(x: 9647 >> 4, y: 12321 >> 4, z: 11)
@@ -335,7 +358,7 @@ final class GroundReliefTests: XCTestCase {
         // The west column at sea level, the east at 300 m: a slope the eye
         // at this zoom stands well over.
         let image = try Self.png(size: 2, pixels: [(128, 0, 0), (129, 44, 0), (128, 0, 0), (129, 44, 0)])
-        var settings = ImmersiveMapSettings.default
+        var settings = ImmersiveMapSettings.day
         settings.camera.maximumZoom = 22
         // Tiles to zoom 16, whose ring reads the fixtures' zoom 15 terrain.
         settings.tiles.coverage.maximumZoomLevel = 16
@@ -384,7 +407,7 @@ final class GroundReliefTests: XCTestCase {
         // north. The tiles around it, where the eye stands, are flat.
         let image = try Self.png(size: 2, pixels: [(129, 44, 0), (129, 44, 0), (128, 0, 0), (128, 0, 0)])
         let flat = try Self.png(size: 2, pixels: Array(repeating: (128, 0, 0), count: 4))
-        var settings = ImmersiveMapSettings.default
+        var settings = ImmersiveMapSettings.day
         settings.camera.maximumZoom = 22
         // Tiles to zoom 16, whose ring reads the fixtures' zoom 15 terrain.
         settings.tiles.coverage.maximumZoomLevel = 16
@@ -447,12 +470,12 @@ final class GroundReliefTests: XCTestCase {
     func testTheReliefCollapsesAtTheCollapseZoom() throws {
         let device = try Self.device()
         let image = try Self.png(size: 2, pixels: Array(repeating: (128, 100, 0), count: 4))
-        var settings = ImmersiveMapSettings.default
+        var settings = ImmersiveMapSettings.day
         settings.tiles.coverage.maximumZoomLevel = 16
         settings = settings.groundRelief(isEnabled: true, exaggeration: 2,
                                          collapseZoom: 14, transitionSeconds: 0.4)
-        XCTAssertEqual(ImmersiveMapSettings.default.tiles.groundRelief.collapseZoom, 13.7, "13.7 by default")
-        XCTAssertEqual(ImmersiveMapSettings.default.tiles.groundRelief.transitionSeconds, 0.3)
+        XCTAssertEqual(ImmersiveMapSettings.day.tiles.groundRelief.collapseZoom, 13.7, "13.7 by default")
+        XCTAssertEqual(ImmersiveMapSettings.day.tiles.groundRelief.transitionSeconds, 0.3)
         settings.tiles.groundRelief.minimumSourceZoom = 15
         settings.tiles.groundRelief.cameraTerrainZoom = 15
         let ground = makeTestRelief(device: device, settings: settings.tiles.groundRelief, fetch: { _ in .image(image) })
@@ -514,10 +537,10 @@ final class GroundReliefTests: XCTestCase {
     func testTheReliefCollapsesWhereTheSourceHasNoTerrainForTheNearRing() throws {
         let device = try Self.device()
         let image = try Self.png(size: 2, pixels: Array(repeating: (128, 100, 0), count: 4))
-        var settings = ImmersiveMapSettings.default
+        var settings = ImmersiveMapSettings.day
         settings.tiles.coverage.maximumZoomLevel = 16
         settings = settings.groundRelief(isEnabled: true, appearZoom: 10, collapseZoom: 13.7)
-        XCTAssertTrue(ImmersiveMapSettings.default.tiles.groundRelief.collapsesWhereTerrainIsMissing, "On by default")
+        XCTAssertTrue(ImmersiveMapSettings.day.tiles.groundRelief.collapsesWhereTerrainIsMissing, "On by default")
         // The source stops at zoom 12, as Mapterhorn does without lidar.
         let fetch: @Sendable (URL) async throws -> GroundReliefURLTerrainSource.Fetched = { url in
             url.path.contains("/13/") ? .missing : .image(image)
@@ -559,11 +582,11 @@ final class GroundReliefTests: XCTestCase {
     func testTheReliefRisesAtTheAppearZoom() throws {
         let device = try Self.device()
         let image = try Self.png(size: 2, pixels: Array(repeating: (128, 100, 0), count: 4))
-        var settings = ImmersiveMapSettings.default
+        var settings = ImmersiveMapSettings.day
         settings.tiles.coverage.maximumZoomLevel = 16
         settings = settings.groundRelief(isEnabled: true, exaggeration: 2,
                                          appearZoom: 10, collapseZoom: 15, transitionSeconds: 0.4)
-        XCTAssertEqual(ImmersiveMapSettings.default.tiles.groundRelief.appearZoom, 10, "10 by default")
+        XCTAssertEqual(ImmersiveMapSettings.day.tiles.groundRelief.appearZoom, 10, "10 by default")
         settings.tiles.groundRelief.minimumSourceZoom = 15
         settings.tiles.groundRelief.cameraTerrainZoom = 15
         let ground = makeTestRelief(device: device, settings: settings.tiles.groundRelief, fetch: { _ in .image(image) })
@@ -613,8 +636,10 @@ final class GroundReliefTests: XCTestCase {
     func testTheFloorEndsTheSearchForAMissingTile() throws {
         let device = try Self.device()
         let image = try Self.png(size: 2, pixels: Array(repeating: (128, 100, 0), count: 4))
-        let settings = ImmersiveMapSettings.TileSettings.GroundReliefSettings(isEnabled: true,
-                                                                              minimumSourceZoom: 12)
+        let settings = changed(ImmersiveMapSettings.day.tiles.groundRelief) {
+            $0.isEnabled = true
+            $0.minimumSourceZoom = 12
+        }
         // The source has nothing at zooms 12 and 13.
         let ground = makeTestRelief(device: device, settings: settings, fetch: { url in
             url.path.contains("/13/") || url.path.contains("/12/") ? .missing : .image(image)
@@ -639,7 +664,10 @@ final class GroundReliefTests: XCTestCase {
     func testATileTheSourceDoesNotAnswerForCountsAsInAndFlat() throws {
         let device = try Self.device()
         let image = try Self.png(size: 2, pixels: Array(repeating: (128, 100, 0), count: 4))
-        let settings = ImmersiveMapSettings.TileSettings.GroundReliefSettings(isEnabled: true, minimumSourceZoom: 12)
+        let settings = changed(ImmersiveMapSettings.day.tiles.groundRelief) {
+            $0.isEnabled = true
+            $0.minimumSourceZoom = 12
+        }
         struct Unreachable: Error {}
         nonisolated(unsafe) var answers = false
         nonisolated(unsafe) var clock: TimeInterval = 1000
@@ -690,7 +718,10 @@ final class GroundReliefTests: XCTestCase {
     func testAPlacementIsBoundToItsRingsTerrain() throws {
         let device = try Self.device()
         let image = try Self.png(size: 2, pixels: Array(repeating: (128, 100, 0), count: 4))
-        let settings = ImmersiveMapSettings.TileSettings.GroundReliefSettings(isEnabled: true, minimumSourceZoom: 12)
+        let settings = changed(ImmersiveMapSettings.day.tiles.groundRelief) {
+            $0.isEnabled = true
+            $0.minimumSourceZoom = 12
+        }
         // The source has no zoom 13 tiles.
         let ground = makeTestRelief(device: device, settings: settings, fetch: { url in
             url.path.contains("/13/") ? .missing : .image(image)
@@ -721,8 +752,11 @@ final class GroundReliefTests: XCTestCase {
     func testTheTerrainLivesWhileAFrameWantsIt() throws {
         let device = try Self.device()
         let image = try Self.png(size: 2, pixels: Array(repeating: (128, 0, 0), count: 4))
-        let settings = ImmersiveMapSettings.TileSettings.GroundReliefSettings(isEnabled: true, minimumSourceZoom: 12,
-                                                                              releasedCacheBytes: 0)
+        let settings = changed(ImmersiveMapSettings.day.tiles.groundRelief) {
+            $0.isEnabled = true
+            $0.minimumSourceZoom = 12
+            $0.releasedCacheBytes = 0
+        }
         let ground = makeTestRelief(device: device, settings: settings, fetch: { _ in .image(image) })
         let tiles = [Tile(x: 2412, y: 3080, z: 13), Tile(x: 2413, y: 3080, z: 13), Tile(x: 2412, y: 3081, z: 13)]
         ground.store.request(tiles: tiles)
@@ -746,8 +780,11 @@ final class GroundReliefTests: XCTestCase {
         let image = try Self.png(size: 2, pixels: Array(repeating: (128, 0, 0), count: 4))
         let loads = Locked(0)
         func makeStore(cacheBytes: Int) -> GroundReliefFrameState {
-            let settings = ImmersiveMapSettings.TileSettings.GroundReliefSettings(isEnabled: true, minimumSourceZoom: 12,
-                                                                                  releasedCacheBytes: cacheBytes)
+            let settings = changed(ImmersiveMapSettings.day.tiles.groundRelief) {
+                $0.isEnabled = true
+                $0.minimumSourceZoom = 12
+                $0.releasedCacheBytes = cacheBytes
+            }
             return makeTestRelief(device: device, settings: settings, fetch: { _ in
                 loads.withLock { $0 += 1 }
                 return .image(image)
@@ -824,13 +861,13 @@ final class GroundReliefTests: XCTestCase {
     /// The camera's map and the cache are settings of their own, the
     /// terrain each ring reads is its rule's.
     func testTheCameraMapAndTheCacheAreTheSettings() {
-        let relief = ImmersiveMapSettings.TileSettings.GroundReliefSettings()
+        let relief = ImmersiveMapSettings.day.tiles.groundRelief
         XCTAssertEqual(relief.cameraTerrainZoom, 10)
-        XCTAssertEqual(ImmersiveMapSettings.default.groundRelief(cameraTerrainZoom: -3).tiles.groundRelief.cameraTerrainZoom, 0)
+        XCTAssertEqual(ImmersiveMapSettings.day.groundRelief(cameraTerrainZoom: -3).tiles.groundRelief.cameraTerrainZoom, 0)
         XCTAssertEqual(relief.displacementMaximumZoom, 10)
-        XCTAssertEqual(ImmersiveMapSettings.default.groundRelief(displacementMaximumZoom: 13).tiles.groundRelief.displacementMaximumZoom, 13)
+        XCTAssertEqual(ImmersiveMapSettings.day.groundRelief(displacementMaximumZoom: 13).tiles.groundRelief.displacementMaximumZoom, 13)
         XCTAssertEqual(relief.releasedCacheBytes, 50 << 20)
-        XCTAssertEqual(ImmersiveMapSettings.default.groundRelief(releasedCacheBytes: -1).tiles.groundRelief.releasedCacheBytes, 0)
+        XCTAssertEqual(ImmersiveMapSettings.day.groundRelief(releasedCacheBytes: -1).tiles.groundRelief.releasedCacheBytes, 0)
     }
 
     /// The default rules: the near ring on the terrain of its own zoom,
@@ -882,7 +919,9 @@ final class GroundReliefTests: XCTestCase {
     /// times how far the relief has risen, and not at all by a light at or
     /// under the horizon.
     func testTheSlopesAreShadedByTheScenesLightAsTheReliefRises() {
-        let style = ImmersiveMapHillshade(intensity: 0.8)
+        let style = changed(ProtomapsBasemapTheme.day.hillshade) {
+            $0.intensity = 0.8
+        }
         let eye = SIMD3<Float>(0, -30, 40)
         let risen = GroundReliefHillshade.resolve(style: style, lightDirection: SIMD3(0, 3, 4), risenShare: 1, cameraEye: eye,
                                                   zoom: 14, unitsPerMetre: 0.01)
@@ -898,8 +937,8 @@ final class GroundReliefTests: XCTestCase {
                                                      cameraEye: eye, zoom: 14, unitsPerMetre: 0.01), .none)
         XCTAssertEqual(GroundReliefHillshade.resolve(style: .none, lightDirection: SIMD3(0, 3, 4), risenShare: 1,
                                                      cameraEye: eye, zoom: 14, unitsPerMetre: 0.01), .none)
-        XCTAssertEqual(ProtomapsBasemapTheme.default.apply { $0.hillshade = .none }.cacheFingerprint,
-                       ProtomapsBasemapTheme.default.cacheFingerprint,
+        XCTAssertEqual(ProtomapsBasemapTheme.day.apply { $0.hillshade = .none }.cacheFingerprint,
+                       ProtomapsBasemapTheme.day.cacheFingerprint,
                        "Drawn at frame time, so no tile is prepared again")
     }
 
@@ -908,20 +947,20 @@ final class GroundReliefTests: XCTestCase {
     /// up, the panel's curves in place of the style's once dragged.
     func testTheShadingFadesInMetresByTheZoom() {
         let eye = SIMD3<Float>(0, -30, 40)
-        let shading = GroundReliefHillshade.resolve(style: ImmersiveMapHillshade(), lightDirection: SIMD3(0, 0, 1),
+        let shading = GroundReliefHillshade.resolve(style: ProtomapsBasemapTheme.day.hillshade, lightDirection: SIMD3(0, 0, 1),
                                                     risenShare: 1, cameraEye: eye, zoom: 14, unitsPerMetre: 0.01)
         XCTAssertEqual(SIMD3(shading.eye.x, shading.eye.y, shading.eye.z), eye)
         XCTAssertEqual(shading.fade.x, 40, accuracy: 1e-3, "From 4 km, a hundredth of a unit a metre")
         XCTAssertEqual(shading.fade.y, 1 / 40, accuracy: 1e-6, "Out over 4 km more")
-        let zoomedIn = GroundReliefHillshade.resolve(style: ImmersiveMapHillshade(), lightDirection: SIMD3(0, 0, 1),
+        let zoomedIn = GroundReliefHillshade.resolve(style: ProtomapsBasemapTheme.day.hillshade, lightDirection: SIMD3(0, 0, 1),
                                                      risenShare: 1, cameraEye: eye, zoom: 15, unitsPerMetre: 0.01)
         XCTAssertEqual(zoomedIn.fade.x, 20, accuracy: 1e-2, "Geometric between the stops: half a zoom up")
-        let dragged = GroundReliefHillshade.resolve(style: ImmersiveMapHillshade(), lightDirection: SIMD3(0, 0, 1),
+        let dragged = GroundReliefHillshade.resolve(style: ProtomapsBasemapTheme.day.hillshade, lightDirection: SIMD3(0, 0, 1),
                                                     risenShare: 1, cameraEye: eye, zoom: 14, unitsPerMetre: 0.01,
                                                     fade: GroundReliefHillshade.Fade(startMeters: 1000, endMeters: 1500))
         XCTAssertEqual(dragged.fade.x, 10, accuracy: 1e-3)
         XCTAssertEqual(dragged.fade.y, 1 / 5, accuracy: 1e-6)
-        XCTAssertEqual(GroundReliefHillshade.resolve(style: ImmersiveMapHillshade(), lightDirection: SIMD3(0, 0, 1),
+        XCTAssertEqual(GroundReliefHillshade.resolve(style: ProtomapsBasemapTheme.day.hillshade, lightDirection: SIMD3(0, 0, 1),
                                                      risenShare: 1, cameraEye: eye, zoom: 14, unitsPerMetre: 0),
                        .none, "No rise known, no shading")
     }
@@ -931,7 +970,10 @@ final class GroundReliefTests: XCTestCase {
     func testTheTerrainTextureSpansItsTilesSideOverItsShare() throws {
         let device = try Self.device()
         let image = try Self.png(size: 2, pixels: Array(repeating: (128, 0, 0), count: 4))
-        let settings = ImmersiveMapSettings.TileSettings.GroundReliefSettings(isEnabled: true, minimumSourceZoom: 0)
+        let settings = changed(ImmersiveMapSettings.day.tiles.groundRelief) {
+            $0.isEnabled = true
+            $0.minimumSourceZoom = 0
+        }
         let ground = makeTestRelief(device: device, settings: settings, fetch: { _ in .image(image) })
         let parent = Tile(x: 0, y: 0, z: 1)
         _ = try XCTUnwrap(waitForRelief(of: parent, in: ground))
@@ -1030,7 +1072,10 @@ final class GroundReliefTests: XCTestCase {
             let pixel = (UInt8(128 + metres / 256), UInt8(metres % 256), UInt8(0))
             images["/\(tile.z)/\(tile.x)/\(tile.y).webp"] = try Self.png(size: 4, pixels: Array(repeating: pixel, count: 16))
         }
-        let settings = ImmersiveMapSettings.TileSettings.GroundReliefSettings(isEnabled: true, minimumSourceZoom: 0)
+        let settings = changed(ImmersiveMapSettings.day.tiles.groundRelief) {
+            $0.isEnabled = true
+            $0.minimumSourceZoom = 0
+        }
         let served = images
         return makeTestRelief(device: device, settings: settings, fetch: { url in
             served[url.path].map { .image($0) } ?? .missing
@@ -1051,9 +1096,11 @@ final class GroundReliefTests: XCTestCase {
     func testTheLoadsTakeTheDemandsOrderAndItsLimit() throws {
         let device = try Self.device()
         let image = try Self.png(size: 2, pixels: Array(repeating: (128, 0, 0), count: 4))
-        let settings = ImmersiveMapSettings.TileSettings.GroundReliefSettings(isEnabled: true,
-                                                                              minimumSourceZoom: 12,
-                                                                              maximumConcurrentLoads: 1)
+        let settings = changed(ImmersiveMapSettings.day.tiles.groundRelief) {
+            $0.isEnabled = true
+            $0.minimumSourceZoom = 12
+            $0.maximumConcurrentLoads = 1
+        }
         let order = Locked<[String]>([])
         let ground = makeTestRelief(device: device, settings: settings, fetch: { url in
             order.withLock { $0.append(url.path) }
@@ -1073,9 +1120,13 @@ final class GroundReliefTests: XCTestCase {
     func testAMissingTileIsWantedAsItsParent() throws {
         let device = try Self.device()
         let image = try Self.png(size: 2, pixels: Array(repeating: (128, 0, 0), count: 4))
-        let settings = ImmersiveMapSettings.TileSettings.GroundReliefSettings(isEnabled: true,
-                                                                              source: ImmersiveMapTerrainSource(tileURLTemplate: "https://terrain.example/{z}/{x}/{y}.png"),
-                                                                              minimumSourceZoom: 12)
+        let settings = changed(ImmersiveMapSettings.day.tiles.groundRelief) {
+            $0.isEnabled = true
+            $0.source = changed(ImmersiveMapSettings.day.tiles.groundRelief.source) {
+                $0.tileURLTemplate = "https://terrain.example/{z}/{x}/{y}.png"
+            }
+            $0.minimumSourceZoom = 12
+        }
         let ground = makeTestRelief(device: device, settings: settings, fetch: { url in
             url.absoluteString.contains("/15/") ? .missing : .image(image)
         })
@@ -1193,9 +1244,9 @@ final class GroundReliefTests: XCTestCase {
 /// bytes and the clock the tests' own.
 func makeTestRelief(device: MTLDevice,
                     settings: ImmersiveMapSettings.TileSettings.GroundReliefSettings,
-                    deepestTileZoom: Int = ImmersiveMapSettings.default.tiles.coverage.resolvedMaximumZoomLevel,
-                    hillshade: ImmersiveMapHillshade = ImmersiveMapHillshade(),
-                    occlusion: ImmersiveMapTerrainOcclusion = ImmersiveMapTerrainOcclusion(),
+                    deepestTileZoom: Int = ImmersiveMapSettings.day.tiles.coverage.resolvedMaximumZoomLevel,
+                    hillshade: ImmersiveMapHillshade = ProtomapsBasemapTheme.day.hillshade,
+                    occlusion: ImmersiveMapTerrainOcclusion = ProtomapsBasemapTheme.day.terrainOcclusion,
                     fetch: @escaping @Sendable (URL) async throws -> GroundReliefURLTerrainSource.Fetched,
                     now: @escaping @Sendable () -> TimeInterval = { Date().timeIntervalSinceReferenceDate }) -> GroundReliefFrameState {
     let store = GroundReliefStore(device: device,

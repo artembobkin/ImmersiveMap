@@ -41,11 +41,11 @@ final class GlobeNightOffscreenRenderTests: XCTestCase {
 
     @MainActor
     private func makeHarness(globe: Bool) throws -> OffscreenFrameHarness {
-        let night = ImmersiveMapSettings.default.styleFile(.night).mapStyle.basemapTheme ?? .default
+        let night = ImmersiveMapSettings.night.mapStyle.basemapTheme ?? .day
         let theme = night
             .layers { $0.water = Self.planeWater }
             .globeLayers { $0.water = Self.globeWater }
-        var settings = ImmersiveMapSettings.default
+        var settings = ImmersiveMapSettings.day
             .mapStyle(ProtomapsBasemapMapStyle(theme: theme))
         settings.presentation.isGlobeEnabled = globe
         // The sun shades the globe by the subsolar point and the stars

@@ -6,15 +6,17 @@ import Foundation
 /// The hosted ImmersiveMap tiles: vector tiles built from OpenStreetMap
 /// data, under ODbL, and the tiles of building models, each at an address of
 /// its own. Both are PMTiles archives too, readable over HTTP range
-/// requests. A bare `ImmersiveMapView()` renders with both, and `.modelArchive(nil)` leaves the models out. The ground relief
-/// on Mapterhorn's open terrain is off until a map asks for it
-/// (`.groundRelief(isEnabled: true)`, `ImmersiveMapTerrainSource.mapterhorn`).
+/// requests. The style files the engine ships name both, so a bare
+/// `ImmersiveMapView()` renders with both, and `.modelArchive(nil)` leaves
+/// the models out. These are the service's addresses for an app to name
+/// and for the engine to know the hosted tiles by (their credit, their
+/// cache revision): a map reads only the addresses its style file holds.
 /// Pointing the map elsewhere is one
 /// `.tileURLTemplate(_:maximumZoom:headers:)`, `.tileArchive(_:headers:)` or
 /// `.modelArchive(_:headers:)` call.
 public enum ImmersiveMapTilesService {
-    /// The hosted vector tiles by address, what a map reads by default
-    /// (`ImmersiveMapTileSource.hosted`). The planet's date is in it, so a
+    /// The hosted vector tiles by address, which the style files the engine
+    /// ships name. The planet's date is in it, so a
     /// tile never changes under its address, and the CDN keeps it for good:
     /// a new planet is a new template, which starts new cache namespaces.
     public static let tileURLTemplate = "https://tiles.immersivemap.dev/20260922/{z}/{x}/{y}.mvt"

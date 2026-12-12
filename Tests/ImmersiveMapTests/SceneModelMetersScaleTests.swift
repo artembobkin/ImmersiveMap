@@ -37,7 +37,7 @@ final class SceneModelMetersScaleTests: XCTestCase {
     /// Render units re-normalize per integer zoom: the map size doubles, so a
     /// meter-sized model doubles with it and stays glued to the map geometry.
     func testRenderMapSizeDoublesAcrossIntegerZoom() {
-        let settings = ImmersiveMapSettings.default.presentation
+        let settings = ImmersiveMapSettings.day.presentation
         let center = ImmersiveMapProjection.worldMercator(latitude: 0.6, longitude: 0.4)
         let atFive = PresentationStateResolver.resolve(
             cameraState: ImmersiveMapCameraState(centerWorldMercator: center, zoom: 5.0, bearing: 0, pitch: 0),

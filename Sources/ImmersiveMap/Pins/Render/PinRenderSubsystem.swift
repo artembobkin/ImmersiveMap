@@ -33,7 +33,8 @@ final class PinRenderSubsystem: RenderSubsystem, RenderPassAvailabilityProvider 
     }
 
     func update(frameContext: FrameContext) {
-        pinsRenderer.apply(config: frameContext.services.settings.pins)
+        pinsRenderer.apply(config: frameContext.services.settings.pins,
+                           labels: frameContext.services.settings.labels.base)
         pinsRenderer.update(controller: pinSource.currentPinController,
                                time: frameContext.time)
         frameContext.state[PinState.self].hasActiveAnimations = pinsRenderer.hasActiveAnimations

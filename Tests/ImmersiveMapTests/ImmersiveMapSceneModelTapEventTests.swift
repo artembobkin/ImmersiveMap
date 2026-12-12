@@ -224,7 +224,7 @@ final class ImmersiveMapSceneModelTapEventTests: XCTestCase {
         let pinRuntime = ImmersiveMapPinRuntime()
         let sceneModelRuntime = ImmersiveMapSceneModelRuntime()
         let viewportRuntime = ImmersiveMapViewportRuntime()
-        let renderRuntime = ImmersiveMapRenderRuntime(configuration: ImmersiveMapSettings.default.renderLoop)
+        let renderRuntime = ImmersiveMapRenderRuntime(configuration: ImmersiveMapSettings.day.renderLoop)
         let pinSelection = PinSelection(source: pinRuntime)
         let sceneModelSelection = SceneModelSelection(source: sceneModelRuntime)
         let selectionHandler = ImmersiveMapSelectionHandler(

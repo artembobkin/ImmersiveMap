@@ -68,7 +68,7 @@ final class PreparedTileDiskCachingAvailabilityTests: XCTestCase {
             throw XCTSkip("The temporary directory has no /private twin here: \(path)")
         }
         let privateBase = URL(fileURLWithPath: twinPath)
-        let cache = PreparedTileDiskCaching(config: ImmersiveMapSettings.default,
+        let cache = PreparedTileDiskCaching(config: ImmersiveMapSettings.day,
                                             cacheIdentity: makeCacheIdentity(),
                                             baseCachesDirectory: privateBase)
         let tile = Tile(x: 4, y: 5, z: 6)
@@ -144,7 +144,7 @@ final class PreparedTileDiskCachingAvailabilityTests: XCTestCase {
     }
 
     func testAQuotaPruneDropsTheEntryFromTheIndex() async {
-        let strictConfig = ImmersiveMapSettings.default.tileSettings(preparedDiskCacheSizeInBytes: 0)
+        let strictConfig = ImmersiveMapSettings.day.tileSettings(preparedDiskCacheSizeInBytes: 0)
         let cache = PreparedTileDiskCaching(config: strictConfig,
                                             cacheIdentity: makeCacheIdentity(),
                                             baseCachesDirectory: baseDirectory)
@@ -160,7 +160,7 @@ final class PreparedTileDiskCachingAvailabilityTests: XCTestCase {
     // MARK: - Helpers
 
     private func makeCache(identity: PreparedTileCacheIdentity) -> PreparedTileDiskCaching {
-        PreparedTileDiskCaching(config: ImmersiveMapSettings.default,
+        PreparedTileDiskCaching(config: ImmersiveMapSettings.day,
                                 cacheIdentity: identity,
                                 baseCachesDirectory: baseDirectory)
     }

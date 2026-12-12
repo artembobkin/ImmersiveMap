@@ -22,7 +22,7 @@ final class TileMaximumZoomLevelSettingsTests: XCTestCase {
     /// A map states nothing about the depth: no cap, and until the
     /// archive's header was read, the hosted archive's depth.
     func testByDefaultTheArchiveDecides() {
-        let coverage = ImmersiveMapSettings.default.tiles.coverage
+        let coverage = ImmersiveMapSettings.day.tiles.coverage
         XCTAssertNil(coverage.maximumZoomLevel)
         XCTAssertNil(coverage.archiveMaximumZoomLevel)
         XCTAssertEqual(coverage.resolvedMaximumZoomLevel, ImmersiveMapTilesService.maximumTileZoomLevel)
@@ -32,7 +32,9 @@ final class TileMaximumZoomLevelSettingsTests: XCTestCase {
     /// alone while the depth is unknown.
     func testTheDepthIsTheArchivesUnderTheCap() {
         func resolved(cap: Int?, archive: Int?) -> Int {
-            var coverage = Coverage(maximumZoomLevel: cap)
+            var coverage = changed(ImmersiveMapSettings.day.tiles.coverage) {
+                $0.maximumZoomLevel = cap
+            }
             coverage.archiveMaximumZoomLevel = archive
             return coverage.resolvedMaximumZoomLevel
         }
@@ -44,17 +46,17 @@ final class TileMaximumZoomLevelSettingsTests: XCTestCase {
     }
 
     func testTheModifierSetsAndClearsTheCap() {
-        let capped = ImmersiveMapSettings.default.tileMaximumZoomLevel(14)
+        let capped = ImmersiveMapSettings.day.tileMaximumZoomLevel(14)
         XCTAssertEqual(capped.tiles.coverage.maximumZoomLevel, 14)
         XCTAssertNil(capped.tileMaximumZoomLevel(nil).tiles.coverage.maximumZoomLevel)
 
         let view = ImmersiveMapView().tileMaximumZoomLevel(18)
-        XCTAssertEqual(view.settings.tiles.coverage.maximumZoomLevel, 18)
+        XCTAssertEqual(view.settings!.tiles.coverage.maximumZoomLevel, 18)
     }
 
     /// The coverage asks for no tile past the depth.
     func testCoverageResolutionHonorsTheDepth() {
-        var tiles = ImmersiveMapSettings.default.tiles
+        var tiles = ImmersiveMapSettings.day.tiles
         tiles.coverage.archiveMaximumZoomLevel = 14
         XCTAssertEqual(tiles.resolvedCoverageZoomLevel(forCameraZoom: 13.4), 13)
         XCTAssertEqual(tiles.resolvedCoverageZoomLevel(forCameraZoom: 18.7), 14, "Past the archive's depth")
@@ -87,7 +89,7 @@ final class TileMaximumZoomLevelSettingsTests: XCTestCase {
     /// archive, and a change of it rebuilds the renderer, which parses by it.
     func testTheSettingsCarryTheKeptDepthAndAChangeRebuilds() {
         let depths = TileArchiveDepths(baseCachesDirectory: cachesDirectory())
-        let settings = ImmersiveMapSettings.default
+        let settings = ImmersiveMapSettings.day
             .tileArchive(URL(string: "https://tiles.example.com/planet.pmtiles")!)
         let revision = PreparedTileCacheIdentity.tileSourceRevision(for: settings.tiles.network)
         XCTAssertNil(settings.resolvingArchiveDepth(depths).tiles.coverage.archiveMaximumZoomLevel)

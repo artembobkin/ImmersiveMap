@@ -89,7 +89,7 @@ final class PinPipelineIntegrationTests: XCTestCase {
                                                fadeOutSeconds: 0.25)
         XCTAssertEqual(fadeResolution.projectedPins.count, 2_000)
 
-        var config = ImmersiveMapSettings.default.pins
+        var config = ImmersiveMapSettings.day.pins
         config.smoothing = 0.35
         let solver = PinCollisionLayoutSolver()
         var layout = PinCollisionLayout.empty

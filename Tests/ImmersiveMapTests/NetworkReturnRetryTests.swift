@@ -85,7 +85,7 @@ final class NetworkReturnRetryTests: XCTestCase {
     }
 
     func testTheLoaderAsksForAFrameAndForTheTileWhenTheNetworkReturns() async {
-        var settings = ImmersiveMapSettings.default
+        var settings = ImmersiveMapSettings.day
         settings.tiles.network.maxConcurrentFetches = 1
         let pipeline = ControlledTileLoadPipeline()
         let wakeScheduler = RecordingRetryWakeScheduler()
@@ -125,7 +125,7 @@ final class NetworkReturnRetryTests: XCTestCase {
 
     func testAReturnWithNothingWaitingAsksForNoFrame() {
         let availability = NetworkAvailability(monitorsSystemPath: false)
-        let loader = ImmersiveMapNeedsTile(config: .default,
+        let loader = ImmersiveMapNeedsTile(config: .day,
                                            loadPipeline: ControlledTileLoadPipeline(),
                                            networkAvailability: availability)
         let frames = Locked(0)

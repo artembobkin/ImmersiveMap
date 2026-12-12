@@ -21,11 +21,11 @@ final class AttributionHiddenNoticeTests: XCTestCase {
     }
 
     func testDefaultSettingsDoNotWarrantWarning() {
-        XCTAssertFalse(AttributionHiddenNotice.isWarningWarranted(for: .default))
+        XCTAssertFalse(AttributionHiddenNotice.isWarningWarranted(for: .day))
     }
 
     func testHiddenBadgeWarrantsWarning() {
-        let settings = ImmersiveMapSettings.default.attributionSettings(isVisible: false)
+        let settings = ImmersiveMapSettings.day.attributionSettings(isVisible: false)
 
         XCTAssertTrue(AttributionHiddenNotice.isWarningWarranted(for: settings))
     }
@@ -33,14 +33,16 @@ final class AttributionHiddenNoticeTests: XCTestCase {
     /// An empty override leaves the badge empty, and that is as invisible as
     /// hiding it.
     func testEmptyAttributionOverrideWarrantsWarning() {
-        let settings = ImmersiveMapSettings.default
-            .attributionSettings(ImmersiveMapSettings.AttributionSettings(attributionOverride: ImmersiveMapAttribution.none))
+        let settings = ImmersiveMapSettings.day
+            .attributionSettings(changed(ImmersiveMapSettings.day.attribution) {
+                $0.attributionOverride = ImmersiveMapAttribution.none
+            })
 
         XCTAssertTrue(AttributionHiddenNotice.isWarningWarranted(for: settings))
     }
 
     func testExternalDeclarationSilencesHiddenBadge() {
-        let settings = ImmersiveMapSettings.default
+        let settings = ImmersiveMapSettings.day
             .attributionSettings(isVisible: false)
             .attributionProvidedExternally()
 
@@ -49,7 +51,7 @@ final class AttributionHiddenNoticeTests: XCTestCase {
 
     /// The declaration alone changes nothing for a visible badge.
     func testVisibleBadgeWithDeclarationStaysSilent() {
-        let settings = ImmersiveMapSettings.default.attributionProvidedExternally()
+        let settings = ImmersiveMapSettings.day.attributionProvidedExternally()
 
         XCTAssertFalse(AttributionHiddenNotice.isWarningWarranted(for: settings))
     }

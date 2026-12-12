@@ -15,7 +15,7 @@ final class GroundReliefRoadParseTests: XCTestCase {
     private static let extent = Float(TileCoordinateSpace.tileExtentDouble)
 
     private func parse(relief: Bool, grid: Int = 16) throws -> ParsedTile {
-        var settings = ImmersiveMapSettings.default
+        var settings = ImmersiveMapSettings.day
         settings.tiles.groundFlattening.fromTileZoom = 15
         settings.tiles.groundFlattening.grid = grid
         settings.tiles.groundRelief.isEnabled = relief
@@ -111,7 +111,7 @@ final class GroundReliefRoadParseTests: XCTestCase {
 
     func testTheReliefIsPreparedCacheIdentity() {
         func namespace(relief: Bool) -> String {
-            var settings = ImmersiveMapSettings.default
+            var settings = ImmersiveMapSettings.day
             settings.tiles.groundRelief.isEnabled = relief
             let options = TileParseOptions(settings: settings)
             return PreparedTileCacheIdentity(preparedFormatVersion: 1,
@@ -127,10 +127,10 @@ final class GroundReliefRoadParseTests: XCTestCase {
                                              groundReliefEnabled: options.groundReliefEnabled).namespaceComponent
         }
         XCTAssertNotEqual(namespace(relief: true), namespace(relief: false))
-        XCTAssertNotNil(TileParseOptions(settings: ImmersiveMapSettings.default.groundRelief(isEnabled: true))
+        XCTAssertNotNil(TileParseOptions(settings: ImmersiveMapSettings.day.groundRelief(isEnabled: true))
             .reliefSubdivisionStep(tileZoom: 15), "On")
-        XCTAssertNil(TileParseOptions(settings: .default).reliefSubdivisionStep(tileZoom: 15), "Off by default, laid flat")
-        var settings = ImmersiveMapSettings.default
+        XCTAssertNil(TileParseOptions(settings: .day).reliefSubdivisionStep(tileZoom: 15), "Off by default, laid flat")
+        var settings = ImmersiveMapSettings.day
         settings.tiles.groundRelief.isEnabled = true
         settings.tiles.groundFlattening.grid = 32
         XCTAssertEqual(TileParseOptions(settings: settings).reliefSubdivisionStep(tileZoom: 15), 128)

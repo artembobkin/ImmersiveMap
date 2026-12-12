@@ -563,7 +563,7 @@ final class PinCollisionLayoutSolverTests: XCTestCase {
     func testTenPiledPinsFormFlowerWithDefaultSettings() throws {
         // A pile noticeably larger than the default threshold collapses into a
         // flower rather than a chaotic heap of free circles; extra members are hidden.
-        var config = ImmersiveMapSettings.default.pins
+        var config = ImmersiveMapSettings.day.pins
         config.smoothing = 0.35
         let solver = PinCollisionLayoutSolver()
         let pins = try (1...10).map { id in
@@ -584,7 +584,7 @@ final class PinCollisionLayoutSolverTests: XCTestCase {
     func testDefaultGroupingBoundaryIsFivePins() throws {
         // Default grouping boundary: a pile of five collapses into a flower;
         // four packed tight remain free circles with no cluster.
-        var config = ImmersiveMapSettings.default.pins
+        var config = ImmersiveMapSettings.day.pins
         config.smoothing = 0.35
         XCTAssertEqual(config.groupingThreshold, 5)
 
@@ -912,7 +912,7 @@ final class PinCollisionLayoutSolverTests: XCTestCase {
     // MARK: - Helpers
 
     private static func makeConfig() -> ImmersiveMapSettings.PinSettings {
-        var config = ImmersiveMapSettings.default.pins
+        var config = ImmersiveMapSettings.day.pins
         config.collisionPaddingPx = 0.0
         config.maxOffsetPx = 220.0
         config.collisionIterations = 10

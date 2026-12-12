@@ -38,7 +38,7 @@ final class CameraPaddingTests: XCTestCase {
     }
 
     func testWithoutAPaddingTheCameraLooksAtTheMiddleOfTheView() throws {
-        let resolver = FrameCameraStateResolver(settings: .default)
+        let resolver = FrameCameraStateResolver(settings: .day)
         resolver.setCameraPosition(ImmersiveMapCameraPosition(latitudeDegrees: 46, longitudeDegrees: 7, zoom: 11))
 
         let center = try drawnCenter(of: resolver, viewSize: CGSize(width: 400, height: 800), pixelsPerPoint: 3)
@@ -48,7 +48,7 @@ final class CameraPaddingTests: XCTestCase {
     }
 
     func testThePointTheCameraLooksAtIsDrawnAtThePaddedCentre() throws {
-        let resolver = FrameCameraStateResolver(settings: .default)
+        let resolver = FrameCameraStateResolver(settings: .day)
         // A tilted and turned camera: the padding moves the picture, not
         // the pose, so the point stays the one the camera looks at.
         resolver.setCameraPosition(ImmersiveMapCameraPosition(latitudeDegrees: 46,
@@ -65,7 +65,7 @@ final class CameraPaddingTests: XCTestCase {
     }
 
     func testAPaddingLargerThanTheViewPutsTheCentreOutsideIt() throws {
-        let resolver = FrameCameraStateResolver(settings: .default)
+        let resolver = FrameCameraStateResolver(settings: .day)
         resolver.setCameraPosition(ImmersiveMapCameraPosition(latitudeDegrees: 8, longitudeDegrees: 18, zoom: 2))
         resolver.setCameraPadding(ImmersiveMapCameraPadding(top: 900))
 
@@ -80,7 +80,7 @@ final class CameraPaddingTests: XCTestCase {
     }
 
     func testAChangedPaddingReachesTheNextFrame() throws {
-        let resolver = FrameCameraStateResolver(settings: .default)
+        let resolver = FrameCameraStateResolver(settings: .day)
         let viewSize = CGSize(width: 300, height: 600)
         _ = try drawnCenter(of: resolver, viewSize: viewSize, pixelsPerPoint: 1)
 
@@ -91,7 +91,7 @@ final class CameraPaddingTests: XCTestCase {
     }
 
     func testTheSettingsPaddingIsTheCamerasFirst() {
-        let settings = ImmersiveMapSettings.default.cameraPadding(ImmersiveMapCameraPadding(bottom: 120))
+        let settings = ImmersiveMapSettings.day.cameraPadding(ImmersiveMapCameraPadding(bottom: 120))
         XCTAssertEqual(FrameCameraStateResolver(settings: settings).cameraPadding, ImmersiveMapCameraPadding(bottom: 120))
     }
 

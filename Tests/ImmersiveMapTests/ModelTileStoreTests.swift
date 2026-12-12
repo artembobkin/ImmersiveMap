@@ -65,7 +65,7 @@ final class ModelTileStoreTests: XCTestCase {
     func testAWantedTileLoadsAndIsAnsweredOnALaterFrame() async throws {
         let device = try makeDevice()
         let sink = CountingEventSink()
-        let schema = ImmersiveMapSettings.default.mapStyle.schema
+        let schema = ImmersiveMapSettings.day.mapStyle.schema
         var fixture = ModelTileFixture()
         fixture.models = [ModelTileFixture.Model(id: "bolshoi", replaced: [(2, 84_653_688, 14), (3, 3_334_755, 15), (2, 84_653_688, 15)]),
                           ModelTileFixture.Model(id: "okhotny-ryad", replaced: [(3, 6_233_742, 15)])]
@@ -106,7 +106,7 @@ final class ModelTileStoreTests: XCTestCase {
         let sink = CountingEventSink()
         let loads = Locked(0)
         let store = ModelTileStore(device: device,
-                                   schema: ImmersiveMapSettings.default.mapStyle.schema,
+                                   schema: ImmersiveMapSettings.day.mapStyle.schema,
                                    costLimitBytes: 1 << 20,
                                    loadTile: { _ in
                                        loads.withLock { $0 += 1 }
@@ -130,7 +130,7 @@ final class ModelTileStoreTests: XCTestCase {
         let device = try makeDevice()
         let sink = CountingEventSink()
         let store = ModelTileStore(device: device,
-                                   schema: ImmersiveMapSettings.default.mapStyle.schema,
+                                   schema: ImmersiveMapSettings.day.mapStyle.schema,
                                    costLimitBytes: 1 << 20,
                                    loadTile: { tile in tile.z == 14 ? .missing : .zoomMissing })
         store.eventSink = sink
@@ -149,7 +149,7 @@ final class ModelTileStoreTests: XCTestCase {
         let device = try makeDevice()
         let sink = CountingEventSink()
         let store = ModelTileStore(device: device,
-                                   schema: ImmersiveMapSettings.default.mapStyle.schema,
+                                   schema: ImmersiveMapSettings.day.mapStyle.schema,
                                    costLimitBytes: 1,
                                    loadTile: { tile in .tile(Self.tileData(tile), fileURL: nil) })
         store.eventSink = sink
@@ -175,7 +175,7 @@ final class ModelTileStoreTests: XCTestCase {
         let device = try makeDevice()
         let sink = CountingEventSink()
         let store = ModelTileStore(device: device,
-                                   schema: ImmersiveMapSettings.default.mapStyle.schema,
+                                   schema: ImmersiveMapSettings.day.mapStyle.schema,
                                    costLimitBytes: 1,
                                    loadTile: { tile in .tile(Self.tileData(tile), fileURL: nil) })
         store.eventSink = sink
@@ -195,7 +195,7 @@ final class ModelTileStoreTests: XCTestCase {
         let device = try makeDevice()
         let sink = CountingEventSink()
         let store = ModelTileStore(device: device,
-                                   schema: ImmersiveMapSettings.default.mapStyle.schema,
+                                   schema: ImmersiveMapSettings.day.mapStyle.schema,
                                    costLimitBytes: 1 << 30,
                                    loadTile: { tile in .tile(Self.tileData(tile), fileURL: nil) })
         store.eventSink = sink
@@ -219,7 +219,7 @@ final class ModelTileStoreTests: XCTestCase {
         let loads = Locked(0)
         let availability = NetworkAvailability(monitorsSystemPath: false)
         let store = ModelTileStore(device: device,
-                                   schema: ImmersiveMapSettings.default.mapStyle.schema,
+                                   schema: ImmersiveMapSettings.day.mapStyle.schema,
                                    costLimitBytes: 1 << 20,
                                    loadTile: { tile in
                                        let attempt = loads.withLock { count -> Int in
@@ -261,7 +261,7 @@ final class ModelTileStoreTests: XCTestCase {
         let loads = Locked(0)
         let clock = Locked<TimeInterval>(1_000)
         let store = ModelTileStore(device: device,
-                                   schema: ImmersiveMapSettings.default.mapStyle.schema,
+                                   schema: ImmersiveMapSettings.day.mapStyle.schema,
                                    costLimitBytes: 1 << 20,
                                    loadTile: { tile in
                                        let attempt = loads.withLock { count -> Int in
@@ -298,7 +298,7 @@ final class ModelTileStoreTests: XCTestCase {
         let loads = Locked(0)
         let discarded = Locked<[Tile]>([])
         let store = ModelTileStore(device: device,
-                                   schema: ImmersiveMapSettings.default.mapStyle.schema,
+                                   schema: ImmersiveMapSettings.day.mapStyle.schema,
                                    costLimitBytes: 1 << 20,
                                    loadTile: { _ in
                                        loads.withLock { $0 += 1 }
@@ -322,7 +322,7 @@ final class ModelTileStoreTests: XCTestCase {
         let device = try makeDevice()
         let sink = CountingEventSink()
         let store = ModelTileStore(device: device,
-                                   schema: ImmersiveMapSettings.default.mapStyle.schema,
+                                   schema: ImmersiveMapSettings.day.mapStyle.schema,
                                    costLimitBytes: 1 << 20,
                                    loadTile: { _ in .tile(Self.tileData(Self.tileB), fileURL: nil) })
         store.eventSink = sink
@@ -340,7 +340,7 @@ final class ModelTileStoreTests: XCTestCase {
         let started = Locked<[Tile]>([])
         let gateIsOpen = Locked(false)
         let store = ModelTileStore(device: device,
-                                   schema: ImmersiveMapSettings.default.mapStyle.schema,
+                                   schema: ImmersiveMapSettings.day.mapStyle.schema,
                                    costLimitBytes: 1 << 20,
                                    loadTile: { tile in
                                        started.withLock { $0.append(tile) }

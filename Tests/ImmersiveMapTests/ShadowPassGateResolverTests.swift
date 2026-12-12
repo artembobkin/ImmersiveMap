@@ -38,7 +38,7 @@ final class ShadowPassGateResolverTests: XCTestCase {
                                                        hasBuildingCasters: false,
                                                        hasModelCasters: false,
                                                        hasTerrainCasters: true))
-        XCTAssertTrue(ImmersiveMapSettings.TileSettings.GroundReliefSettings().castsShadows, "On by default")
+        XCTAssertTrue(ImmersiveMapSettings.day.tiles.groundRelief.castsShadows, "On by default")
     }
 
     /// The buildings cast only where they draw: a frame that draws none

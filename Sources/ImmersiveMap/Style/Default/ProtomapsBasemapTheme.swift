@@ -5,15 +5,17 @@ import simd
 
 /// The look of the built-in style (the Protomaps basemap) as plain values:
 /// the colour of every layer and road class, the building fill, the label
-/// appearances and which labels show, and the route signs. An app recolours the map by changing a field of the default
-/// and never touches the layer logic:
+/// appearances and which labels show, and the route signs. The values are
+/// a style file's (`mapStyle.theme`), the engine holds none of its own. An
+/// app recolours the map by changing a field of the file's theme and never
+/// touches the layer logic:
 ///
 /// ```swift
 /// ImmersiveMapView()
-///     .mapStyle(.default.apply { theme in
+///     .mapTheme { theme in
 ///         theme.layers.water = [0.2, 0.4, 0.8, 1]
 ///         theme.layers.roads.motorway = [0.95, 0.6, 0.2, 1]
-///     })
+///     }
 /// ```
 ///
 /// Colours are RGBA in 0...1. Every colour is the style's palette
@@ -59,11 +61,11 @@ public struct ProtomapsBasemapTheme: Equatable, Sendable {
                     haloEm: Float,
                     sizePoints: Float,
                     weight: LabelFontWeight,
-                    uppercased: Bool = false,
-                    emboldenPoints: Float = LabelTextStyle.defaultEmboldenPoints,
-                    letterSpacingEm: Float = 0,
-                    opacity: Float = 1,
-                    haloSoftness: Float = 0) {
+                    uppercased: Bool,
+                    emboldenPoints: Float,
+                    letterSpacingEm: Float,
+                    opacity: Float,
+                    haloSoftness: Float) {
             self.fillColor = fillColor
             self.strokeColor = strokeColor
             self.haloEm = haloEm
@@ -84,8 +86,8 @@ public struct ProtomapsBasemapTheme: Equatable, Sendable {
         /// quarters they make up, and the places smaller than a town (a
         /// village, a hamlet, a named square).
         public var district: LabelAppearance
-        /// A country's name: the name of a land, not of a point, so by
-        /// default it is set apart from the places in it, in spaced
+        /// A country's name: the name of a land, not of a point, so in
+        /// the engine's style files it is set apart from the places in it, in spaced
         /// capitals above every city's size.
         public var country: LabelAppearance
         /// A region's name (a state, a province, a land): under the
@@ -104,14 +106,14 @@ public struct ProtomapsBasemapTheme: Equatable, Sendable {
 
         public init(city: LabelAppearance,
                     town: LabelAppearance,
-                    district: LabelAppearance = LabelStyles.default.district,
+                    district: LabelAppearance,
                     country: LabelAppearance,
-                    region: LabelAppearance = LabelStyles.default.region,
+                    region: LabelAppearance,
                     poi: LabelAppearance,
                     water: LabelAppearance,
                     road: LabelAppearance,
-                    poiCategories: PoiCategoryColors = .default,
-                    addressFillColor: SIMD3<Float> = SIMD3<Float>(0.45, 0.45, 0.47)) {
+                    poiCategories: PoiCategoryColors,
+                    addressFillColor: SIMD3<Float>) {
             self.city = city
             self.town = town
             self.district = district
@@ -156,18 +158,18 @@ public struct ProtomapsBasemapTheme: Equatable, Sendable {
         /// Places of worship.
         public var worship: SIMD3<Float>
 
-        public init(food: SIMD3<Float> = SIMD3<Float>(0.85, 0.40, 0.12),
-                    coffee: SIMD3<Float> = SIMD3<Float>(0.58, 0.37, 0.18),
-                    bar: SIMD3<Float> = SIMD3<Float>(0.62, 0.16, 0.34),
-                    shop: SIMD3<Float> = SIMD3<Float>(0.16, 0.44, 0.78),
-                    hotel: SIMD3<Float> = SIMD3<Float>(0.66, 0.26, 0.60),
-                    health: SIMD3<Float> = SIMD3<Float>(0.82, 0.22, 0.26),
-                    education: SIMD3<Float> = SIMD3<Float>(0.22, 0.46, 0.52),
-                    culture: SIMD3<Float> = SIMD3<Float>(0.46, 0.30, 0.66),
-                    leisure: SIMD3<Float> = SIMD3<Float>(0.22, 0.54, 0.30),
-                    transport: SIMD3<Float> = SIMD3<Float>(0.32, 0.42, 0.55),
-                    civic: SIMD3<Float> = SIMD3<Float>(0.40, 0.44, 0.52),
-                    worship: SIMD3<Float> = SIMD3<Float>(0.55, 0.45, 0.22)) {
+        public init(food: SIMD3<Float>,
+                    coffee: SIMD3<Float>,
+                    bar: SIMD3<Float>,
+                    shop: SIMD3<Float>,
+                    hotel: SIMD3<Float>,
+                    health: SIMD3<Float>,
+                    education: SIMD3<Float>,
+                    culture: SIMD3<Float>,
+                    leisure: SIMD3<Float>,
+                    transport: SIMD3<Float>,
+                    civic: SIMD3<Float>,
+                    worship: SIMD3<Float>) {
             self.food = food
             self.coffee = coffee
             self.bar = bar
@@ -181,9 +183,6 @@ public struct ProtomapsBasemapTheme: Equatable, Sendable {
             self.civic = civic
             self.worship = worship
         }
-
-        /// The day's plates above.
-        public static let `default` = PoiCategoryColors()
 
         /// Every plate, in the order declared.
         public var colors: [SIMD3<Float>] {
@@ -203,7 +202,7 @@ public struct ProtomapsBasemapTheme: Equatable, Sendable {
     /// Zoom thresholds that decide whether a label class is drawn at all (as
     /// opposed to `LabelStyles`, which only decides how a drawn label looks).
     ///
-    /// The default is a density curve, not a filter: a city centre reads at
+    /// The engine's style files have a density curve, not a filter: a city centre reads at
     /// every zoom instead of drowning in names. A POI shows from the zoom the
     /// basemap ranks it at (its `min_zoom`), so the landmarks, the parks and
     /// the metro lead at z13 and z14, and the restaurants, cafés and shops
@@ -232,10 +231,10 @@ public struct ProtomapsBasemapTheme: Equatable, Sendable {
             /// follow the basemap.
             public var transitDetail: Int
 
-            public init(campus: Int = 14,
-                        shop: Int = 16,
-                        service: Int = 17,
-                        transitDetail: Int = 17) {
+            public init(campus: Int,
+                        shop: Int,
+                        service: Int,
+                        transitDetail: Int) {
                 self.campus = campus
                 self.shop = shop
                 self.service = service
@@ -249,7 +248,7 @@ public struct ProtomapsBasemapTheme: Equatable, Sendable {
         /// monument, a named building) has nothing to draw but its name, and
         /// those names are the bulk of a city centre's POIs: bare text over the
         /// buildings, in the type size of a landmark, saying nothing about what
-        /// the place is. The default draws their names alone, without an
+        /// the place is. The engine's style files draw their names alone, without an
         /// icon, from `poiIconlessMinimumZoom` on. Set to `true` to leave them
         /// out altogether.
         public var poiRequiresIcon: Bool
@@ -263,7 +262,7 @@ public struct ProtomapsBasemapTheme: Equatable, Sendable {
         public var poiIconlessMinimumZoom: Int
 
         /// Minimum camera zoom from which any POI label (icon or icon-less) is
-        /// drawn, applied on top of the rank-derived thresholds. The default 0
+        /// drawn, applied on top of the rank-derived thresholds. The 0 of the engine's style files
         /// keeps the rank behavior; a value above the camera's maximum zoom
         /// hides POIs entirely (useful for clean cinematic footage).
         public var poiMinimumZoom: Int
@@ -288,7 +287,7 @@ public struct ProtomapsBasemapTheme: Equatable, Sendable {
         /// The camera zoom a country's name goes away at: shown below it,
         /// hidden from it on. The basemap ships the names of the countries
         /// into the street zooms, where a name that stands for the whole
-        /// land reads as one more town among the towns. The default keeps
+        /// land reads as one more town among the towns. The engine's style files keep
         /// it to the views that hold a country, up to zoom 7.
         public var countryMaximumZoom: Int
         /// The camera zoom a region's name goes away at, as
@@ -308,17 +307,17 @@ public struct ProtomapsBasemapTheme: Equatable, Sendable {
         /// prepared tiles, so a change re-parses them.
         public var localDetailInLookAtTileOnly: Bool
 
-        public init(poiIconlessMinimumZoom: Int = 17,
-                    poiMinimumZoom: Int = 0,
-                    poiRequiresIcon: Bool = false,
-                    poiFollowsSourceMinimumZoom: Bool = true,
-                    poiCategoryMinimumZoom: PoiCategoryZooms = PoiCategoryZooms(),
-                    poiLongNameMinimumZoom: Int = 17,
-                    poiLongNameCharacterCount: Int = 32,
-                    addressMinimumZoom: Int = 17,
-                    countryMaximumZoom: Int = 8,
-                    regionMaximumZoom: Int = 10,
-                    localDetailInLookAtTileOnly: Bool = true) {
+        public init(poiIconlessMinimumZoom: Int,
+                    poiMinimumZoom: Int,
+                    poiRequiresIcon: Bool,
+                    poiFollowsSourceMinimumZoom: Bool,
+                    poiCategoryMinimumZoom: PoiCategoryZooms,
+                    poiLongNameMinimumZoom: Int,
+                    poiLongNameCharacterCount: Int,
+                    addressMinimumZoom: Int,
+                    countryMaximumZoom: Int,
+                    regionMaximumZoom: Int,
+                    localDetailInLookAtTileOnly: Bool) {
             self.poiIconlessMinimumZoom = poiIconlessMinimumZoom
             self.poiMinimumZoom = poiMinimumZoom
             self.poiRequiresIcon = poiRequiresIcon
@@ -377,7 +376,7 @@ public struct ProtomapsBasemapTheme: Equatable, Sendable {
                     service: SIMD4<Float>,
                     path: SIMD4<Float>,
                     rail: SIMD4<Float>,
-                    marking: SIMD4<Float> = RoadLayerStyles.defaultMarking) {
+                    marking: SIMD4<Float>) {
             self.motorway = motorway
             self.trunk = trunk
             self.primary = primary
@@ -389,9 +388,6 @@ public struct ProtomapsBasemapTheme: Equatable, Sendable {
             self.rail = rail
             self.marking = marking
         }
-
-        /// An off-white that reads on the asphalt grey without glaring.
-        public static let defaultMarking = SIMD4<Float>(0.97, 0.97, 0.96, 1.0)
     }
 
     /// One value per road class (`RoadClass`), `other` standing for every
@@ -469,7 +465,7 @@ public struct ProtomapsBasemapTheme: Equatable, Sendable {
         public var symbolZoom: Float
 
         /// The opacity of the overview stroke. It grows to one along with
-        /// the width, by `symbolZoom`. One by default: a road is opaque at
+        /// the width, by `symbolZoom`. One in the engine's style files: a road is opaque at
         /// every zoom, which is what lets the engine shade each of its
         /// pixels once, with no blending. Below one the stroke is a veil
         /// that lets the ground colours stay the picture over a country
@@ -479,7 +475,7 @@ public struct ProtomapsBasemapTheme: Equatable, Sendable {
         /// The opacity of the overview stroke on the globe, `0...1`: a veil
         /// the globe's view lays over the roads, so the painted ground
         /// stays the picture of a continent and the roads a net over it.
-        /// 0.6 by default. One is the same stroke as on the plane. It holds
+        /// 0.6 in the engine's style files. One is the same stroke as on the plane. It holds
         /// through the globe's view and its unroll into the plane, is handed
         /// over with the globe's air at the end of the unroll
         /// (`PresentationSettings.airHandoverStart` to `airHandoverEnd`),
@@ -499,28 +495,28 @@ public struct ProtomapsBasemapTheme: Equatable, Sendable {
 
         /// Whether the automobile roads wear a casing: an outline a point
         /// wide on each side of a road's symbol that eases in at street
-        /// zoom, and the kerb of a measured junction surface. Off by
-        /// default: the roads read as one sheet of asphalt against the
+        /// zoom, and the kerb of a measured junction surface. Off in
+        /// the engine's style files: the roads read as one sheet of asphalt against the
         /// ground, and an outline around every street turns the sheet back
         /// into separate ribbons.
         public var drawsCasing: Bool
 
         /// The tile zoom a class first draws at. The style draws what the
-        /// tiles carry from this zoom on. The default is 0 for every class,
+        /// tiles carry from this zoom on. The engine's style files have 0 for every class,
         /// so a road shows from the first tile the Protomaps basemap ships it
         /// in (motorways from z4, trunks from z6, primaries from z7,
         /// secondaries from z10, the minor network from z12).
         public var minimumTileZoom: RoadClassValues<Int>
 
-        public init(symbolWidthPoints: RoadClassValues<Float> = RoadMetrics.defaultSymbolWidthPoints,
-                    overviewWidthPoints: RoadClassValues<Float> = RoadMetrics.defaultOverviewWidthPoints,
-                    overviewZoom: Float = 6,
-                    symbolZoom: Float = 14,
-                    overviewOpacity: Float = 1,
-                    globeOpacity: Float = 0.6,
-                    worldLockZoom: Float = 15,
-                    drawsCasing: Bool = false,
-                    minimumTileZoom: RoadClassValues<Int> = RoadMetrics.defaultMinimumTileZoom) {
+        public init(symbolWidthPoints: RoadClassValues<Float>,
+                    overviewWidthPoints: RoadClassValues<Float>,
+                    overviewZoom: Float,
+                    symbolZoom: Float,
+                    overviewOpacity: Float,
+                    globeOpacity: Float,
+                    worldLockZoom: Float,
+                    drawsCasing: Bool,
+                    minimumTileZoom: RoadClassValues<Int>) {
             self.symbolWidthPoints = symbolWidthPoints
             self.overviewWidthPoints = overviewWidthPoints
             self.overviewZoom = overviewZoom
@@ -531,48 +527,6 @@ public struct ProtomapsBasemapTheme: Equatable, Sendable {
             self.drawsCasing = drawsCasing
             self.minimumTileZoom = minimumTileZoom
         }
-
-        /// With every drive tier sharing one asphalt grey, width is the
-        /// whole hierarchy, so the ramp is spread wide.
-        public static let defaultSymbolWidthPoints = RoadClassValues<Float>(
-            motorway: 13.65,
-            trunk: 12.7,
-            primary: 11.7,
-            secondary: 5.0,
-            tertiary: 4.5,
-            minor: 4.0,
-            service: 2.5,
-            path: 2.0,
-            other: 2.0
-        )
-
-        /// The country view's ladder: hairlines whose rank still reads as
-        /// width alone.
-        public static let defaultOverviewWidthPoints = RoadClassValues<Float>(
-            motorway: 1.3,
-            trunk: 1.1,
-            primary: 0.9,
-            secondary: 0.8,
-            tertiary: 0.7,
-            minor: 0.6,
-            service: 0.5,
-            path: 0.4,
-            other: 0.4
-        )
-
-        /// No class is held back: the basemap's own tile levels decide where
-        /// each road first appears.
-        public static let defaultMinimumTileZoom = RoadClassValues<Int>(
-            motorway: 0,
-            trunk: 0,
-            primary: 0,
-            secondary: 0,
-            tertiary: 0,
-            minor: 0,
-            service: 0,
-            path: 0,
-            other: 0
-        )
     }
 
     /// The biomes of the globe's overview (`OverviewTileSource`): the
@@ -632,7 +586,7 @@ public struct ProtomapsBasemapTheme: Equatable, Sendable {
         /// The bare ground (the basemap's `barren`, the sand and the rock
         /// of the land use) drawn over the biomes: the sand.
         public var barrenCover: SIMD4<Float>
-        /// The deepest tile zoom the biomes draw at, 7 by default, the last
+        /// The deepest tile zoom the biomes draw at, 7 in the engine's style files, the last
         /// zoom the basemap ships its land cover for. Through it the biomes
         /// paint the land in place of the tiles' own land cover and land
         /// use, which draw over them from `coverMinimumTileZoom`, and the
@@ -644,14 +598,14 @@ public struct ProtomapsBasemapTheme: Equatable, Sendable {
         public var maximumTileZoom: Int
         /// The tile zoom from which the tiles' own forests, fields, bare
         /// ground, wetlands and ice draw over the biomes, in the cover tones
-        /// above, 2 by default. Under it the globe is the biomes alone, with
+        /// above, 2 in the engine's style files. Under it the globe is the biomes alone, with
         /// the ice and the cities: a region of one climate in one tone. From
         /// it the cover gives the ground its structure, the fields against
         /// the woods, and the holes between the land cover's raster-derived
         /// blobs show the biome instead of bare land.
         public var coverMinimumTileZoom: Int
         /// How many camera zooms the cover takes to come in over the
-        /// biomes from `coverMinimumTileZoom`, 1 by default: the forests,
+        /// biomes from `coverMinimumTileZoom`, 1 in the engine's style files: the forests,
         /// the fields and the bare ground of the first cover tiles fade in
         /// with the camera over that span rather than appearing whole at
         /// the zoom, a fixed fade by the camera's zoom, not an animation.
@@ -660,26 +614,26 @@ public struct ProtomapsBasemapTheme: Equatable, Sendable {
         /// within it.
         public var coverFadeInZooms: Float
 
-        public init(tropicalMoistForest: SIMD4<Float> = SIMD4<Float>(0.624, 0.812, 0.541, 1.0),
-                    tropicalDryForest: SIMD4<Float> = SIMD4<Float>(0.706, 0.847, 0.580, 1.0),
-                    tropicalConiferForest: SIMD4<Float> = SIMD4<Float>(0.651, 0.820, 0.561, 1.0),
-                    temperateBroadleafForest: SIMD4<Float> = SIMD4<Float>(0.667, 0.835, 0.576, 1.0),
-                    temperateConiferForest: SIMD4<Float> = SIMD4<Float>(0.639, 0.812, 0.576, 1.0),
-                    borealForest: SIMD4<Float> = SIMD4<Float>(0.686, 0.827, 0.643, 1.0),
-                    tropicalGrassland: SIMD4<Float> = SIMD4<Float>(0.812, 0.886, 0.643, 1.0),
-                    temperateGrassland: SIMD4<Float> = SIMD4<Float>(0.788, 0.865, 0.654, 1.0),
-                    floodedGrassland: SIMD4<Float> = SIMD4<Float>(0.741, 0.855, 0.698, 1.0),
-                    montaneGrassland: SIMD4<Float> = SIMD4<Float>(0.804, 0.863, 0.690, 1.0),
-                    tundra: SIMD4<Float> = SIMD4<Float>(0.867, 0.894, 0.839, 1.0),
-                    mediterraneanScrub: SIMD4<Float> = SIMD4<Float>(0.788, 0.851, 0.604, 1.0),
-                    desert: SIMD4<Float> = SIMD4<Float>(0.949, 0.922, 0.808, 1.0),
-                    mangrove: SIMD4<Float> = SIMD4<Float>(0.741, 0.855, 0.698, 1.0),
-                    forestCover: SIMD4<Float> = SIMD4<Float>(0.580, 0.770, 0.490, 1.0),
-                    farmlandCover: SIMD4<Float> = SIMD4<Float>(0.728, 0.865, 0.654, 1.0),
-                    barrenCover: SIMD4<Float> = SIMD4<Float>(0.950, 0.910, 0.780, 1.0),
-                    maximumTileZoom: Int = 7,
-                    coverMinimumTileZoom: Int = 2,
-                    coverFadeInZooms: Float = 1) {
+        public init(tropicalMoistForest: SIMD4<Float>,
+                    tropicalDryForest: SIMD4<Float>,
+                    tropicalConiferForest: SIMD4<Float>,
+                    temperateBroadleafForest: SIMD4<Float>,
+                    temperateConiferForest: SIMD4<Float>,
+                    borealForest: SIMD4<Float>,
+                    tropicalGrassland: SIMD4<Float>,
+                    temperateGrassland: SIMD4<Float>,
+                    floodedGrassland: SIMD4<Float>,
+                    montaneGrassland: SIMD4<Float>,
+                    tundra: SIMD4<Float>,
+                    mediterraneanScrub: SIMD4<Float>,
+                    desert: SIMD4<Float>,
+                    mangrove: SIMD4<Float>,
+                    forestCover: SIMD4<Float>,
+                    farmlandCover: SIMD4<Float>,
+                    barrenCover: SIMD4<Float>,
+                    maximumTileZoom: Int,
+                    coverMinimumTileZoom: Int,
+                    coverFadeInZooms: Float) {
             self.tropicalMoistForest = tropicalMoistForest
             self.tropicalDryForest = tropicalDryForest
             self.tropicalConiferForest = tropicalConiferForest
@@ -701,9 +655,6 @@ public struct ProtomapsBasemapTheme: Equatable, Sendable {
             self.coverMinimumTileZoom = coverMinimumTileZoom
             self.coverFadeInZooms = coverFadeInZooms
         }
-
-        /// The atlas palette above.
-        public static let `default` = BiomeStyles()
 
         /// The colours in a fixed order, for the fingerprint.
         var colors: [SIMD4<Float>] {
@@ -736,20 +687,20 @@ public struct ProtomapsBasemapTheme: Equatable, Sendable {
         public var minor: SIMD4<Float>
         public var majorWidthPoints: Float
         public var minorWidthPoints: Float
-        /// The last rank that draws as a main road, 4 by default: the
+        /// The last rank that draws as a main road, 4 in the engine's style files: the
         /// continental routes and the first regional ones.
         public var majorMaximumRank: Int
-        /// The last tile zoom the network draws at, 5 by default, the zoom
+        /// The last tile zoom the network draws at, 5 in the engine's style files, the zoom
         /// before the basemap ships its trunks. The archive carries the
         /// roads through tile zoom 5, so a higher value shows nothing more.
         public var maximumTileZoom: Int
 
-        public init(major: SIMD4<Float> = SIMD4<Float>(0.961, 0.780, 0.302, 1.0),
-                    minor: SIMD4<Float> = SIMD4<Float>(0.945, 0.863, 0.600, 1.0),
-                    majorWidthPoints: Float = 1.6,
-                    minorWidthPoints: Float = 1.0,
-                    majorMaximumRank: Int = 4,
-                    maximumTileZoom: Int = 5) {
+        public init(major: SIMD4<Float>,
+                    minor: SIMD4<Float>,
+                    majorWidthPoints: Float,
+                    minorWidthPoints: Float,
+                    majorMaximumRank: Int,
+                    maximumTileZoom: Int) {
             self.major = major
             self.minor = minor
             self.majorWidthPoints = majorWidthPoints
@@ -757,8 +708,6 @@ public struct ProtomapsBasemapTheme: Equatable, Sendable {
             self.majorMaximumRank = majorMaximumRank
             self.maximumTileZoom = maximumTileZoom
         }
-
-        public static let `default` = OverviewRoadStyles()
     }
 
     /// The trees the street zooms' greenery grows (`TreeFillStyle`): the
@@ -781,17 +730,15 @@ public struct ProtomapsBasemapTheme: Equatable, Sendable {
         /// frame time: a change needs no re-parse.
         public var palette: ImmersiveMapTreePalette
 
-        public init(wood: TreeFillStyle? = TreeFillStyle(spacingMetres: 9, heightMetres: 7 ... 11),
-                    park: TreeFillStyle? = TreeFillStyle(spacingMetres: 22, heightMetres: 6 ... 10),
-                    mapped: TreePointStyle? = TreePointStyle(heightMetres: 7 ... 12, crownClearanceMetres: 4),
-                    palette: ImmersiveMapTreePalette = .default) {
+        public init(wood: TreeFillStyle?,
+                    park: TreeFillStyle?,
+                    mapped: TreePointStyle?,
+                    palette: ImmersiveMapTreePalette) {
             self.wood = wood
             self.park = park
             self.mapped = mapped
             self.palette = palette
         }
-
-        public static let `default` = TreeStyles()
 
         /// Every baked value in a fixed order, for the fingerprint: a
         /// kind that grows none contributes zeros. The palette is not
@@ -842,9 +789,9 @@ public struct ProtomapsBasemapTheme: Equatable, Sendable {
                     boundary: SIMD4<Float>,
                     aeroway: SIMD4<Float>,
                     roads: RoadLayerStyles,
-                    biomes: BiomeStyles = .default,
-                    overviewRoads: OverviewRoadStyles = .default,
-                    trees: TreeStyles = .default) {
+                    biomes: BiomeStyles,
+                    overviewRoads: OverviewRoadStyles,
+                    trees: TreeStyles) {
             self.land = land
             self.water = water
             self.wood = wood
@@ -889,9 +836,9 @@ public struct ProtomapsBasemapTheme: Equatable, Sendable {
         public var buildingEdgeRadius: Float
 
         public init(buildingFillColor: SIMD4<Float>,
-                    buildingExtrusion: Bool = true,
-                    labelsStandOnRoofs: Bool = true,
-                    buildingEdgeRadius: Float = 1.5) {
+                    buildingExtrusion: Bool,
+                    labelsStandOnRoofs: Bool,
+                    buildingEdgeRadius: Float) {
             self.buildingFillColor = buildingFillColor
             self.buildingExtrusion = buildingExtrusion
             self.labelsStandOnRoofs = labelsStandOnRoofs
@@ -939,17 +886,17 @@ public struct ProtomapsBasemapTheme: Equatable, Sendable {
         layers.trees.palette
     }
 
-    public init(labels: LabelStyles = .default,
-                globeLabels: LabelStyles? = nil,
-                labelVisibility: LabelVisibility = LabelVisibility(),
-                layers: LayerStyles = .default,
-                globeLayers: LayerStyles? = nil,
-                features: FeatureStyles = .default,
-                roadMetrics: RoadMetrics = RoadMetrics(),
-                routeShields: RouteShields = RouteShields(),
-                hillshade: ImmersiveMapHillshade = ImmersiveMapHillshade(),
-                terrainOcclusion: ImmersiveMapTerrainOcclusion = ImmersiveMapTerrainOcclusion(),
-                labelOpacity: ImmersiveMapLabelOpacity = ImmersiveMapLabelOpacity()) {
+    public init(labels: LabelStyles,
+                globeLabels: LabelStyles?,
+                labelVisibility: LabelVisibility,
+                layers: LayerStyles,
+                globeLayers: LayerStyles?,
+                features: FeatureStyles,
+                roadMetrics: RoadMetrics,
+                routeShields: RouteShields,
+                hillshade: ImmersiveMapHillshade,
+                terrainOcclusion: ImmersiveMapTerrainOcclusion,
+                labelOpacity: ImmersiveMapLabelOpacity) {
         self.labels = labels
         self.globeLabels = globeLabels
         self.labelVisibility = labelVisibility
@@ -963,8 +910,6 @@ public struct ProtomapsBasemapTheme: Equatable, Sendable {
         self.labelOpacity = labelOpacity
     }
 
-    public static let `default` = ProtomapsBasemapTheme()
-
     /// What no tile paints, from the same palette: the land where no tile
     /// has arrived, the water past the northern rim, the ice past the
     /// southern one. The caps are the globe's, so they wear the globe's
@@ -975,7 +920,7 @@ public struct ProtomapsBasemapTheme: Equatable, Sendable {
     }
 
     /// A copy with the changes the closure makes: the way to state a theme
-    /// as the default plus a few differences.
+    /// as the one of a style file plus a few differences.
     public func apply(_ change: (inout ProtomapsBasemapTheme) -> Void) -> ProtomapsBasemapTheme {
         var copy = self
         change(&copy)
@@ -1112,144 +1057,4 @@ public struct ProtomapsBasemapTheme: Equatable, Sendable {
         out.append(contentsOf: routeShields.fingerprintComponents)
         return out
     }
-}
-
-public extension ProtomapsBasemapTheme.LayerStyles {
-    /// A light, warm, low-contrast palette in the manner of the system maps
-    /// people already know: a warm off-white ground, soft pastel greens, a
-    /// clear light blue for water, and asphalt-grey streets whose majors run
-    /// wider, not darker. Contrast is spent on what carries meaning
-    /// (water, parks, the road hierarchy) and taken out of everything that
-    /// used to compete with the labels and the buildings for attention.
-    static let `default` = ProtomapsBasemapTheme.LayerStyles(
-        land: SIMD4<Float>(0.973, 0.965, 0.941, 1.0),
-        water: SIMD4<Float>(0.647, 0.812, 0.945, 1.0),
-        // Landcover greens are opaque: they cover whole tiles (a tile can be entirely
-        // forest/grass), and a translucent green over the near-white `land` base reads
-        // as a washed, pale fill - and does so per-whole-tile, so adjacent tiles jump
-        // in tone. Opaque keeps the green saturated and consistent.
-        wood: SIMD4<Float>(0.667, 0.835, 0.576, 1.0),
-        grass: SIMD4<Float>(0.757, 0.886, 0.643, 1.0),
-        // Farmland is a pale wheat, not a green: cultivated land covers most of
-        // a continental plain (65% of a Central-Russia overview tile), and as a
-        // green it merged with woods and grass into one camouflage field. As a
-        // near-ground cream it recedes, and forests read as green shapes on a
-        // light land the way region maps draw them.
-        farmland: SIMD4<Float>(0.914, 0.922, 0.792, 1.0),
-        ice: SIMD4<Float>(0.937, 0.957, 0.973, 1.0),
-        sand: SIMD4<Float>(0.949, 0.922, 0.808, 1.0),
-        // Wetland/bog covers huge areas in Russia's lowlands; a near-grey tint made
-        // whole regions read as desaturated. A muted green reads as the vegetation it is.
-        wetland: SIMD4<Float>(0.741, 0.855, 0.698, 1.0),
-        // The built-up tints sit a hair under the ground: enough that a city
-        // reads as a city over a region view, not enough to grey the streets.
-        residential: SIMD4<Float>(0.961, 0.945, 0.914, 1.0),
-        industrial: SIMD4<Float>(0.949, 0.941, 0.925, 1.0),
-        boundary: SIMD4<Float>(0.52, 0.15, 0.72, 0.9),
-        aeroway: SIMD4<Float>(0.886, 0.882, 0.902, 1.0),
-        roads: .default
-    )
-}
-
-public extension ProtomapsBasemapTheme.RoadLayerStyles {
-    /// Asphalt streets in the driving-map manner: every drive tier is the
-    /// same cool neutral grey, one road surface across the network, and
-    /// importance reads as width alone, motorways widest down to narrow
-    /// service alleys. Paths keep their warm gravel tone (they are not
-    /// asphalt) and the casing the style derives from these fills is a
-    /// uniformly darker grey, so every road sits in a slightly deeper edge.
-    static let `default` = ProtomapsBasemapTheme.RoadLayerStyles(
-        motorway: SIMD4<Float>(0.757, 0.769, 0.784, 1.0),
-        trunk: SIMD4<Float>(0.757, 0.769, 0.784, 1.0),
-        primary: SIMD4<Float>(0.757, 0.769, 0.784, 1.0),
-        secondary: SIMD4<Float>(0.757, 0.769, 0.784, 1.0),
-        tertiary: SIMD4<Float>(0.757, 0.769, 0.784, 1.0),
-        minor: SIMD4<Float>(0.757, 0.769, 0.784, 1.0),
-        service: SIMD4<Float>(0.757, 0.769, 0.784, 1.0),
-        // A pedestrian path is a warm sand tone a clear step under the
-        // ground, the way Apple draws park walks: visible against the beige
-        // land AND against park green, yet quiet enough that the footway
-        // network stays a texture rather than a second road system. It used
-        // to be the exact ground off-white, which made every path invisible
-        // until it crossed a park.
-        path: SIMD4<Float>(0.898, 0.871, 0.812, 1.0),
-        rail: SIMD4<Float>(0.741, 0.741, 0.765, 1.0)
-    )
-}
-
-public extension ProtomapsBasemapTheme.FeatureStyles {
-    /// A warm light grey a step under the ground: the roof of a building
-    /// separates from the street around it, and its walls, which the renderer
-    /// shades down from this, separate from the roof.
-    static let `default` = ProtomapsBasemapTheme.FeatureStyles(
-        buildingFillColor: SIMD4<Float>(0.906, 0.890, 0.863, 1.0)
-    )
-}
-
-public extension ProtomapsBasemapTheme.LabelStyles {
-    /// Sizes are layout points: the pixel size this style used before labels
-    /// carried a unit, divided by the 2x reference scale the palette was
-    /// authored against.
-    ///
-    /// The curve below is the design, not the final size. Sizes are raised to
-    /// `LabelTypeScale.minimumSizePoints` where they fall under the floor for
-    /// readable type, and that happens once, where a style is resolved, so that
-    /// a class derived from another (an ocean label is the water appearance a
-    /// few points larger) is measured against the floor after its own
-    /// adjustment rather than on top of a base that was already lifted.
-    ///
-    /// Every name is laid over the map a little transparent (0.8, the
-    /// countries and the regions lighter still), and every halo fades out
-    /// over the outer half of its width, so a name reads without standing
-    /// out of the map as a sticker would.
-    static let `default` = ProtomapsBasemapTheme.LabelStyles(
-        city: ProtomapsBasemapTheme.LabelAppearance(
-            fillColor: SIMD3<Float>(0.20, 0.20, 0.22), strokeColor: SIMD3<Float>(1, 1, 1),
-            haloEm: 0.153, sizePoints: 15, weight: .bold, opacity: 0.8, haloSoftness: 0.5),
-        town: ProtomapsBasemapTheme.LabelAppearance(
-            fillColor: SIMD3<Float>(0.30, 0.30, 0.32), strokeColor: SIMD3<Float>(1, 1, 1),
-            haloEm: 0.173, sizePoints: 11, weight: .thin, opacity: 0.8, haloSoftness: 0.5),
-        // The districts are lettered like the streets, the deep black
-        // being the cities' alone: light grey capitals in the thin face
-        // with a little added weight and a narrow halo, so a district
-        // names the stretch of the city it lies over without standing out
-        // of it.
-        district: ProtomapsBasemapTheme.LabelAppearance(
-            fillColor: SIMD3<Float>(0.45, 0.45, 0.46), strokeColor: SIMD3<Float>(1, 1, 1),
-            haloEm: 0.1, sizePoints: 10, weight: .thin, uppercased: true, emboldenPoints: 0.2,
-            opacity: 0.8, haloSoftness: 0.5),
-        // A country's name is the name of a land: spaced capitals in the
-        // thin face with a little added weight, a shade above a capital's
-        // size (16.5), in a lighter grey of its own with a narrow halo, so
-        // it reads as lettering over the country and not as one more
-        // town, and a globe full of them stays quiet. Both are lettering
-        // laid over the land, so they let the map show through them. A
-        // region's name is the same manner, a city's size and lighter
-        // still.
-        country: ProtomapsBasemapTheme.LabelAppearance(
-            fillColor: SIMD3<Float>(0.38, 0.37, 0.44), strokeColor: SIMD3<Float>(1, 1, 1),
-            haloEm: 0.1, sizePoints: 17, weight: .thin, uppercased: true, emboldenPoints: 0.3,
-            letterSpacingEm: 0.12, opacity: 0.65, haloSoftness: 0.5),
-        region: ProtomapsBasemapTheme.LabelAppearance(
-            fillColor: SIMD3<Float>(0.46, 0.45, 0.51), strokeColor: SIMD3<Float>(1, 1, 1),
-            haloEm: 0.1, sizePoints: 15, weight: .thin, uppercased: true, emboldenPoints: 0.3,
-            letterSpacingEm: 0.1, opacity: 0.7, haloSoftness: 0.5),
-        poi: ProtomapsBasemapTheme.LabelAppearance(
-            fillColor: SIMD3<Float>(0.40, 0.42, 0.40), strokeColor: SIMD3<Float>(1, 1, 1),
-            haloEm: 0.225, sizePoints: 8, weight: .thin, opacity: 0.8, haloSoftness: 0.5),
-        // The water names lie on the water: a deeper blue of its own hue
-        // and no halo, so they read as part of the surface.
-        water: ProtomapsBasemapTheme.LabelAppearance(
-            fillColor: SIMD3<Float>(0.29, 0.49, 0.71), strokeColor: SIMD3<Float>(1, 1, 1),
-            haloEm: 0, sizePoints: 9.5, weight: .thin, opacity: 0.8),
-        // The street names stay under the places and the landmarks: small
-        // light grey capitals in the thin face with a little added weight
-        // and a narrow halo, the way a commercial map letters its streets,
-        // so a street reads as a street and never outweighs the city it
-        // runs through.
-        road: ProtomapsBasemapTheme.LabelAppearance(
-            fillColor: SIMD3<Float>(0.45, 0.45, 0.46), strokeColor: SIMD3<Float>(1, 1, 1),
-            haloEm: 0.1, sizePoints: 11, weight: .thin, uppercased: true, emboldenPoints: 0.2,
-            opacity: 0.8, haloSoftness: 0.5)
-    )
 }

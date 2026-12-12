@@ -8,7 +8,7 @@ import XCTest
 /// street-zoom tile alone.
 final class TileMvtParserSphereSubdivisionTests: XCTestCase {
     private func makeParser() -> TileMvtParser {
-        let config = ImmersiveMapSettings.defaultWithoutRelief
+        let config = ImmersiveMapSettings.dayWithoutRelief
         return TileMvtParser.forTests(settings: config)
     }
 

@@ -15,7 +15,7 @@ final class CameraPlanningZoomTests: XCTestCase {
     private let centre = SIMD2<Double>(0.3, 0.4)
 
     private func makeController(zoom: Double = 12, maximumZoom: Double = 22) -> CameraStateController {
-        var settings = ImmersiveMapSettings.default.camera
+        var settings = ImmersiveMapSettings.day.camera
         settings.maximumZoom = maximumZoom
         let controller = CameraStateController(settings: settings)
         controller.setCameraState(ImmersiveMapCameraState(centerWorldMercator: centre, zoom: zoom, bearing: 0, pitch: 0.6))
@@ -28,7 +28,7 @@ final class CameraPlanningZoomTests: XCTestCase {
         let origin = centre
         return CameraTerrainFollow(terrainMetres: { point in Float(max(0, (point.y - origin.y) * -4_000_000)) },
                                    clearanceMetres: 0,
-                                   globeRadiusScale: ImmersiveMapSettings.default.presentation.globeRadiusScale)
+                                   globeRadiusScale: ImmersiveMapSettings.day.presentation.globeRadiusScale)
     }
 
     func testAZoomSetOutrightSetsBothZooms() {
@@ -71,7 +71,7 @@ final class CameraPlanningZoomTests: XCTestCase {
     }
 
     func testTheFrameCarriesThePlanningZoom() {
-        let resolver = FrameCameraStateResolver(settings: .default)
+        let resolver = FrameCameraStateResolver(settings: .day)
         resolver.setCameraPosition(ImmersiveMapCameraPosition(latitudeDegrees: 46, longitudeDegrees: 7, zoom: 11, bearing: 0, pitch: 0))
         XCTAssertEqual(resolver.planningZoom, 11)
         let state = resolver.makeFrameState(drawSize: CGSize(width: 400, height: 300), diagnostics: FrameDiagnostics(frameIndex: 1, frameDeltaTime: 1 / 60))

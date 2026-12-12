@@ -28,14 +28,14 @@ final class AttributionBadgeView: UIView {
 
     private let label = UILabel()
     private var attribution = ImmersiveMapAttribution.none
-    private var settings = ImmersiveMapSettings.AttributionSettings()
+    private var settings: ImmersiveMapSettings.AttributionSettings
     private var zoom: Double?
     /// The credits on the line, to tell a camera move that changes the
     /// line from the many that do not.
     private var shownCredits: [ImmersiveMapAttribution.Credit] = []
     private var linkURL: URL?
-    private var metrics = AttributionBadgeLayoutMath.metrics(for: .regular)
-    private var position = ImmersiveMapSettings.AttributionSettings.Position.bottomTrailing
+    private var metrics: AttributionBadgeLayoutMath.Metrics
+    private var position: ImmersiveMapSettings.AttributionSettings.Position
     private var margin: CGFloat = 0
     /// The last layout the runtime asked for, so a zoom that changes the
     /// line can lay the badge out again without waiting for the next pass.
@@ -52,14 +52,12 @@ final class AttributionBadgeView: UIView {
         settings.scrollsWhenOverflowing && settings.scrollSpeed > 0 && UIAccessibility.isReduceMotionEnabled == false
     }
 
-    convenience init(attribution: ImmersiveMapAttribution,
-                     settings: ImmersiveMapSettings.AttributionSettings) {
-        self.init(frame: .zero)
-        apply(attribution, settings: settings)
-    }
-
-    override init(frame: CGRect) {
-        super.init(frame: frame)
+    init(attribution: ImmersiveMapAttribution,
+         settings: ImmersiveMapSettings.AttributionSettings) {
+        self.settings = settings
+        metrics = AttributionBadgeLayoutMath.metrics(for: settings.size)
+        position = settings.position
+        super.init(frame: .zero)
         isUserInteractionEnabled = false
         isOpaque = false
         backgroundColor = .clear
@@ -82,6 +80,8 @@ final class AttributionBadgeView: UIView {
                                                selector: #selector(scrollConditionsChanged),
                                                name: UIApplication.willEnterForegroundNotification,
                                                object: nil)
+
+        apply(attribution, settings: settings)
     }
 
     @objc private func scrollConditionsChanged() {

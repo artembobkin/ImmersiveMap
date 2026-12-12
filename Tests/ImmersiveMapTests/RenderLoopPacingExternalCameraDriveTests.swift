@@ -13,7 +13,7 @@ final class RenderLoopPacingExternalCameraDriveTests: XCTestCase {
     private let grace = RenderLoopPacing.externalCameraDriveGraceSeconds
 
     func testJumpKeepsTheLoopAwakeAtTheInteractionRate() {
-        let configuration = ImmersiveMapSettings.default.renderLoop
+        let configuration = ImmersiveMapSettings.day.renderLoop
         let pacing = RenderLoopPacing(configuration: configuration)
         XCTAssertTrue(pacing.shouldPauseDisplayLink)
 
@@ -26,7 +26,7 @@ final class RenderLoopPacingExternalCameraDriveTests: XCTestCase {
     }
 
     func testTheDriveExpiresOnceItsGraceHasPassed() {
-        let pacing = RenderLoopPacing(configuration: ImmersiveMapSettings.default.renderLoop)
+        let pacing = RenderLoopPacing(configuration: ImmersiveMapSettings.day.renderLoop)
         pacing.noteExternalCameraDrive(at: 10)
 
         pacing.expireExternalCameraDrive(at: 10 + grace / 2)
@@ -38,7 +38,7 @@ final class RenderLoopPacingExternalCameraDriveTests: XCTestCase {
     }
 
     func testConsecutiveJumpsPushTheDeadline() {
-        let pacing = RenderLoopPacing(configuration: ImmersiveMapSettings.default.renderLoop)
+        let pacing = RenderLoopPacing(configuration: ImmersiveMapSettings.day.renderLoop)
         pacing.noteExternalCameraDrive(at: 10)
         pacing.expireExternalCameraDrive(at: 10 + grace * 0.8)
         pacing.noteExternalCameraDrive(at: 10 + grace * 0.8)
@@ -51,7 +51,7 @@ final class RenderLoopPacingExternalCameraDriveTests: XCTestCase {
     }
 
     func testExpiryLeavesOtherActivitiesAlone() {
-        let pacing = RenderLoopPacing(configuration: ImmersiveMapSettings.default.renderLoop)
+        let pacing = RenderLoopPacing(configuration: ImmersiveMapSettings.day.renderLoop)
         pacing.setRenderingActivity(.labelFade, isActive: true)
         pacing.noteExternalCameraDrive(at: 10)
 
@@ -59,6 +59,6 @@ final class RenderLoopPacingExternalCameraDriveTests: XCTestCase {
 
         XCTAssertTrue(pacing.needsFrameRendering)
         XCTAssertEqual(pacing.targetFramesPerSecond,
-                       ImmersiveMapSettings.default.renderLoop.labelFadeFramesPerSecond)
+                       ImmersiveMapSettings.day.renderLoop.labelFadeFramesPerSecond)
     }
 }

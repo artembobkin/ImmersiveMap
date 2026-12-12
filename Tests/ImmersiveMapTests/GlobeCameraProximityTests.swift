@@ -119,7 +119,7 @@ final class GlobeCameraProximityTests: XCTestCase {
     }
 
     func testTheTransitionWindowNoLongerStretchesWithLatitude() {
-        let settings = ImmersiveMapSettings.default.presentation
+        let settings = ImmersiveMapSettings.day.presentation
         let from = settings.automaticTransitionStartZoom
         let polarY = (1.0 - ImmersiveMapProjection.yMercatorNormalized(latitude: 80 * .pi / 180)) * 0.5
         let equator = ImmersiveMapCameraState(centerWorldMercator: SIMD2<Double>(0.5, 0.5), zoom: from + settings.automaticTransitionSpan, bearing: 0, pitch: 0)
@@ -134,7 +134,7 @@ final class GlobeCameraProximityTests: XCTestCase {
         // distance, so a swipe moves the same Mercator as on the plane and
         // the vertical compensation is 1. At zoom 2 (no move-in) it is the
         // old 1 / cos = 2.
-        let controller = CameraStateController(settings: ImmersiveMapSettings.default.camera)
+        let controller = CameraStateController(settings: ImmersiveMapSettings.day.camera)
         let centerY = (1.0 - ImmersiveMapProjection.yMercatorNormalized(latitude: sixtyDegrees)) * 0.5
         func verticalMove(zoom: Double) -> Double {
             controller.setCameraState(ImmersiveMapCameraState(centerWorldMercator: SIMD2<Double>(0.5, centerY), zoom: zoom, bearing: 0, pitch: 0))
@@ -142,7 +142,7 @@ final class GlobeCameraProximityTests: XCTestCase {
             controller.pan(deltaX: 0, deltaY: 10, transition: 0)
             return (controller.cameraState.centerWorldMercator.y - before) * pow(2.0, zoom)
         }
-        let equatorController = CameraStateController(settings: ImmersiveMapSettings.default.camera)
+        let equatorController = CameraStateController(settings: ImmersiveMapSettings.day.camera)
         equatorController.setCameraState(ImmersiveMapCameraState(centerWorldMercator: SIMD2<Double>(0.5, 0.5), zoom: 8, bearing: 0, pitch: 0))
         let equatorBefore = equatorController.cameraState.centerWorldMercator.y
         equatorController.pan(deltaX: 0, deltaY: 10, transition: 0)

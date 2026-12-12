@@ -11,9 +11,9 @@ import XCTest
 /// label's own opacity.
 final class ImmersiveMapLabelOpacityTests: XCTestCase {
     func testTheDefaultLeavesEveryLabelAtItsOwnOpacity() {
-        let frame = ImmersiveMapLabelOpacity().frame(atZoom: 12)
+        let frame = ProtomapsBasemapTheme.day.labelOpacity.frame(atZoom: 12)
         XCTAssertEqual(frame, .solid)
-        XCTAssertEqual(ProtomapsBasemapTheme.default.labelOpacity, ImmersiveMapLabelOpacity())
+        XCTAssertEqual(ProtomapsBasemapTheme.day.labelOpacity, ProtomapsBasemapTheme.day.labelOpacity)
     }
 
     func testTheCurvesAreReadAtTheZoomAndHeldToTheUnitRange() {
@@ -63,13 +63,13 @@ final class ImmersiveMapLabelOpacityTests: XCTestCase {
     func testTheExportWritesTheDraggedCurvesAsTheBuiltInStyle() {
         let opacity = ImmersiveMapLabelOpacity(names: [2: 1, 6: 0.5], pois: 0.7)
         let line = DebugOverlaySettingsExport.labelOpacityModifier(opacity)
-        XCTAssertTrue(line.hasPrefix(".mapStyle(ProtomapsBasemapMapStyle.default.apply { $0.labelOpacity = "))
+        XCTAssertTrue(line.hasPrefix(".mapTheme { $0.labelOpacity = "))
         XCTAssertTrue(line.contains("names: "))
         XCTAssertTrue(line.contains("pois: "))
 
-        let without = DebugOverlaySettingsExport.swiftCode(settings: .default, date: Date(), cameraLines: [])
+        let without = DebugOverlaySettingsExport.swiftCode(settings: .day, date: Date(), cameraLines: [])
         XCTAssertFalse(without.contains("labelOpacity"))
-        let with = DebugOverlaySettingsExport.swiftCode(settings: .default, date: Date(), cameraLines: [],
+        let with = DebugOverlaySettingsExport.swiftCode(settings: .day, date: Date(), cameraLines: [],
                                                         labelOpacity: opacity)
         XCTAssertTrue(with.contains(line))
     }

@@ -65,7 +65,7 @@ enum AttributionBadgeLayoutMath {
 
     /// Width the badge may occupy: bounds minus safe area minus the margin
     /// on both sides. The margin is the app-configured distance between the
-    /// badge and the view edges; 0, the default, pins the badge into its
+    /// badge and the view edges; 0, as in the engine's style files, pins the badge into its
     /// corner.
     static func availableWidth(bounds: CGRect,
                                safeAreaInsets: PlatformEdgeInsets,

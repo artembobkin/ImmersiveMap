@@ -8,7 +8,7 @@ import UIKit
 
 /// Owns the drag zoom zone in the bottom trailing corner: a vertical drag inside
 /// it changes camera zoom instead of panning the map.
-/// On by default, set through `cameraSettings.controlZones`. Pointer scroll
+/// On in the engine's style files, set through `cameraSettings.controlZones`. Pointer scroll
 /// zoom lives in ``ScrollZoomGesture`` and is unaffected by it.
 @MainActor
 final class ZoomControlZone {

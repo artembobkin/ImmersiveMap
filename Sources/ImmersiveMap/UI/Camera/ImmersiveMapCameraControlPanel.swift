@@ -13,7 +13,7 @@ extension View {
                                            initialCameraPosition: ImmersiveMapCameraPosition = ImmersiveMapCameraPosition(latitudeDegrees: 0,
                                                                                                                           longitudeDegrees: 0,
                                                                                                                           zoom: 0),
-                                           maximumPitch: Float = ImmersiveMapSettings.default.camera.maximumPitch) -> some View {
+                                           maximumPitch: Float) -> some View {
         modifier(ImmersiveMapCameraControlsModifier(isEnabled: isEnabled,
                                                     camera: camera,
                                                     initialCameraPosition: initialCameraPosition,

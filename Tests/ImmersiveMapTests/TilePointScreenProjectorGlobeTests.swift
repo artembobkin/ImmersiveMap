@@ -14,7 +14,7 @@ import XCTest
 /// most of all far from the view centre under a tilted camera.
 final class TilePointScreenProjectorGlobeTests: XCTestCase {
     private let drawSize = CGSize(width: 1800, height: 900)
-    private let presentationSettings = ImmersiveMapSettings.default.presentation
+    private let presentationSettings = ImmersiveMapSettings.day.presentation
     private let tileZoom = 6
 
     private let places: [GeoCoordinate] = [

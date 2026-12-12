@@ -10,7 +10,7 @@ import XCTest
 /// contributes nothing; it is only a URL the loader fetches bytes from.
 final class MapStyleRuntimeTests: XCTestCase {
     func testRuntimeContextMaterializesStyleAndLabelProfileOutsideRenderer() {
-        let settings = ImmersiveMapSettings.default
+        let settings = ImmersiveMapSettings.day
             .mapStyle(RuntimeContextTestMapStyle())
 
         let context = MapStyleRuntime(settings: settings)
@@ -22,7 +22,7 @@ final class MapStyleRuntimeTests: XCTestCase {
     }
 
     func testStyleWithoutAnIdentityGetsTheGenericOne() {
-        let settings = ImmersiveMapSettings.default
+        let settings = ImmersiveMapSettings.day
             .mapStyle(PlainTestMapStyle())
 
         let context = MapStyleRuntime(settings: settings)

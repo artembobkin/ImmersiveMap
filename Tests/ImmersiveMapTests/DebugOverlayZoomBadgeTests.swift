@@ -25,8 +25,8 @@ final class DebugOverlayZoomBadgeTests: XCTestCase {
     /// Shown with the panel by default, and an omitted value leaves it as
     /// configured.
     func testTheDebugPanelModifierSetsTheBadge() {
-        XCTAssertTrue(ImmersiveMapSettings.default.debugPanel().debug.showsZoomBadge)
-        let off = ImmersiveMapSettings.default.debugPanel(zoomBadge: false)
+        XCTAssertTrue(ImmersiveMapSettings.day.debugPanel().debug.showsZoomBadge)
+        let off = ImmersiveMapSettings.day.debugPanel(zoomBadge: false)
         XCTAssertFalse(off.debug.showsZoomBadge)
         XCTAssertFalse(off.debugPanel().debug.showsZoomBadge, "An omitted badge is left as configured")
     }

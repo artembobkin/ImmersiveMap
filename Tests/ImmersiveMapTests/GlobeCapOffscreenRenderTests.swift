@@ -92,12 +92,12 @@ final class GlobeCapOffscreenRenderTests: XCTestCase {
 
     @MainActor
     private func makeHarness() throws -> OffscreenFrameHarness {
-        let configuration = ProtomapsBasemapTheme.default
+        let configuration = ProtomapsBasemapTheme.day
             .layers {
                 $0.water = Self.fixtureWater
                 $0.ice = Self.fixtureWater
             }
-        var settings = ImmersiveMapSettings.default
+        var settings = ImmersiveMapSettings.day
             .mapStyle(ProtomapsBasemapMapStyle(theme: configuration))
         // The caps are the theme's water and ice: both poles are the fixture
         // magenta too, so the disc checks cover cap and tiles alike.

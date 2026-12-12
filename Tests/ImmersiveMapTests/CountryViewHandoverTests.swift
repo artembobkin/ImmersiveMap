@@ -8,7 +8,7 @@ import XCTest
 /// fade out over zoom 6.7 to 7.1, and inside that fade the roads switch from
 /// the globe's highway yellow under its veil to their own look, at once.
 final class CountryViewHandoverTests: XCTestCase {
-    private let style = ProtomapsBasemapDefaultMapStyle()
+    private let style = ProtomapsBasemapDefaultMapStyle(theme: .day)
 
     func testTheRoadsSwitchWhileTheLandCoverFades() throws {
         let fade = ProtomapsBasemapDefaultMapStyle.landcoverZoomFade

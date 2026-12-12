@@ -112,7 +112,7 @@ final class OffscreenFrameHarness {
     ///   publishes (selection snapshots, invalidations); the default discards
     ///   everything, which is what a pure pixel assertion needs.
     /// - Throws: `XCTSkip` when this machine cannot run a headless frame.
-    static func makeOrSkip(settings: ImmersiveMapSettings = .default,
+    static func makeOrSkip(settings: ImmersiveMapSettings = .day,
                            size: Int = 160,
                            date: Date = Date(timeIntervalSinceReferenceDate: 0),
                            eventSink: RenderFrameEventSink = VideoExportRenderEventSink()) throws -> OffscreenFrameHarness {

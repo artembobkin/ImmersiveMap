@@ -105,7 +105,7 @@ final class GroundReliefStore: GroundReliefTerrainDemand, @unchecked Sendable {
     init(device: MTLDevice,
          settings: ImmersiveMapSettings.TileSettings.GroundReliefSettings,
          source: any GroundReliefTerrainSource,
-         occlusionKey: GroundReliefOcclusion.Key = GroundReliefOcclusion.Key(style: ImmersiveMapTerrainOcclusion()),
+         occlusionKey: GroundReliefOcclusion.Key,
          now: @escaping @Sendable () -> TimeInterval = { Date().timeIntervalSinceReferenceDate },
          networkAvailability: NetworkAvailability = .shared) {
         self.device = device

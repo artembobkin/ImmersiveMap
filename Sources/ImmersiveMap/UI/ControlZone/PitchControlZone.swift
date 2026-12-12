@@ -8,7 +8,7 @@ import UIKit
 
 /// Owns the pitch control zone in the bottom leading corner: a vertical drag
 /// inside it tilts the camera instead of panning the map.
-/// On by default, set through `cameraSettings.controlZones`.
+/// On in the engine's style files, set through `cameraSettings.controlZones`.
 @MainActor
 final class PitchControlZone {
     private enum Layout {

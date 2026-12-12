@@ -136,6 +136,7 @@ let package = Package(
                 // The .imstyle schema's table, ImmersiveMapCore's
                 // (`StyleFileSchema`), written by Tools/StyleFile.
                 .copy("StyleFile/Resources/style_file_schema.json"),
+                .copy("StyleFile/Resources/day.imstyle"),
                 .copy("StyleFile/Resources/night.imstyle"),
             ],
             plugins: ["MetalLibraryPlugin"]

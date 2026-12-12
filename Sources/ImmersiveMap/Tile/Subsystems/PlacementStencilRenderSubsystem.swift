@@ -79,7 +79,7 @@ final class PlacementStencilRenderSubsystem: RenderSubsystem {
          placementStencilReliefWriteState: MTLDepthStencilState,
          placementDepthResetState: MTLDepthStencilState,
          depthDisabledState: MTLDepthStencilState,
-         groundFlattening: ImmersiveMapSettings.TileSettings.GroundFlatteningSettings = .init()) {
+         groundFlattening: ImmersiveMapSettings.TileSettings.GroundFlatteningSettings) {
         self.pipeline = pipeline
         self.grid = RasterTileGrid(device: device)
         self.placementStencilWriteState = placementStencilWriteState

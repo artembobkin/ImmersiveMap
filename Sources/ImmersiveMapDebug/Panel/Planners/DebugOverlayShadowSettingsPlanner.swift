@@ -92,7 +92,7 @@ enum DebugOverlayShadowSettingsPlanner {
     /// The strength at the camera's zoom, and that the shadows are off
     /// there when it is nothing.
     static func strengthTitle(_ strength: ImmersiveMapZoomCurve, cameraZoom: Double) -> String {
-        let value = ImmersiveMapSettings.ShadowSettings(strength: strength).strength(atZoom: cameraZoom)
+        let value = min(max(strength.value(atZoom: cameraZoom), 0), 1)
         return value > 0 ? String(format: "Strength %.2f", value) : "Strength 0 (off at this zoom)"
     }
 

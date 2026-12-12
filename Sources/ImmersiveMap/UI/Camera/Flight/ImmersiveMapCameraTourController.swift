@@ -21,7 +21,7 @@ public struct ImmersiveMapCameraTourShot: Sendable, Equatable {
 
 /// Drives the camera through a predefined sequence of shots, chaining flights
 /// via the `fly` completion: cinematic tours, demo flyovers, onboarding.
-/// Stops on `stop()` and, by default, when the user takes over control, so
+/// Stops on `stop()` and, in the engine's style files, when the user takes over control, so
 /// flights don't fight with gestures.
 @MainActor
 public final class ImmersiveMapCameraTourController {

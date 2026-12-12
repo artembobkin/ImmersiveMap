@@ -13,7 +13,7 @@ final class RenderFrameVisibilityResolverTests: XCTestCase {
 
         let result = resolver.resolve(cameraFrameState: makeCameraFrameState(zoom: 1.74),
                                       resolvedPresentation: makePresentation(renderSurfaceMode: .spherical),
-                                      tileSettings: ImmersiveMapSettings.default.tiles)
+                                      tileSettings: ImmersiveMapSettings.day.tiles)
 
         XCTAssertEqual(culling.targetZooms, [1])
         XCTAssertEqual(result.tileZoomLevel, 1)
@@ -26,7 +26,7 @@ final class RenderFrameVisibilityResolverTests: XCTestCase {
 
         let result = resolver.resolve(cameraFrameState: makeCameraFrameState(zoom: 1.74),
                                       resolvedPresentation: makePresentation(renderSurfaceMode: .flat),
-                                      tileSettings: ImmersiveMapSettings.default.tiles)
+                                      tileSettings: ImmersiveMapSettings.day.tiles)
 
         XCTAssertEqual(culling.targetZooms, [1])
         XCTAssertEqual(result.tileZoomLevel, 1)

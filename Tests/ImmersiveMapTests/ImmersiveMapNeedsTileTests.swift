@@ -7,7 +7,7 @@ import XCTest
 
 final class ImmersiveMapNeedsTileTests: XCTestCase {
     func testRequestDoesNotCollectTileLoadingStatusWhenReporterIsAbsent() async {
-        var settings = ImmersiveMapSettings.default
+        var settings = ImmersiveMapSettings.day
         settings.tiles.network.maxConcurrentFetches = 1
         let pipeline = ControlledTileLoadPipeline()
         let loader = ImmersiveMapNeedsTile(config: settings,
@@ -87,7 +87,7 @@ final class ImmersiveMapNeedsTileTests: XCTestCase {
     }
 
     func testRequestKeepsInFlightTileWhenItTemporarilyLeavesDemand() async {
-        var settings = ImmersiveMapSettings.default
+        var settings = ImmersiveMapSettings.day
         settings.tiles.network.maxConcurrentFetches = 1
         let pipeline = ControlledTileLoadPipeline()
         let loader = ImmersiveMapNeedsTile(config: settings, loadPipeline: pipeline)
@@ -112,7 +112,7 @@ final class ImmersiveMapNeedsTileTests: XCTestCase {
     }
 
     func testNetworkSlotFreesWhileParseIsStillRunning() async {
-        var settings = ImmersiveMapSettings.default
+        var settings = ImmersiveMapSettings.day
         settings.tiles.network.maxConcurrentFetches = 1
         let pipeline = ControlledTileLoadPipeline(suspendsDiskReads: true)
         let loader = ImmersiveMapNeedsTile(config: settings, loadPipeline: pipeline)
@@ -150,7 +150,7 @@ final class ImmersiveMapNeedsTileTests: XCTestCase {
     }
 
     func testCPUStageHonorsItsOwnConcurrencyLimit() async {
-        var settings = ImmersiveMapSettings.default
+        var settings = ImmersiveMapSettings.day
         settings.tiles.network.maxConcurrentFetches = 2
         let pipeline = ControlledTileLoadPipeline()
         let loader = ImmersiveMapNeedsTile(config: settings,
@@ -190,7 +190,7 @@ final class ImmersiveMapNeedsTileTests: XCTestCase {
     }
 
     func testFailedDownloadArmsRetryWakeThatFiresCallback() async {
-        var settings = ImmersiveMapSettings.default
+        var settings = ImmersiveMapSettings.day
         settings.tiles.network.maxConcurrentFetches = 1
         let pipeline = ControlledTileLoadPipeline()
         let wakeScheduler = RecordingRetryWakeScheduler()
@@ -223,7 +223,7 @@ final class ImmersiveMapNeedsTileTests: XCTestCase {
     }
 
     func testCancelAllCancelsArmedRetryWake() async {
-        var settings = ImmersiveMapSettings.default
+        var settings = ImmersiveMapSettings.day
         settings.tiles.network.maxConcurrentFetches = 1
         let pipeline = ControlledTileLoadPipeline()
         let wakeScheduler = RecordingRetryWakeScheduler()
@@ -247,7 +247,7 @@ final class ImmersiveMapNeedsTileTests: XCTestCase {
     }
 
     func testCancelAllClearsReporterStateAndIgnoresLatePreparationCompletion() async {
-        var settings = ImmersiveMapSettings.default
+        var settings = ImmersiveMapSettings.day
         settings.tiles.network.maxConcurrentFetches = 1
         let pipeline = ControlledTileLoadPipeline()
         let reporter = TileLoadingStatusReporter()
@@ -301,7 +301,7 @@ final class ImmersiveMapNeedsTileTests: XCTestCase {
     }
 
     func testCanceledSaveCompletionDoesNotFinishReplacementTaskForSameTile() async {
-        var settings = ImmersiveMapSettings.default
+        var settings = ImmersiveMapSettings.day
         settings.tiles.network.maxConcurrentFetches = 1
         let pipeline = ControlledTileLoadPipeline(suspendsSaves: true, suspendsDiskReads: true)
         let reporter = TileLoadingStatusReporter()
@@ -364,7 +364,7 @@ final class ImmersiveMapNeedsTileTests: XCTestCase {
     }
 
     func testExpiredRetryWindowDoesNotMaskFutureWindowsOnRearm() async {
-        var settings = ImmersiveMapSettings.default
+        var settings = ImmersiveMapSettings.day
         settings.tiles.network.maxConcurrentFetches = 2
         var now = Date(timeIntervalSince1970: 1000)
         let pipeline = ControlledTileLoadPipeline()
@@ -414,7 +414,7 @@ final class ImmersiveMapNeedsTileTests: XCTestCase {
     private static let shortDeadlines = ImmersiveMapNeedsTile.StageDeadlines(disk: 5, network: 5, cpu: 5)
 
     func testAStalledDiskStageIsRetiredAndTheTileRetriedAfterItsBackoff() async {
-        var settings = ImmersiveMapSettings.default
+        var settings = ImmersiveMapSettings.day
         settings.tiles.network.maxConcurrentFetches = 1
         var now = Date(timeIntervalSince1970: 1000)
         let pipeline = ControlledTileLoadPipeline(suspendsDiskReads: true)
@@ -478,7 +478,7 @@ final class ImmersiveMapNeedsTileTests: XCTestCase {
     }
 
     func testTheWatchdogWakeRetiresAStalledLoadWithoutAFrame() async {
-        var settings = ImmersiveMapSettings.default
+        var settings = ImmersiveMapSettings.day
         settings.tiles.network.maxConcurrentFetches = 1
         var now = Date(timeIntervalSince1970: 1000)
         let pipeline = ControlledTileLoadPipeline(suspendsDiskReads: true)
@@ -525,7 +525,7 @@ final class ImmersiveMapNeedsTileTests: XCTestCase {
     }
 
     func testALandedLoadPastItsDeadlineIsRetiredWithoutAFailure() async {
-        var settings = ImmersiveMapSettings.default
+        var settings = ImmersiveMapSettings.day
         settings.tiles.network.maxConcurrentFetches = 2
         var now = Date(timeIntervalSince1970: 1000)
         let pipeline = ControlledTileLoadPipeline(suspendsSaves: true)
@@ -575,7 +575,7 @@ final class ImmersiveMapNeedsTileTests: XCTestCase {
     }
 
     func testADemandThatReturnsWhileTheSaveRunsIsServedByTheNextFrame() async {
-        let settings = ImmersiveMapSettings.default
+        let settings = ImmersiveMapSettings.day
         let pipeline = ControlledTileLoadPipeline(suspendsSaves: true)
         let reporter = TileLoadingStatusReporter()
         let loader = ImmersiveMapNeedsTile(config: settings,
@@ -619,7 +619,7 @@ final class ImmersiveMapNeedsTileTests: XCTestCase {
     }
 
     func testAMaterializeFailureBacksOffLikeATransientError() async {
-        var settings = ImmersiveMapSettings.default
+        var settings = ImmersiveMapSettings.day
         settings.tiles.network.maxConcurrentFetches = 1
         let pipeline = ControlledTileLoadPipeline()
         let reporter = TileLoadingStatusReporter()
@@ -652,7 +652,7 @@ final class ImmersiveMapNeedsTileTests: XCTestCase {
     // MARK: - Disk stage
 
     func testDiskMissProceedsToDownload() async {
-        var settings = ImmersiveMapSettings.default
+        var settings = ImmersiveMapSettings.day
         settings.tiles.network.maxConcurrentFetches = 1
         let pipeline = ControlledTileLoadPipeline()
         let reporter = TileLoadingStatusReporter()
@@ -672,7 +672,7 @@ final class ImmersiveMapNeedsTileTests: XCTestCase {
     }
 
     func testDiskLaneRunsWhileAllNetworkSlotsAreBusy() async {
-        var settings = ImmersiveMapSettings.default
+        var settings = ImmersiveMapSettings.day
         settings.tiles.network.maxConcurrentFetches = 1
         let pipeline = ControlledTileLoadPipeline()
         let loader = ImmersiveMapNeedsTile(config: settings, loadPipeline: pipeline)
@@ -696,7 +696,7 @@ final class ImmersiveMapNeedsTileTests: XCTestCase {
     }
 
     func testDiskHitDoesNotReleaseTheBusyNetworkSlot() async {
-        var settings = ImmersiveMapSettings.default
+        var settings = ImmersiveMapSettings.day
         settings.tiles.network.maxConcurrentFetches = 1
         let pipeline = ControlledTileLoadPipeline(suspendsDiskReads: true)
         let loader = ImmersiveMapNeedsTile(config: settings,
@@ -733,7 +733,7 @@ final class ImmersiveMapNeedsTileTests: XCTestCase {
     }
 
     func testDiskStageHonorsItsOwnConcurrencyLimit() async {
-        var settings = ImmersiveMapSettings.default
+        var settings = ImmersiveMapSettings.day
         settings.tiles.network.maxConcurrentFetches = 2
         let pipeline = ControlledTileLoadPipeline(suspendsDiskReads: true)
         let loader = ImmersiveMapNeedsTile(config: settings,
@@ -762,7 +762,7 @@ final class ImmersiveMapNeedsTileTests: XCTestCase {
     }
 
     func testCancelAllDuringDiskStageLeaksNoDiskSlot() async {
-        var settings = ImmersiveMapSettings.default
+        var settings = ImmersiveMapSettings.day
         settings.tiles.network.maxConcurrentFetches = 1
         let pipeline = ControlledTileLoadPipeline(suspendsDiskReads: true)
         let loader = ImmersiveMapNeedsTile(config: settings,
@@ -790,7 +790,7 @@ final class ImmersiveMapNeedsTileTests: XCTestCase {
 
     func testIsPreparedOnDiskFollowsThePipelineAndTheDiskStage() {
         let pipeline = ControlledTileLoadPipeline()
-        let loader = ImmersiveMapNeedsTile(config: ImmersiveMapSettings.default, loadPipeline: pipeline)
+        let loader = ImmersiveMapNeedsTile(config: ImmersiveMapSettings.day, loadPipeline: pipeline)
         let tile = Tile(x: 1, y: 1, z: 4)
         XCTAssertFalse(loader.isPreparedOnDisk(tile))
         pipeline.setDiskEntry(tile, etag: nil)
@@ -798,12 +798,12 @@ final class ImmersiveMapNeedsTileTests: XCTestCase {
 
         let cacheless = ControlledTileLoadPipeline(hasPreparedDiskCache: false)
         cacheless.setDiskEntry(tile, etag: nil)
-        let cachelessLoader = ImmersiveMapNeedsTile(config: ImmersiveMapSettings.default, loadPipeline: cacheless)
+        let cachelessLoader = ImmersiveMapNeedsTile(config: ImmersiveMapSettings.day, loadPipeline: cacheless)
         XCTAssertFalse(cachelessLoader.isPreparedOnDisk(tile), "Without a disk stage nothing is on disk")
     }
 
     func testUnwantedTileWaitingForANetworkSlotIsDroppedOnTheNextRequest() async {
-        var settings = ImmersiveMapSettings.default
+        var settings = ImmersiveMapSettings.day
         settings.tiles.network.maxConcurrentFetches = 1
         let pipeline = ControlledTileLoadPipeline(suspendsDiskReads: true)
         let reporter = TileLoadingStatusReporter()
@@ -851,7 +851,7 @@ final class ImmersiveMapNeedsTileTests: XCTestCase {
     }
 
     func testUnwantedDownloadedTileWaitingForAParseSlotIsDroppedOnTheNextRequest() async {
-        var settings = ImmersiveMapSettings.default
+        var settings = ImmersiveMapSettings.day
         settings.tiles.network.maxConcurrentFetches = 2
         let pipeline = ControlledTileLoadPipeline()
         let reporter = TileLoadingStatusReporter()
@@ -895,17 +895,16 @@ final class ImmersiveMapNeedsTileTests: XCTestCase {
     }
 
     func testCPUStageCeilingComesFromTheSettings() {
-        XCTAssertEqual(ImmersiveMapSettings.default.tiles.parsing.maximumConcurrentParses, 4)
-        XCTAssertEqual(ImmersiveMapNeedsTile.defaultMaxConcurrentPrepares, 4)
-        XCTAssertEqual(ImmersiveMapSettings.default.tileParsing(maximumConcurrentParses: 2).tiles.parsing.maximumConcurrentParses, 2)
-        XCTAssertEqual(ImmersiveMapSettings.default.tileParsing(maximumConcurrentParses: 0).tiles.parsing.maximumConcurrentParses, 1,
+        XCTAssertEqual(ImmersiveMapSettings.day.tileParsing(maximumConcurrentParses: 2).tiles.parsing.maximumConcurrentParses, 2)
+        XCTAssertEqual(ImmersiveMapSettings.day.tileParsing(maximumConcurrentParses: 0).tiles.parsing.maximumConcurrentParses, 1,
                        "At least one slot")
-        XCTAssertEqual(ImmersiveMapSettings.default.tileParsing().tiles.parsing.maximumConcurrentParses, 4,
+        XCTAssertEqual(ImmersiveMapSettings.day.tileParsing().tiles.parsing.maximumConcurrentParses,
+                       ImmersiveMapSettings.day.tiles.parsing.maximumConcurrentParses,
                        "An omitted value is left as configured")
     }
 
     func testRetryBlockedTileDoesNotReadDisk() async {
-        var settings = ImmersiveMapSettings.default
+        var settings = ImmersiveMapSettings.day
         settings.tiles.network.maxConcurrentFetches = 1
         let pipeline = ControlledTileLoadPipeline()
         let loader = ImmersiveMapNeedsTile(config: settings, loadPipeline: pipeline)
@@ -925,7 +924,7 @@ final class ImmersiveMapNeedsTileTests: XCTestCase {
     }
 
     func testCPUStageReusesAnEntrySavedBetweenDiskMissAndDownload() async {
-        var settings = ImmersiveMapSettings.default
+        var settings = ImmersiveMapSettings.day
         settings.tiles.network.maxConcurrentFetches = 1
         let pipeline = ControlledTileLoadPipeline()
         let loader = ImmersiveMapNeedsTile(config: settings, loadPipeline: pipeline)
@@ -950,7 +949,7 @@ final class ImmersiveMapNeedsTileTests: XCTestCase {
     }
 
     func testParseFailureKeepsTheDiskPair() async {
-        var settings = ImmersiveMapSettings.default
+        var settings = ImmersiveMapSettings.day
         settings.tiles.network.maxConcurrentFetches = 1
         let pipeline = ControlledTileLoadPipeline()
         let loader = ImmersiveMapNeedsTile(config: settings, loadPipeline: pipeline)
@@ -972,7 +971,7 @@ final class ImmersiveMapNeedsTileTests: XCTestCase {
     }
 
     func testUnreadableDiskImageRemovesThePairAndContinuesToNetwork() async {
-        var settings = ImmersiveMapSettings.default
+        var settings = ImmersiveMapSettings.day
         settings.tiles.network.maxConcurrentFetches = 1
         let pipeline = ControlledTileLoadPipeline()
         let loader = ImmersiveMapNeedsTile(config: settings, loadPipeline: pipeline)
@@ -998,7 +997,7 @@ final class ImmersiveMapNeedsTileTests: XCTestCase {
     /// stage's failure and the CPU stage's ETag-matched retry, and the load
     /// must fall through to parsing the downloaded bytes.
     func testAllocationFailureOnDiskHitKeepsThePairAndFallsThroughToParse() async {
-        var settings = ImmersiveMapSettings.default
+        var settings = ImmersiveMapSettings.day
         settings.tiles.network.maxConcurrentFetches = 1
         let pipeline = ControlledTileLoadPipeline()
         let loader = ImmersiveMapNeedsTile(config: settings, loadPipeline: pipeline)
@@ -1037,7 +1036,7 @@ final class ImmersiveMapNeedsTileTests: XCTestCase {
     }
 
     func testUnreadableETagMatchedEntryRemovesThePairAndReparses() async {
-        var settings = ImmersiveMapSettings.default
+        var settings = ImmersiveMapSettings.day
         settings.tiles.network.maxConcurrentFetches = 1
         let pipeline = ControlledTileLoadPipeline()
         let loader = ImmersiveMapNeedsTile(config: settings, loadPipeline: pipeline)
@@ -1076,7 +1075,7 @@ final class ImmersiveMapNeedsTileTests: XCTestCase {
     /// pair its replacement may have just saved: cancellation wins over the
     /// unreadable outcome.
     func testCancelledLoadDoesNotRemoveThePairForUnreadableImage() async {
-        var settings = ImmersiveMapSettings.default
+        var settings = ImmersiveMapSettings.day
         settings.tiles.network.maxConcurrentFetches = 1
         let pipeline = ControlledTileLoadPipeline()
         let loader = ImmersiveMapNeedsTile(config: settings, loadPipeline: pipeline)

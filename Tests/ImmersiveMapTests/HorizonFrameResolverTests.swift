@@ -14,8 +14,8 @@ final class HorizonFrameResolverTests: XCTestCase {
     // MARK: - The resting globe
 
     func testTheRestingGlobeWearsTheAtmosphere() {
-        let haze = resolve(settings: .default, transition: 0, geometryTransition: 0, mode: .spherical)
-        let atmosphere = ImmersiveMapSettings.default.scene.atmosphere
+        let haze = resolve(settings: .day, transition: 0, geometryTransition: 0, mode: .spherical)
+        let atmosphere = ImmersiveMapSettings.day.scene.atmosphere
         XCTAssertTrue(atmosphere.isEnabled, "The atmosphere is on by default, as it shipped")
         XCTAssertEqual(haze.skyStrength, atmosphere.intensity)
         XCTAssertEqual(haze.tint, atmosphere.color)
@@ -41,11 +41,11 @@ final class HorizonFrameResolverTests: XCTestCase {
     }
 
     func testThicknessStretchesTheHalo() {
-        var settings = ImmersiveMapSettings.default
+        var settings = ImmersiveMapSettings.day
         settings.scene.atmosphere.thickness = 2
         let thick = resolve(settings: settings, transition: 0, geometryTransition: 0, mode: .spherical)
-        let shipped = resolve(settings: .default, transition: 0, geometryTransition: 0, mode: .spherical)
-        let ratio = 2 / ImmersiveMapSettings.default.scene.atmosphere.thickness.value(atZoom: 8)
+        let shipped = resolve(settings: .day, transition: 0, geometryTransition: 0, mode: .spherical)
+        let ratio = 2 / ImmersiveMapSettings.day.scene.atmosphere.thickness.value(atZoom: 8)
         XCTAssertEqual(thick.bandRadians, shipped.bandRadians * ratio, accuracy: 1e-5)
         XCTAssertEqual(thick.glowRadians, shipped.glowRadians * ratio, accuracy: 1e-5)
     }
@@ -56,7 +56,7 @@ final class HorizonFrameResolverTests: XCTestCase {
     /// colour as the feather's tint, and both draws still on (the feather
     /// paints half over space and half over the mesh edge).
     func testTheAtmosphereOffKeepsOnlyTheFeather() {
-        let settings = ImmersiveMapSettings.default.atmosphere(isEnabled: false)
+        let settings = ImmersiveMapSettings.day.atmosphere(isEnabled: false)
         let haze = resolve(settings: settings, transition: 0, geometryTransition: 0, mode: .spherical)
         XCTAssertEqual(haze.skyStrength, 0)
         XCTAssertEqual(haze.groundGain, 0)
@@ -70,14 +70,14 @@ final class HorizonFrameResolverTests: XCTestCase {
 
     /// The feather is sized in pixels, not in angle.
     func testTheFeatherIsAFixedNumberOfPixels() {
-        let small = resolve(settings: .default, transition: 0, geometryTransition: 0, mode: .spherical, heightPx: 200)
-        let large = resolve(settings: .default, transition: 0, geometryTransition: 0, mode: .spherical, heightPx: 2000)
+        let small = resolve(settings: .day, transition: 0, geometryTransition: 0, mode: .spherical, heightPx: 200)
+        let large = resolve(settings: .day, transition: 0, geometryTransition: 0, mode: .spherical, heightPx: 2000)
         XCTAssertEqual(small.featherRadians, HorizonFrameResolver.featherPixels * (.pi / 4) / 200, accuracy: 1e-7)
         XCTAssertEqual(large.featherRadians, small.featherRadians / 10, accuracy: 1e-7)
     }
 
     func testTransparentSpaceSkipsTheSkySide() {
-        let haze = resolve(settings: .default.transparentSpace(), transition: 0, geometryTransition: 0, mode: .spherical)
+        let haze = resolve(settings: .day.transparentSpace(), transition: 0, geometryTransition: 0, mode: .spherical)
         XCTAssertFalse(haze.drawsSky, "Nothing may be painted around the globe")
         XCTAssertTrue(haze.drawsGround, "The rim and the inner half of the feather stay")
     }
@@ -88,7 +88,7 @@ final class HorizonFrameResolverTests: XCTestCase {
     /// everything above the line and nothing on the ground. The far ground
     /// is the ground fog's, not the horizon's.
     func testThePlaneWearsTheSkyAndNothingOnTheGround() {
-        let settings = ImmersiveMapSettings.default
+        let settings = ImmersiveMapSettings.day
         let fog = settings.scene.fog
         XCTAssertTrue(fog.isEnabled, "The fog ships on")
         let pitch: Float = 1.25
@@ -113,7 +113,7 @@ final class HorizonFrameResolverTests: XCTestCase {
     /// Off, nothing is painted at all on the plane: neither above the line
     /// nor on the ground.
     func testTheFogOffPaintsNothingOnThePlane() {
-        let settings = ImmersiveMapSettings.default.fog(isEnabled: false)
+        let settings = ImmersiveMapSettings.day.fog(isEnabled: false)
         let haze = resolve(settings: settings, transition: 1, geometryTransition: 1, mode: .flat, pitch: 1.25)
         XCTAssertEqual(haze.skyOpacity, 0)
         XCTAssertEqual(haze.groundGain, 0)
@@ -123,22 +123,22 @@ final class HorizonFrameResolverTests: XCTestCase {
 
     /// The plane's treatment does not depend on the atmosphere switch.
     func testThePlaneIgnoresTheAtmosphereSwitch() {
-        let on = resolve(settings: .default, transition: 1, geometryTransition: 1, mode: .flat, pitch: 1.25)
-        let off = resolve(settings: .default.atmosphere(isEnabled: false), transition: 1, geometryTransition: 1, mode: .flat, pitch: 1.25)
+        let on = resolve(settings: .day, transition: 1, geometryTransition: 1, mode: .flat, pitch: 1.25)
+        let off = resolve(settings: .day.atmosphere(isEnabled: false), transition: 1, geometryTransition: 1, mode: .flat, pitch: 1.25)
         XCTAssertEqual(on, off)
     }
 
     /// The flat map is opaque under transparent space, so its sky still
     /// paints; only the globe's halo is withheld.
     func testTransparentSpaceKeepsThePlanesSky() {
-        let haze = resolve(settings: .default.transparentSpace(), transition: 1, geometryTransition: 1, mode: .flat, pitch: 1.25)
+        let haze = resolve(settings: .day.transparentSpace(), transition: 1, geometryTransition: 1, mode: .flat, pitch: 1.25)
         XCTAssertTrue(haze.drawsSky)
     }
 
     /// Looking down at street pitch, the horizon is far outside the frame
     /// and the layer draws nothing at all.
     func testALowPitchSkipsBothDraws() {
-        let haze = resolve(settings: .default, transition: 1, geometryTransition: 1, mode: .flat, pitch: 0.3)
+        let haze = resolve(settings: .day, transition: 1, geometryTransition: 1, mode: .flat, pitch: 0.3)
         XCTAssertFalse(haze.drawsSky)
         XCTAssertFalse(haze.drawsGround)
     }
@@ -151,11 +151,11 @@ final class HorizonFrameResolverTests: XCTestCase {
     /// from the flat map under them, and the widths are the growing
     /// sphere's, thinner every frame as its limb recedes.
     func testTheAtmosphereRidesTheUnroll() {
-        let start = ImmersiveMapSettings.default.presentation.airHandoverStart
-        let resting = resolve(settings: .default, transition: 0, geometryTransition: 0, mode: .spherical, pitch: 1.25)
+        let start = ImmersiveMapSettings.day.presentation.airHandoverStart
+        let resting = resolve(settings: .day, transition: 0, geometryTransition: 0, mode: .spherical, pitch: 1.25)
         var previousBand = resting.bandRadians
         for transition in [Float(0.2), 0.5, start] {
-            let haze = resolve(settings: .default, transition: transition, geometryTransition: transition / 0.9, mode: .spherical, pitch: 1.25)
+            let haze = resolve(settings: .day, transition: transition, geometryTransition: transition / 0.9, mode: .spherical, pitch: 1.25)
             XCTAssertEqual(haze.skyStrength, resting.skyStrength, "halo at \(transition)")
             XCTAssertEqual(haze.featherStrength, resting.featherStrength, "feather at \(transition)")
             XCTAssertEqual(haze.groundGain, resting.groundGain, "rim at \(transition)")
@@ -176,7 +176,7 @@ final class HorizonFrameResolverTests: XCTestCase {
     /// the sky's at the line, and the band reaching the top of the frame
     /// for the sky.
     func testTheAirHandsOverAtTheEndOfTheMorph() {
-        let settings = ImmersiveMapSettings.default
+        let settings = ImmersiveMapSettings.day
         let presentation = settings.presentation
         let atmosphere = settings.scene.atmosphere
         let fog = settings.scene.fog
@@ -209,9 +209,9 @@ final class HorizonFrameResolverTests: XCTestCase {
     /// exactly the plane's values, and at 1 the surface switch happens
     /// between identical frames. With the fog off nothing fades in.
     func testTheHandedOverAirIsThePlanes() {
-        let end = ImmersiveMapSettings.default.presentation.airHandoverEnd
-        let fog = ImmersiveMapSettings.default.scene.fog
-        let handedOver = resolve(settings: .default, transition: end, geometryTransition: 1, mode: .spherical, pitch: 1.25)
+        let end = ImmersiveMapSettings.day.presentation.airHandoverEnd
+        let fog = ImmersiveMapSettings.day.scene.fog
+        let handedOver = resolve(settings: .day, transition: end, geometryTransition: 1, mode: .spherical, pitch: 1.25)
         XCTAssertEqual(handedOver.skyStrength, 0, "The halo is gone")
         XCTAssertEqual(handedOver.featherStrength, 0)
         XCTAssertEqual(handedOver.groundGain, 0, "Nothing on the ground")
@@ -220,16 +220,16 @@ final class HorizonFrameResolverTests: XCTestCase {
         XCTAssertTrue(handedOver.drawsSky)
         XCTAssertFalse(handedOver.drawsGround)
 
-        let finished = resolve(settings: .default, transition: 1, geometryTransition: 1, mode: .spherical, pitch: 1.25)
-        let switched = resolve(settings: .default, transition: 1, geometryTransition: 1, mode: .flat, pitch: 1.25)
+        let finished = resolve(settings: .day, transition: 1, geometryTransition: 1, mode: .spherical, pitch: 1.25)
+        let switched = resolve(settings: .day, transition: 1, geometryTransition: 1, mode: .flat, pitch: 1.25)
         XCTAssertEqual(handedOver, finished, "Nothing changes from the handover's end to the switch")
         assertGroundSideEqual(finished, switched)
         XCTAssertEqual(finished.skyOpacity, switched.skyOpacity)
         XCTAssertEqual(finished.drawsSky, switched.drawsSky)
         XCTAssertEqual(finished.bandTopRadians, switched.bandTopRadians, accuracy: 1e-5)
 
-        let bareFinished = resolve(settings: .default.fog(isEnabled: false), transition: 1, geometryTransition: 1, mode: .spherical, pitch: 1.25)
-        let bareSwitched = resolve(settings: .default.fog(isEnabled: false), transition: 1, geometryTransition: 1, mode: .flat, pitch: 1.25)
+        let bareFinished = resolve(settings: .day.fog(isEnabled: false), transition: 1, geometryTransition: 1, mode: .spherical, pitch: 1.25)
+        let bareSwitched = resolve(settings: .day.fog(isEnabled: false), transition: 1, geometryTransition: 1, mode: .flat, pitch: 1.25)
         assertGroundSideEqual(bareFinished, bareSwitched)
         XCTAssertEqual(bareFinished.groundGain, 0)
         XCTAssertFalse(bareFinished.drawsSky)
@@ -239,7 +239,7 @@ final class HorizonFrameResolverTests: XCTestCase {
     /// The handover's bounds are the map's to set: an earlier, wider window
     /// hands over earlier.
     func testTheHandoverFollowsTheSettings() {
-        let settings = ImmersiveMapSettings.default.globe(airHandoverStart: 0.3, airHandoverEnd: 0.5)
+        let settings = ImmersiveMapSettings.day.globe(airHandoverStart: 0.3, airHandoverEnd: 0.5)
         let before = resolve(settings: settings, transition: 0.3, geometryTransition: 0.3 / 0.9, mode: .spherical, pitch: 1.25)
         let midway = resolve(settings: settings, transition: 0.4, geometryTransition: 0.4 / 0.9, mode: .spherical, pitch: 1.25)
         let after = resolve(settings: settings, transition: 0.5, geometryTransition: 0.5 / 0.9, mode: .spherical, pitch: 1.25)
@@ -251,10 +251,10 @@ final class HorizonFrameResolverTests: XCTestCase {
 
     /// The handover is smooth: no frame of the transition jumps.
     func testTheFadesAreContinuous() {
-        var previous = resolve(settings: .default, transition: 0, geometryTransition: 0, mode: .spherical, pitch: 1.25)
+        var previous = resolve(settings: .day, transition: 0, geometryTransition: 0, mode: .spherical, pitch: 1.25)
         for step in 1...1000 {
             let transition = Float(step) / 1000
-            let haze = resolve(settings: .default,
+            let haze = resolve(settings: .day,
                                transition: transition,
                                geometryTransition: min(1, transition / 0.9),
                                mode: .spherical,
@@ -274,7 +274,7 @@ final class HorizonFrameResolverTests: XCTestCase {
     /// thinning inward, and exactly nothing past its cutoff. On the plane
     /// it is nothing everywhere.
     func testTheGroundProfileIsTheRimsAndThePlaneHasNone() {
-        let globe = resolve(settings: .default, transition: 0, geometryTransition: 0, mode: .spherical)
+        let globe = resolve(settings: .day, transition: 0, geometryTransition: 0, mode: .spherical)
         XCTAssertGreaterThan(HorizonFrameResolver.groundProfile(belowRadians: 0, haze: globe), 0)
         XCTAssertEqual(HorizonFrameResolver.groundProfile(belowRadians: globe.cutoffEndRadians, haze: globe), 0)
         var previous = HorizonFrameResolver.groundProfile(belowRadians: 0, haze: globe)
@@ -284,7 +284,7 @@ final class HorizonFrameResolverTests: XCTestCase {
             XCTAssertLessThanOrEqual(amount, previous + 1e-6, "the rim only thins away from the limb")
             previous = amount
         }
-        let plane = resolve(settings: .default, transition: 1, geometryTransition: 1, mode: .flat, pitch: 1.25)
+        let plane = resolve(settings: .day, transition: 1, geometryTransition: 1, mode: .flat, pitch: 1.25)
         for step in 0...10 {
             XCTAssertEqual(HorizonFrameResolver.groundProfile(belowRadians: Float(step) * 0.01, haze: plane), 0,
                            "Nothing is painted on the plane's ground")
@@ -296,7 +296,7 @@ final class HorizonFrameResolverTests: XCTestCase {
     /// The band's colour with the fog off: the style's map colour, which
     /// every resolve here takes from the built-in theme unless stated.
     private func fogColor(_ settings: ImmersiveMapSettings) -> SIMD3<Float> {
-        let map = ProtomapsBasemapTheme.default.baseColors.map
+        let map = ProtomapsBasemapTheme.day.baseColors.map
         return SIMD3<Float>(map.x, map.y, map.z)
     }
 
@@ -313,7 +313,7 @@ final class HorizonFrameResolverTests: XCTestCase {
     /// The render camera of the offscreen harness: unit distance from the
     /// view centre, pitched about the x axis, a square viewport.
     private func resolve(settings: ImmersiveMapSettings,
-                         mapColor: SIMD4<Float> = ProtomapsBasemapTheme.default.baseColors.map,
+                         mapColor: SIMD4<Float> = ProtomapsBasemapTheme.day.baseColors.map,
                          transition: Float,
                          geometryTransition: Float,
                          mode: ViewMode,
@@ -344,11 +344,13 @@ final class HorizonFrameResolverTests: XCTestCase {
 /// share of the plane's air at a point of the transition.
 final class AirHandoverTests: XCTestCase {
     func testTheHandoverIsASmoothstepOverItsWindow() {
-        let presentation = ImmersiveMapSettings.PresentationSettings(automaticTransitionStartZoom: 6,
-                                                                     automaticTransitionSpan: 1,
-                                                                     globeRadiusScale: 1,
-                                                                     airHandoverStart: 0.6,
-                                                                     airHandoverEnd: 0.8)
+        let presentation = changed(ImmersiveMapSettings.day.presentation) {
+            $0.automaticTransitionStartZoom = 6
+            $0.automaticTransitionSpan = 1
+            $0.globeRadiusScale = 1
+            $0.airHandoverStart = 0.6
+            $0.airHandoverEnd = 0.8
+        }
         XCTAssertEqual(presentation.airHandover(atTransition: 0), 0)
         XCTAssertEqual(presentation.airHandover(atTransition: 0.6), 0)
         XCTAssertEqual(presentation.airHandover(atTransition: 0.65), 0.15625, accuracy: 1e-6)
@@ -358,7 +360,7 @@ final class AirHandoverTests: XCTestCase {
     }
 
     func testTheDefaultsHandOverBeforeTheGeometryFinishes() {
-        let presentation = ImmersiveMapSettings.default.presentation
+        let presentation = ImmersiveMapSettings.day.presentation
         XCTAssertEqual(presentation.airHandoverStart, 0.7)
         XCTAssertEqual(presentation.airHandoverEnd, PresentationStateResolver.geometryCompletionPhase)
     }
@@ -366,11 +368,13 @@ final class AirHandoverTests: XCTestCase {
     /// An end before the start is a step at the start, never a division
     /// by zero or a window running backwards.
     func testAnEmptyWindowIsAStep() {
-        let presentation = ImmersiveMapSettings.PresentationSettings(automaticTransitionStartZoom: 6,
-                                                                     automaticTransitionSpan: 1,
-                                                                     globeRadiusScale: 1,
-                                                                     airHandoverStart: 0.5,
-                                                                     airHandoverEnd: 0.2)
+        let presentation = changed(ImmersiveMapSettings.day.presentation) {
+            $0.automaticTransitionStartZoom = 6
+            $0.automaticTransitionSpan = 1
+            $0.globeRadiusScale = 1
+            $0.airHandoverStart = 0.5
+            $0.airHandoverEnd = 0.2
+        }
         XCTAssertEqual(presentation.airHandover(atTransition: 0.49), 0)
         XCTAssertEqual(presentation.airHandover(atTransition: 0.51), 1)
     }
@@ -416,8 +420,8 @@ final class HorizonBandMathTests: XCTestCase {
         let eye = SIMD3<Float>(0, 0, 1)
         let projection = Matrix.perspectiveMatrix(fovRadians: .pi / 4, aspect: 1, near: 0.01, far: 200)
         let view = Matrix.lookAt(eye: eye, center: SIMD3<Float>(0, 0, 0), up: SIMD3<Float>(0, 1, 0))
-        return HorizonFrameResolver.resolve(settings: .default,
-                                            mapColor: ProtomapsBasemapTheme.default.baseColors.map,
+        return HorizonFrameResolver.resolve(settings: .day,
+                                            mapColor: ProtomapsBasemapTheme.day.baseColors.map,
                                             transition: 0,
                                             zoom: 2,
                                             globe: GlobeUniform(panX: 0, panY: 0, radius: radius, transition: 0),
@@ -444,8 +448,8 @@ final class HorizonBandMathTests: XCTestCase {
         let eye = SIMD3<Float>(0, 0, 1)
         let projection = Matrix.perspectiveMatrix(fovRadians: .pi / 4, aspect: 1, near: 0.01, far: 200)
         let view = Matrix.lookAt(eye: eye, center: SIMD3<Float>(0, 0, 0), up: SIMD3<Float>(0, 1, 0))
-        let low = HorizonFrameResolver.resolve(settings: .default,
-                                               mapColor: ProtomapsBasemapTheme.default.baseColors.map,
+        let low = HorizonFrameResolver.resolve(settings: .day,
+                                               mapColor: ProtomapsBasemapTheme.day.baseColors.map,
                                                transition: 0,
                                                zoom: 2,
                                                globe: GlobeUniform(panX: 0, panY: 0, radius: 200, transition: 0),

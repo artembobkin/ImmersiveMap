@@ -8,15 +8,15 @@ import XCTest
 /// (`ImmersiveMapStyleFile.night`), the night palette and the night's air.
 final class NightThemeTests: XCTestCase {
     /// The night's settings: the file over the defaults.
-    private static let nightSettings = ImmersiveMapSettings.default.styleFile(.night)
+    private static let nightSettings = ImmersiveMapSettings.night
     /// The night's theme, as the file sets it.
-    private static let night: ProtomapsBasemapTheme = nightSettings.mapStyle.basemapTheme ?? .default
+    private static let night: ProtomapsBasemapTheme = nightSettings.mapStyle.basemapTheme ?? .day
 
     /// The night is its own palette over the day's tiles: a dark land
     /// and water, light grey labels, the globe's biomes sunk into the dark,
     /// with the day's metrics and visibility.
     func testTheNightPaletteIsDarkOverTheDaysTiles() throws {
-        let day = ProtomapsBasemapTheme.default
+        let day = ProtomapsBasemapTheme.day
         let night = Self.night
 
         XCTAssertEqual(night.cacheFingerprint, day.cacheFingerprint)
@@ -56,7 +56,7 @@ final class NightThemeTests: XCTestCase {
     /// palette, its caps included, and the palette is part of the tiles'
     /// identity.
     func testTheGlobeOfTheNightIsTheDays() {
-        let day = ProtomapsBasemapTheme.default
+        let day = ProtomapsBasemapTheme.day
         let night = Self.night
 
         XCTAssertEqual(night.globeLayers, day.layers)
@@ -87,7 +87,7 @@ final class NightThemeTests: XCTestCase {
     /// as what it wears on the globe, under the night's own for the plane,
     /// and a theme without a globe palette states none.
     func testTheNightsGroundWearsTheDaysColoursOnTheGlobe() throws {
-        let day = ProtomapsBasemapTheme.default
+        let day = ProtomapsBasemapTheme.day
         let night = ProtomapsBasemapDefaultMapStyle(theme: Self.night)
         func fill(_ style: FeatureStyle, of mapStyle: ProtomapsBasemapDefaultMapStyle) throws -> ImmersiveMapPaletteColor {
             guard case .fill(let fill) = style else { throw XCTSkip("not a fill") }
@@ -129,7 +129,7 @@ final class NightThemeTests: XCTestCase {
     /// on the globe, in the night's own size and weight, and a POI's plate
     /// and a theme without globe labels state none.
     func testTheNightsNamesWearTheDaysLetteringOnTheGlobe() throws {
-        let day = ProtomapsBasemapTheme.default
+        let day = ProtomapsBasemapTheme.day
         let night = ProtomapsBasemapDefaultMapStyle(theme: Self.night)
         func text(_ style: FeatureStyle) throws -> LabelTextStyle {
             guard case .pointLabel(let label) = style else { throw XCTSkip("not a label") }
@@ -168,34 +168,34 @@ final class NightThemeTests: XCTestCase {
     /// Day and night are one map in two sets of colours: the night draws
     /// from the day's prepared tiles, and the switch applies to an open map.
     func testTheNightIsTheDayRecoloured() {
-        let day = AnyImmersiveMapMapStyle(ProtomapsBasemapMapStyle(theme: .default))
+        let day = AnyImmersiveMapMapStyle(ProtomapsBasemapMapStyle(theme: .day))
         let night = AnyImmersiveMapMapStyle(ProtomapsBasemapMapStyle(theme: Self.night))
-        XCTAssertEqual(Self.night.cacheFingerprint, ProtomapsBasemapTheme.default.cacheFingerprint)
+        XCTAssertEqual(Self.night.cacheFingerprint, ProtomapsBasemapTheme.day.cacheFingerprint)
         XCTAssertTrue(day.preparesTilesAlike(night))
         XCTAssertNotEqual(day, night)
-        let plan = ImmersiveMapSettingsApplicationPlanner.makePlan(from: ImmersiveMapSettings.default.mapStyle(ProtomapsBasemapMapStyle(theme: .default)),
-                                                                   to: ImmersiveMapSettings.default.mapStyle(ProtomapsBasemapMapStyle(theme: Self.night)))
+        let plan = ImmersiveMapSettingsApplicationPlanner.makePlan(from: ImmersiveMapSettings.day.mapStyle(ProtomapsBasemapMapStyle(theme: .day)),
+                                                                   to: ImmersiveMapSettings.day.mapStyle(ProtomapsBasemapMapStyle(theme: Self.night)))
         XCTAssertEqual(plan.actions, [.liveApply])
     }
 
     /// The one file sets the palette and the air.
     func testTheNightFileSetsThePaletteAndTheAir() {
         let night = Self.nightSettings
-        XCTAssertNotEqual(night.mapStyle, ImmersiveMapSettings.default.mapStyle)
+        XCTAssertNotEqual(night.mapStyle, ImmersiveMapSettings.day.mapStyle)
         XCTAssertEqual(night.scene.fog.skyColor, SIMD3<Float>(0.03, 0.05, 0.11))
         XCTAssertEqual(night.scene.fog.horizonColor, SIMD3<Float>(0.09, 0.12, 0.22))
         XCTAssertNil(night.scene.groundFog.color, "The ground fog follows the night's horizon")
         XCTAssertEqual(night.mapStyle.frameLook.treePalette.trunkColor, SIMD3<Float>(0.14, 0.12, 0.11))
         var rest = night
-        rest.mapStyle = ImmersiveMapSettings.default.mapStyle
-        rest.scene.fog = ImmersiveMapSettings.default.scene.fog
-        XCTAssertTrue(rest == ImmersiveMapSettings.default, "And nothing else")
+        rest.mapStyle = ImmersiveMapSettings.day.mapStyle
+        rest.scene.fog = ImmersiveMapSettings.day.scene.fog
+        XCTAssertTrue(rest == ImmersiveMapSettings.day, "And nothing else")
     }
 
     /// The night is a change of style that the frame reads, the palette
     /// and the air alike, so it applies live with no tile prepared again.
     func testTheNightIsAStyleChangeForThePlanner() {
-        let day = ImmersiveMapSettings.default
+        let day = ImmersiveMapSettings.day
         let plan = ImmersiveMapSettingsApplicationPlanner.makePlan(from: day, to: Self.nightSettings)
 
         XCTAssertTrue(plan.changedDomains.contains(.style))

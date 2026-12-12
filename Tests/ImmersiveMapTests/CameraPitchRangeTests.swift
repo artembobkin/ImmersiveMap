@@ -9,8 +9,8 @@ import XCTest
 /// actually keeps the camera between `minimumPitch` and `maximumPitch`.
 final class CameraPitchRangeTests: XCTestCase {
     private func cameraSettings(minimumPitch: Float,
-                                maximumPitch: Float = ImmersiveMapSettings.default.camera.maximumPitch) -> ImmersiveMapSettings.CameraSettings {
-        var camera = ImmersiveMapSettings.default.camera
+                                maximumPitch: Float = ImmersiveMapSettings.day.camera.maximumPitch) -> ImmersiveMapSettings.CameraSettings {
+        var camera = ImmersiveMapSettings.day.camera
         camera.minimumPitch = minimumPitch
         camera.maximumPitch = maximumPitch
         return camera
@@ -29,7 +29,7 @@ final class CameraPitchRangeTests: XCTestCase {
     func testDefaultSettingsKeepTheTopDownViewReachable() {
         // The default range must stay open at the bottom: an app that never
         // touches minimumPitch keeps the straight-down view it had before.
-        let camera = ImmersiveMapSettings.default.camera
+        let camera = ImmersiveMapSettings.day.camera
         XCTAssertEqual(camera.minimumPitch, 0)
         XCTAssertEqual(camera.clampPitch(0, at: 10), 0)
     }

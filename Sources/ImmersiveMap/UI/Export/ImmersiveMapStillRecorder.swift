@@ -29,7 +29,7 @@ import QuartzCore
 /// ```swift
 /// let recorder = ImmersiveMapStillRecorder()
 /// let image = try await recorder.capture(
-///     settings: .default,
+///     settings: try ImmersiveMapSettings(styleFile: .day),
 ///     camera: ImmersiveMapCameraPosition(latitudeDegrees: 55.75,
 ///                                        longitudeDegrees: 37.61,
 ///                                        zoom: 14),
@@ -69,7 +69,7 @@ public final class ImmersiveMapStillRecorder {
     ///     for their sources to be read and for them to be prepared.
     ///   - configuration: output geometry and timing.
     /// - Throws: ``ImmersiveMapStillCaptureError``.
-    public func capture(settings: ImmersiveMapSettings = .default,
+    public func capture(settings: ImmersiveMapSettings,
                         camera: ImmersiveMapCameraPosition? = nil,
                         pins: [ImmersiveMapPin] = [],
                         sceneModels: [ImmersiveMapSceneModel] = [],

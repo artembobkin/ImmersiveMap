@@ -18,8 +18,8 @@ struct PreparedTileCacheIdentity {
     let labelsEnabled: Bool
     /// The flattened ground's zoom and grid (`TileParseOptions`): a tile
     /// flattened, or on another grid, is another tile.
-    var groundFlatteningFromTileZoom: Int? = ImmersiveMapSettings.default.tiles.resolvedGroundFlatteningFromTileZoom
-    var groundFlatteningGrid: Int = ImmersiveMapSettings.TileSettings.GroundFlatteningSettings().grid
+    var groundFlatteningFromTileZoom: Int?
+    var groundFlatteningGrid: Int = 0
     /// The grids by zoom over `groundFlatteningGrid`
     /// (`TileParseOptions.groundFlatteningGridByTileZoomKey`), empty
     /// without any.
@@ -141,11 +141,9 @@ final class PreparedTileDiskIOCoordinator: @unchecked Sendable {
     private var availabilityIndexesByDirectoryPath: [String: PreparedTileAvailabilityIndex] = [:]
     // The cache root is process-global, so its active policy must be global as
     // well. The most recently initialized map view owns the current policy;
-    // operations from older instances never restore stale limits.
-    private var policy = Policy(
-        byteQuota: Int64(ImmersiveMapSettings.TileSettings.CacheSettings.defaultPreparedDiskCacheSizeInBytes),
-        timeToLive: 7 * 24 * 60 * 60
-    )
+    // operations from older instances never restore stale limits. Until a
+    // map view states its limits (`prepare`), there are none to hold to.
+    private var policy = Policy(byteQuota: .max, timeToLive: .infinity)
     // Pruning sweeps the whole index (and sorts it when over quota), so writes
     // trigger it through a throttle: immediately on quota overshoot, otherwise
     // at most once per interval. Expired files are also rejected on read, so a

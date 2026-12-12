@@ -9,23 +9,25 @@ import XCTest
 /// The sun on the globe: its settings, and the light a frame shades with.
 final class GlobeLightTests: XCTestCase {
     func testTheDefaults() {
-        let light = ImmersiveMapSettings.GlobeLightSettings()
+        let light = ImmersiveMapSettings.day.scene.globeLight
         XCTAssertTrue(light.isEnabled)
         XCTAssertEqual(light.subsolarLatitudeDegrees, 10)
         XCTAssertEqual(light.subsolarLongitudeDegrees, -15)
         XCTAssertEqual(light.strength, [0: 0.6, 1: 0])
         XCTAssertEqual(light.terminatorSoftness, 0.25)
         XCTAssertEqual(light.nightColor, SIMD3<Float>(0.05, 0.08, 0.18))
-        XCTAssertEqual(ImmersiveMapSettings.default.scene.globeLight, light)
-        XCTAssertEqual(ImmersiveMapSettings.default.globeLight(strength: 1, nightColor: SIMD3<Float>(0, 0, 0)).scene.globeLight.strength, 1)
-        XCTAssertFalse(ImmersiveMapSettings.default.globeLight(isEnabled: false).scene.globeLight.isEnabled)
+        XCTAssertEqual(ImmersiveMapSettings.day.scene.globeLight, light)
+        XCTAssertEqual(ImmersiveMapSettings.day.globeLight(strength: 1, nightColor: SIMD3<Float>(0, 0, 0)).scene.globeLight.strength, 1)
+        XCTAssertFalse(ImmersiveMapSettings.day.globeLight(isEnabled: false).scene.globeLight.isEnabled)
     }
 
     /// The resting globe is lit by the normalized scene light at the
     /// curve's strength, the plane and the unrolled globe are not, and the
     /// light off leaves the surface as it is.
     func testTheLightIsTheGlobesAlone() {
-        let settings = ImmersiveMapSettings.GlobeLightSettings(strength: [2: 0.8, 6: 0.2])
+        let settings = changed(ImmersiveMapSettings.day.scene.globeLight) {
+            $0.strength = [2: 0.8, 6: 0.2]
+        }
         let direction = SIMD3<Float>(-0.4, -0.6, 1.0)
         let resting = GlobeLightUniform.resolve(settings: settings, lightDirection: direction,
                                                 renderSurfaceMode: .spherical, transition: 0, zoom: 2)
@@ -54,7 +56,10 @@ final class GlobeLightTests: XCTestCase {
     /// the world direction of the sun is the world direction of the
     /// planet's normal at the subsolar point, under any pan.
     func testTheSunIsFixedToTheEarth() {
-        let settings = ImmersiveMapSettings.GlobeLightSettings(subsolarLatitudeDegrees: 23.4, subsolarLongitudeDegrees: 40)
+        let settings = changed(ImmersiveMapSettings.day.scene.globeLight) {
+            $0.subsolarLatitudeDegrees = 23.4
+            $0.subsolarLongitudeDegrees = 40
+        }
         let subsolar = GlobeLightUniform.earthDirection(latitudeDegrees: 23.4, longitudeDegrees: 40)
         XCTAssertEqual(simd_length(subsolar), 1, accuracy: 1e-6)
         XCTAssertEqual(GlobeLightUniform.earthDirection(latitudeDegrees: 90, longitudeDegrees: 0).y, 1, accuracy: 1e-6,
@@ -83,12 +88,14 @@ final class GlobeLightTests: XCTestCase {
         XCTAssertEqual(DebugOverlayGlobeLightSettingsPlanner.softnessTitle(0.25), "Terminator softness 0.25")
         XCTAssertEqual(DebugOverlayGlobeLightSettingsPlanner.subsolarLatitudeTitle(10), "Sun latitude 10°")
         XCTAssertEqual(DebugOverlayGlobeLightSettingsPlanner.subsolarLongitudeTitle(-15), "Sun longitude -15°")
-        XCTAssertTrue(DebugOverlayGlobeLightSettingsPlanner.softnessRange.contains(Double(ImmersiveMapSettings.GlobeLightSettings().terminatorSoftness)))
+        XCTAssertTrue(DebugOverlayGlobeLightSettingsPlanner.softnessRange.contains(Double(ImmersiveMapSettings.day.scene.globeLight.terminatorSoftness)))
         XCTAssertEqual(DebugOverlayPanelCategory.globe.title, "Globe")
         var override = DebugOverlaySettingsOverride()
-        override.globeLight = ImmersiveMapSettings.GlobeLightSettings(isEnabled: false)
+        override.globeLight = changed(ImmersiveMapSettings.day.scene.globeLight) {
+            $0.isEnabled = false
+        }
         XCTAssertFalse(override.isEmpty)
-        var settings = ImmersiveMapSettings.default
+        var settings = ImmersiveMapSettings.day
         settings.debug.enableDebugPanel = true
         XCTAssertFalse(override.applied(to: settings).scene.globeLight.isEnabled)
     }

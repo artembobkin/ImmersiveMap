@@ -149,8 +149,8 @@ final class GroundReliefOffscreenRenderTests: XCTestCase {
                             exaggeration: Float = 4,
                             afterZoom: Double? = nil,
                             counting: (RenderedFrame.Pixel) -> Bool = GroundReliefOffscreenRenderTests.isPark) async throws -> Int {
-        var settings = ImmersiveMapSettings.default
-            .mapStyle(ProtomapsBasemapMapStyle.default.apply { theme in
+        var settings = ImmersiveMapSettings.day
+            .mapStyle(ProtomapsBasemapMapStyle.day.apply { theme in
                 theme.layers.roads.primary = Self.roadColour
                 theme.features.buildingFillColor = Self.buildingColour
                 // The geometry alone: the slopes' shading would tint the
@@ -168,7 +168,9 @@ final class GroundReliefOffscreenRenderTests: XCTestCase {
             // own zoom by the default rules, and the grid rises by the
             // terrain of the displacement's zoom, which the fixture serves.
             settings = settings
-                .terrain(ImmersiveMapTerrainSource(tileURLTemplate: terrain.absoluteString + "{z}/{x}/{y}.png"))
+                .terrain(changed(ImmersiveMapSettings.day.tiles.groundRelief.source) {
+                    $0.tileURLTemplate = terrain.absoluteString + "{z}/{x}/{y}.png"
+                })
                 .groundRelief(isEnabled: true,
                               exaggeration: exaggeration,
                               collapseZoom: 30)

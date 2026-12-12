@@ -12,7 +12,7 @@ import XCTest
 /// renderer, precedent: GeoScreenProjectionMathTests.
 final class SceneModelAnchorMathTests: XCTestCase {
     private let drawSize = CGSize(width: 800, height: 600)
-    private let presentationSettings = ImmersiveMapSettings.default.presentation
+    private let presentationSettings = ImmersiveMapSettings.day.presentation
     private let unitBounds = SceneModelMesh.Bounds(minimum: SIMD3<Float>(repeating: -0.5),
                                                           maximum: SIMD3<Float>(repeating: 0.5))
 

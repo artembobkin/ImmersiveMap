@@ -10,7 +10,7 @@ import XCTest
 @MainActor
 final class AtmosphereSettingsTests: XCTestCase {
     func testTheDefaultsAreTheShippedOnes() {
-        let atmosphere = ImmersiveMapSettings.AtmosphereSettings()
+        let atmosphere = ImmersiveMapSettings.day.scene.atmosphere
         XCTAssertTrue(atmosphere.isEnabled)
         XCTAssertEqual(atmosphere.color, SIMD3<Float>(0.008, 0.18, 0.482))
         XCTAssertEqual(atmosphere.intensity, 1.2)
@@ -18,7 +18,7 @@ final class AtmosphereSettingsTests: XCTestCase {
         XCTAssertEqual(atmosphere.thickness.value(atZoom: 0), 3, "A wide glow around the whole planet")
         XCTAssertEqual(atmosphere.thickness.value(atZoom: 7), 0.25, "A thin ring by the unroll")
         XCTAssertEqual(atmosphere.sunInfluence, 0.69)
-        XCTAssertEqual(ImmersiveMapSettings.default.scene.atmosphere, atmosphere)
+        XCTAssertEqual(ImmersiveMapSettings.day.scene.atmosphere, atmosphere)
     }
 
     func testTheModifiersWriteThrough() {
@@ -27,12 +27,12 @@ final class AtmosphereSettingsTests: XCTestCase {
                                                              intensity: 0.4,
                                                              thickness: 1.5,
                                                              sunInfluence: 0)
-        XCTAssertEqual(ImmersiveMapSettings.default.atmosphereSettings(custom).scene.atmosphere, custom)
-        XCTAssertFalse(ImmersiveMapSettings.default.atmosphere(isEnabled: false).scene.atmosphere.isEnabled)
-        XCTAssertTrue(ImmersiveMapSettings.default.atmosphere(isEnabled: false).atmosphere().scene.atmosphere.isEnabled)
+        XCTAssertEqual(ImmersiveMapSettings.day.atmosphereSettings(custom).scene.atmosphere, custom)
+        XCTAssertFalse(ImmersiveMapSettings.day.atmosphere(isEnabled: false).scene.atmosphere.isEnabled)
+        XCTAssertTrue(ImmersiveMapSettings.day.atmosphere(isEnabled: false).atmosphere().scene.atmosphere.isEnabled)
 
         let view = ImmersiveMapView().atmosphereSettings(custom)
-        XCTAssertEqual(view.settings.scene.atmosphere, custom)
-        XCTAssertFalse(ImmersiveMapView().atmosphere(isEnabled: false).settings.scene.atmosphere.isEnabled)
+        XCTAssertEqual(view.settings!.scene.atmosphere, custom)
+        XCTAssertEqual(ImmersiveMapView().atmosphere(isEnabled: false).settings!.scene.atmosphere.isEnabled, false)
     }
 }

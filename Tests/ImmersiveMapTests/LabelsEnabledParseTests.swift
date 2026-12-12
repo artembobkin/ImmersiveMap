@@ -12,10 +12,10 @@ final class LabelsEnabledParseTests: XCTestCase {
     private static let tile = Tile(x: 9908, y: 5140, z: 14)
 
     private func makeParser(labelsEnabled: Bool) -> TileMvtParser {
-        var config = ImmersiveMapSettings.defaultWithoutRelief
+        var config = ImmersiveMapSettings.dayWithoutRelief
         config.labels.isPrepared = labelsEnabled
         return TileMvtParser.forTests(settings: config,
-                                      mapStyle: ProtomapsBasemapDefaultMapStyle())
+                                      mapStyle: ProtomapsBasemapDefaultMapStyle(theme: .day))
     }
 
     /// A named peak and a named primary road: one point label, one road label.
@@ -55,14 +55,14 @@ final class LabelsEnabledParseTests: XCTestCase {
     }
 
     func testHiddenLabelsAreStillBaked() {
-        let shown = TileParseOptions(settings: ImmersiveMapSettings.defaultWithoutRelief)
-        let hidden = TileParseOptions(settings: ImmersiveMapSettings.defaultWithoutRelief.labels(isEnabled: false))
+        let shown = TileParseOptions(settings: ImmersiveMapSettings.dayWithoutRelief)
+        let hidden = TileParseOptions(settings: ImmersiveMapSettings.dayWithoutRelief.labels(isEnabled: false))
         XCTAssertTrue(hidden.labelsEnabled, "Labels that are only hidden stay in the tiles")
         XCTAssertEqual(shown, hidden, "Hiding the labels changes nothing a parse depends on")
     }
 
     func testLabelsAreOnByDefault() {
-        XCTAssertTrue(ImmersiveMapSettings.default.labels.isEnabled)
-        XCTAssertTrue(ImmersiveMapSettings.default.labels.isPrepared)
+        XCTAssertTrue(ImmersiveMapSettings.day.labels.isEnabled)
+        XCTAssertTrue(ImmersiveMapSettings.day.labels.isPrepared)
     }
 }

@@ -143,7 +143,8 @@ final class RenderPersistentContext {
         self.annotationSource = annotationSource
         self.pinsRenderer = PinsRenderer(metalDevice: metal.device,
                                                sharedResources: shared.get(PinsRenderer.SharedResources.self),
-                                               config: config.pins)
+                                               config: config.pins,
+                                               labels: config.labels.base)
         self.debugOverlayRenderer = DebugOverlayRenderer(metalDevice: metal.device,
                                                          textPipeline: shared.get(TextPipeline.self),
                                                          settings: config.debug)

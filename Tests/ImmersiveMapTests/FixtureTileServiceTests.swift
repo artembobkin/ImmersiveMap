@@ -256,17 +256,17 @@ final class FixtureTileServiceTests: XCTestCase {
     /// How the shipped defaults are spelled where they are handed to one.
     /// `config:` is the name every internal seam uses, `settings:` the
     /// public one; the shipped defaults point at `immersivemap.dev`.
-    private static let defaultSettings = ["ImmersiveMapSettings.default",
-                                          "settings: .default",
-                                          "config: .default",
-                                          "currentSettings: { .default }"]
+    private static let defaultSettings = ["ImmersiveMapSettings.day",
+                                          "settings: .day",
+                                          "config: .day",
+                                          "currentSettings: { .day }"]
 
     /// Whether the line turns the shipped defaults into settings a runtime
     /// could be built from, and does so without going through `FixtureTiles`.
     ///
-    /// `ImmersiveMapSettings.default.presentation` reads one block out of the
+    /// `ImmersiveMapSettings.day.presentation` reads one block out of the
     /// defaults for a piece of arithmetic and never reaches a transport;
-    /// `ImmersiveMapSettings.default.debugPanel(true)` is whole settings with
+    /// `ImmersiveMapSettings.day.debugPanel(true)` is whole settings with
     /// the hosted tile service still in them. Textually the two differ by the
     /// call parentheses, which is what this looks for.
     private static func buildsSettingsFromTheShippedDefaults(_ line: Substring) -> Bool {
@@ -291,7 +291,7 @@ final class FixtureTileServiceTests: XCTestCase {
     /// runtime.
     ///
     /// Deliberately narrower than "the line mentions FixtureTiles somewhere":
-    /// `FixtureTiles.settings().tileSettings(ImmersiveMapSettings.default.tiles)`
+    /// `FixtureTiles.settings().tileSettings(ImmersiveMapSettings.day.tiles)`
     /// undoes the fixture on the same line that would have excused it.
     private static func isInsideAFixtureCall(_ before: Substring) -> Bool {
         before.hasSuffix("FixtureTiles.settings(") || before.hasSuffix("FixtureTiles.tilelessSettings(")

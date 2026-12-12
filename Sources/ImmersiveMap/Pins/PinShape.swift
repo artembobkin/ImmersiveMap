@@ -100,10 +100,10 @@ public struct PinShape: Equatable, Sendable {
     ///   - path: A closed path in a unit square, origin in the top left
     ///     corner, y down. What lies outside the square is cut off.
     ///   - anchor: The point of the square that stands on the pin's
-    ///     coordinate, the bottom center by default. For a shape with a
+    ///     coordinate, the bottom center in the engine's style files. For a shape with a
     ///     pointer it is the pointer's tip.
     ///   - pictureArea: The rectangle of the square the picture is laid
-    ///     into. The path's bounding box by default. Give it when the shape
+    ///     into. The path's bounding box in the engine's style files. Give it when the shape
     ///     has a part the picture should not reach, a pointer for example.
     public static func path(_ path: CGPath,
                             anchor: CGPoint = CGPoint(x: 0.5, y: 1.0),
@@ -129,9 +129,9 @@ public struct PinShape: Equatable, Sendable {
     ///   - mask: The picture of the shape. 256 pixels a side are enough.
     ///   - anchor: The point of the picture that stands on the pin's
     ///     coordinate, in a unit square with the origin in the top left
-    ///     corner and y down. The bottom center by default.
+    ///     corner and y down. The bottom center in the engine's style files.
     ///   - pictureArea: The rectangle of that square the pin's picture is
-    ///     laid into. The whole square by default. Give it when the shape
+    ///     laid into. The whole square in the engine's style files. Give it when the shape
     ///     has a part the picture should not reach, a pointer for example.
     public static func mask(_ mask: CGImage,
                             anchor: CGPoint = CGPoint(x: 0.5, y: 1.0),
@@ -152,7 +152,7 @@ public struct PinShape: Equatable, Sendable {
     ///
     /// - Parameter anchor: The point of the picture that stands on the pin's
     ///   coordinate, in a unit square with the origin in the top left
-    ///   corner. The center by default.
+    ///   corner. The center in the engine's style files.
     public static func picture(anchor: CGPoint = CGPoint(x: 0.5, y: 0.5)) -> PinShape {
         PinShape(outline: .picture,
                  anchor: CGPoint(x: min(max(anchor.x, 0.0), 1.0),

@@ -1,30 +1,1807 @@
 {
-  "scene": {
-    "fog": { "skyColor": [0.2, 0.3, 0.9] },
-    "groundFog": { "color": [0.8, 0.85, 0.9], "maximumOpacity": { "8": 0, "10": 0.7 } },
-    "shadows": { "strength": { "14": 0, "15.5": 0.4 } }
-  },
-  "tiles": {
-    "groundRelief": { "exaggeration": 1.5 },
-    "network": { "tileArchiveURL": "https://example.com/planet.pmtiles" }
+  "renderLoop": {
+    "forceContinuousRendering": false,
+    "interactionFramesPerSecond": 60,
+    "labelFadeFramesPerSecond": 30
   },
   "camera": {
+    "maximumPitch": 1.4835298641951802,
+    "minimumPitch": 0,
+    "minimumZoom": 0,
+    "maximumZoom": 20,
     "maximumAbsoluteBearing": null,
+    "globeBearingLimit": null,
+    "globeUprightPull": {
+      "zoomRange": {
+        "lowerBound": 3,
+        "upperBound": 6
+      },
+      "halfLife": 0.2
+    },
     "bounds": {
-      "southWest": { "latitude": 55.57, "longitude": 37.36 },
-      "northEast": { "latitude": 55.92, "longitude": 37.86 },
-      "pullZoomRange": { "lowerBound": 1, "upperBound": 2 },
-      "pullCurve": { "x1": 0.42, "y1": 0, "x2": 0.58, "y2": 1 },
-      "edgeBehavior": { "kind": "elastic", "maximumStretch": 120, "pullHalfLife": 0.25, "pullProgression": 2 }
+      "southWest": {
+        "latitude": 55.57,
+        "longitude": 37.36
+      },
+      "northEast": {
+        "latitude": 55.92,
+        "longitude": 37.86
+      },
+      "pullZoomRange": {
+        "lowerBound": 1,
+        "upperBound": 2
+      },
+      "pullCurve": {
+        "x1": 0.42,
+        "y1": 0,
+        "x2": 0.58,
+        "y2": 1
+      },
+      "edgeBehavior": {
+        "kind": "elastic",
+        "maximumStretch": 120,
+        "pullHalfLife": 0.25,
+        "pullProgression": 2
+      }
+    },
+    "highZoomPitchExtension": 0,
+    "highZoomPitchExtensionStartZoom": 15,
+    "highZoomPitchExtensionEndZoom": 16,
+    "extraHighZoomPitchExtension": 0,
+    "extraHighZoomPitchExtensionStartZoom": 18.4,
+    "extraHighZoomPitchExtensionEndZoom": 20,
+    "gesturePanTranslationScale": 0.1,
+    "worldPanSensitivity": 0.05,
+    "worldPanSpeed": 0.5,
+    "pinchZoomFactor": 0.4,
+    "pinchZoomVelocityFactor": 0.2,
+    "pinchZoomVelocityLimit": 8,
+    "zoomAnchorFactor": 1,
+    "dragZoomFactor": 2,
+    "dragZoomVelocityFactor": 0.35,
+    "dragZoomVelocityLimit": 5,
+    "rotationGestureSensitivity": 0.6,
+    "isDoubleTapZoomEnabled": true,
+    "tapMovementTolerancePoints": 4,
+    "tiltGestureSensitivity": 2,
+    "globePanInertiaEnabled": true,
+    "globePanInertiaHalfLife": 0.28,
+    "globePanInertiaActivationVelocity": 450,
+    "globePanInertiaStopVelocity": 60,
+    "globePanInertiaMaxInitialVelocity": 7000,
+    "pitchFollowEnabled": true,
+    "pitchFollowHalfLife": 0.06,
+    "bearingFollowEnabled": true,
+    "bearingFollowHalfLife": 0.06,
+    "animatedZoomHalfLife": 0.15,
+    "controlZones": {
+      "isPitchZoneEnabled": true,
+      "isZoomZoneEnabled": true
+    },
+    "padding": {
+      "top": 0,
+      "left": 0,
+      "bottom": 0,
+      "right": 0
     }
   },
-  "pins": { "size": 128, "shape": {
+  "presentation": {
+    "automaticTransitionStartZoom": 6,
+    "automaticTransitionSpan": 1,
+    "globeRadiusScale": 0.14,
+    "isGlobeEnabled": true,
+    "airHandoverStart": 0.7,
+    "airHandoverEnd": 0.9
+  },
+  "mapStyle": {
+    "theme": {
+      "labels": {
+        "city": {
+          "fillColor": [
+            0.2,
+            0.2,
+            0.22
+          ],
+          "strokeColor": [
+            1,
+            1,
+            1
+          ],
+          "haloEm": 0.153,
+          "sizePoints": 15,
+          "weight": "bold",
+          "uppercased": false,
+          "emboldenPoints": 0.375,
+          "letterSpacingEm": 0,
+          "opacity": 0.8,
+          "haloSoftness": 0.5
+        },
+        "town": {
+          "fillColor": [
+            0.3,
+            0.3,
+            0.32
+          ],
+          "strokeColor": [
+            1,
+            1,
+            1
+          ],
+          "haloEm": 0.173,
+          "sizePoints": 11,
+          "weight": "thin",
+          "uppercased": false,
+          "emboldenPoints": 0.375,
+          "letterSpacingEm": 0,
+          "opacity": 0.8,
+          "haloSoftness": 0.5
+        },
+        "district": {
+          "fillColor": [
+            0.45,
+            0.45,
+            0.46
+          ],
+          "strokeColor": [
+            1,
+            1,
+            1
+          ],
+          "haloEm": 0.1,
+          "sizePoints": 10,
+          "weight": "thin",
+          "uppercased": true,
+          "emboldenPoints": 0.2,
+          "letterSpacingEm": 0,
+          "opacity": 0.8,
+          "haloSoftness": 0.5
+        },
+        "country": {
+          "fillColor": [
+            0.38,
+            0.37,
+            0.44
+          ],
+          "strokeColor": [
+            1,
+            1,
+            1
+          ],
+          "haloEm": 0.1,
+          "sizePoints": 17,
+          "weight": "thin",
+          "uppercased": true,
+          "emboldenPoints": 0.3,
+          "letterSpacingEm": 0.12,
+          "opacity": 0.65,
+          "haloSoftness": 0.5
+        },
+        "region": {
+          "fillColor": [
+            0.46,
+            0.45,
+            0.51
+          ],
+          "strokeColor": [
+            1,
+            1,
+            1
+          ],
+          "haloEm": 0.1,
+          "sizePoints": 15,
+          "weight": "thin",
+          "uppercased": true,
+          "emboldenPoints": 0.3,
+          "letterSpacingEm": 0.1,
+          "opacity": 0.7,
+          "haloSoftness": 0.5
+        },
+        "poi": {
+          "fillColor": [
+            0.4,
+            0.42,
+            0.4
+          ],
+          "strokeColor": [
+            1,
+            1,
+            1
+          ],
+          "haloEm": 0.225,
+          "sizePoints": 8,
+          "weight": "thin",
+          "uppercased": false,
+          "emboldenPoints": 0.375,
+          "letterSpacingEm": 0,
+          "opacity": 0.8,
+          "haloSoftness": 0.5
+        },
+        "water": {
+          "fillColor": [
+            0.29,
+            0.49,
+            0.71
+          ],
+          "strokeColor": [
+            1,
+            1,
+            1
+          ],
+          "haloEm": 0,
+          "sizePoints": 9.5,
+          "weight": "thin",
+          "uppercased": false,
+          "emboldenPoints": 0.375,
+          "letterSpacingEm": 0,
+          "opacity": 0.8,
+          "haloSoftness": 0
+        },
+        "road": {
+          "fillColor": [
+            0.45,
+            0.45,
+            0.46
+          ],
+          "strokeColor": [
+            1,
+            1,
+            1
+          ],
+          "haloEm": 0.1,
+          "sizePoints": 11,
+          "weight": "thin",
+          "uppercased": true,
+          "emboldenPoints": 0.2,
+          "letterSpacingEm": 0,
+          "opacity": 0.8,
+          "haloSoftness": 0.5
+        },
+        "poiCategories": {
+          "food": [
+            0.85,
+            0.4,
+            0.12
+          ],
+          "coffee": [
+            0.58,
+            0.37,
+            0.18
+          ],
+          "bar": [
+            0.62,
+            0.16,
+            0.34
+          ],
+          "shop": [
+            0.16,
+            0.44,
+            0.78
+          ],
+          "hotel": [
+            0.66,
+            0.26,
+            0.6
+          ],
+          "health": [
+            0.82,
+            0.22,
+            0.26
+          ],
+          "education": [
+            0.22,
+            0.46,
+            0.52
+          ],
+          "culture": [
+            0.46,
+            0.3,
+            0.66
+          ],
+          "leisure": [
+            0.22,
+            0.54,
+            0.3
+          ],
+          "transport": [
+            0.32,
+            0.42,
+            0.55
+          ],
+          "civic": [
+            0.4,
+            0.44,
+            0.52
+          ],
+          "worship": [
+            0.55,
+            0.45,
+            0.22
+          ]
+        },
+        "addressFillColor": [
+          0.45,
+          0.45,
+          0.47
+        ]
+      },
+      "globeLabels": null,
+      "labelVisibility": {
+        "poiRequiresIcon": false,
+        "poiIconlessMinimumZoom": 17,
+        "poiMinimumZoom": 0,
+        "poiFollowsSourceMinimumZoom": true,
+        "poiCategoryMinimumZoom": {
+          "campus": 14,
+          "shop": 16,
+          "service": 17,
+          "transitDetail": 17
+        },
+        "poiLongNameMinimumZoom": 17,
+        "poiLongNameCharacterCount": 32,
+        "addressMinimumZoom": 17,
+        "countryMaximumZoom": 8,
+        "regionMaximumZoom": 10,
+        "localDetailInLookAtTileOnly": true
+      },
+      "layers": {
+        "land": [
+          0.973,
+          0.965,
+          0.941,
+          1
+        ],
+        "water": [
+          0.647,
+          0.812,
+          0.945,
+          1
+        ],
+        "wood": [
+          0.667,
+          0.835,
+          0.576,
+          1
+        ],
+        "grass": [
+          0.757,
+          0.886,
+          0.643,
+          1
+        ],
+        "farmland": [
+          0.914,
+          0.922,
+          0.792,
+          1
+        ],
+        "ice": [
+          0.937,
+          0.957,
+          0.973,
+          1
+        ],
+        "sand": [
+          0.949,
+          0.922,
+          0.808,
+          1
+        ],
+        "wetland": [
+          0.741,
+          0.855,
+          0.698,
+          1
+        ],
+        "residential": [
+          0.961,
+          0.945,
+          0.914,
+          1
+        ],
+        "industrial": [
+          0.949,
+          0.941,
+          0.925,
+          1
+        ],
+        "boundary": [
+          0.52,
+          0.15,
+          0.72,
+          0.9
+        ],
+        "aeroway": [
+          0.886,
+          0.882,
+          0.902,
+          1
+        ],
+        "roads": {
+          "motorway": [
+            0.757,
+            0.769,
+            0.784,
+            1
+          ],
+          "trunk": [
+            0.757,
+            0.769,
+            0.784,
+            1
+          ],
+          "primary": [
+            0.757,
+            0.769,
+            0.784,
+            1
+          ],
+          "secondary": [
+            0.757,
+            0.769,
+            0.784,
+            1
+          ],
+          "tertiary": [
+            0.757,
+            0.769,
+            0.784,
+            1
+          ],
+          "minor": [
+            0.757,
+            0.769,
+            0.784,
+            1
+          ],
+          "service": [
+            0.757,
+            0.769,
+            0.784,
+            1
+          ],
+          "path": [
+            0.898,
+            0.871,
+            0.812,
+            1
+          ],
+          "rail": [
+            0.741,
+            0.741,
+            0.765,
+            1
+          ],
+          "marking": [
+            0.97,
+            0.97,
+            0.96,
+            1
+          ]
+        },
+        "biomes": {
+          "tropicalMoistForest": [
+            0.624,
+            0.812,
+            0.541,
+            1
+          ],
+          "tropicalDryForest": [
+            0.706,
+            0.847,
+            0.58,
+            1
+          ],
+          "tropicalConiferForest": [
+            0.651,
+            0.82,
+            0.561,
+            1
+          ],
+          "temperateBroadleafForest": [
+            0.667,
+            0.835,
+            0.576,
+            1
+          ],
+          "temperateConiferForest": [
+            0.639,
+            0.812,
+            0.576,
+            1
+          ],
+          "borealForest": [
+            0.686,
+            0.827,
+            0.643,
+            1
+          ],
+          "tropicalGrassland": [
+            0.812,
+            0.886,
+            0.643,
+            1
+          ],
+          "temperateGrassland": [
+            0.788,
+            0.865,
+            0.654,
+            1
+          ],
+          "floodedGrassland": [
+            0.741,
+            0.855,
+            0.698,
+            1
+          ],
+          "montaneGrassland": [
+            0.804,
+            0.863,
+            0.69,
+            1
+          ],
+          "tundra": [
+            0.867,
+            0.894,
+            0.839,
+            1
+          ],
+          "mediterraneanScrub": [
+            0.788,
+            0.851,
+            0.604,
+            1
+          ],
+          "desert": [
+            0.949,
+            0.922,
+            0.808,
+            1
+          ],
+          "mangrove": [
+            0.741,
+            0.855,
+            0.698,
+            1
+          ],
+          "forestCover": [
+            0.58,
+            0.77,
+            0.49,
+            1
+          ],
+          "farmlandCover": [
+            0.728,
+            0.865,
+            0.654,
+            1
+          ],
+          "barrenCover": [
+            0.95,
+            0.91,
+            0.78,
+            1
+          ],
+          "maximumTileZoom": 7,
+          "coverMinimumTileZoom": 2,
+          "coverFadeInZooms": 1
+        },
+        "overviewRoads": {
+          "major": [
+            0.961,
+            0.78,
+            0.302,
+            1
+          ],
+          "minor": [
+            0.945,
+            0.863,
+            0.6,
+            1
+          ],
+          "majorWidthPoints": 1.6,
+          "minorWidthPoints": 1,
+          "majorMaximumRank": 4,
+          "maximumTileZoom": 5
+        },
+        "trees": {
+          "wood": {
+            "spacingMetres": 9,
+            "minimumHeightMetres": 7,
+            "maximumHeightMetres": 11,
+            "roadClearanceMetres": 3
+          },
+          "park": {
+            "spacingMetres": 22,
+            "minimumHeightMetres": 6,
+            "maximumHeightMetres": 10,
+            "roadClearanceMetres": 3
+          },
+          "mapped": {
+            "minimumHeightMetres": 7,
+            "maximumHeightMetres": 12,
+            "crownClearanceMetres": 4
+          },
+          "palette": {
+            "crownColor": [
+              0.64,
+              0.82,
+              0.46
+            ],
+            "crownShadeColor": [
+              0.4,
+              0.63,
+              0.36
+            ],
+            "trunkColor": [
+              0.48,
+              0.36,
+              0.25
+            ]
+          }
+        }
+      },
+      "globeLayers": null,
+      "features": {
+        "buildingFillColor": [
+          0.906,
+          0.89,
+          0.863,
+          1
+        ],
+        "buildingExtrusion": true,
+        "labelsStandOnRoofs": true,
+        "buildingEdgeRadius": 1.5
+      },
+      "roadMetrics": {
+        "symbolWidthPoints": {
+          "motorway": 13.65,
+          "trunk": 12.7,
+          "primary": 11.7,
+          "secondary": 5,
+          "tertiary": 4.5,
+          "minor": 4,
+          "service": 2.5,
+          "path": 2,
+          "other": 2
+        },
+        "overviewWidthPoints": {
+          "motorway": 1.3,
+          "trunk": 1.1,
+          "primary": 0.9,
+          "secondary": 0.8,
+          "tertiary": 0.7,
+          "minor": 0.6,
+          "service": 0.5,
+          "path": 0.4,
+          "other": 0.4
+        },
+        "overviewZoom": 6,
+        "symbolZoom": 14,
+        "overviewOpacity": 1,
+        "globeOpacity": 0.6,
+        "worldLockZoom": 15,
+        "drawsCasing": false,
+        "minimumTileZoom": {
+          "motorway": 0,
+          "trunk": 0,
+          "primary": 0,
+          "secondary": 0,
+          "tertiary": 0,
+          "minor": 0,
+          "service": 0,
+          "path": 0,
+          "other": 0
+        }
+      },
+      "routeShields": {
+        "rules": [
+          {
+            "network": "ru:national",
+            "appearance": {
+              "shape": "rectangle",
+              "fillColor": [
+                0.827,
+                0.133,
+                0.145
+              ],
+              "textColor": [
+                1,
+                1,
+                1
+              ],
+              "borderColor": [
+                1,
+                1,
+                1
+              ],
+              "borderEm": 0.09,
+              "cornerRadiusEm": 0.2,
+              "paddingEm": 0.35,
+              "headerColor": null,
+              "headerFraction": 0.25
+            }
+          },
+          {
+            "network": "BAB",
+            "appearance": {
+              "shape": "rectangle",
+              "fillColor": [
+                0,
+                0.345,
+                0.667
+              ],
+              "textColor": [
+                1,
+                1,
+                1
+              ],
+              "borderColor": [
+                1,
+                1,
+                1
+              ],
+              "borderEm": 0.09,
+              "cornerRadiusEm": 0.2,
+              "paddingEm": 0.35,
+              "headerColor": null,
+              "headerFraction": 0.25
+            }
+          },
+          {
+            "network": "DE:national",
+            "appearance": {
+              "shape": "rectangle",
+              "fillColor": [
+                1,
+                0.8,
+                0
+              ],
+              "textColor": [
+                0.08,
+                0.08,
+                0.08
+              ],
+              "borderColor": [
+                0.08,
+                0.08,
+                0.08
+              ],
+              "borderEm": 0.07,
+              "cornerRadiusEm": 0.2,
+              "paddingEm": 0.35,
+              "headerColor": null,
+              "headerFraction": 0.25
+            }
+          },
+          {
+            "network": "UK:motorway",
+            "appearance": {
+              "shape": "rectangle",
+              "fillColor": [
+                0,
+                0.475,
+                0.757
+              ],
+              "textColor": [
+                1,
+                1,
+                1
+              ],
+              "borderColor": [
+                1,
+                1,
+                1
+              ],
+              "borderEm": 0.09,
+              "cornerRadiusEm": 0.2,
+              "paddingEm": 0.35,
+              "headerColor": null,
+              "headerFraction": 0.25
+            }
+          },
+          {
+            "network": "FR:A-road",
+            "appearance": {
+              "shape": "rectangle",
+              "fillColor": [
+                0.827,
+                0.133,
+                0.145
+              ],
+              "textColor": [
+                1,
+                1,
+                1
+              ],
+              "borderColor": [
+                1,
+                1,
+                1
+              ],
+              "borderEm": 0.09,
+              "cornerRadiusEm": 0.2,
+              "paddingEm": 0.35,
+              "headerColor": null,
+              "headerFraction": 0.25
+            }
+          },
+          {
+            "network": "FR:N-road",
+            "appearance": {
+              "shape": "rectangle",
+              "fillColor": [
+                0.827,
+                0.133,
+                0.145
+              ],
+              "textColor": [
+                1,
+                1,
+                1
+              ],
+              "borderColor": [
+                1,
+                1,
+                1
+              ],
+              "borderEm": 0.09,
+              "cornerRadiusEm": 0.2,
+              "paddingEm": 0.35,
+              "headerColor": null,
+              "headerFraction": 0.25
+            }
+          },
+          {
+            "network": "FR:*:D-road",
+            "appearance": {
+              "shape": "rectangle",
+              "fillColor": [
+                1,
+                0.8,
+                0
+              ],
+              "textColor": [
+                0.08,
+                0.08,
+                0.08
+              ],
+              "borderColor": [
+                0.08,
+                0.08,
+                0.08
+              ],
+              "borderEm": 0.07,
+              "cornerRadiusEm": 0.2,
+              "paddingEm": 0.35,
+              "headerColor": null,
+              "headerFraction": 0.25
+            }
+          },
+          {
+            "network": "IT:A-road",
+            "appearance": {
+              "shape": "rectangle",
+              "fillColor": [
+                0,
+                0.502,
+                0.271
+              ],
+              "textColor": [
+                1,
+                1,
+                1
+              ],
+              "borderColor": [
+                1,
+                1,
+                1
+              ],
+              "borderEm": 0.09,
+              "cornerRadiusEm": 0.2,
+              "paddingEm": 0.35,
+              "headerColor": null,
+              "headerFraction": 0.25
+            }
+          },
+          {
+            "network": "IT",
+            "appearance": {
+              "shape": "rectangle",
+              "fillColor": [
+                0,
+                0.345,
+                0.667
+              ],
+              "textColor": [
+                1,
+                1,
+                1
+              ],
+              "borderColor": [
+                1,
+                1,
+                1
+              ],
+              "borderEm": 0.09,
+              "cornerRadiusEm": 0.2,
+              "paddingEm": 0.35,
+              "headerColor": null,
+              "headerFraction": 0.25
+            }
+          },
+          {
+            "network": "ES:A-road",
+            "appearance": {
+              "shape": "rectangle",
+              "fillColor": [
+                0,
+                0.345,
+                0.667
+              ],
+              "textColor": [
+                1,
+                1,
+                1
+              ],
+              "borderColor": [
+                1,
+                1,
+                1
+              ],
+              "borderEm": 0.09,
+              "cornerRadiusEm": 0.2,
+              "paddingEm": 0.35,
+              "headerColor": null,
+              "headerFraction": 0.25
+            }
+          },
+          {
+            "network": "ES:AP-highway",
+            "appearance": {
+              "shape": "rectangle",
+              "fillColor": [
+                0,
+                0.345,
+                0.667
+              ],
+              "textColor": [
+                1,
+                1,
+                1
+              ],
+              "borderColor": [
+                1,
+                1,
+                1
+              ],
+              "borderEm": 0.09,
+              "cornerRadiusEm": 0.2,
+              "paddingEm": 0.35,
+              "headerColor": null,
+              "headerFraction": 0.25
+            }
+          },
+          {
+            "network": "ES:R-highway",
+            "appearance": {
+              "shape": "rectangle",
+              "fillColor": [
+                0,
+                0.345,
+                0.667
+              ],
+              "textColor": [
+                1,
+                1,
+                1
+              ],
+              "borderColor": [
+                1,
+                1,
+                1
+              ],
+              "borderEm": 0.09,
+              "cornerRadiusEm": 0.2,
+              "paddingEm": 0.35,
+              "headerColor": null,
+              "headerFraction": 0.25
+            }
+          },
+          {
+            "network": "PL:motorway",
+            "appearance": {
+              "shape": "rectangle",
+              "fillColor": [
+                0.827,
+                0.133,
+                0.145
+              ],
+              "textColor": [
+                1,
+                1,
+                1
+              ],
+              "borderColor": [
+                1,
+                1,
+                1
+              ],
+              "borderEm": 0.09,
+              "cornerRadiusEm": 0.2,
+              "paddingEm": 0.35,
+              "headerColor": null,
+              "headerFraction": 0.25
+            }
+          },
+          {
+            "network": "PL:expressway",
+            "appearance": {
+              "shape": "rectangle",
+              "fillColor": [
+                0.827,
+                0.133,
+                0.145
+              ],
+              "textColor": [
+                1,
+                1,
+                1
+              ],
+              "borderColor": [
+                1,
+                1,
+                1
+              ],
+              "borderEm": 0.09,
+              "cornerRadiusEm": 0.2,
+              "paddingEm": 0.35,
+              "headerColor": null,
+              "headerFraction": 0.25
+            }
+          },
+          {
+            "network": "PL:national",
+            "appearance": {
+              "shape": "rectangle",
+              "fillColor": [
+                0.827,
+                0.133,
+                0.145
+              ],
+              "textColor": [
+                1,
+                1,
+                1
+              ],
+              "borderColor": [
+                1,
+                1,
+                1
+              ],
+              "borderEm": 0.09,
+              "cornerRadiusEm": 0.2,
+              "paddingEm": 0.35,
+              "headerColor": null,
+              "headerFraction": 0.25
+            }
+          },
+          {
+            "network": "PL:regional",
+            "appearance": {
+              "shape": "rectangle",
+              "fillColor": [
+                1,
+                0.8,
+                0
+              ],
+              "textColor": [
+                0.08,
+                0.08,
+                0.08
+              ],
+              "borderColor": [
+                0.08,
+                0.08,
+                0.08
+              ],
+              "borderEm": 0.07,
+              "cornerRadiusEm": 0.2,
+              "paddingEm": 0.35,
+              "headerColor": null,
+              "headerFraction": 0.25
+            }
+          },
+          {
+            "network": "JP:E",
+            "appearance": {
+              "shape": "rectangle",
+              "fillColor": [
+                0,
+                0.502,
+                0.271
+              ],
+              "textColor": [
+                1,
+                1,
+                1
+              ],
+              "borderColor": [
+                1,
+                1,
+                1
+              ],
+              "borderEm": 0.09,
+              "cornerRadiusEm": 0.2,
+              "paddingEm": 0.35,
+              "headerColor": null,
+              "headerFraction": 0.25
+            }
+          },
+          {
+            "network": "JP:national",
+            "appearance": {
+              "shape": "rectangle",
+              "fillColor": [
+                0,
+                0.345,
+                0.667
+              ],
+              "textColor": [
+                1,
+                1,
+                1
+              ],
+              "borderColor": [
+                1,
+                1,
+                1
+              ],
+              "borderEm": 0.09,
+              "cornerRadiusEm": 0.2,
+              "paddingEm": 0.35,
+              "headerColor": null,
+              "headerFraction": 0.25
+            }
+          },
+          {
+            "network": "US:I",
+            "appearance": {
+              "shape": "escutcheon",
+              "fillColor": [
+                0,
+                0.247,
+                0.529
+              ],
+              "textColor": [
+                1,
+                1,
+                1
+              ],
+              "borderColor": [
+                1,
+                1,
+                1
+              ],
+              "borderEm": 0.09,
+              "cornerRadiusEm": 0.2,
+              "paddingEm": 0.35,
+              "headerColor": [
+                0.686,
+                0.118,
+                0.176
+              ],
+              "headerFraction": 0.25
+            }
+          },
+          {
+            "network": "US:US",
+            "appearance": {
+              "shape": "escutcheon",
+              "fillColor": [
+                1,
+                1,
+                1
+              ],
+              "textColor": [
+                0.08,
+                0.08,
+                0.08
+              ],
+              "borderColor": [
+                0.08,
+                0.08,
+                0.08
+              ],
+              "borderEm": 0.09,
+              "cornerRadiusEm": 0.2,
+              "paddingEm": 0.35,
+              "headerColor": null,
+              "headerFraction": 0.25
+            }
+          },
+          {
+            "network": "US:I:*",
+            "appearance": null
+          },
+          {
+            "network": "US:US:*",
+            "appearance": null
+          },
+          {
+            "network": "US:*:*",
+            "appearance": null
+          },
+          {
+            "network": "US:*",
+            "appearance": {
+              "shape": "capsule",
+              "fillColor": [
+                1,
+                1,
+                1
+              ],
+              "textColor": [
+                0.08,
+                0.08,
+                0.08
+              ],
+              "borderColor": [
+                0.08,
+                0.08,
+                0.08
+              ],
+              "borderEm": 0.09,
+              "cornerRadiusEm": 0.2,
+              "paddingEm": 0.35,
+              "headerColor": null,
+              "headerFraction": 0.25
+            }
+          },
+          {
+            "network": "e-road",
+            "appearance": {
+              "shape": "rectangle",
+              "fillColor": [
+                0,
+                0.502,
+                0.271
+              ],
+              "textColor": [
+                1,
+                1,
+                1
+              ],
+              "borderColor": [
+                1,
+                1,
+                1
+              ],
+              "borderEm": 0.09,
+              "cornerRadiusEm": 0.2,
+              "paddingEm": 0.35,
+              "headerColor": null,
+              "headerFraction": 0.25
+            }
+          },
+          {
+            "network": "AsianHighway",
+            "appearance": null
+          },
+          {
+            "network": "AH",
+            "appearance": null
+          }
+        ],
+        "fallback": {
+          "shape": "rectangle",
+          "fillColor": [
+            1,
+            1,
+            1
+          ],
+          "textColor": [
+            0.25,
+            0.25,
+            0.27
+          ],
+          "borderColor": [
+            0.58,
+            0.59,
+            0.61
+          ],
+          "borderEm": 0.08,
+          "cornerRadiusEm": 0.2,
+          "paddingEm": 0.35,
+          "headerColor": null,
+          "headerFraction": 0.25
+        },
+        "sizePoints": 11,
+        "weight": "bold",
+        "spacingPoints": 220,
+        "maximumCount": 2,
+        "minimumTileZoom": {
+          "motorway": 8,
+          "trunk": 8,
+          "primary": 9,
+          "secondary": 11,
+          "tertiary": 12,
+          "minor": 13,
+          "service": 99,
+          "path": 99,
+          "other": 99
+        }
+      },
+      "hillshade": {
+        "intensity": 0.76,
+        "shadowColor": [
+          0.05,
+          0.07,
+          0.15,
+          0.34
+        ],
+        "highlightColor": [
+          1,
+          0.98,
+          0.92,
+          0.18
+        ],
+        "fadeStartMeters": {
+          "10": 60000,
+          "14": 4000,
+          "18": 250
+        },
+        "fadeEndMeters": {
+          "10": 120000,
+          "14": 8000,
+          "18": 500
+        }
+      },
+      "terrainOcclusion": {
+        "isEnabled": true,
+        "strength": 0.6,
+        "radiusMeters": 3000,
+        "directions": 8,
+        "resolution": 128
+      },
+      "labelOpacity": {
+        "names": {
+          "0": 1
+        },
+        "pois": {
+          "0": 1
+        }
+      }
+    }
+  },
+  "tiles": {
+    "coverage": {
+      "maximumZoomLevel": null,
+      "archiveMaximumZoomLevel": null,
+      "rasterBandMarginShare": 0.25
+    },
+    "network": {
+      "maxConcurrentFetches": 5,
+      "pendingRequestQueueCapacity": 50,
+      "tileURLTemplate": "https://tiles.immersivemap.dev/20260922/{z}/{x}/{y}.mvt",
+      "tileURLMaximumZoom": 15,
+      "tileArchiveURL": "https://example.com/planet.pmtiles",
+      "tileRequestHeaders": {}
+    },
+    "cache": {
+      "clearDiskCachesOnLaunch": false,
+      "preparedTileCacheEnabled": true,
+      "preparedDiskCompressionEnabled": true,
+      "preparedDiskTimeToLive": 604800,
+      "preparedDiskCacheSizeInBytes": 2147483648
+    },
+    "parsing": {
+      "addTestBorders": false,
+      "maximumConcurrentParses": 4
+    },
+    "groundFlattening": {
+      "isEnabled": true,
+      "fromTileZoom": null,
+      "grid": 16,
+      "gridByTileZoom": {
+        "0": 64,
+        "1": 64,
+        "2": 32,
+        "3": 32,
+        "9": 128,
+        "10": 128,
+        "11": 128,
+        "12": 128,
+        "13": 64,
+        "14": 32
+      }
+    },
+    "groundRelief": {
+      "isEnabled": false,
+      "source": {
+        "tileURLTemplate": "https://tiles.mapterhorn.com/{z}/{x}/{y}.webp",
+        "encoding": "terrarium",
+        "credit": "© Mapterhorn"
+      },
+      "exaggeration": 1.5,
+      "appearZoom": 10,
+      "collapseZoom": 13.7,
+      "collapsesWhereTerrainIsMissing": true,
+      "transitionSeconds": 0.3,
+      "minimumSourceZoom": 12,
+      "cameraTerrainZoom": 10,
+      "displacementMaximumZoom": 10,
+      "maximumConcurrentLoads": 4,
+      "releasedCacheBytes": 52428800,
+      "cameraClearanceMetres": 0,
+      "castsShadows": true,
+      "surroundings": {
+        "sampleRadiusMetres": 4000,
+        "plainBelowMetres": 150,
+        "mountainsAboveMetres": 600,
+        "smoothingHalfLife": 0.5
+      }
+    },
+    "rasterization": {
+      "maximumAnisotropy": 16,
+      "mipLevelBias": 0
+    },
+    "overview": {
+      "isEnabled": true,
+      "creditMaximumZoom": 8,
+      "source": {
+        "kind": "builtIn"
+      }
+    }
+  },
+  "labels": {
+    "isEnabled": true,
+    "language": null,
+    "glyphs": "system",
+    "fallbackPolicy": "international",
+    "base": {
+      "gridCellSizePoints": 16,
+      "fadeInSeconds": 0.15,
+      "fadeOutSeconds": 0.25,
+      "collisionSpacingPoints": 10,
+      "perspectiveMinimumScale": 0.75,
+      "localDetailMaximumDistanceMeters": 400
+    },
+    "road": {
+      "maxGlyphTurnRadians": 0.5235987755982988,
+      "hidesBehindBuildingsFromZoom": 16
+    },
+    "isPrepared": true
+  },
+  "scene": {
+    "space": {
+      "clearColor": [
+        0.008,
+        0.012,
+        0.032,
+        1
+      ],
+      "isTransparent": false
+    },
+    "starfield": {
+      "starCount": 3400,
+      "sizeMin": 0.9,
+      "sizeMax": 5.2,
+      "brightnessMin": 0.16,
+      "brightnessMax": 1.05,
+      "near": 0.1,
+      "far": 6000,
+      "radiusScale": 10.5
+    },
+    "light": {
+      "direction": [
+        -0.4,
+        -0.6,
+        1
+      ]
+    },
+    "shadows": {
+      "isEnabled": true,
+      "strength": {
+        "14": 0,
+        "15.5": 0.4
+      },
+      "mapResolution": 4096,
+      "nearCoverageMeters": {
+        "12": 24000,
+        "14": 6000,
+        "16": 1500,
+        "18": 500
+      },
+      "farCoverageMeters": {
+        "12": 96000,
+        "14": 24000,
+        "16": 6000,
+        "18": 1500
+      },
+      "maxCasterHeightMeters": 500,
+      "normalOffsetTexels": 2.5,
+      "softness": 1.5,
+      "tint": [
+        0.88,
+        0.92,
+        1
+      ]
+    },
+    "atmosphere": {
+      "isEnabled": true,
+      "color": [
+        0.008,
+        0.18,
+        0.482
+      ],
+      "intensity": 1.2,
+      "thickness": {
+        "2": 3,
+        "6": 0.25
+      },
+      "sunInfluence": 0.69
+    },
+    "globeLight": {
+      "isEnabled": true,
+      "subsolarLatitudeDegrees": 10,
+      "subsolarLongitudeDegrees": -15,
+      "strength": {
+        "0": 0.6,
+        "1": 0
+      },
+      "terminatorSoftness": 0.25,
+      "nightColor": [
+        0.05,
+        0.08,
+        0.18
+      ]
+    },
+    "fog": {
+      "isEnabled": true,
+      "skyColor": [
+        0.2,
+        0.3,
+        0.9
+      ],
+      "horizonColor": [
+        0.97,
+        0.97,
+        0.98
+      ]
+    },
+    "groundFog": {
+      "isEnabled": true,
+      "densityPerKilometer": {
+        "7": 0.0019,
+        "12": 0.06,
+        "16": 1.4,
+        "22": 6
+      },
+      "heightMeters": {
+        "7": 256000,
+        "12": 8000,
+        "16": 150,
+        "22": 60
+      },
+      "startDistanceMeters": {
+        "7": 1280000,
+        "12": 40000,
+        "16": 400,
+        "22": 250
+      },
+      "startSoftnessMeters": {
+        "7": 4800000,
+        "12": 150000,
+        "16": 800,
+        "22": 950
+      },
+      "color": [
+        0.8,
+        0.85,
+        0.9
+      ],
+      "maximumOpacity": {
+        "8": 0,
+        "10": 0.7
+      },
+      "veilsBuildings": true,
+      "takesSkyColor": false,
+      "heightsFromSeaLevel": true,
+      "baseAltitudeMeters": 0
+    },
+    "mountainGroundFog": {
+      "isEnabled": true,
+      "densityPerKilometer": {
+        "7": 0.02,
+        "12": 0.02,
+        "16": 1.4,
+        "22": 6
+      },
+      "heightMeters": {
+        "7": 2500,
+        "12": 2500,
+        "16": 150,
+        "22": 60
+      },
+      "startDistanceMeters": {
+        "7": 10,
+        "12": 10,
+        "16": 400,
+        "22": 250
+      },
+      "startSoftnessMeters": {
+        "7": 3000,
+        "12": 3000,
+        "16": 800,
+        "22": 950
+      },
+      "color": null,
+      "maximumOpacity": {
+        "8": 0,
+        "10": 1
+      },
+      "veilsBuildings": true,
+      "takesSkyColor": false,
+      "heightsFromSeaLevel": true,
+      "baseAltitudeMeters": 1500
+    },
+    "extrusion": {
+      "buildingsMinimumZoom": 14,
+      "riseSeconds": 0.6
+    },
+    "trees": {
+      "isEnabled": true,
+      "minimumZoom": 14,
+      "fullDensityZoom": 14,
+      "nearDetailZoom": 16.5,
+      "maximumPerTile": 4000
+    }
+  },
+  "pins": {
+    "size": 128,
+    "sizeScale": 1.7,
+    "compressedScale": 0.55,
+    "atlasSizePx": 4096,
+    "atlasPagesMax": 1,
+    "shape": {
       "kind": "paths",
-      "anchor": { "x": 0.5, "y": 1 },
-      "pictureArea": { "x": 0, "y": 0, "width": 1, "height": 1 },
-      "paths": ["M0 0H1V1H0Z"]
-    }
+      "anchor": {
+        "x": 0.5,
+        "y": 1
+      },
+      "pictureArea": {
+        "x": 0,
+        "y": 0,
+        "width": 1,
+        "height": 1
+      },
+      "paths": [
+        "M0 0H1V1H0Z"
+      ]
+    },
+    "borderWidthPx": 3,
+    "borderColor": [
+      0,
+      0,
+      0,
+      1
+    ],
+    "fillColor": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "contentInset": 0.06,
+    "beamColor": [
+      0.65,
+      0.75,
+      1,
+      1
+    ],
+    "collisionPaddingPx": 0,
+    "groupingThreshold": 5,
+    "maxOffsetPx": 220,
+    "collisionIterations": 10,
+    "springK": 0.25,
+    "smoothing": 0.35,
+    "spreadsApart": true
   },
-  "attribution": { "position": "topLeading" },
-  "modelArchive": { "archiveURL": null }
+  "attribution": {
+    "isVisible": true,
+    "size": "regular",
+    "position": "topLeading",
+    "margin": 0,
+    "respectsBottomSafeArea": false,
+    "textColor": null,
+    "emphasizesLeadingCredit": false,
+    "isProvidedExternally": false,
+    "showsEngineCredit": true,
+    "attributionOverride": null,
+    "scrollsWhenOverflowing": true,
+    "scrollSpeed": 30,
+    "scrollPauseSeconds": 2
+  },
+  "postProcessing": {
+    "fxaaEnabled": false,
+    "multisampleCount": 1
+  },
+  "viewReuse": {
+    "isEnabled": true,
+    "parkedTimeToLive": 30
+  },
+  "debug": {
+    "enableDebugPanel": false,
+    "showsZoomBadge": true,
+    "coordinateScale": 80,
+    "diagnosticsScale": 60,
+    "leftPadding": 100,
+    "topPadding": 190,
+    "sectionSpacing": 28,
+    "textColor": [
+      0.82,
+      0.36,
+      0
+    ]
+  },
+  "controls": {
+    "isHidden": false
+  },
+  "modelArchive": {
+    "archiveURL": null,
+    "requestHeaders": {},
+    "memoryBudgetInBytes": 134217728,
+    "diskCacheSizeInBytes": 536870912,
+    "depthBias": {
+      "14": 0.05,
+      "15.5": 0.01
+    },
+    "minimumZoom": 14,
+    "mediumDetailZoom": 15,
+    "highDetailZoom": 16,
+    "detailSwitchMargin": 0.15
+  },
+  "tileGrid": {
+    "zoomRange": [
+      0,
+      24
+    ],
+    "minimumTileScreenPoints": 48,
+    "labelMinimumTileScreenPoints": 96,
+    "maximumDrawnTiles": 512,
+    "lineColor": [
+      0.05,
+      0.07,
+      0.1,
+      0.75
+    ],
+    "lineWidthPoints": 1,
+    "labelColor": [
+      0.05,
+      0.07,
+      0.1,
+      1
+    ],
+    "labelHaloColor": [
+      1,
+      1,
+      1,
+      0.9
+    ],
+    "labelHaloWidthPoints": 1.5,
+    "selectedFillColor": [
+      0.1,
+      0.45,
+      1,
+      0.35
+    ],
+    "labelFormat": "zxy",
+    "labelMaximumWidthShare": 0.7,
+    "labelMaximumHeightShare": 0.12,
+    "isTapSelectionEnabled": true,
+    "selectionGesture": "tap",
+    "selectionMode": "multiple",
+    "selectionLimit": null,
+    "selectableBounds": null
+  }
 }

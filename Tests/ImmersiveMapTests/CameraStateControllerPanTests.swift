@@ -14,7 +14,7 @@ final class CameraStateControllerPanTests: XCTestCase {
     private func panDelta(latitudeDegrees: Double,
                           zoom: Double,
                           transition: Float) -> SIMD2<Double> {
-        let controller = CameraStateController(settings: ImmersiveMapSettings.default.camera)
+        let controller = CameraStateController(settings: ImmersiveMapSettings.day.camera)
         controller.setCameraPosition(ImmersiveMapCameraPosition(latitudeDegrees: latitudeDegrees,
                                                                 longitudeDegrees: 0,
                                                                 zoom: zoom,
@@ -84,7 +84,7 @@ final class CameraStateControllerPanTests: XCTestCase {
 
     /// Angular latitude delta from a small vertical pan on the globe.
     private func angularLatitudeDelta(latitudeDegrees: Double) -> Double {
-        let controller = CameraStateController(settings: ImmersiveMapSettings.default.camera)
+        let controller = CameraStateController(settings: ImmersiveMapSettings.day.camera)
         controller.setCameraPosition(ImmersiveMapCameraPosition(latitudeDegrees: latitudeDegrees,
                                                                 longitudeDegrees: 0,
                                                                 zoom: 4,

@@ -10,7 +10,7 @@ import XCTest
 
 final class TileMvtParserRoadLabelTests: XCTestCase {
     func testRoadLabelsUseSharedResolverLanguagePreferences() throws {
-        var config = ImmersiveMapSettings.defaultWithoutRelief
+        var config = ImmersiveMapSettings.dayWithoutRelief
         config.labels.language = .french
 
         let parser = TileMvtParser.forTests(settings: config,

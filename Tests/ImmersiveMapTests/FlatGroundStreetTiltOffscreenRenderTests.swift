@@ -73,11 +73,11 @@ final class FlatGroundStreetTiltOffscreenRenderTests: XCTestCase {
 
     @MainActor
     private func makeHarness() throws -> OffscreenFrameHarness {
-        let configuration = ProtomapsBasemapTheme.default
+        let configuration = ProtomapsBasemapTheme.day
             .layers { layers in
                 layers.land = Self.fixtureMap
             }
-        var settings = ImmersiveMapSettings.default
+        var settings = ImmersiveMapSettings.day
             .mapStyle(ProtomapsBasemapMapStyle(theme: configuration))
         settings.camera.maximumZoom = 22
         settings.scene.starfield.starCount = 0

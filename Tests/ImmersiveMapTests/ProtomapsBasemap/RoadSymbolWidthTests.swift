@@ -10,7 +10,7 @@ import XCTest
 /// say nothing about it, the tile level serving the road changes nothing
 /// about it, and nothing is painted on it that the style invents.
 final class RoadSymbolWidthTests: XCTestCase {
-    private let style = ProtomapsBasemapDefaultMapStyle(theme: .default)
+    private let style = ProtomapsBasemapDefaultMapStyle(theme: .day)
 
     /// Central Moscow, the tile column/row of the screenshots this behavior
     /// was reported from, at each zoom.
@@ -70,7 +70,7 @@ final class RoadSymbolWidthTests: XCTestCase {
         let twoLanes = try XCTUnwrap(fill("primary", lanes: 2, z: 15))
         let eightLanes = try XCTUnwrap(fill("primary", lanes: 8, z: 15))
         let stated = try XCTUnwrap(fill("primary", lanes: 8, z: 15, width: 75))
-        let symbol = ProtomapsBasemapTheme.RoadMetrics.defaultSymbolWidthPoints.primary
+        let symbol = ProtomapsBasemapTheme.day.roadMetrics.symbolWidthPoints.primary
         for pass in [twoLanes, eightLanes, stated] {
             XCTAssertEqual(pass.lineWidthPoints, symbol, "A primary is the theme's symbol whatever the tile carries")
             XCTAssertEqual(pass.lineGeometry.lineWidth, twoLanes.lineGeometry.lineWidth,
@@ -85,7 +85,7 @@ final class RoadSymbolWidthTests: XCTestCase {
         XCTAssertEqual(passes.count, 3)
         for pass in passes {
             XCTAssertEqual(pass.lineWidthPoints, passes[0].lineWidthPoints)
-            XCTAssertEqual(pass.pointWidthWorldLockZoom, ProtomapsBasemapTheme.RoadMetrics().worldLockZoom)
+            XCTAssertEqual(pass.pointWidthWorldLockZoom, ProtomapsBasemapTheme.day.roadMetrics.worldLockZoom)
         }
     }
 

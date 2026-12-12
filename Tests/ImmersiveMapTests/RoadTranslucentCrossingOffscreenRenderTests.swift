@@ -43,7 +43,7 @@ final class RoadTranslucentCrossingOffscreenRenderTests: XCTestCase {
                                           multisampled: Bool = false,
                                           file: StaticString = #filePath,
                                           line: UInt = #line) async throws {
-        let theme = ProtomapsBasemapTheme.default.layers { $0.roads.primary = Self.fixtureRoad }
+        let theme = ProtomapsBasemapTheme.day.layers { $0.roads.primary = Self.fixtureRoad }
         var settings = FixtureTiles.tilelessSettings()
             .mapStyle(ProtomapsBasemapMapStyle(theme: theme))
             .msaa(isEnabled: multisampled)

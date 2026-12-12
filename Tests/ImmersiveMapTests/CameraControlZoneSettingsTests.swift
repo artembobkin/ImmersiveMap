@@ -11,7 +11,7 @@ import XCTest
 @MainActor
 final class CameraControlZoneSettingsTests: XCTestCase {
     func testControlZonesAreOnByDefault() {
-        let controlZones = ImmersiveMapSettings.default.camera.controlZones
+        let controlZones = ImmersiveMapSettings.day.camera.controlZones
 
         XCTAssertTrue(controlZones.isPitchZoneEnabled)
         XCTAssertTrue(controlZones.isZoomZoneEnabled)
@@ -20,7 +20,7 @@ final class CameraControlZoneSettingsTests: XCTestCase {
     func testModifierTurnsBothZonesOff() {
         let controlZones = ImmersiveMapView()
             .cameraControlZones(pitch: false, zoom: false)
-            .settings
+            .settings!
             .camera
             .controlZones
 
@@ -29,7 +29,7 @@ final class CameraControlZoneSettingsTests: XCTestCase {
     }
 
     func testModifierCanKeepASingleZone() {
-        let controlZones = ImmersiveMapView().cameraControlZones(pitch: false).settings.camera.controlZones
+        let controlZones = ImmersiveMapView().cameraControlZones(pitch: false).settings!.camera.controlZones
 
         XCTAssertFalse(controlZones.isPitchZoneEnabled)
         XCTAssertTrue(controlZones.isZoomZoneEnabled)
@@ -38,35 +38,35 @@ final class CameraControlZoneSettingsTests: XCTestCase {
     func testZoomRangeModifierLeavesTheOmittedBoundAlone() {
         let camera = ImmersiveMapView()
             .zoomRange(minimum: 3)
-            .settings
+            .settings!
             .camera
 
         XCTAssertEqual(camera.minimumZoom, 3)
-        XCTAssertEqual(camera.maximumZoom, ImmersiveMapSettings.default.camera.maximumZoom)
+        XCTAssertEqual(camera.maximumZoom, ImmersiveMapSettings.day.camera.maximumZoom)
     }
 
     func testPitchRangeModifierLeavesTheOmittedBoundAlone() {
         let camera = ImmersiveMapView()
             .pitchRange(minimum: 0.2)
-            .settings
+            .settings!
             .camera
 
         XCTAssertEqual(camera.minimumPitch, 0.2)
-        XCTAssertEqual(camera.maximumPitch, ImmersiveMapSettings.default.camera.maximumPitch)
+        XCTAssertEqual(camera.maximumPitch, ImmersiveMapSettings.day.camera.maximumPitch)
     }
 
     func testBearingLimitModifierSetsAndClearsTheCap() {
-        let capped = ImmersiveMapView().bearingLimit(.pi / 2).settings.camera
+        let capped = ImmersiveMapView().bearingLimit(.pi / 2).settings!.camera
         XCTAssertEqual(capped.maximumAbsoluteBearing, .pi / 2)
 
-        let cleared = ImmersiveMapView().bearingLimit(.pi / 2).bearingLimit(nil).settings.camera
+        let cleared = ImmersiveMapView().bearingLimit(.pi / 2).bearingLimit(nil).settings!.camera
         XCTAssertNil(cleared.maximumAbsoluteBearing)
     }
 
     func testTiltGestureSensitivityModifierWritesTheSetting() {
         let camera = ImmersiveMapView()
             .tiltGestureSensitivity(-3)
-            .settings
+            .settings!
             .camera
 
         XCTAssertEqual(camera.tiltGestureSensitivity, -3)
@@ -75,7 +75,7 @@ final class CameraControlZoneSettingsTests: XCTestCase {
     func testRotationGestureSensitivityModifierWritesTheSetting() {
         let camera = ImmersiveMapView()
             .rotationGestureSensitivity(-0.6)
-            .settings
+            .settings!
             .camera
 
         XCTAssertEqual(camera.rotationGestureSensitivity, -0.6)
@@ -85,7 +85,7 @@ final class CameraControlZoneSettingsTests: XCTestCase {
         // The gesture adds its rotation (UIKit: clockwise positive) times the
         // sensitivity to the bearing, and a growing bearing turns the map
         // clockwise on the screen, so a positive default follows the fingers.
-        XCTAssertGreaterThan(ImmersiveMapSettings.default.camera.rotationGestureSensitivity, 0)
+        XCTAssertGreaterThan(ImmersiveMapSettings.day.camera.rotationGestureSensitivity, 0)
     }
 
     func testCameraModifiersDoNotOverwriteEachOther() {
@@ -98,7 +98,7 @@ final class CameraControlZoneSettingsTests: XCTestCase {
             .bearingLimit(.pi / 3)
             .tiltGestureSensitivity(2.5)
             .rotationGestureSensitivity(0.8)
-            .settings
+            .settings!
             .camera
 
         XCTAssertEqual(camera.minimumZoom, 4)

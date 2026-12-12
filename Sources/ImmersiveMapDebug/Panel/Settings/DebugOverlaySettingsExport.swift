@@ -37,9 +37,10 @@ enum DebugOverlaySettingsExport {
         return lines.joined(separator: "\n") + "\n"
     }
 
-    /// The labels' opacity curves as the built-in style with them.
+    /// The labels' opacity curves as a change to the built-in style's
+    /// theme.
     static func labelOpacityModifier(_ opacity: ImmersiveMapLabelOpacity) -> String {
-        ".mapStyle(ProtomapsBasemapMapStyle.default.apply { $0.labelOpacity = "
+        ".mapTheme { $0.labelOpacity = "
             + "ImmersiveMapLabelOpacity(names: \(curve(opacity.names)), pois: \(curve(opacity.pois))) })"
     }
 

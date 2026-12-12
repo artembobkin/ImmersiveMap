@@ -90,7 +90,7 @@ final class ImmersiveMapPinTapEventTests: XCTestCase {
     private func makeEnvironment() throws -> Environment {
         let pinRuntime = ImmersiveMapPinRuntime()
         let viewportRuntime = ImmersiveMapViewportRuntime()
-        let renderRuntime = ImmersiveMapRenderRuntime(configuration: ImmersiveMapSettings.default.renderLoop)
+        let renderRuntime = ImmersiveMapRenderRuntime(configuration: ImmersiveMapSettings.day.renderLoop)
         let pinSelection = PinSelection(source: pinRuntime)
         let selectionHandler = ImmersiveMapSelectionHandler(
             host: ImmersiveMapSelectionHost(viewportRuntime: viewportRuntime,

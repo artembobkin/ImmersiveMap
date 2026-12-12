@@ -45,7 +45,7 @@ final class DebugOverlayShadowGroupTests: XCTestCase {
     /// which is what every shadow of a map with the defaults is aimed by.
     func testDefaultLightReadsAsASouthWesternSun() {
         let angles = DebugOverlaySunAngles.angles(
-            direction: ImmersiveMapSettings.SceneLightSettings().direction)
+            direction: ImmersiveMapSettings.day.scene.light.direction)
 
         XCTAssertGreaterThan(angles.azimuthDegrees, 180)
         XCTAssertLessThan(angles.azimuthDegrees, 270)
@@ -107,7 +107,7 @@ final class DebugOverlayShadowGroupTests: XCTestCase {
     /// The default the package ships must be a step on the ladder, so opening
     /// the panel does not itself change the map.
     func testTheShippingDefaultIsOnTheLadder() {
-        let defaultResolution = ImmersiveMapSettings.ShadowSettings().mapResolution
+        let defaultResolution = ImmersiveMapSettings.day.scene.shadows.mapResolution
         let index = DebugOverlayShadowSettingsPlanner.mapResolutionIndex(for: defaultResolution)
 
         XCTAssertEqual(DebugOverlayShadowSettingsPlanner.mapResolution(atIndex: index), defaultResolution)
@@ -125,7 +125,7 @@ final class DebugOverlayShadowGroupTests: XCTestCase {
         XCTAssertEqual(axes.valueRange.upperBound, Double(range.upperBound))
         XCTAssertTrue(axes.isLogarithmic)
         XCTAssertEqual(axes.interpolation, .geometric)
-        let shadows = ImmersiveMapSettings.ShadowSettings()
+        let shadows = ImmersiveMapSettings.day.scene.shadows
         for stop in shadows.nearCoverageMeters.stops + shadows.farCoverageMeters.stops {
             XCTAssertTrue(axes.valueRange.contains(Double(stop.value)), "\(stop.value) m")
             XCTAssertTrue(axes.zoomRange.contains(stop.zoom), "zoom \(stop.zoom)")
@@ -133,7 +133,7 @@ final class DebugOverlayShadowGroupTests: XCTestCase {
         for stop in shadows.strength.stops {
             XCTAssertTrue(DebugOverlayShadowSettingsPlanner.strengthAxes.valueRange.contains(Double(stop.value)))
         }
-        let hillshade = ImmersiveMapHillshade()
+        let hillshade = ProtomapsBasemapTheme.day.hillshade
         for stop in hillshade.fadeStartMeters.stops + hillshade.fadeEndMeters.stops {
             XCTAssertTrue(DebugOverlayShadowSettingsPlanner.hillshadeFadeAxes.valueRange.contains(Double(stop.value)))
         }
@@ -142,7 +142,7 @@ final class DebugOverlayShadowGroupTests: XCTestCase {
     /// The titles read the curves at the camera's zoom, as the resolver
     /// does: the defaults at zoom 14, and between the stops geometrically.
     func testTheGraphTitlesReadTheCurvesAtTheCamerasZoom() {
-        let shadows = ImmersiveMapSettings.ShadowSettings()
+        let shadows = ImmersiveMapSettings.day.scene.shadows
         XCTAssertEqual(DebugOverlayShadowSettingsPlanner.strengthTitle(shadows.strength, cameraZoom: 15), "Strength 0.22")
         XCTAssertEqual(DebugOverlayShadowSettingsPlanner.strengthTitle(shadows.strength, cameraZoom: 12),
                        "Strength 0 (off at this zoom)")
@@ -156,7 +156,7 @@ final class DebugOverlayShadowGroupTests: XCTestCase {
                        "Far coverage 1.5 km")
         XCTAssertEqual(DebugOverlayShadowSettingsPlanner.farCoverageTitle(3500, nearCoverage: 3000, cameraZoom: 16),
                        "Far coverage 3.5 km (off, under the near)")
-        let hillshade = ImmersiveMapHillshade()
+        let hillshade = ProtomapsBasemapTheme.day.hillshade
         XCTAssertEqual(DebugOverlayShadowSettingsPlanner.hillshadeFadeStartTitle(hillshade.fadeStartMeters, cameraZoom: 14),
                        "Hillshade from 4 km")
         XCTAssertEqual(DebugOverlayShadowSettingsPlanner.hillshadeFadeEndTitle(hillshade.fadeEndMeters, cameraZoom: 18),
@@ -184,7 +184,7 @@ final class DebugOverlayShadowGroupTests: XCTestCase {
         XCTAssertEqual(DebugOverlayShadowSettingsPlanner.normalOffsetRange.upperBound,
                        Double(range.upperBound))
         XCTAssertTrue(DebugOverlayShadowSettingsPlanner.normalOffsetRange
-            .contains(Double(ImmersiveMapSettings.ShadowSettings().normalOffsetTexels)))
+            .contains(Double(ImmersiveMapSettings.day.scene.shadows.normalOffsetTexels)))
     }
 
     func testTheCasterHeightSliderMatchesTheResolverClamp() {
@@ -195,7 +195,7 @@ final class DebugOverlayShadowGroupTests: XCTestCase {
         XCTAssertEqual(DebugOverlayShadowSettingsPlanner.casterHeightRange.upperBound,
                        Double(range.upperBound))
         XCTAssertTrue(DebugOverlayShadowSettingsPlanner.casterHeightRange
-            .contains(Double(ImmersiveMapSettings.ShadowSettings().maxCasterHeightMeters)))
+            .contains(Double(ImmersiveMapSettings.day.scene.shadows.maxCasterHeightMeters)))
     }
 
     func testTheSoftnessSliderMatchesTheResolverClamp() {
@@ -206,7 +206,7 @@ final class DebugOverlayShadowGroupTests: XCTestCase {
         XCTAssertEqual(DebugOverlayShadowSettingsPlanner.softnessRange.upperBound,
                        Double(range.upperBound))
         XCTAssertTrue(DebugOverlayShadowSettingsPlanner.softnessRange
-            .contains(Double(ImmersiveMapSettings.ShadowSettings().softness)))
+            .contains(Double(ImmersiveMapSettings.day.scene.shadows.softness)))
     }
 
     func testTitlesCarryTheValue() {
@@ -223,7 +223,7 @@ final class DebugOverlayShadowGroupTests: XCTestCase {
 /// re-evaluation of the hierarchy.
 final class DebugOverlaySettingsOverrideTests: XCTestCase {
     private func settingsWithDebugPanel(_ isEnabled: Bool) -> ImmersiveMapSettings {
-        var settings = ImmersiveMapSettings.default
+        var settings = ImmersiveMapSettings.day
         settings.debug.enableDebugPanel = isEnabled
         return settings
     }
@@ -236,7 +236,7 @@ final class DebugOverlaySettingsOverrideTests: XCTestCase {
 
     func testTheOverrideSurvivesTheAppResendingItsOwnSettings() {
         var override = DebugOverlaySettingsOverride()
-        var dragged = ImmersiveMapSettings.ShadowSettings()
+        var dragged = ImmersiveMapSettings.day.scene.shadows
         dragged.strength = 0.71
         dragged.nearCoverageMeters = 800
         override.shadows = dragged
@@ -260,7 +260,7 @@ final class DebugOverlaySettingsOverrideTests: XCTestCase {
 
     func testTheAtmosphereOverrideRidesOnTopLikeTheOthers() {
         var override = DebugOverlaySettingsOverride()
-        var dragged = ImmersiveMapSettings.AtmosphereSettings()
+        var dragged = ImmersiveMapSettings.day.scene.atmosphere
         dragged.intensity = 1.6
         dragged.thickness = 0.5
         override.atmosphere = dragged
@@ -278,7 +278,7 @@ final class DebugOverlaySettingsOverrideTests: XCTestCase {
 
     func testTheFogOverrideRidesOnTopLikeTheShadows() {
         var override = DebugOverlaySettingsOverride()
-        var dragged = ImmersiveMapSettings.FogSettings()
+        var dragged = ImmersiveMapSettings.day.scene.fog
         dragged.horizonColor = SIMD3<Float>(0.9, 0.8, 0.7)
         dragged.skyColor = SIMD3<Float>(0.1, 0.2, 0.9)
         override.fog = dragged
@@ -309,7 +309,9 @@ final class DebugOverlaySettingsOverrideTests: XCTestCase {
     /// while it was open.
     func testTheOverrideDoesNotApplyWithTheDebugPanelOff() {
         var override = DebugOverlaySettingsOverride()
-        override.shadows = ImmersiveMapSettings.ShadowSettings(isEnabled: false)
+        override.shadows = changed(ImmersiveMapSettings.day.scene.shadows) {
+            $0.isEnabled = false
+        }
         let settings = settingsWithDebugPanel(false)
 
         XCTAssertEqual(override.applied(to: settings), settings)
@@ -317,7 +319,7 @@ final class DebugOverlaySettingsOverrideTests: XCTestCase {
 
     func testClearingDropsEverything() {
         var override = DebugOverlaySettingsOverride()
-        override.shadows = ImmersiveMapSettings.ShadowSettings()
+        override.shadows = ImmersiveMapSettings.day.scene.shadows
         override.sunDirection = SIMD3<Float>(0, 0, 1)
         XCTAssertFalse(override.isEmpty)
 
@@ -335,7 +337,7 @@ final class DebugOverlayGroundFogGroupTests: XCTestCase {
     private typealias Planner = DebugOverlayGroundFogSettingsPlanner
 
     func testTheGraphsCoverTheShippingDefault() {
-        let fog = ImmersiveMapSettings.GroundFogSettings()
+        let fog = ImmersiveMapSettings.day.scene.groundFog
         for (curve, axes) in [(fog.densityPerKilometer, Planner.densityAxes), (fog.heightMeters, Planner.heightAxes),
                               (fog.startDistanceMeters, Planner.startDistanceAxes),
                               (fog.startSoftnessMeters, Planner.startSoftnessAxes),
@@ -361,7 +363,7 @@ final class DebugOverlayGroundFogGroupTests: XCTestCase {
     /// The mountain air preset replaces the overview's stops and keeps the
     /// street zooms' as the app has them.
     func testTheMountainAirPresetKeepsTheStreetZooms() {
-        let fog = ImmersiveMapSettings.GroundFogSettings()
+        let fog = ImmersiveMapSettings.day.scene.groundFog
         let preset = Planner.mountainAirPreset(from: fog)
         XCTAssertEqual(preset.densityPerKilometer, [7: 0.02, 12: 0.02, 16: 1.4, 22: 6])
         XCTAssertEqual(preset.startDistanceMeters, [7: 10, 12: 10, 16: 400, 22: 250])
@@ -369,7 +371,7 @@ final class DebugOverlayGroundFogGroupTests: XCTestCase {
         XCTAssertEqual(preset.baseAltitudeMeters, 1500)
         XCTAssertTrue(preset.heightsFromSeaLevel)
         XCTAssertEqual(preset.maximumOpacity, fog.maximumOpacity, "Untouched")
-        XCTAssertTrue(Planner.baseAltitudeRange.contains(Double(ImmersiveMapSettings.GroundFogSettings().baseAltitudeMeters)))
+        XCTAssertTrue(Planner.baseAltitudeRange.contains(Double(ImmersiveMapSettings.day.scene.groundFog.baseAltitudeMeters)))
     }
 }
 
@@ -489,7 +491,7 @@ final class DebugOverlaySettingsExportTests: XCTestCase {
 /// cover the shipping defaults, and titles that carry the value.
 final class DebugOverlayAtmosphereGroupTests: XCTestCase {
     func testTheSlidersCoverTheShippingDefault() {
-        let atmosphere = ImmersiveMapSettings.AtmosphereSettings()
+        let atmosphere = ImmersiveMapSettings.day.scene.atmosphere
         XCTAssertTrue(DebugOverlayAtmosphereSettingsPlanner.intensityRange.contains(Double(atmosphere.intensity)))
         for stop in atmosphere.thickness.stops {
             XCTAssertTrue(DebugOverlayAtmosphereSettingsPlanner.thicknessAxes.valueRange.contains(Double(stop.value)))

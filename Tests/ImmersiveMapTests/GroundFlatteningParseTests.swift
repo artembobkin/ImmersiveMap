@@ -34,11 +34,11 @@ final class GroundFlatteningParseTests: XCTestCase {
 
     /// `fromTileZoom` nil turns the flattening off.
     private func makeParser(fromTileZoom: Int?, grid: Int = 16) -> TileMvtParser {
-        var config = ImmersiveMapSettings.defaultWithoutRelief
+        var config = ImmersiveMapSettings.dayWithoutRelief
         config.tiles.groundFlattening.isEnabled = fromTileZoom != nil
         config.tiles.groundFlattening.fromTileZoom = fromTileZoom
         config.tiles.groundFlattening.grid = grid
-        return TileMvtParser.forTests(settings: config, mapStyle: ProtomapsBasemapDefaultMapStyle())
+        return TileMvtParser.forTests(settings: config, mapStyle: ProtomapsBasemapDefaultMapStyle(theme: .day))
     }
 
     /// The doubled signed area of every fill triangle, by style, in render
@@ -258,7 +258,7 @@ final class GroundFlatteningParseTests: XCTestCase {
     }
 
     func testTheModifiersLeaveTheOtherValueAsConfigured() {
-        let settings = ImmersiveMapSettings.defaultWithoutRelief
+        let settings = ImmersiveMapSettings.dayWithoutRelief
             .groundFlattening(fromTileZoom: 14, grid: 8)
             .groundFlattening(grid: 32)
         XCTAssertEqual(settings.tiles.groundFlattening.fromTileZoom, 14)
@@ -274,14 +274,14 @@ final class GroundFlatteningParseTests: XCTestCase {
     /// flat, which it is by default. The relief, when on, stands in for it
     /// with its own.
     func testTheDefaultFollowsTheTilesetsDeepestZoom() {
-        let flat = ImmersiveMapSettings.defaultWithoutRelief
+        let flat = ImmersiveMapSettings.dayWithoutRelief
         XCTAssertEqual(flat.tiles.resolvedGroundFlatteningFromTileZoom, flat.tiles.coverage.resolvedMaximumZoomLevel)
         XCTAssertEqual(flat.tileMaximumZoomLevel(14).tiles.resolvedGroundFlatteningFromTileZoom, 14)
         XCTAssertEqual(flat.tileMaximumZoomLevel(16).tiles.resolvedGroundFlatteningFromTileZoom, 16)
-        XCTAssertEqual(ImmersiveMapSettings.default.tiles.resolvedGroundFlatteningFromTileZoom,
-                       ImmersiveMapSettings.default.tiles.coverage.resolvedMaximumZoomLevel,
+        XCTAssertEqual(ImmersiveMapSettings.day.tiles.resolvedGroundFlatteningFromTileZoom,
+                       ImmersiveMapSettings.day.tiles.coverage.resolvedMaximumZoomLevel,
                        "Laid flat by default")
-        let relief = ImmersiveMapSettings.default.groundRelief(isEnabled: true)
+        let relief = ImmersiveMapSettings.day.groundRelief(isEnabled: true)
         XCTAssertEqual(relief.tiles.resolvedGroundFlatteningFromTileZoom,
                        Int(relief.tiles.groundRelief.appearZoom),
                        "The relief's zoom stands in for it")

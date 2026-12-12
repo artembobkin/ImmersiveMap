@@ -10,7 +10,7 @@ final class ProtomapsBasemapThemeTests: XCTestCase {
     /// What the tiles are prepared by changes the fingerprint, and a
     /// colour changes the palette alone, which the frame reads.
     func testCacheFingerprintChangesWithWhatTheTilesBakeAndAColourWithThePalette() {
-        let base = ProtomapsBasemapTheme.default
+        let base = ProtomapsBasemapTheme.day
 
         let relabeled = base.labels { labels in
             labels.town.haloEm += 0.05
@@ -58,32 +58,32 @@ final class ProtomapsBasemapThemeTests: XCTestCase {
     /// view resolves to the built-in style.
     @MainActor
     func testApplyMakesAChangedCopy() {
-        let base = ProtomapsBasemapTheme.default
+        let base = ProtomapsBasemapTheme.day
         let water = SIMD4<Float>(0.2, 0.4, 0.8, 1)
 
         let recoloured = base.apply { theme in
             theme.layers.water = water
         }
 
-        XCTAssertEqual(base, .default)
+        XCTAssertEqual(base, .day)
         XCTAssertEqual(recoloured.layers.water, water)
         XCTAssertNotEqual(ProtomapsBasemapDefaultMapStyle(theme: base).palette,
                           ProtomapsBasemapDefaultMapStyle(theme: recoloured).palette)
 
-        let style = ProtomapsBasemapMapStyle.default.apply { theme in
+        let style = ProtomapsBasemapMapStyle.day.apply { theme in
             theme.layers.water = water
         }
         XCTAssertEqual(style.theme, recoloured)
 
         // Spelled as an app writes it: after another modifier, with a literal
-        // in the closure body, which is what once sent the leading dot to
-        // the type-erased overload.
+        // in the closure body, changing the theme of the view's style file.
         let settings = ImmersiveMapView()
             .fog(isEnabled: false)
-            .mapStyle(.default.apply { theme in
+            .mapTheme { theme in
                 theme.layers.water = [0.2, 0.4, 0.8, 1]
-            })
-            .settings
+            }
+            .settings!
+        XCTAssertEqual(settings.mapStyle.basemapTheme, recoloured)
         XCTAssertEqual(settings.mapStyle.configurationFingerprint,
                        AnyImmersiveMapMapStyle(ProtomapsBasemapMapStyle(theme: recoloured)).configurationFingerprint)
     }
@@ -91,11 +91,11 @@ final class ProtomapsBasemapThemeTests: XCTestCase {
     /// `-0.0 == 0.0` is true, so two themes that compare equal would
     /// otherwise hash differently and thrash the prepared-tile disk cache.
     func testCacheFingerprintCanonicalizesSignedZeroFloatValues() {
-        let positiveZero = ProtomapsBasemapTheme.default
+        let positiveZero = ProtomapsBasemapTheme.day
             .labels { labels in
                 labels.town.haloEm = 0.0
             }
-        let negativeZero = ProtomapsBasemapTheme.default
+        let negativeZero = ProtomapsBasemapTheme.day
             .labels { labels in
                 labels.town.haloEm = -0.0
             }

@@ -33,7 +33,7 @@ final class TourVideoTimelineDriverTests: XCTestCase {
 
     private func makeDriver(shots: [ImmersiveMapCameraTourShot],
                             initialPosition: ImmersiveMapCameraPosition,
-                            settings: ImmersiveMapSettings = .default)
+                            settings: ImmersiveMapSettings = .day)
         -> (TourVideoTimelineDriver, FrameCameraStateResolver) {
         let renderCamera = FrameCameraStateResolver(settings: settings)
         let presentation = MapPresentationStateController(settings: settings)
@@ -55,7 +55,7 @@ final class TourVideoTimelineDriverTests: XCTestCase {
 
         let plan = TourVideoTimelineDriver.makePlan(shots: shots,
                                                     initialPosition: start,
-                                                    settings: .default,
+                                                    settings: .day,
                                                     framesPerSecond: 60)
 
         XCTAssertEqual(plan.totalDuration, 3.5, accuracy: 1e-9)
@@ -74,7 +74,7 @@ final class TourVideoTimelineDriverTests: XCTestCase {
 
         let plan = TourVideoTimelineDriver.makePlan(shots: shots,
                                                     initialPosition: start,
-                                                    settings: .default,
+                                                    settings: .day,
                                                     framesPerSecond: 60)
 
         XCTAssertEqual(plan.totalDuration, 0.5, accuracy: 1e-9)
@@ -83,7 +83,7 @@ final class TourVideoTimelineDriverTests: XCTestCase {
     func testPlanForEmptyShotsIsSingleFrame() {
         let plan = TourVideoTimelineDriver.makePlan(shots: [],
                                                     initialPosition: start,
-                                                    settings: .default,
+                                                    settings: .day,
                                                     framesPerSecond: 60)
 
         XCTAssertEqual(plan.totalDuration, 0)
@@ -216,7 +216,7 @@ final class TourVideoTimelineDriverTests: XCTestCase {
     // MARK: - Constraints
 
     func testAppliedStatesRespectPitchConstraints() {
-        let maximumPitch = ImmersiveMapSettings.default.camera.maximumPitch
+        let maximumPitch = ImmersiveMapSettings.day.camera.maximumPitch
         let shots = [makeShot(latitude: 10, longitude: 10, zoom: 16, pitch: 3.0, duration: 1.0)]
         let (driver, renderCamera) = makeDriver(shots: shots, initialPosition: start)
 

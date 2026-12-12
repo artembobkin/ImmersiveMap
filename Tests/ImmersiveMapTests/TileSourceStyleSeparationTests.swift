@@ -9,7 +9,7 @@ import XCTest
 /// label profile) is configured on the style side.
 final class TileSourceStyleSeparationTests: XCTestCase {
     func testSettingsDoNotKeepLegacyCombinedProviderState() {
-        let settings = ImmersiveMapSettings.default
+        let settings = ImmersiveMapSettings.day
 
         let settingLabels = Mirror(reflecting: settings).children.compactMap(\.label)
 
@@ -21,7 +21,7 @@ final class TileSourceStyleSeparationTests: XCTestCase {
         let mapStyle = VectorTileMapStyle(style: BasicVectorTileStyle(cacheFingerprint: 77),
                                           schema: TitledTileSchema())
 
-        let settings = ImmersiveMapSettings.default
+        let settings = ImmersiveMapSettings.day
             .tileArchive(URL(string: "https://example.com/api/v1/map/planet.pmtiles")!)
             .mapStyle(mapStyle)
 
@@ -39,10 +39,10 @@ final class TileSourceStyleSeparationTests: XCTestCase {
     }
 
     func testChangingOnlyMapStyleIsAStyleChangeNotATileSourceChange() {
-        let oldSettings = ImmersiveMapSettings.default
+        let oldSettings = ImmersiveMapSettings.day
             .tileArchive(URL(string: "https://example.com/planet.pmtiles")!)
             .mapStyle(VectorTileMapStyle(style: BasicVectorTileStyle(cacheFingerprint: 1)))
-        let newSettings = ImmersiveMapSettings.default
+        let newSettings = ImmersiveMapSettings.day
             .tileArchive(URL(string: "https://example.com/planet.pmtiles")!)
             .mapStyle(VectorTileMapStyle(style: BasicVectorTileStyle(cacheFingerprint: 2)))
 
@@ -53,10 +53,10 @@ final class TileSourceStyleSeparationTests: XCTestCase {
     }
 
     func testChangingOnlyTheArchiveIsATileChange() {
-        let oldSettings = ImmersiveMapSettings.default
+        let oldSettings = ImmersiveMapSettings.day
             .tileArchive(URL(string: "https://example.com/api/v1/map/planet.pmtiles")!)
             .mapStyle(VectorTileMapStyle(style: BasicVectorTileStyle(cacheFingerprint: 1)))
-        let newSettings = ImmersiveMapSettings.default
+        let newSettings = ImmersiveMapSettings.day
             .tileArchive(URL(string: "https://example.com/api/v2/map/planet.pmtiles")!)
             .mapStyle(VectorTileMapStyle(style: BasicVectorTileStyle(cacheFingerprint: 1)))
 

@@ -72,7 +72,7 @@ extension ProtomapsBasemapDefaultMapStyle {
             break
         }
         let roadClass = Self.roadClass(kind: kind, kindDetail: kindDetail)
-        // The theme may hold a class back to a tile zoom. By default it
+        // The theme may hold a class back to a tile zoom. In the engine's style files it
         // does not: every road the tile ships draws, except at the zooms
         // where the overview's road network stands in for them
         // (`overviewRoadNetworkStyle`).

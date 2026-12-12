@@ -15,7 +15,7 @@ final class TransparentSpaceOffscreenRenderTests: XCTestCase {
     /// if either still painted, the corners would come back opaque.
     @MainActor
     func testTransparentSpaceLeavesTheAreaOutsideTheGlobeUnpainted() async throws {
-        let settings = ImmersiveMapSettings.default
+        let settings = ImmersiveMapSettings.day
             .transparentSpace()
         let frame = try await renderFrame(settings: settings)
 
@@ -35,7 +35,7 @@ final class TransparentSpaceOffscreenRenderTests: XCTestCase {
         // No settling: the stars twinkle with scene time, so the default
         // frame never stops changing, and the claim holds with or without
         // the tiles in it.
-        let frame = try await renderFrame(settings: .default, settles: false)
+        let frame = try await renderFrame(settings: .day, settles: false)
 
         XCTAssertEqual(frame.count(where: { $0.alpha != 255 }), 0,
                        "The default map must leave no pixel unpainted")
@@ -45,8 +45,10 @@ final class TransparentSpaceOffscreenRenderTests: XCTestCase {
     /// forced alpha of 1 would silently make the frame opaque again.
     @MainActor
     func testTransparentSpaceSurvivesPostProcessing() async throws {
-        var settings = ImmersiveMapSettings.default.transparentSpace()
-        settings.postProcessing = ImmersiveMapSettings.PostProcessingSettings(fxaaEnabled: true)
+        var settings = ImmersiveMapSettings.day.transparentSpace()
+        settings.postProcessing = changed(ImmersiveMapSettings.day.postProcessing) {
+            $0.fxaaEnabled = true
+        }
         let frame = try await renderFrame(settings: settings)
 
         for corner in frame.corners {

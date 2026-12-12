@@ -355,7 +355,7 @@ final class CameraPathFollowControllerTests: XCTestCase {
                                                   bearing: position.bearing,
                                                   pitch: position.pitch)
         let presentation = PresentationStateResolver.resolve(cameraState: cameraState,
-                                                             settings: ImmersiveMapSettings.default.presentation)
+                                                             settings: ImmersiveMapSettings.day.presentation)
         let renderCamera = RenderCamera()
         renderCamera.recalculateProjection(aspect: Float(drawSize.width / drawSize.height))
         RenderCameraPoseResolver().updateIfNeeded(camera: renderCamera, cameraState: cameraState, transition: presentation.presentationState.transition)

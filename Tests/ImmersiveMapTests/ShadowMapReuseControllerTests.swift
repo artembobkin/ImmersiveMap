@@ -25,7 +25,7 @@ final class ShadowMapReuseControllerTests: XCTestCase {
     /// every zoom: the window's travel budgets here are stated in camera
     /// distances.
     private static var scene: ImmersiveMapSettings.SceneSettings {
-        var scene = ImmersiveMapSettings.default.scene
+        var scene = ImmersiveMapSettings.day.scene
         scene.shadows.nearCoverageMeters = coverage(cameraDistances: 3)
         scene.shadows.farCoverageMeters = coverage(cameraDistances: 12)
         return scene

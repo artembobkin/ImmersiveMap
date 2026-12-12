@@ -305,11 +305,10 @@ public struct TreeFillStyle: Sendable, Equatable {
     /// How far from a road's edge a tree keeps, in metres, beyond the
     /// road's own width as the style draws it: the verge no trunk stands
     /// on, whatever the fill says. Every road of the ground counts, a
-    /// park's paths among them, not the tunnels and the bridges. 3 by
-    /// default.
+    /// park's paths among them, not the tunnels and the bridges.
     public var roadClearanceMetres: Float
 
-    public init(spacingMetres: Float, heightMetres: ClosedRange<Float>, roadClearanceMetres: Float = 3) {
+    public init(spacingMetres: Float, heightMetres: ClosedRange<Float>, roadClearanceMetres: Float) {
         self.spacingMetres = max(spacingMetres, 0.5)
         self.minimumHeightMetres = max(heightMetres.lowerBound, 0)
         self.maximumHeightMetres = max(heightMetres.upperBound, self.minimumHeightMetres)
@@ -337,7 +336,7 @@ public struct TreePointStyle: Sendable, Equatable {
     /// about its crown's radius.
     public var crownClearanceMetres: Float
 
-    public init(heightMetres: ClosedRange<Float>, crownClearanceMetres: Float = 4) {
+    public init(heightMetres: ClosedRange<Float>, crownClearanceMetres: Float) {
         minimumHeightMetres = max(heightMetres.lowerBound, 0)
         maximumHeightMetres = max(heightMetres.upperBound, minimumHeightMetres)
         self.crownClearanceMetres = max(crownClearanceMetres, 0)

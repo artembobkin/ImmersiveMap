@@ -15,7 +15,7 @@ import Foundation
 /// of the globe, is credited at those zooms and not past them.
 ///
 /// The data's credits are what the licenses require. The engine's own,
-/// `engineCredit`, opens the line by default as a courtesy the MIT
+/// `engineCredit`, opens the line in the engine's style files as a courtesy the MIT
 /// license does not ask for, and goes with
 /// `AttributionSettings.showsEngineCredit`.
 public struct ImmersiveMapAttribution: Equatable, Sendable {

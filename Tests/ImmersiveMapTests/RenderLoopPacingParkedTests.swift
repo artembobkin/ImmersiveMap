@@ -9,7 +9,7 @@ import XCTest
 /// forceContinuousRendering) and hand them back on adoption.
 final class RenderLoopPacingParkedTests: XCTestCase {
     func testParkedPacingPausesDespitePendingWork() {
-        let pacing = RenderLoopPacing(configuration: ImmersiveMapSettings.default.renderLoop)
+        let pacing = RenderLoopPacing(configuration: ImmersiveMapSettings.day.renderLoop)
         pacing.requestOneFrame(reason: .tileAvailable)
         pacing.setRenderingActivity(.labelFade, isActive: true)
         XCTAssertTrue(pacing.needsFrameRendering)
@@ -21,7 +21,7 @@ final class RenderLoopPacingParkedTests: XCTestCase {
     }
 
     func testParkedPacingOverridesForceContinuousRendering() {
-        var configuration = ImmersiveMapSettings.default.renderLoop
+        var configuration = ImmersiveMapSettings.day.renderLoop
         configuration.forceContinuousRendering = true
         let pacing = RenderLoopPacing(configuration: configuration)
         XCTAssertTrue(pacing.needsFrameRendering)
@@ -32,7 +32,7 @@ final class RenderLoopPacingParkedTests: XCTestCase {
     }
 
     func testAccumulatedWorkResumesOnAdoption() {
-        let pacing = RenderLoopPacing(configuration: ImmersiveMapSettings.default.renderLoop)
+        let pacing = RenderLoopPacing(configuration: ImmersiveMapSettings.day.renderLoop)
         pacing.setParked(true)
         pacing.requestOneFrame(reason: .tileAvailable)
         pacing.setRenderingActivity(.labelFade, isActive: true)

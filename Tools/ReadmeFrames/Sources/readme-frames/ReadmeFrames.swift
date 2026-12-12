@@ -71,7 +71,7 @@ struct ReadmeFrames {
                     guard let camera = frame.camera else { continue }
                     let started = Date()
                     print("\(frame.name): \(frame.width ?? Frame.defaultWidth)x\(frame.height ?? Frame.defaultHeight) at z\(frame.zoom ?? 0) \(frame.latitude ?? 0), \(frame.longitude ?? 0)")
-                    let image = try await recorder.capture(settings: Self.mapSettings(theme: frame.theme),
+                    let image = try await recorder.capture(settings: try Self.mapSettings(theme: frame.theme),
                                                            camera: camera,
                                                            pins: try frame.pinMarkers(),
                                                            sceneModels: try frame.sceneModelValues(),
@@ -94,14 +94,15 @@ struct ReadmeFrames {
     /// The map the frames are taken of: the Develop app's configuration, so
     /// a frame shows what the person at the screen sees there, without the
     /// controls and the debug panel, which the capture never draws anyway.
-    /// The theme is the frame's (`Palette`), the default's by default.
-    static func mapSettings(theme: Palette?) -> ImmersiveMapSettings {
-        (theme ?? .day).apply(ImmersiveMapSettings.default)
+    /// The style file is the frame's (`Palette`), the day's where the frame
+    /// names none.
+    static func mapSettings(theme: Palette?) throws -> ImmersiveMapSettings {
+        try ImmersiveMapSettings(styleFile: (theme ?? .day).styleFile)
             .tileArchive(tileArchive)
-            .mapStyle(ProtomapsBasemapMapStyle(theme: (theme ?? .day) == .night ? .night : .default).apply { theme in
+            .mapTheme { theme in
                 theme.features.buildingExtrusion = true
-            })
-            .buildingExtrusion(buildingsMinimumZoom: 14, risesFromTheGround: false)
+            }
+            .buildingExtrusion(buildingsMinimumZoom: 14, riseSeconds: 0)
             .groundRelief(isEnabled: true)
             .modelArchive(modelArchive)
             .modelArchiveSettings(depthBias: 0.05)
@@ -377,18 +378,16 @@ struct Frame: Decodable {
     }
 }
 
-/// The palettes a frame may be drawn in: the engine's day and its night
-/// (`ImmersiveMapSettings.night`), which brings its own air.
+/// The palettes a frame may be drawn in: the day and the night, the two
+/// style files the engine ships.
 enum Palette: String, Decodable {
     case day
     case night
 
-    /// The settings of the palette: the night's style and air, or the
-    /// settings as they are.
-    func apply(_ settings: ImmersiveMapSettings) -> ImmersiveMapSettings {
+    var styleFile: ImmersiveMapStyleFile {
         switch self {
-        case .day: return settings
-        case .night: return settings.night()
+        case .day: return .day
+        case .night: return .night
         }
     }
 }

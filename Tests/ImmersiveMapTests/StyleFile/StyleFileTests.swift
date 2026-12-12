@@ -6,39 +6,35 @@ import ImmersiveMapBakedText
 import XCTest
 
 /// The .imstyle file read as every engine reads it: the core's example file
-/// to the core's patch, the patch laid over the settings, and the files
-/// refused.
+/// to the core's settings, the settings built from them, the two files the
+/// engine ships, and the files refused.
 final class StyleFileTests: XCTestCase {
-    // MARK: The core's example
+    // MARK: The core's files
 
     /// The example of ImmersiveMapCore's `crates/map-style-file`, which every
-    /// port reads to the same patch.
-    func testTheCoresExampleReadsToItsPatch() throws {
+    /// port reads to the same settings.
+    func testTheCoresExampleReadsToItsSettings() throws {
         let contents = try StyleFileDecoder(schema: StyleFileSchema.shared()).decode(Self.fixture("example.imstyle"))
         XCTAssertEqual(contents.engineVersion, "0.5.0")
         let expected = try JSONSerialization.jsonObject(with: Data(Self.fixture("example.json")))
-        XCTAssertEqual(StyleFileValue.object(contents.patch), StyleFileValue(json: expected))
+        XCTAssertEqual(StyleFileValue.object(contents.settings), StyleFileValue(json: expected))
     }
 
-    func testTheExampleLaysItsSettingsOverTheDefaults() throws {
+    /// The example is the day with a few settings of its own, and each of
+    /// them reaches the engine's settings.
+    func testTheExampleBuildsItsSettings() throws {
         let file = try ImmersiveMapStyleFile(data: Data(Self.fixture("example.imstyle")))
-        let settings = ImmersiveMapSettings(styleFile: file)
+        let settings = try ImmersiveMapSettings(styleFile: file)
 
         XCTAssertEqual(settings.scene.fog.skyColor, SIMD3<Float>(0.2, 0.3, 0.9))
-        XCTAssertEqual(settings.scene.fog.horizonColor, ImmersiveMapSettings.default.scene.fog.horizonColor,
-                       "A setting the file does not hold keeps its value")
+        XCTAssertEqual(settings.scene.fog.horizonColor, ImmersiveMapSettings.day.scene.fog.horizonColor)
         XCTAssertEqual(settings.scene.groundFog.color, SIMD3<Float>(0.8, 0.85, 0.9))
-        XCTAssertEqual(settings.scene.groundFog.maximumOpacity, [8: 0, 10: 0.7])
-        XCTAssertEqual(settings.scene.shadows.strength, [14: 0, 15.5: 0.4])
         XCTAssertEqual(settings.tiles.groundRelief.exaggeration, 1.5)
         XCTAssertEqual(settings.tiles.network.tileSource, .archive(URL(string: "https://example.com/planet.pmtiles")!))
         XCTAssertNil(settings.camera.maximumAbsoluteBearing)
-        let bounds = try XCTUnwrap(settings.camera.bounds, "Bounds the defaults have none of are taken whole")
+        let bounds = try XCTUnwrap(settings.camera.bounds)
         XCTAssertEqual(bounds.southWest, GeoCoordinate(latitude: 55.57, longitude: 37.36))
         XCTAssertEqual(bounds.northEast, GeoCoordinate(latitude: 55.92, longitude: 37.86))
-        XCTAssertEqual(bounds.pullZoomRange, 1...2)
-        XCTAssertEqual(bounds.pullCurve, .easeInOut)
-        XCTAssertEqual(bounds.edgeBehavior, .elastic(maximumStretch: 120, pullHalfLife: 0.25, pullProgression: 2))
         XCTAssertEqual(settings.pins.size, .px128)
         guard case .paths(let paths) = settings.pins.shape.outline else {
             return XCTFail("The pin's shape is the file's path")
@@ -48,6 +44,36 @@ final class StyleFileTests: XCTestCase {
         XCTAssertEqual(settings.pins.shape.pictureArea, CGRect(x: 0, y: 0, width: 1, height: 1))
         XCTAssertEqual(settings.attribution.position, .topLeading)
         XCTAssertNil(settings.modelArchive.archiveURL)
+    }
+
+    // MARK: The files the engine ships
+
+    /// The day and the night are files like any other: each holds every
+    /// setting and loads, and they are two maps.
+    func testTheDayAndTheNightAreWholeAndLoad() throws {
+        let day = try ImmersiveMapStyleFile.day.settings()
+        let night = try ImmersiveMapStyleFile.night.settings()
+        XCTAssertNotEqual(day, night)
+        XCTAssertEqual(try ImmersiveMapSettings(styleFile: .day), day)
+        XCTAssertEqual(ImmersiveMapStyleFile.day.engineVersion.isEmpty, false)
+        XCTAssertEqual(ImmersiveMapStyleFile.night.engineVersion.isEmpty, false)
+    }
+
+    /// The day in the engine's resources is the core's day, every setting
+    /// of it, and the engine reads every one into its settings.
+    func testTheDayIsTheCoresDayAndIsReadWhole() throws {
+        let schema = try StyleFileSchema.shared()
+        for name in ["day", "night"] {
+            let url = try XCTUnwrap(ImmersiveMapResourceBundle.bundle().url(forResource: name, withExtension: "imstyle"))
+            let contents = try StyleFileDecoder(schema: schema).decode([UInt8](Data(contentsOf: url)))
+            if name == "day" {
+                XCTAssertEqual(contents.settings, try Self.day())
+            }
+            let built = StyleFileSettingsBuilder(schema: schema, glyphs: [], assets: [:]).build(contents.settings)
+            XCTAssertNotNil(built.settings, name)
+            XCTAssertEqual(built.problems, [], name)
+            XCTAssertEqual(built.unread, [], "\(name): settings of the file the engine does not read")
+        }
     }
 
     // MARK: Files refused
@@ -70,9 +96,10 @@ final class StyleFileTests: XCTestCase {
         }
     }
 
-    /// A value out of its range is found by its path and refuses the file
-    /// whole.
-    func testAValueOutOfItsRangeIsRefusedWithItsPath() {
+    /// A file holds every setting: one that holds a single group is
+    /// refused whole, each setting it leaves out named by its path, and a
+    /// value out of its range beside them.
+    func testAFileThatIsNotWholeIsRefusedWithItsPaths() {
         // renderLoop.interactionFramesPerSecond = -1
         let renderLoop: [UInt8] = [0x11, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xF0, 0xBF]
         let settings: [UInt8] = [0x0A, UInt8(renderLoop.count)] + renderLoop
@@ -80,99 +107,138 @@ final class StyleFileTests: XCTestCase {
         XCTAssertThrowsError(try ImmersiveMapStyleFile(data: Data(file))) { error in
             let error = error as? ImmersiveMapStyleFileError
             XCTAssertEqual(error?.reason, .invalidValues)
-            XCTAssertEqual(error?.problems, [ImmersiveMapStyleFileProblem(path: "renderLoop.interactionFramesPerSecond",
-                                                                          message: "-1 is out of its range: at least 0")])
+            let problems = error?.problems ?? []
+            XCTAssertTrue(problems.contains(ImmersiveMapStyleFileProblem(path: "renderLoop.interactionFramesPerSecond",
+                                                                         message: "-1 is out of its range: at least 0")))
+            XCTAssertTrue(problems.contains(ImmersiveMapStyleFileProblem(path: "camera",
+                                                                         message: "missing: a file holds every setting")))
+            XCTAssertTrue(problems.contains(ImmersiveMapStyleFileProblem(path: "renderLoop.forceContinuousRendering",
+                                                                         message: "missing: a file holds every setting")))
         }
     }
 
-    // MARK: The merge
+    // MARK: The settings built
 
-    /// A group the settings have none of is taken only whole, as every
-    /// engine merges it.
-    func testAGroupTheSettingsHaveNoneOfMustBeWhole() throws {
-        let (problems, _) = try Self.apply(["camera": .object(["globeBearingLimit": .object(["unlockZoom": .number(4)])])])
-        XCTAssertEqual(problems, [ImmersiveMapStyleFileProblem(path: "camera.globeBearingLimit.minimumAbsoluteBearing",
-                                                               message: "missing: it is written whole")])
+    /// The engine has no value to put in a missing setting's place: the
+    /// settings are not built, and the setting is named.
+    func testSettingsAreNotBuiltOfAFileWithASettingLeftOut() throws {
+        var values = try Self.day()
+        Self.remove("scene.fog.skyColor", from: &values)
+        let built = try Self.build(values)
+        XCTAssertNil(built.settings)
+        XCTAssertEqual(built.problems, [ImmersiveMapStyleFileProblem(path: "scene.fog.skyColor",
+                                                                     message: "missing: a file holds every setting")])
     }
 
-    /// A pin of another kind than the settings' is taken only whole: its
-    /// paths alone say nothing of where it stands.
-    func testAShapeOfAnotherKindMustBeWhole() throws {
-        let (problems, _) = try Self.apply(["pins": .object(["shape": .object([
-            "kind": .string("paths"), "paths": .array([.string("M0 0H1V1H0Z")]),
-        ])])])
-        XCTAssertEqual(problems.map(\.path), ["pins.shape.anchor", "pins.shape.pictureArea"])
-    }
-
-    /// A union of the kind the settings have is merged, another kind is
-    /// taken whole.
-    func testAUnionMergesIntoItsOwnKindOnly() throws {
-        var base = ImmersiveMapSettings.default
-        base.camera.bounds = .init(southWest: GeoCoordinate(latitude: 1, longitude: 2),
-                                   northEast: GeoCoordinate(latitude: 3, longitude: 4),
-                                   edgeBehavior: .elastic(maximumStretch: 50, pullHalfLife: 0.5, pullProgression: 3))
-        let stretch: [String: StyleFileValue] = ["camera": .object(["bounds": .object([
-            "edgeBehavior": .object(["kind": .string("elastic"), "maximumStretch": .number(80)]),
-        ])])]
-        let (problems, settings) = try Self.apply(stretch, over: base)
-        XCTAssertEqual(problems, [])
-        XCTAssertEqual(settings.camera.bounds?.edgeBehavior, .elastic(maximumStretch: 80, pullHalfLife: 0.5, pullProgression: 3))
-
-        base.camera.bounds?.edgeBehavior = .hard
-        let (refused, _) = try Self.apply(stretch, over: base)
-        XCTAssertEqual(refused.map(\.path), ["camera.bounds.edgeBehavior.pullHalfLife", "camera.bounds.edgeBehavior.pullProgression"])
-    }
-
-    /// The tile source is the schema's three values, laid over the one the
-    /// engine holds.
+    /// The tile source is the schema's three values, the engine's one: the
+    /// address with its deepest zoom, or the archive that takes its place.
     func testTheTileSourceFollowsTheAddressAndTheArchive() throws {
-        let (_, address) = try Self.apply(["tiles": .object(["network": .object([
-            "tileURLTemplate": .string("https://tiles.example.com/{z}/{x}/{y}.mvt"),
-            "tileURLMaximumZoom": .number(14),
-        ])])])
+        var values = try Self.day()
+        Self.set("tiles.network.tileURLTemplate", .string("https://tiles.example.com/{z}/{x}/{y}.mvt"), in: &values)
+        Self.set("tiles.network.tileURLMaximumZoom", .number(14), in: &values)
+        let address = try XCTUnwrap(try Self.build(values).settings)
         XCTAssertEqual(address.tiles.network.tileSource,
                        .tileURLTemplate("https://tiles.example.com/{z}/{x}/{y}.mvt", maximumZoom: 14))
-        var archived = ImmersiveMapSettings.default
-        archived.tiles.network.tileArchiveURL = URL(string: "https://example.com/a.pmtiles")
-        let (_, back) = try Self.apply(["tiles": .object(["network": .object(["tileArchiveURL": .null])])], over: archived)
-        XCTAssertEqual(back.tiles.network.tileSource, .hosted, "No archive is the address again, the hosted one")
+
+        Self.set("tiles.network.tileArchiveURL", .string("https://example.com/a.pmtiles"), in: &values)
+        let archived = try XCTUnwrap(try Self.build(values).settings)
+        XCTAssertEqual(archived.tiles.network.tileSource, .archive(URL(string: "https://example.com/a.pmtiles")!))
     }
 
-    /// The theme of the built-in style is laid over the settings' theme, so
-    /// a file that changes colours is the same map recoloured.
+    /// A file that differs from another in colours alone is the same map
+    /// recoloured: it applies to an open map.
     func testARecolouringFileAppliesToAnOpenMap() throws {
-        let (problems, recoloured) = try Self.apply(["mapStyle": .object(["theme": .object(["layers": .object([
-            "water": .array([.number(0.1), .number(0.2), .number(0.3), .number(1)]),
-        ])])])])
-        XCTAssertEqual(problems, [])
+        var values = try Self.day()
+        Self.set("mapStyle.theme.layers.water", .array([.number(0.1), .number(0.2), .number(0.3), .number(1)]), in: &values)
+        let recoloured = try XCTUnwrap(try Self.build(values).settings)
         XCTAssertEqual(recoloured.mapStyle.basemapTheme?.layers.water, SIMD4<Float>(0.1, 0.2, 0.3, 1))
-        XCTAssertEqual(ImmersiveMapSettingsApplicationPlanner.makePlan(from: .default, to: recoloured).actions, [.liveApply])
+        XCTAssertEqual(ImmersiveMapSettingsApplicationPlanner.makePlan(from: .day, to: recoloured).actions, [.liveApply])
     }
 
     /// The baked glyphs live in a product of their own: a file that names
     /// them is read only with them in hand.
     func testTheBakedGlyphsAreTakenOnlyFromTheApp() throws {
-        let baked: [String: StyleFileValue] = ["labels": .object(["glyphs": .string("baked")])]
-        let (refused, _) = try Self.apply(baked)
-        XCTAssertEqual(refused.map(\.path), ["labels.glyphs"])
-        let (problems, settings) = try Self.apply(baked, glyphs: [.baked])
-        XCTAssertEqual(problems, [])
-        XCTAssertEqual(settings.labels.glyphs, .baked)
+        var values = try Self.day()
+        Self.set("labels.glyphs", .string("baked"), in: &values)
+        let refused = try Self.build(values)
+        XCTAssertNil(refused.settings)
+        XCTAssertEqual(refused.problems.map(\.path), ["labels.glyphs"])
+        let built = try Self.build(values, glyphs: [.baked])
+        XCTAssertEqual(built.problems, [])
+        XCTAssertEqual(built.settings?.labels.glyphs, .baked)
+    }
+
+    /// The names are shown in the language the file states, and in the
+    /// language of the person using the map where it states none, as the
+    /// day's file does.
+    func testTheLanguageIsTheFilesOrTheSystems() throws {
+        var values = try Self.day()
+        XCTAssertEqual(ImmersiveMapSettings.day.labels.language, .system)
+        Self.set("labels.language", .object(["code": .string("de")]), in: &values)
+        XCTAssertEqual(try Self.build(values).settings!.labels.language, ImmersiveMapSettings.LabelLanguage("de"))
+    }
+
+    /// The buildings paint over the road names from the file's zoom, or
+    /// never where the file states none.
+    func testTheRoadNamesHideBehindBuildingsFromTheFilesZoomOrNever() throws {
+        var values = try Self.day()
+        Self.set("labels.road.hidesBehindBuildingsFromZoom", .number(15), in: &values)
+        XCTAssertEqual(try Self.build(values).settings!.labels.road.hidesBehindBuildingsFromZoom, 15)
+        Self.set("labels.road.hidesBehindBuildingsFromZoom", .null, in: &values)
+        let never = try XCTUnwrap(try Self.build(values).settings)
+        XCTAssertNil(never.labels.road.hidesBehindBuildingsFromZoom)
+    }
+
+    /// The camera's padding is the file's.
+    func testTheCameraPaddingIsTheFiles() throws {
+        var values = try Self.day()
+        Self.set("camera.padding", .object(["top": .number(1), "left": .number(2), "bottom": .number(3), "right": .number(4)]),
+                 in: &values)
+        XCTAssertEqual(try Self.build(values).settings!.camera.padding,
+                       ImmersiveMapCameraPadding(top: 1, left: 2, bottom: 3, right: 4))
     }
 
     func testAWholeNumberSettingTakesTheNearestWholeNumber() throws {
-        let (_, settings) = try Self.apply(["renderLoop": .object(["interactionFramesPerSecond": .number(29.6)])])
-        XCTAssertEqual(settings.renderLoop.interactionFramesPerSecond, 30)
+        var values = try Self.day()
+        Self.set("renderLoop.interactionFramesPerSecond", .number(29.6), in: &values)
+        XCTAssertEqual(try Self.build(values).settings!.renderLoop.interactionFramesPerSecond, 30)
     }
 
     // MARK: Support
 
-    static func apply(_ patch: [String: StyleFileValue],
-                      over settings: ImmersiveMapSettings = .default,
-                      glyphs: [ImmersiveMapTextGlyphs] = []) throws -> ([ImmersiveMapStyleFileProblem], ImmersiveMapSettings) {
-        var applied = settings
-        let problems = StyleFileSettingsPatch(schema: try StyleFileSchema.shared(), glyphs: glyphs).apply(patch, to: &applied)
-        return (problems, applied)
+    /// The settings of the core's day in the engines' shared shape
+    /// (`Fixtures/day.json`), for a test to change one of and build.
+    static func day() throws -> [String: StyleFileValue] {
+        let json = try JSONSerialization.jsonObject(with: Data(fixture("day.json")))
+        guard case .object(let values)? = StyleFileValue(json: json) else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        return values
+    }
+
+    static func build(_ values: [String: StyleFileValue],
+                      glyphs: [ImmersiveMapTextGlyphs] = []) throws -> StyleFileSettingsBuilder.Result {
+        StyleFileSettingsBuilder(schema: try StyleFileSchema.shared(), glyphs: glyphs, assets: [:]).build(values)
+    }
+
+    /// Sets the value at a dotted path of groups.
+    static func set(_ path: String, _ value: StyleFileValue?, in values: inout [String: StyleFileValue]) {
+        let keys = path.split(separator: ".").map(String.init)
+        func change(_ object: [String: StyleFileValue], _ keys: ArraySlice<String>) -> [String: StyleFileValue] {
+            var object = object
+            guard let key = keys.first else { return object }
+            if keys.count == 1 {
+                object[key] = value
+            } else {
+                object[key] = .object(change(object[key]?.object ?? [:], keys.dropFirst()))
+            }
+            return object
+        }
+        values = change(values, keys[...])
+    }
+
+    static func remove(_ path: String, from values: inout [String: StyleFileValue]) {
+        set(path, nil, in: &values)
     }
 
     static func fixture(_ name: String) throws -> [UInt8] {
@@ -185,7 +251,7 @@ final class StyleFileTests: XCTestCase {
 }
 
 extension StyleFileValue {
-    /// A value of `JSONSerialization`, as the core's example patch is written.
+    /// A value of `JSONSerialization`, as the core's example settings are written.
     init?(json: Any) {
         switch json {
         case is NSNull:

@@ -23,7 +23,7 @@ final class RoadTierTests: XCTestCase {
     }
 
     func testTheTierLineSitsBetweenServiceRoadsAndPaths() {
-        let style = ProtomapsBasemapDefaultMapStyle(theme: .default)
+        let style = ProtomapsBasemapDefaultMapStyle(theme: .day)
         func tier(_ className: String) -> RoadTier {
             style.makeStyle(data: DetFeatureStyleData(layerName: "roads",
                                                       properties: ProtomapsRoadSpelling.values(forClass: className),

@@ -69,9 +69,9 @@ final class TextGlyphSourceChoiceTests: XCTestCase {
     }
 
     func testTheSystemsGlyphsAreTheDefaultAndTheBakedOnesAChoice() {
-        XCTAssertEqual(ImmersiveMapSettings.default.labels.glyphs, .system)
-        XCTAssertEqual(ImmersiveMapSettings.default.labels(glyphs: .baked).labels.glyphs, .baked)
-        XCTAssertEqual(ImmersiveMapSettings.default.labels(isEnabled: false).labels.glyphs, .system,
+        XCTAssertEqual(ImmersiveMapSettings.day.labels.glyphs, .system)
+        XCTAssertEqual(ImmersiveMapSettings.day.labels(glyphs: .baked).labels.glyphs, .baked)
+        XCTAssertEqual(ImmersiveMapSettings.day.labels(isEnabled: false).labels.glyphs, .system,
                        "A value left out is left as it was")
         XCTAssertNotEqual(ImmersiveMapTextGlyphs.system, .baked)
         XCTAssertTrue(ImmersiveMapTextGlyphs.baked.makeSource() is BakedGlyphSource, "The tests carry the atlases")
@@ -89,8 +89,8 @@ final class TextGlyphSourceChoiceTests: XCTestCase {
     }
 
     func testChangingTheSourceRebuildsThePreparedTiles() {
-        let plan = ImmersiveMapSettingsApplicationPlanner.makePlan(from: .default,
-                                                               to: ImmersiveMapSettings.default.labels(glyphs: .baked))
+        let plan = ImmersiveMapSettingsApplicationPlanner.makePlan(from: .day,
+                                                               to: ImmersiveMapSettings.day.labels(glyphs: .baked))
 
         XCTAssertTrue(plan.actions.contains(.rebuildPreparedData))
         XCTAssertTrue(plan.actions.contains(.recreateRenderer))

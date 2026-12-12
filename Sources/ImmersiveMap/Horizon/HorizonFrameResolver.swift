@@ -32,7 +32,7 @@ import simd
 /// `airHandoverEnd`) the atmosphere and the feather fade out while the
 /// flat map's sky fades in under them, the halo's colour turning into the
 /// sky's colour at the line, so one frame carries both at their shares. The
-/// handover ends by default where the geometry is a finished plane, and
+/// handover ends in the engine's style files where the geometry is a finished plane, and
 /// from there to the surface switch at 1 the sphere's path draws exactly
 /// the plane's values, so the switch happens between identical frames.
 struct HorizonHaze: Equatable {

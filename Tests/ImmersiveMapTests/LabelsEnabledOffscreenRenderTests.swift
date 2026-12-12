@@ -46,7 +46,7 @@ final class LabelsEnabledOffscreenRenderTests: XCTestCase {
     @MainActor
     private func renderPeak(labelsEnabled: Bool) async throws -> PeakRender {
         let harness = try OffscreenFrameHarness.makeOrSkip(
-            settings: ImmersiveMapSettings.default.labels(isPrepared: labelsEnabled))
+            settings: ImmersiveMapSettings.day.labels(isPrepared: labelsEnabled))
         harness.setCameraPosition(Self.camera)
         let bare = try await harness.renderFrame(at: OffscreenFrameHarness.frameTime(0))
         try await loadPeakTiles(into: harness)

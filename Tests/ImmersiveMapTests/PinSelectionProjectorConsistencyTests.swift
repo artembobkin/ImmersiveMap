@@ -12,7 +12,7 @@ import XCTest
 /// it with the camera over Dubai at high tilt mid-morph.
 final class PinSelectionProjectorConsistencyTests: XCTestCase {
     private let drawSize = CGSize(width: 1800, height: 900)
-    private let presentationSettings = ImmersiveMapSettings.default.presentation
+    private let presentationSettings = ImmersiveMapSettings.day.presentation
 
     func testProjectionMatchesSharedProjectorMidMorphAtHighTilt() throws {
         let dubai = GeoCoordinate(latitude: 25.1972, longitude: 55.2744)

@@ -21,7 +21,7 @@ final class AttributionBadgeViewMacTests: XCTestCase {
     /// terrain's included, each glyph in a dark halo.
     func testTheBadgeIsOneLineOfCredits() throws {
         // The relief on, so the terrain's credit is on the line too.
-        let settings = ImmersiveMapSettings.default.groundRelief(isEnabled: true)
+        let settings = ImmersiveMapSettings.day.groundRelief(isEnabled: true)
         let view = AttributionBadgeView(attribution: settings.resolvedAttribution,
                                         settings: settings.attribution)
 
@@ -37,7 +37,7 @@ final class AttributionBadgeViewMacTests: XCTestCase {
     /// `emphasizesLeadingCredit` the first is bold at full strength and
     /// the rest a shade dimmer.
     func testTheCreditsAreOneListUnlessTheFirstIsAskedToLead() throws {
-        let credits = ImmersiveMapSettings.default.resolvedAttribution.credits(atZoom: nil)
+        let credits = ImmersiveMapSettings.day.resolvedAttribution.credits(atZoom: nil)
         XCTAssertGreaterThanOrEqual(credits.count, 2)
         func attributes(_ line: NSAttributedString, _ index: Int) -> (weight: NSFont.Weight?, alpha: CGFloat) {
             let attributes = line.attributes(at: index, effectiveRange: nil)
@@ -67,7 +67,7 @@ final class AttributionBadgeViewMacTests: XCTestCase {
     /// line.
     func testACreditLeavesTheLineWithTheZoom() {
         // The relief on, so the terrain's credit is on the line too.
-        let settings = ImmersiveMapSettings.default.groundRelief(isEnabled: true)
+        let settings = ImmersiveMapSettings.day.groundRelief(isEnabled: true)
         let view = AttributionBadgeView(attribution: settings.resolvedAttribution,
                                         settings: settings.attribution)
 
@@ -87,7 +87,7 @@ final class AttributionBadgeViewMacTests: XCTestCase {
     /// runtime last put it, so the line does not wait for the next layout
     /// pass to shrink or grow.
     func testAZoomThatChangesTheLineLaysTheBadgeOutAgain() {
-        let settings = ImmersiveMapSettings.default
+        let settings = ImmersiveMapSettings.day
         let view = AttributionBadgeView(attribution: settings.resolvedAttribution,
                                         settings: settings.attribution)
         let bounds = CGRect(x: 0, y: 0, width: 600, height: 400)
@@ -106,7 +106,7 @@ final class AttributionBadgeViewMacTests: XCTestCase {
     /// a credit coming back shows it again.
     func testTheBadgeHidesWhenNoCreditShowsAtTheZoom() {
         let view = AttributionBadgeView(attribution: ImmersiveMapAttribution(credits: [.init("© Low", zoomRange: 0..<5)]),
-                                        settings: ImmersiveMapSettings.AttributionSettings())
+                                        settings: ImmersiveMapSettings.day.attribution)
 
         view.apply(zoom: 9)
         XCTAssertTrue(view.isHidden)
@@ -119,9 +119,9 @@ final class AttributionBadgeViewMacTests: XCTestCase {
     /// Two credits make a longer line, not a taller badge.
     func testASecondCreditWidensTheLine() {
         let one = AttributionBadgeView(attribution: ImmersiveMapAttribution("© Data"),
-                                       settings: ImmersiveMapSettings.AttributionSettings())
+                                       settings: ImmersiveMapSettings.day.attribution)
         let two = AttributionBadgeView(attribution: ImmersiveMapAttribution(credits: [.init("© Data"), .init("© More data")]),
-                                       settings: ImmersiveMapSettings.AttributionSettings())
+                                       settings: ImmersiveMapSettings.day.attribution)
 
         let oneSize = one.badgeSizeThatFits(boundingSize)
         let twoSize = two.badgeSizeThatFits(boundingSize)

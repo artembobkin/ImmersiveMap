@@ -22,7 +22,7 @@ final class StarfieldStarCountTests: XCTestCase {
     }
 
     func testDefaultStarCountProducesExactlyRequestedStars() {
-        let config = ImmersiveMapSettings.default.scene.starfield
+        let config = ImmersiveMapSettings.day.scene.starfield
         XCTAssertEqual(StarfieldModel.makeStars(config: config).count, config.starCount)
     }
 
@@ -60,7 +60,7 @@ final class StarfieldStarCountTests: XCTestCase {
     }
 
     private func makeConfig(starCount: Int) -> ImmersiveMapSettings.StarfieldSettings {
-        var config = ImmersiveMapSettings.default.scene.starfield
+        var config = ImmersiveMapSettings.day.scene.starfield
         config.starCount = starCount
         return config
     }

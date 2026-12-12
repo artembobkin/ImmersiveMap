@@ -33,6 +33,9 @@ public struct ImmersiveMapDebugPanel: Sendable {
 @MainActor
 package struct ImmersiveMapDebugPanelHost {
     package let mapView: ImmersiveMapHostView
+    /// The settings the map runs with when the panel is installed: what
+    /// the panel's controls start from.
+    package let settings: ImmersiveMapSettings
     package let controls: DebugOverlayControlState
     package let hudSnapshotStore: DebugOverlayHUDSnapshotStore
     package let tileTraceRecorder: TileTraceRecorder

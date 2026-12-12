@@ -22,8 +22,8 @@ final class GroundReliefStandInOffscreenTests: XCTestCase {
     func testAStandInShownAsGeometryKeepsItsRoadsOnTheRelief() async throws {
         let terrain = try makeFlatTerrainDirectory()
         defer { try? FileManager.default.removeItem(at: terrain) }
-        var settings = ImmersiveMapSettings.default
-            .mapStyle(ProtomapsBasemapMapStyle.default.apply { theme in
+        var settings = ImmersiveMapSettings.day
+            .mapStyle(ProtomapsBasemapMapStyle.day.apply { theme in
                 theme.layers.roads.primary = Self.roadColour
                 theme.hillshade = .none
             })
@@ -33,7 +33,9 @@ final class GroundReliefStandInOffscreenTests: XCTestCase {
         settings.scene.fog.isEnabled = false
         settings.labels.isEnabled = false
         settings = settings
-            .terrain(ImmersiveMapTerrainSource(tileURLTemplate: terrain.absoluteString + "{z}/{x}/{y}.png"))
+            .terrain(changed(ImmersiveMapSettings.day.tiles.groundRelief.source) {
+                $0.tileURLTemplate = terrain.absoluteString + "{z}/{x}/{y}.png"
+            })
             .groundRelief(isEnabled: true,
                           exaggeration: 1,
                           collapseZoom: 30)
@@ -173,8 +175,8 @@ final class GroundReliefStandInOffscreenTests: XCTestCase {
                 : .unavailable
         }
         let base = try XCTUnwrap(server.baseURL, "The loopback host is up")
-        var settings = ImmersiveMapSettings.default
-            .mapStyle(ProtomapsBasemapMapStyle.default.apply { theme in
+        var settings = ImmersiveMapSettings.day
+            .mapStyle(ProtomapsBasemapMapStyle.day.apply { theme in
                 theme.hillshade = .none
             })
         settings.camera.maximumZoom = 22
@@ -183,7 +185,9 @@ final class GroundReliefStandInOffscreenTests: XCTestCase {
         settings.scene.fog.isEnabled = false
         settings.labels.isEnabled = false
         settings = settings
-            .terrain(ImmersiveMapTerrainSource(tileURLTemplate: base.absoluteString + "/{z}/{x}/{y}.png"))
+            .terrain(changed(ImmersiveMapSettings.day.tiles.groundRelief.source) {
+                $0.tileURLTemplate = base.absoluteString + "/{z}/{x}/{y}.png"
+            })
             .groundRelief(isEnabled: true,
                           exaggeration: 1,
                           collapseZoom: 30)

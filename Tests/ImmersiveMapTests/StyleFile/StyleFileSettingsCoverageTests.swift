@@ -2,39 +2,41 @@
 // SPDX-License-Identifier: MIT
 
 @testable import ImmersiveMap
+import ImmersiveMapBakedText
 import XCTest
 
-/// Every setting of the .imstyle schema lands in a setting of this engine:
-/// a patch that holds each of them, every variant of each union in turn,
-/// is laid over the defaults with nothing left unread and nothing refused.
-/// A setting added to the core's schema fails here until the engine takes
-/// it (`StyleFileSettingsPatch+Settings`), so the one file means one map in
-/// every engine.
+/// Every setting of the schema has a place in this engine's settings: a
+/// file that holds each of them, every variant of each union in turn, is
+/// built into settings with nothing left unread and nothing refused. A
+/// setting added to the core's schema fails here until the engine reads it
+/// (`StyleFileGroup+Settings`, `StyleFileGroup+Theme`), so the one file
+/// means one map in every engine.
 final class StyleFileSettingsCoverageTests: XCTestCase {
-    func testEverySettingOfTheSchemaIsTakenByTheEngine() throws {
+    func testEverySettingOfTheSchemaIsReadByTheEngine() throws {
         let schema = try StyleFileSchema.shared()
         let settings = schema.message("Settings")
         let unionWidth = schema.messages.values.filter { $0.shape == .union }.map(\.fields.count).max() ?? 1
         var unread: Set<String> = []
         for variant in 0..<unionWidth {
-            let generator = FullPatch(schema: schema, variant: variant)
-            guard case .object(let patch) = generator.value(of: settings) else {
+            let generator = WholeFile(schema: schema, variant: variant)
+            guard case .object(let values) = generator.value(of: settings) else {
                 return XCTFail("The settings are a group")
             }
-            var applied = ImmersiveMapSettings.default
-            // The one asset the generated values name is carried.
+            // The one asset the generated values name is carried, and the
+            // glyphs they may name are in hand.
             let carried = ["text": URL(fileURLWithPath: "/overview.pmtiles")]
-            let report = StyleFileSettingsPatch(schema: schema, glyphs: [], assets: carried).applyReporting(patch, to: &applied)
-            XCTAssertEqual(report.problems, [], "variant \(variant)")
-            unread.formUnion(report.unread)
+            let built = StyleFileSettingsBuilder(schema: schema, glyphs: [.baked], assets: carried).build(values)
+            XCTAssertEqual(built.problems, [], "variant \(variant)")
+            XCTAssertNotNil(built.settings, "variant \(variant)")
+            unread.formUnion(built.unread)
         }
-        XCTAssertEqual(unread.sorted(), [], "Settings of the schema this engine does not take")
+        XCTAssertEqual(unread.sorted(), [], "Settings of the schema this engine does not read")
     }
 
-    /// A patch that holds every setting of a message with a value it may
+    /// A file's settings: every setting of a message with a value it may
     /// hold, the `variant`-th kind of each union (the last where it has
     /// fewer).
-    private struct FullPatch {
+    private struct WholeFile {
         let schema: StyleFileSchema
         let variant: Int
 

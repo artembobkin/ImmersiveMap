@@ -14,7 +14,7 @@ final class DebugOverlayControlStateTests: XCTestCase {
     }
 
     func testRoadLabelTilesDebugRequiresMetalDebugPass() {
-        var settings = ImmersiveMapSettings.default.debug
+        var settings = ImmersiveMapSettings.day.debug
         settings.enableDebugPanel = true
         let controls = DebugOverlayControlState()
 
@@ -38,7 +38,7 @@ final class DebugOverlayControlStateTests: XCTestCase {
     }
 
     func testEitherLabelBoundsToggleEncodesOverlayPass() {
-        var settings = ImmersiveMapSettings.default.debug
+        var settings = ImmersiveMapSettings.day.debug
         settings.enableDebugPanel = true
 
         let baseControls = DebugOverlayControlState()
@@ -69,7 +69,7 @@ final class DebugOverlayControlStateTests: XCTestCase {
     }
 
     func testTileGridDebugRequiresMetalDebugPass() {
-        var settings = ImmersiveMapSettings.default.debug
+        var settings = ImmersiveMapSettings.day.debug
         settings.enableDebugPanel = true
         let controls = DebugOverlayControlState()
 

@@ -176,7 +176,7 @@ final class BuildingCoveragePlannerTests: XCTestCase {
     /// camera zoom, within the tileset's zooms, never coarser than 14.
     func testTheDrawZoomFollowsTheSetting() {
         func drawZoom(_ minimumZoom: Double, maximumTileZoom: Int = 15) -> Int {
-            var settings = ImmersiveMapSettings.default
+            var settings = ImmersiveMapSettings.day
             settings.scene.extrusion.buildingsMinimumZoom = minimumZoom
             settings.tiles.coverage.maximumZoomLevel = maximumTileZoom
             return BuildingCoveragePlanner.minimumDrawZoom(settings: settings)

@@ -152,7 +152,7 @@ final class ProtomapsBasemapDefaultMapStyleTests: XCTestCase {
     /// ground lines, over the water, the waterway lines and the ferry
     /// routes, in the land tone, on every tile that ships it.
     func testBridgeDeckDrawsAboveTheWater() {
-        let style = ProtomapsBasemapDefaultMapStyle(theme: .default)
+        let style = ProtomapsBasemapDefaultMapStyle(theme: .day)
         let water = makeStyle(style, layerName: "water", kind: "water", zoom: 15, geometry: .polygon)
         let waterway = makeStyle(style, layerName: "water", kind: "river", zoom: 15, geometry: .linestring)
         let ferry = makeStyle(style, layerName: "roads", kind: "ferry", zoom: 15, geometry: .linestring)
@@ -198,17 +198,17 @@ final class ProtomapsBasemapDefaultMapStyleTests: XCTestCase {
     /// every tile whose zoom the camera is within the span at: none with a
     /// span of nothing, and the span is baked into the tiles.
     func testTheCoverComesInOverTheThemesSpan() {
-        let standard = ProtomapsBasemapDefaultMapStyle(theme: .default)
+        let standard = ProtomapsBasemapDefaultMapStyle(theme: .day)
         XCTAssertEqual(standard.coverFadeIn(tileZoom: 2), .fadeIn(from: 2, to: 3))
         XCTAssertNil(standard.coverFadeIn(tileZoom: 3))
         XCTAssertNil(standard.coverFadeIn(tileZoom: 1), "Under the cover zoom there is no cover")
 
-        let wide = ProtomapsBasemapDefaultMapStyle(theme: .default.layers { $0.biomes.coverFadeInZooms = 2 })
+        let wide = ProtomapsBasemapDefaultMapStyle(theme: .day.layers { $0.biomes.coverFadeInZooms = 2 })
         XCTAssertEqual(wide.coverFadeIn(tileZoom: 2), .fadeIn(from: 2, to: 4))
         XCTAssertEqual(wide.coverFadeIn(tileZoom: 3), .fadeIn(from: 2, to: 4))
         XCTAssertNil(wide.coverFadeIn(tileZoom: 4))
 
-        let whole = ProtomapsBasemapDefaultMapStyle(theme: .default.layers { $0.biomes.coverFadeInZooms = 0 })
+        let whole = ProtomapsBasemapDefaultMapStyle(theme: .day.layers { $0.biomes.coverFadeInZooms = 0 })
         XCTAssertNil(whole.coverFadeIn(tileZoom: 2))
         XCTAssertEqual(makeStyle(whole, layerName: "landcover", kind: "forest", zoom: 2).zoomFade, ProtomapsBasemapDefaultMapStyle.landcoverZoomFade)
         XCTAssertNotEqual(whole.cacheFingerprint, standard.cacheFingerprint, "The span is baked into the tiles")
@@ -217,7 +217,7 @@ final class ProtomapsBasemapDefaultMapStyleTests: XCTestCase {
     /// The default theme with the overview's biomes never drawn: the land
     /// cover rules as they stand with the overview off.
     private static var themeWithoutTheOverview: ProtomapsBasemapTheme {
-        ProtomapsBasemapTheme.default.layers { layers in
+        ProtomapsBasemapTheme.day.layers { layers in
             layers.biomes.maximumTileZoom = -1
         }
     }
@@ -232,7 +232,7 @@ final class ProtomapsBasemapDefaultMapStyleTests: XCTestCase {
     /// carry. Past the overview the biomes and the lakes are hidden and
     /// the land use draws as on the street map.
     func testOverviewBiomesPaintTheGlobeAndTheLandCoverDrawsOverThem() {
-        let configuration = ProtomapsBasemapTheme.default
+        let configuration = ProtomapsBasemapTheme.day
         let colors = configuration.layers
         let biomes = colors.biomes
         let style = ProtomapsBasemapDefaultMapStyle(theme: configuration)
@@ -365,7 +365,7 @@ final class ProtomapsBasemapDefaultMapStyleTests: XCTestCase {
     }
 
     func testEveryRoadDrawsFromTheFirstTileThatShipsIt() {
-        let style = ProtomapsBasemapDefaultMapStyle(theme: .default)
+        let style = ProtomapsBasemapDefaultMapStyle(theme: .day)
 
         func key(_ kind: String, _ kindDetail: String?, zoom: Int) -> UInt8 {
             makeStyle(style, layerName: "roads", kind: kind, kindDetail: kindDetail, zoom: zoom).key
@@ -393,16 +393,16 @@ final class ProtomapsBasemapDefaultMapStyleTests: XCTestCase {
         // A subway in its tunnel draws at the tunnel opacity.
         let subway = makeStyle(style, layerName: "roads", kind: "rail", kindDetail: "subway", zoom: 14,
                                extraProperties: ["is_tunnel": .bool(true)])
-        XCTAssertLessThan(subway.color(in: style).w, ProtomapsBasemapTheme.default.layers.roads.rail.w)
+        XCTAssertLessThan(subway.color(in: style).w, ProtomapsBasemapTheme.day.layers.roads.rail.w)
         // A theme can still hold a class back.
-        let heldBack = ProtomapsBasemapDefaultMapStyle(theme: .default.roadMetrics { metrics in
+        let heldBack = ProtomapsBasemapDefaultMapStyle(theme: .day.roadMetrics { metrics in
             metrics.minimumTileZoom.minor = 14
         })
         XCTAssertEqual(makeStyle(heldBack, layerName: "roads", kind: "minor_road", kindDetail: "residential", zoom: 13).key, 0)
     }
 
     func testALinkSortsOneStepUnderItsParent() {
-        let style = ProtomapsBasemapDefaultMapStyle(theme: .default)
+        let style = ProtomapsBasemapDefaultMapStyle(theme: .day)
         let primary = makeStyle(style, layerName: "roads", kind: "major_road", kindDetail: "primary", zoom: 14)
         let ramp = makeStyle(style, layerName: "roads", kind: "major_road", kindDetail: "primary_link", zoom: 14,
                              extraProperties: ["is_link": .bool(true)])
@@ -418,7 +418,7 @@ final class ProtomapsBasemapDefaultMapStyleTests: XCTestCase {
     }
 
     func testANamedRoadCarriesItsLabelOnTheRoadPath() {
-        let style = ProtomapsBasemapDefaultMapStyle(theme: .default)
+        let style = ProtomapsBasemapDefaultMapStyle(theme: .day)
         let named = makeStyle(style, layerName: "roads", kind: "major_road", kindDetail: "primary", zoom: 12,
                               extraProperties: ["name": .string("Tverskaya")])
         XCTAssertNotNil(named.roadStyle?.label, "the name is laid along the road's own symbol")
@@ -431,13 +431,13 @@ final class ProtomapsBasemapDefaultMapStyleTests: XCTestCase {
     }
 
     func testAOneWayStreetCarriesArrowsInThePaintRole() {
-        let style = ProtomapsBasemapDefaultMapStyle(theme: .default)
+        let style = ProtomapsBasemapDefaultMapStyle(theme: .day)
         let oneway = makeStyle(style, layerName: "roads", kind: "minor_road", kindDetail: "residential", zoom: 14,
                                extraProperties: ["oneway": .bool(true)])
         XCTAssertEqual(oneway.roadStyle?.decoration, .onewayArrow())
         let paint = oneway.resolvedLineRenderPasses.first { $0.roadPassRole == .detail }
         XCTAssertNotNil(paint, "the arrows are stamped in a paint stroke")
-        XCTAssertEqual(paint?.color(in: style), ProtomapsBasemapTheme.default.layers.roads.marking)
+        XCTAssertEqual(paint?.color(in: style), ProtomapsBasemapTheme.day.layers.roads.marking)
         XCTAssertEqual(paint?.zoomFade, ImmersiveMapZoomFade.none)
         let twoWay = makeStyle(style, layerName: "roads", kind: "minor_road", kindDetail: "residential", zoom: 14)
         XCTAssertEqual(twoWay.roadStyle?.decoration, RoadDecorationKind.none)
@@ -451,7 +451,7 @@ final class ProtomapsBasemapDefaultMapStyleTests: XCTestCase {
     }
 
     func testRoadsShowWithTheirTileWithoutAFade() {
-        let style = ProtomapsBasemapDefaultMapStyle(theme: .default)
+        let style = ProtomapsBasemapDefaultMapStyle(theme: .day)
         // No road fades in with the camera: a road shows with the first
         // tile that ships it, opaque.
         for (kind, kindDetail, zoom) in [("highway", "motorway", 6), ("major_road", "trunk", 7),
@@ -470,7 +470,7 @@ final class ProtomapsBasemapDefaultMapStyleTests: XCTestCase {
         // The automobile tier is kerbless: the roadway is held by its fill
         // and its paint, not an outline. No drive-tier class carries a
         // casing pass at any zoom.
-        let style = ProtomapsBasemapDefaultMapStyle(theme: .default)
+        let style = ProtomapsBasemapDefaultMapStyle(theme: .day)
         for (kind, kindDetail) in [("highway", "motorway"), ("major_road", "trunk"), ("major_road", "primary"),
                                    ("major_road", "secondary"), ("major_road", "tertiary"),
                                    ("minor_road", "residential"), ("minor_road", "service")] {
@@ -490,7 +490,7 @@ final class ProtomapsBasemapDefaultMapStyleTests: XCTestCase {
     /// basemap's roads draw as before, and a theme without the overview
     /// never hides them.
     func testOverviewRoadNetworkStandsInForTheMotorways() throws {
-        let configuration = ProtomapsBasemapTheme.default
+        let configuration = ProtomapsBasemapTheme.day
         let network = configuration.layers.overviewRoads
         let style = ProtomapsBasemapDefaultMapStyle(theme: configuration)
         XCTAssertEqual(network.maximumTileZoom, 5, "The basemap's trunks arrive at tile zoom 6")
@@ -544,7 +544,7 @@ final class ProtomapsBasemapDefaultMapStyleTests: XCTestCase {
     }
 
     func testOverviewRoadsAreOneAsphaltGreyWithSeamlessJoins() throws {
-        let configuration = ProtomapsBasemapTheme.default
+        let configuration = ProtomapsBasemapTheme.day
         let style = ProtomapsBasemapDefaultMapStyle(theme: configuration)
 
         // Through z11 the majors draw on the country-border principle: one
@@ -628,7 +628,7 @@ final class ProtomapsBasemapDefaultMapStyleTests: XCTestCase {
     /// style's fingerprint, and the identity an open map compares, keep
     /// the tiles, and the palette's layout keeps its passes.
     func testGlobalPaletteUpdateKeepsThePreparedTiles() {
-        let originalConfiguration = ProtomapsBasemapTheme.default
+        let originalConfiguration = ProtomapsBasemapTheme.day
         let updatedConfiguration = originalConfiguration.layers { layers in
             layers.water = SIMD4<Float>(0.1, 0.2, 0.3, 1.0)
         }
@@ -641,7 +641,7 @@ final class ProtomapsBasemapDefaultMapStyleTests: XCTestCase {
     }
 
     func testEveryPoiWaitsForItsZoomAndTakesAnIcon() {
-        let style = ProtomapsBasemapDefaultMapStyle(theme: .default)
+        let style = ProtomapsBasemapDefaultMapStyle(theme: .day)
 
         // A POI shows from the zoom the basemap ranks it at, and a
         // street-level service no earlier than the service zoom.
@@ -684,7 +684,7 @@ final class ProtomapsBasemapDefaultMapStyleTests: XCTestCase {
 
     func testPoiMinimumZoomFloorsEveryPoiAboveTheStatedZoom() {
         let style = ProtomapsBasemapDefaultMapStyle(
-            theme: .default.labelVisibility { visibility in
+            theme: .day.labelVisibility { visibility in
                 visibility.poiMinimumZoom = 30
             }
         )
@@ -698,7 +698,7 @@ final class ProtomapsBasemapDefaultMapStyleTests: XCTestCase {
     }
 
     func testPoiMinimumZoomChangesPreparedTileRevision() {
-        let original = ProtomapsBasemapTheme.default
+        let original = ProtomapsBasemapTheme.day
         let updated = original.labelVisibility { visibility in
             visibility.poiMinimumZoom = 30
         }
@@ -711,12 +711,12 @@ final class ProtomapsBasemapDefaultMapStyleTests: XCTestCase {
     /// A POI the icon set cannot depict draws its name alone by default, and a configuration can leave such POIs out or hold them
     /// back to a zoom.
     func testAnIconlessPoiDrawsUnlessTheConfigurationLeavesItOut() {
-        let byDefault = ProtomapsBasemapDefaultMapStyle(theme: .default)
+        let byDefault = ProtomapsBasemapDefaultMapStyle(theme: .day)
         XCTAssertNotEqual(makeStyle(byDefault, layerName: "pois", kind: "office", minZoom: 12, zoom: 14, geometry: .point).key, 0)
         XCTAssertNotEqual(makeStyle(byDefault, layerName: "pois", kind: "monument", minZoom: 12, zoom: 15, geometry: .point).key, 0)
 
         let iconOnly = ProtomapsBasemapDefaultMapStyle(
-            theme: .default.labelVisibility { visibility in
+            theme: .day.labelVisibility { visibility in
                 visibility.poiRequiresIcon = true
             }
         )
@@ -725,7 +725,7 @@ final class ProtomapsBasemapDefaultMapStyleTests: XCTestCase {
         XCTAssertNotEqual(makeStyle(iconOnly, layerName: "pois", kind: "museum", minZoom: 12, zoom: 14, geometry: .point).key, 0)
 
         let heldBack = ProtomapsBasemapDefaultMapStyle(
-            theme: .default.labelVisibility { visibility in
+            theme: .day.labelVisibility { visibility in
                 visibility.poiIconlessMinimumZoom = 16
             }
         )
@@ -736,7 +736,7 @@ final class ProtomapsBasemapDefaultMapStyleTests: XCTestCase {
     /// The zooms the names of the lands leave at and the tracking of a
     /// label's letters are baked into the prepared tiles.
     func testTheLandNamesZoomsAndTheTrackingChangeThePreparedTileRevision() {
-        let original = ProtomapsBasemapTheme.default
+        let original = ProtomapsBasemapTheme.day
         let zooms = original.labelVisibility { visibility in
             visibility.countryMaximumZoom = 6
         }
@@ -757,7 +757,7 @@ final class ProtomapsBasemapDefaultMapStyleTests: XCTestCase {
     }
 
     func testPoiRequiresIconChangesPreparedTileRevision() {
-        let original = ProtomapsBasemapTheme.default
+        let original = ProtomapsBasemapTheme.day
         let updated = original.labelVisibility { visibility in
             visibility.poiRequiresIcon = true
         }
@@ -768,7 +768,7 @@ final class ProtomapsBasemapDefaultMapStyleTests: XCTestCase {
     }
 
     func testIconlessPoiZoomChangesPreparedTileRevision() {
-        let original = ProtomapsBasemapTheme.default
+        let original = ProtomapsBasemapTheme.day
         let updated = original.labelVisibility { visibility in
             visibility.poiIconlessMinimumZoom = 14
         }
@@ -779,7 +779,7 @@ final class ProtomapsBasemapDefaultMapStyleTests: XCTestCase {
     }
 
     func testBoundaryStyleSuppressesPolygonFill() {
-        let style = ProtomapsBasemapDefaultMapStyle(theme: .default)
+        let style = ProtomapsBasemapDefaultMapStyle(theme: .day)
 
         // Boundaries are a line style: areal geometry must not be filled.
         XCTAssertTrue(makeStyle(style, layerName: "boundaries", kind: "region", zoom: 6).suppressPolygonFill)
@@ -789,7 +789,7 @@ final class ProtomapsBasemapDefaultMapStyleTests: XCTestCase {
     }
 
     func testBoundaryWidthIsPointLockedWithFeatheredButtDashes() {
-        let style = ProtomapsBasemapDefaultMapStyle(theme: .default)
+        let style = ProtomapsBasemapDefaultMapStyle(theme: .day)
 
         // Borders resolve their visible width in screen space, so they hold a
         // designed point width instead of pumping with the tile scale, and at
@@ -818,7 +818,7 @@ final class ProtomapsBasemapDefaultMapStyleTests: XCTestCase {
         // width in points for its class (the shader holds that width on
         // screen until the world lock zoom), never a width in world units.
         let motorway = makeStyle(style, layerName: "roads", kind: "highway", kindDetail: "motorway", zoom: 12)
-        let motorwayWidth = ProtomapsBasemapTheme.default.roadMetrics.symbolWidthPoints.motorway
+        let motorwayWidth = ProtomapsBasemapTheme.day.roadMetrics.symbolWidthPoints.motorway
         XCTAssertEqual(motorway.lineWidthPoints, motorwayWidth)
         XCTAssertFalse(motorway.resolvedLineRenderPasses.isEmpty)
         for pass in motorway.resolvedLineRenderPasses {
@@ -827,7 +827,7 @@ final class ProtomapsBasemapDefaultMapStyleTests: XCTestCase {
     }
 
     func testEveryBoundaryLevelDrawsAtEveryZoom() {
-        let style = ProtomapsBasemapDefaultMapStyle(theme: .default)
+        let style = ProtomapsBasemapDefaultMapStyle(theme: .day)
 
         // Every level the tile ships draws: the regions from the planet
         // view, the counties and the municipalities thinner than a region.
@@ -868,7 +868,7 @@ final class ProtomapsBasemapDefaultMapStyleTests: XCTestCase {
             let region = makeStyle(style, layerName: "boundaries", kind: "region", zoom: zoom)
             XCTAssertEqual(region.dashLengthPoints, 7.0, "A dashed regional border at z\(zoom)")
             XCTAssertGreaterThan(country.color(in: style).w, region.color(in: style).w, "The national border is more opaque at z\(zoom)")
-            let purple = ProtomapsBasemapTheme.default.layers.boundary
+            let purple = ProtomapsBasemapTheme.day.layers.boundary
             func distanceFromWhite(_ color: SIMD4<Float>) -> Float {
                 let gap = SIMD3<Float>(1, 1, 1) - SIMD3<Float>(color.x, color.y, color.z)
                 return (gap * gap).sum().squareRoot()
@@ -880,7 +880,7 @@ final class ProtomapsBasemapDefaultMapStyleTests: XCTestCase {
     }
 
     func testBuildingsDrawOnEveryTileAndAnAddressPointIsAHouseNumber() {
-        let style = ProtomapsBasemapDefaultMapStyle(theme: .default)
+        let style = ProtomapsBasemapDefaultMapStyle(theme: .day)
         for zoom in [12, 13, 15] {
             let building = makeStyle(style, layerName: "buildings", kind: "building", zoom: zoom, geometry: .polygon)
             XCTAssertNotNil(building.extrusionStyle, "z\(zoom)")

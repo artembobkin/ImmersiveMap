@@ -48,7 +48,7 @@ final class MultisampleRenderTests: XCTestCase {
     /// still reaches the picture.
     @MainActor
     func testLabelsDrawOverAMultisampledFrame() async throws {
-        let settings = ImmersiveMapSettings.default.msaa()
+        let settings = ImmersiveMapSettings.day.msaa()
         let harness = try OffscreenFrameHarness.makeOrSkip(settings: settings)
         let camera = ImmersiveMapCameraPosition(latitudeDegrees: 55.75, longitudeDegrees: 37.61, zoom: 14)
         harness.setCameraPosition(camera)
@@ -79,7 +79,7 @@ final class MultisampleRenderTests: XCTestCase {
     /// is the same opaque globe the single-sample frame paints.
     @MainActor
     func testAMultisampledFrameRenders() async throws {
-        var settings = ImmersiveMapSettings.default.msaa()
+        var settings = ImmersiveMapSettings.day.msaa()
         settings.scene.starfield.starCount = 0
         // The atmosphere's halo reaches the corners of a frame at zoom 1:
         // the corners are read as space, so the air is off.

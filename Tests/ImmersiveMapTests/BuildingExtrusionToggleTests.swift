@@ -16,13 +16,13 @@ final class BuildingExtrusionToggleTests: XCTestCase {
     private static let tile = Tile(x: 19816, y: 10280, z: 15)
 
     private static func theme(extrusion: Bool) -> ProtomapsBasemapTheme {
-        ProtomapsBasemapTheme.default.apply { theme in
+        ProtomapsBasemapTheme.day.apply { theme in
             theme.features.buildingExtrusion = extrusion
         }
     }
 
     private func makeParser(extrusion: Bool) -> TileMvtParser {
-        TileMvtParser.forTests(settings: .defaultWithoutRelief,
+        TileMvtParser.forTests(settings: .dayWithoutRelief,
                                mapStyle: ProtomapsBasemapDefaultMapStyle(theme: Self.theme(extrusion: extrusion)))
     }
 
@@ -55,13 +55,13 @@ final class BuildingExtrusionToggleTests: XCTestCase {
     }
 
     func testExtrusionIsOnByDefault() {
-        XCTAssertTrue(ProtomapsBasemapTheme.default.features.buildingExtrusion, "Buildings rise unless asked not to")
+        XCTAssertTrue(ProtomapsBasemapTheme.day.features.buildingExtrusion, "Buildings rise unless asked not to")
     }
 
     /// The tiles are prepared again behind the ones on screen: the
     /// renderer stays.
     func testTogglingTheSwitchPreparesTheTilesAgain() {
-        let old = ImmersiveMapSettings.default
+        let old = ImmersiveMapSettings.day
         let new = old.mapStyle(ProtomapsBasemapMapStyle(theme: Self.theme(extrusion: false)))
         let plan = ImmersiveMapSettingsApplicationPlanner.makePlan(from: old, to: new)
         XCTAssertTrue(plan.actions.contains(.rebuildPreparedData),
@@ -75,25 +75,18 @@ final class BuildingExtrusionToggleTests: XCTestCase {
 /// (`ImmersiveMapSettings.buildingExtrusion(...)`).
 final class ExtrusionRiseModifierTests: XCTestCase {
     func testTheModifierLeavesTheOtherValuesAsConfigured() {
-        let settings = ImmersiveMapSettings.default
+        let settings = ImmersiveMapSettings.day
             .buildingExtrusion(buildingsMinimumZoom: 16, riseSeconds: 1)
             .buildingExtrusion(riseSeconds: 0.25)
         XCTAssertEqual(settings.scene.extrusion.buildingsMinimumZoom, 16)
         XCTAssertEqual(settings.scene.extrusion.riseSeconds, 0.25)
     }
 
-    func testTheRiseSwitch() {
-        let off = ImmersiveMapSettings.default.buildingExtrusion(risesFromTheGround: false)
-        XCTAssertEqual(off.scene.extrusion.riseSeconds, 0, "Off stands a layer up at once")
-        XCTAssertEqual(off.buildingExtrusion(risesFromTheGround: true).scene.extrusion.riseSeconds, 0.6,
-                       "Back on without a time, it takes the default")
-        let tuned = ImmersiveMapSettings.default.buildingExtrusion(riseSeconds: 1).buildingExtrusion(risesFromTheGround: true)
-        XCTAssertEqual(tuned.scene.extrusion.riseSeconds, 1, "On keeps a configured time")
-        XCTAssertEqual(ImmersiveMapSettings.default.buildingExtrusion(riseSeconds: -1).scene.extrusion.riseSeconds, 0,
+    func testARiseOfNoTimeStandsALayerUpAtOnce() {
+        XCTAssertEqual(ImmersiveMapSettings.day.buildingExtrusion(riseSeconds: 0).scene.extrusion.riseSeconds, 0)
+        XCTAssertEqual(ImmersiveMapSettings.day.buildingExtrusion(riseSeconds: -1).scene.extrusion.riseSeconds, 0,
                        "A negative time is zero")
-        let together = ImmersiveMapSettings.default.buildingExtrusion(riseSeconds: 0.3, risesFromTheGround: true)
-        XCTAssertEqual(together.scene.extrusion.riseSeconds, 0.3, "A time and the switch in one call: the time stands")
-        XCTAssertEqual(ImmersiveMapSettings.default.buildingExtrusion(riseSeconds: 0.3, risesFromTheGround: false)
-                           .scene.extrusion.riseSeconds, 0, "The switch is read after the time")
+        XCTAssertEqual(ImmersiveMapSettings.day.buildingExtrusion(buildingsMinimumZoom: 16).scene.extrusion.riseSeconds,
+                       ImmersiveMapSettings.day.scene.extrusion.riseSeconds, "An omitted time is the file's")
     }
 }

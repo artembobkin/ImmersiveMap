@@ -64,7 +64,7 @@ final class BuildingExtrusionRenderSubsystem: RenderSubsystem {
          depthDisabledState: MTLDepthStencilState,
          shadowMapTextureProvider: @escaping () -> MTLTexture?,
          shadowFallbackTexture: MTLTexture,
-         extrusion: ImmersiveMapSettings.ExtrusionSettings = ImmersiveMapSettings.ExtrusionSettings(),
+         extrusion: ImmersiveMapSettings.ExtrusionSettings,
          debugOverlayControls: DebugOverlayControlState) {
         self.debugOverlayControls = debugOverlayControls
         self.extrusion = extrusion

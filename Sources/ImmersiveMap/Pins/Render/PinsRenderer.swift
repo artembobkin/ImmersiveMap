@@ -61,8 +61,11 @@ final class PinsRenderer {
     private(set) var hasActiveAnimations: Bool = false
     private(set) var selectionSnapshot: PinSelectionSnapshot = .empty
     var hasRenderablePins: Bool { pinCount > 0 }
-    private var fadeInSeconds: TimeInterval { ImmersiveMapSettings.default.labels.base.fadeInSeconds }
-    private var fadeOutSeconds: TimeInterval { ImmersiveMapSettings.default.labels.base.fadeOutSeconds }
+    /// The pins come and go as the map's labels do, by the labels' own
+    /// fades (`LabelSettings.BaseSettings`), which each frame hands over
+    /// with the pin settings.
+    private var fadeInSeconds: TimeInterval
+    private var fadeOutSeconds: TimeInterval
 
     /// The device-only pin drawing resources: the pipeline states and the
     /// built-in bubble's distance field. One set serves every map view in
@@ -101,8 +104,11 @@ final class PinsRenderer {
 
     init(metalDevice: MTLDevice,
          sharedResources: SharedResources,
-         config: ImmersiveMapSettings.PinSettings) {
+         config: ImmersiveMapSettings.PinSettings,
+         labels: ImmersiveMapSettings.LabelSettings.BaseSettings) {
         self.config = config
+        self.fadeInSeconds = labels.fadeInSeconds
+        self.fadeOutSeconds = labels.fadeOutSeconds
         self.pinPipeline = sharedResources.pinPipeline
         self.beamPipeline = sharedResources.beamPipeline
         self.countBadgePipeline = sharedResources.countBadgePipeline
@@ -142,7 +148,10 @@ final class PinsRenderer {
     /// shape's distance field by the shape, the badge atlas by the badge's
     /// size. A new atlas is empty and fills as the pins are drawn, as the
     /// first did. The pins keep their places and their fades.
-    func apply(config newConfig: ImmersiveMapSettings.PinSettings) {
+    func apply(config newConfig: ImmersiveMapSettings.PinSettings,
+               labels: ImmersiveMapSettings.LabelSettings.BaseSettings) {
+        fadeInSeconds = labels.fadeInSeconds
+        fadeOutSeconds = labels.fadeOutSeconds
         guard newConfig != config else { return }
         let old = config
         config = newConfig

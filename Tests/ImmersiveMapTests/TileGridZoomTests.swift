@@ -10,9 +10,11 @@ final class TileGridZoomTests: XCTestCase {
     private func settings(_ range: ClosedRange<Int>,
                           minimum: Float = 48,
                           labelMinimum: Float = 96) -> ImmersiveMapSettings.TileGridSettings {
-        ImmersiveMapSettings.TileGridSettings(zoomRange: range,
-                                              minimumTileScreenPoints: minimum,
-                                              labelMinimumTileScreenPoints: labelMinimum)
+        changed(ImmersiveMapSettings.day.tileGrid) {
+            $0.zoomRange = range
+            $0.minimumTileScreenPoints = minimum
+            $0.labelMinimumTileScreenPoints = labelMinimum
+        }
     }
 
     func testTheGridFollowsTheCameraInsideTheRange() {

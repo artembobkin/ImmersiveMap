@@ -11,7 +11,7 @@ final class PreparedTileDiskCachingCoordinatorTests: XCTestCase {
             .appendingPathComponent("PreparedTileDiskCache-policy-\(UUID().uuidString)")
         defer { try? fileManager.removeItem(at: baseDirectory) }
 
-        let relaxedConfig = ImmersiveMapSettings.default
+        let relaxedConfig = ImmersiveMapSettings.day
             .tileSettings(preparedDiskCacheSizeInBytes: 1 * 1_024 * 1_024)
         let relaxedCache = PreparedTileDiskCaching(config: relaxedConfig,
                                                    cacheIdentity: makeCacheIdentity(),
@@ -44,7 +44,7 @@ final class PreparedTileDiskCachingCoordinatorTests: XCTestCase {
         let baseDirectory = fileManager.temporaryDirectory
             .appendingPathComponent("PreparedTileDiskCache-clear-\(UUID().uuidString)")
         defer { try? fileManager.removeItem(at: baseDirectory) }
-        var config = ImmersiveMapSettings.default
+        var config = ImmersiveMapSettings.day
         config.tiles.cache.clearDiskCachesOnLaunch = true
 
         let first = PreparedTileDiskCaching(config: config,
@@ -78,7 +78,7 @@ final class PreparedTileDiskCachingCoordinatorTests: XCTestCase {
             try Data([0]).write(to: file)
         }
 
-        let config = ImmersiveMapSettings.default
+        let config = ImmersiveMapSettings.day
             .tileSettings(preparedDiskCacheSizeInBytes: 16 * 1_024 * 1_024)
         let cache = PreparedTileDiskCaching(config: config,
                                             cacheIdentity: makeCacheIdentity(),

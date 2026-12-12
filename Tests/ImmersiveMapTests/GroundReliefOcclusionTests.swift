@@ -50,7 +50,7 @@ final class GroundReliefOcclusionTests: XCTestCase {
         XCTAssertEqual(key.resolution, 16)
         XCTAssertFalse(key.computes, "No radius, nothing to look at")
         XCTAssertFalse(GroundReliefOcclusion.Key(style: .none).computes)
-        let on = GroundReliefOcclusion.Key(style: ImmersiveMapTerrainOcclusion())
+        let on = GroundReliefOcclusion.Key(style: ProtomapsBasemapTheme.day.terrainOcclusion)
         XCTAssertEqual(on.resolution, 128)
         XCTAssertEqual(on.directions, 8)
         XCTAssertEqual(on.radiusMetres, 3000)
@@ -109,12 +109,12 @@ final class GroundReliefOcclusionTests: XCTestCase {
     }
 
     func testTheStyleDefaultsAndThePanelsPlanner() {
-        let style = ImmersiveMapTerrainOcclusion()
+        let style = ProtomapsBasemapTheme.day.terrainOcclusion
         XCTAssertTrue(style.isEnabled)
         XCTAssertEqual(style.strength, 0.6)
         XCTAssertEqual(style.radiusMeters, 3000)
-        XCTAssertEqual(ProtomapsBasemapTheme.default.terrainOcclusion, style)
-        XCTAssertEqual(ProtomapsBasemapMapStyle.default.vectorTileStyle.terrainOcclusion, style, "The default style reads the theme's")
+        XCTAssertEqual(ProtomapsBasemapTheme.day.terrainOcclusion, style)
+        XCTAssertEqual(ProtomapsBasemapMapStyle.day.vectorTileStyle.terrainOcclusion, style, "The default style reads the theme's")
         XCTAssertFalse(ImmersiveMapTerrainOcclusion.none.isEnabled)
         for metres: Float in [100, 250, 1000, 3000, 20_000] {
             let back = DebugOverlayOcclusionPlanner.radiusMetres(sliderValue: DebugOverlayOcclusionPlanner.sliderValue(radiusMetres: metres))
@@ -138,8 +138,13 @@ final class GroundReliefOcclusionTests: XCTestCase {
             throw XCTSkip("A Metal device is required for the relief textures.")
         }
         let image = try Self.png(size: 8, metres: 500)
-        let settings = ImmersiveMapSettings.TileSettings.GroundReliefSettings(isEnabled: true, minimumSourceZoom: 12)
-        let style = ImmersiveMapTerrainOcclusion(resolution: 32)
+        let settings = changed(ImmersiveMapSettings.day.tiles.groundRelief) {
+            $0.isEnabled = true
+            $0.minimumSourceZoom = 12
+        }
+        let style = changed(ProtomapsBasemapTheme.day.terrainOcclusion) {
+            $0.resolution = 32
+        }
         let ground = makeTestRelief(device: device, settings: settings, occlusion: style, fetch: { _ in .image(image) })
         let tile = Tile(x: 4823, y: 6160, z: 13)
         ground.setBands([FlatRingBand(zoom: 13, distance: 1, tileCount: 9, terrainZoom: 13)])

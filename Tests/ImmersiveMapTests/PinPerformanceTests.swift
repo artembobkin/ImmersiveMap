@@ -197,7 +197,7 @@ final class PinPerformanceTests: XCTestCase {
     // MARK: - Input helpers
 
     private static func makeConfig() -> ImmersiveMapSettings.PinSettings {
-        var config = ImmersiveMapSettings.default.pins
+        var config = ImmersiveMapSettings.day.pins
         config.smoothing = 0.35
         return config
     }

@@ -51,15 +51,15 @@ public class ImmersiveMapNSView: NSView {
 
     // MARK: - Initialization
 
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        setup(settings: .default,
-              initialCameraPosition: nil)
-    }
-
+    /// A map view out of an archive (a storyboard, a nib) draws by the
+    /// day's style file, the one the engine ships, and there is no view
+    /// where that file cannot be read: a map has no settings but a file's.
     required init?(coder: NSCoder) {
+        guard let settings = try? ImmersiveMapStyleFile.day.settings() else {
+            return nil
+        }
         super.init(coder: coder)
-        setup(settings: .default,
+        setup(settings: settings,
               initialCameraPosition: nil)
     }
 

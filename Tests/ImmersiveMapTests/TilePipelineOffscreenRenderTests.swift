@@ -140,9 +140,9 @@ final class TilePipelineOffscreenRenderTests: XCTestCase {
     /// darkened magenta would no longer match the colour it was given.
     @MainActor
     private func makeHarness() throws -> OffscreenFrameHarness {
-        let configuration = ProtomapsBasemapTheme.default
+        let configuration = ProtomapsBasemapTheme.day
             .layers { $0.water = Self.fixtureWater }
-        let settings = ImmersiveMapSettings.default
+        let settings = ImmersiveMapSettings.day
             .mapStyle(ProtomapsBasemapMapStyle(theme: configuration))
         return try OffscreenFrameHarness.makeOrSkip(settings: settings)
     }

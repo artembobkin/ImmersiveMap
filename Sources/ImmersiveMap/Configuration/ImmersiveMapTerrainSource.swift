@@ -12,7 +12,7 @@
 ///                                            credit: "© Example Terrain"))
 ///         .groundRelief(isEnabled: true)
 ///
-/// The default is `mapterhorn`.
+/// The engine's style files have Mapterhorn's open global terrain.
 public struct ImmersiveMapTerrainSource: Equatable, Sendable {
     /// The terrain tiles: a URL with `{z}`, `{x}` and `{y}` in it, of square
     /// images (PNG or WebP, of any size) whose pixels hold heights in
@@ -29,17 +29,10 @@ public struct ImmersiveMapTerrainSource: Equatable, Sendable {
     public var credit: String?
 
     public init(tileURLTemplate: String,
-                encoding: ImmersiveMapSettings.TileSettings.GroundReliefEncoding = .terrarium,
-                credit: String? = nil) {
+                encoding: ImmersiveMapSettings.TileSettings.GroundReliefEncoding,
+                credit: String?) {
         self.tileURLTemplate = tileURLTemplate
         self.encoding = encoding
         self.credit = credit
     }
-
-    /// Mapterhorn's open global terrain, in Terrarium: 30 m everywhere to
-    /// zoom 12, and lidar deeper where a country publishes it. Credited as
-    /// Mapterhorn asks.
-    public static let mapterhorn = ImmersiveMapTerrainSource(tileURLTemplate: "https://tiles.mapterhorn.com/{z}/{x}/{y}.webp",
-                                                             encoding: .terrarium,
-                                                             credit: "© Mapterhorn")
 }

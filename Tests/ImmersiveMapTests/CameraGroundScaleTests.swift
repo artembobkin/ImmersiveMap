@@ -9,7 +9,7 @@ import XCTest
 /// fit a distance or a region into the view, which an app would otherwise
 /// work out from the camera's internals.
 final class CameraGroundScaleTests: XCTestCase {
-    private let radiusScale = ImmersiveMapSettings.PresentationSettings.defaultGlobeRadiusScale
+    private let radiusScale = ImmersiveMapSettings.day.presentation.globeRadiusScale
 
     func testScaleAtAWholeZoomIsTheViewOfTheEyeOverTheGround() {
         // What an app computed by hand: the eye's distance at zoom 0 seen

@@ -10,7 +10,7 @@ import XCTest
 /// terrain under the eye, and a pan keeps the eye's height by the zoom.
 final class CameraTerrainFollowTests: XCTestCase {
     private let centre = SIMD2<Double>(0.3, 0.4)
-    private let globeRadiusScale = ImmersiveMapSettings.default.presentation.globeRadiusScale
+    private let globeRadiusScale = ImmersiveMapSettings.day.presentation.globeRadiusScale
 
     private func follow(terrainMetres: @escaping (SIMD2<Double>) -> Float?, clearance: Double = 30) -> CameraTerrainFollow {
         CameraTerrainFollow(terrainMetres: terrainMetres, clearanceMetres: clearance, globeRadiusScale: globeRadiusScale)
@@ -42,7 +42,7 @@ final class CameraTerrainFollowTests: XCTestCase {
     /// between, and none at all without a clearance, the default: the
     /// eye then stops at the ridge's own surface.
     func testTheMarginGrowsWithTheRidge() {
-        XCTAssertEqual(ImmersiveMapSettings.TileSettings.GroundReliefSettings().cameraClearanceMetres, 0)
+        XCTAssertEqual(ImmersiveMapSettings.day.tiles.groundRelief.cameraClearanceMetres, 0)
         XCTAssertEqual(CameraTerrainFollow.clearanceMargin(rise: 500, clearance: 0), 0, "Right up to the ridge")
         XCTAssertEqual(CameraTerrainFollow.clearanceMargin(rise: 0, clearance: 30), 0)
         XCTAssertEqual(CameraTerrainFollow.clearanceMargin(rise: -100, clearance: 30), 0)
@@ -81,7 +81,7 @@ final class CameraTerrainFollowTests: XCTestCase {
     /// map moved by the pan, no more and no less, the point having come
     /// nearer along the view by the shorter arm.
     func testAPanOntoHigherGroundKeepsTheEyesAltitude() {
-        var settings = ImmersiveMapSettings.default
+        var settings = ImmersiveMapSettings.day
         settings.camera.maximumZoom = 22
         let controller = CameraStateController(settings: settings.camera)
         let pitch = Float.pi / 4
@@ -116,7 +116,7 @@ final class CameraTerrainFollowTests: XCTestCase {
     /// the eye's altitude, with the slope's rise in the zoom, and never
     /// falls back to the plain pan that rode the slope.
     func testAPanLookingStraightDownKeepsTheEyesAltitude() {
-        var settings = ImmersiveMapSettings.default
+        var settings = ImmersiveMapSettings.day
         settings.camera.maximumZoom = 22
         let controller = CameraStateController(settings: settings.camera)
         controller.setCameraState(ImmersiveMapCameraState(centerWorldMercator: centre, zoom: 13, bearing: 0, pitch: 0))
@@ -146,7 +146,7 @@ final class CameraTerrainFollowTests: XCTestCase {
     /// Onto a mountain higher than the eye, the eye rises: the point looked
     /// at keeps the clearance under the eye.
     func testAPanOntoAMountainLiftsTheEyeToTheClearance() {
-        var settings = ImmersiveMapSettings.default
+        var settings = ImmersiveMapSettings.day
         settings.camera.maximumZoom = 22
         let controller = CameraStateController(settings: settings.camera)
         controller.setCameraState(ImmersiveMapCameraState(centerWorldMercator: centre, zoom: 16, bearing: 0, pitch: 0))
@@ -162,7 +162,7 @@ final class CameraTerrainFollowTests: XCTestCase {
     /// it meets the higher ground, the arm shortens, and the eye's
     /// altitude is the old ground plus the new zoom's height, no jump.
     func testAZoomOntoAnotherTerrainMapKeepsTheEye() {
-        var settings = ImmersiveMapSettings.default
+        var settings = ImmersiveMapSettings.day
         settings.camera.maximumZoom = 22
         let controller = CameraStateController(settings: settings.camera)
         let pitch = Float.pi / 4
@@ -191,7 +191,7 @@ final class CameraTerrainFollowTests: XCTestCase {
     /// the clearance over the ridge: the frame never lifts the camera off
     /// its pose.
     func testAPanUnderARidgeBacksTheEyeOffByTheZoom() {
-        var settings = ImmersiveMapSettings.default
+        var settings = ImmersiveMapSettings.day
         settings.camera.maximumZoom = 22
         let controller = CameraStateController(settings: settings.camera)
         let pitch = Float.pi / 4
@@ -216,7 +216,7 @@ final class CameraTerrainFollowTests: XCTestCase {
     /// and the arm shortens, as for a pan. Without a terrain the center
     /// is simply set.
     func testAnAnchoredZoomsSlideOntoARampKeepsTheEye() {
-        var settings = ImmersiveMapSettings.default
+        var settings = ImmersiveMapSettings.day
         settings.camera.maximumZoom = 22
         let controller = CameraStateController(settings: settings.camera)
         let pitch = Float.pi / 4
@@ -243,7 +243,7 @@ final class CameraTerrainFollowTests: XCTestCase {
 
     /// A zoom that stays on one terrain map moves nothing but the zoom.
     func testAZoomOnOneTerrainMapKeepsThePoint() {
-        var settings = ImmersiveMapSettings.default
+        var settings = ImmersiveMapSettings.day
         settings.camera.maximumZoom = 22
         let controller = CameraStateController(settings: settings.camera)
         controller.setCameraState(ImmersiveMapCameraState(centerWorldMercator: centre, zoom: 12.5, bearing: 0, pitch: .pi / 4))
@@ -254,7 +254,7 @@ final class CameraTerrainFollowTests: XCTestCase {
     }
 
     func testTheControllerClampsAZoomInToTheLimitAndLetsAZoomOutThrough() {
-        var settings = ImmersiveMapSettings.default
+        var settings = ImmersiveMapSettings.day
         settings.camera.maximumZoom = 22
         let controller = CameraStateController(settings: settings.camera)
         controller.setCameraState(ImmersiveMapCameraState(centerWorldMercator: centre, zoom: 10, bearing: 0, pitch: 0))

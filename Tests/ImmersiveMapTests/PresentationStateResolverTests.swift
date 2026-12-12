@@ -6,7 +6,7 @@ import XCTest
 
 final class PresentationStateResolverTests: XCTestCase {
     func testAutomaticPresentationUsesSphericalSurfaceAtLowZoom() {
-        let resolver = MapPresentationStateController(settings: .default)
+        let resolver = MapPresentationStateController(settings: .day)
         let cameraState = ImmersiveMapCameraState(centerWorldMercator: SIMD2<Double>(0.5, 0.5),
                                                   zoom: 5.0,
                                                   bearing: 0,
@@ -20,7 +20,7 @@ final class PresentationStateResolverTests: XCTestCase {
     }
 
     func testAutomaticPresentationUsesFlatSurfaceAtHighZoom() {
-        let resolver = MapPresentationStateController(settings: .default)
+        let resolver = MapPresentationStateController(settings: .day)
         let cameraState = ImmersiveMapCameraState(centerWorldMercator: SIMD2<Double>(0.5, 0.5),
                                                   zoom: 7.0,
                                                   bearing: 0,
@@ -36,7 +36,7 @@ final class PresentationStateResolverTests: XCTestCase {
     /// With the globe off the map is the plane at every zoom: a completed
     /// transition and the flat surface where the default would be a sphere.
     func testGlobeDisabledIsTheFlatSurfaceAtEveryZoom() {
-        let resolver = MapPresentationStateController(settings: .default.globe(isEnabled: false))
+        let resolver = MapPresentationStateController(settings: .day.globe(isEnabled: false))
         for zoom in [0.0, 3.0, 5.9, 7.0] {
             let cameraState = ImmersiveMapCameraState(centerWorldMercator: SIMD2<Double>(0.5, 0.5),
                                                       zoom: zoom,
@@ -51,7 +51,7 @@ final class PresentationStateResolverTests: XCTestCase {
     /// The debug panel's switch still shows the sphere on a globe-disabled
     /// map, and switching again returns to the plane the setting asks for.
     func testTheDebugSwitchStillForcesTheSphereWithTheGlobeDisabled() {
-        let resolver = MapPresentationStateController(settings: .default.globe(isEnabled: false))
+        let resolver = MapPresentationStateController(settings: .day.globe(isEnabled: false))
         let cameraState = ImmersiveMapCameraState(centerWorldMercator: SIMD2<Double>(0.5, 0.5),
                                                   zoom: 2.0,
                                                   bearing: 0,
@@ -66,8 +66,8 @@ final class PresentationStateResolverTests: XCTestCase {
     /// Near the pole the transition window is stretched by log2(1/cos(latitude)) levels: at a zoom
     /// where the equator is already flat, high latitudes are still mid-morph.
     func testTransitionWindowIsTheSameAtEveryLatitude() {
-        let resolver = MapPresentationStateController(settings: .default)
-        let settings = ImmersiveMapSettings.default.presentation
+        let resolver = MapPresentationStateController(settings: .day)
+        let settings = ImmersiveMapSettings.day.presentation
         let polarCenter = ImmersiveMapProjection.worldMercator(latitude: 83.0 * .pi / 180.0,
                                                               longitude: 0)
         let equatorCenter = ImmersiveMapProjection.worldMercator(latitude: 0, longitude: 0)
@@ -84,8 +84,8 @@ final class PresentationStateResolverTests: XCTestCase {
     }
 
     func testTransitionGrowsMonotonicallyWithZoomNearPole() {
-        let resolver = MapPresentationStateController(settings: .default)
-        let settings = ImmersiveMapSettings.default.presentation
+        let resolver = MapPresentationStateController(settings: .day)
+        let settings = ImmersiveMapSettings.day.presentation
         let polarCenter = ImmersiveMapProjection.worldMercator(latitude: 83.0 * .pi / 180.0,
                                                               longitude: 0)
         let transitions = [0.1, 0.35, 0.6, 0.85].map { fraction in
@@ -101,7 +101,7 @@ final class PresentationStateResolverTests: XCTestCase {
     }
 
     func testMorphGeometryCompletesBeforeSurfaceSwap() {
-        let resolver = MapPresentationStateController(settings: .default)
+        let resolver = MapPresentationStateController(settings: .day)
         let lateMorphState = ImmersiveMapCameraState(centerWorldMercator: SIMD2<Double>(0.5, 0.5),
                                                      zoom: 6.92,
                                                      bearing: 0,
@@ -115,7 +115,7 @@ final class PresentationStateResolverTests: XCTestCase {
     }
 
     func testMorphGeometryRunsSlightlyAheadOfSemanticTransition() {
-        let resolver = MapPresentationStateController(settings: .default)
+        let resolver = MapPresentationStateController(settings: .day)
         let midMorphState = ImmersiveMapCameraState(centerWorldMercator: SIMD2<Double>(0.5, 0.5),
                                                     zoom: 6.45,
                                                     bearing: 0,
@@ -128,7 +128,7 @@ final class PresentationStateResolverTests: XCTestCase {
     }
 
     func testSwitchRenderSurfaceModeTemporarilyForcesOppositeSurfaceAndSecondSwitchReturnsToAutomatic() {
-        let resolver = MapPresentationStateController(settings: .default)
+        let resolver = MapPresentationStateController(settings: .day)
         let highZoomCameraState = ImmersiveMapCameraState(centerWorldMercator: SIMD2<Double>(0.5, 0.5),
                                                           zoom: 7.0,
                                                           bearing: 0,

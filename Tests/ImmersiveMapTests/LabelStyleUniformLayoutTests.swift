@@ -35,7 +35,7 @@ final class LabelStyleUniformLayoutTests: XCTestCase {
     /// countries and the regions lighter still. The water's names wear no
     /// halo to soften.
     func testTheBuiltInLabelsAreLaidOverTheMapSoftly() {
-        let labels = ProtomapsBasemapTheme.LabelStyles.default
+        let labels = ProtomapsBasemapTheme.day.labels
         for (name, appearance) in [("city", labels.city), ("town", labels.town), ("district", labels.district),
                                    ("poi", labels.poi), ("road", labels.road)] {
             XCTAssertEqual(appearance.opacity, 0.8, name)

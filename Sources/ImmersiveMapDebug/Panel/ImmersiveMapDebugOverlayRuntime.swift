@@ -13,7 +13,7 @@ import AppKit
 /// (`ImmersiveMapDebugPanelRuntime`).
 @MainActor
 final class ImmersiveMapDebugOverlayRuntime: ImmersiveMapDebugPanelRuntime {
-    private let hudView = DebugOverlayHUDView()
+    private let hudView: DebugOverlayHUDView
     /// The panel's zoom badge (`DebugSettings.showsZoomBadge`), read off
     /// the same snapshots, laid out in the map's corner.
     private let zoomBadgeView = DebugOverlayZoomBadgeView()
@@ -61,6 +61,11 @@ final class ImmersiveMapDebugOverlayRuntime: ImmersiveMapDebugPanelRuntime {
         let renderRuntime = host.renderRuntime
         let cameraRuntime = host.cameraRuntime
         let cameraAnimationRuntime = host.cameraAnimationRuntime
+        #if os(macOS)
+        hudView = DebugOverlayHUDView(settings: host.settings)
+        #else
+        hudView = DebugOverlayHUDView()
+        #endif
         self.controls = controls
         self.hudSnapshotStore = hudSnapshotStore
         self.tileTraceRecorder = tileTraceRecorder

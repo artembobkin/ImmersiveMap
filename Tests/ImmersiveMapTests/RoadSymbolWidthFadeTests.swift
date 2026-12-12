@@ -12,13 +12,13 @@ final class RoadSymbolWidthFadeTests: XCTestCase {
     // MARK: - The symbol
 
     func testRoadsAreSymbolsOfAFixedWidthOnScreen() {
-        let style = ProtomapsBasemapDefaultMapStyle(theme: .default)
+        let style = ProtomapsBasemapDefaultMapStyle(theme: .day)
         let primary = style.makeStyle(data: DetFeatureStyleData(layerName: "roads",
                                                                 properties: ProtomapsRoadSpelling.values(forClass: "primary"),
                                                                 tile: Tile(x: 19807, y: 10243, z: 15)))
         let fill = primary.resolvedLineRenderPasses.first { $0.roadPassRole == .fill }!
         XCTAssertEqual(fill.lineWidthPoints,
-                       ProtomapsBasemapTheme.RoadMetrics.defaultSymbolWidthPoints.primary,
+                       ProtomapsBasemapTheme.day.roadMetrics.symbolWidthPoints.primary,
                        "a primary is the theme's symbol in points at every zoom")
         XCTAssertNil(primary.resolvedLineRenderPasses.first { $0.roadPassRole == .casing },
                      "the symbol draws kerbless like the rest of the automobile tier")
@@ -33,7 +33,7 @@ final class RoadSymbolWidthFadeTests: XCTestCase {
                                                      tile: Tile(x: 0, y: 0, z: z)))
                 .resolvedLineRenderPasses.first { $0.roadPassRole == .fill }
         }
-        let standard = ProtomapsBasemapTheme.default
+        let standard = ProtomapsBasemapTheme.day
         XCTAssertEqual(fill(standard, cls: "minor", z: 14)?.pointWidthWorldLockZoom, 15,
                        "a road keeps its width on the ground from camera zoom 15")
         XCTAssertNotNil(fill(standard, cls: "minor", z: 12), "the small network draws from the tile that ships it")
@@ -93,7 +93,7 @@ final class RoadSymbolWidthFadeTests: XCTestCase {
                 .resolvedLineRenderPasses.first { $0.roadPassRole == .fill }
             return pass.map { style.palette[$0.color] }
         }
-        let standard = ProtomapsBasemapTheme.default
+        let standard = ProtomapsBasemapTheme.day
         XCTAssertEqual(standard.roadMetrics.globeOpacity, 0.6)
         XCTAssertEqual(fill(standard, cls: "motorway", z: 6)?.globeAlpha, 0.6)
         XCTAssertEqual(fill(standard, cls: "motorway", z: 7)?.globeAlpha, 0.6)

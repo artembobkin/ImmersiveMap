@@ -92,7 +92,7 @@ final class HorizonOffscreenRenderTests: XCTestCase {
     func testTheFlatHorizonWearsTheSkyAndTheGroundFog() async throws {
         let paleHorizon = SIMD3<Float>(0.97, 0.97, 0.98)
         let greenHorizon = SIMD3<Float>(0.2, 0.8, 0.3)
-        var paleFog = ImmersiveMapSettings.FogSettings()
+        var paleFog = ImmersiveMapSettings.day.scene.fog
         paleFog.horizonColor = paleHorizon
         var greenFog = paleFog
         greenFog.horizonColor = greenHorizon
@@ -154,21 +154,21 @@ final class HorizonOffscreenRenderTests: XCTestCase {
     @MainActor
     func testABuildingCrossingTheHorizonKeepsItsColour() async throws {
         let fixtureBuilding = SIMD4<Float>(1, 1, 0, 1)
-        let configuration = ProtomapsBasemapTheme.default
+        let configuration = ProtomapsBasemapTheme.day
             .layers { layers in
                 layers.water = Self.fixtureWater
             }
             .features { features in
                 features.buildingFillColor = fixtureBuilding
             }
-        var settings = ImmersiveMapSettings.default
+        var settings = ImmersiveMapSettings.day
             .mapStyle(ProtomapsBasemapMapStyle(theme: configuration))
         settings.scene.starfield.starCount = 0
         settings.scene.shadows.isEnabled = false
         // The plane's horizon, not the relief's: on the relief a tile waits
         // for its terrain, which this frame never serves.
         settings.tiles.groundRelief.isEnabled = false
-        settings.scene.fog = ImmersiveMapSettings.FogSettings()
+        settings.scene.fog = ImmersiveMapSettings.day.scene.fog
         settings.scene.groundFog = Self.thickGroundFog(zoom: 14, latitudeDegrees: 48)
         // The tower stands in a z14 tile under a camera at zoom 14: the
         // buildings draw from there, standing at once.
@@ -249,8 +249,12 @@ final class HorizonOffscreenRenderTests: XCTestCase {
     /// the untouched ground by what does not.
     @MainActor
     func testTheFlatHorizonIsBareWithTheFogOff() async throws {
-        let off = ImmersiveMapSettings.FogSettings(isEnabled: false)
-        let noGroundFog = ImmersiveMapSettings.GroundFogSettings(isEnabled: false)
+        let off = changed(ImmersiveMapSettings.day.scene.fog) {
+            $0.isEnabled = false
+        }
+        let noGroundFog = changed(ImmersiveMapSettings.day.scene.groundFog) {
+            $0.isEnabled = false
+        }
         let paper = try await renderTiltedPlane(clearColor: Self.paperClearColor, fog: off, groundFog: noGroundFog)
         let green = try await renderTiltedPlane(clearColor: Self.greenClearColor, fog: off, groundFog: noGroundFog)
         let size = paper.size
@@ -280,7 +284,7 @@ final class HorizonOffscreenRenderTests: XCTestCase {
     // MARK: - Helpers
 
     private func globeSettings() -> ImmersiveMapSettings {
-        var settings = ImmersiveMapSettings.default
+        var settings = ImmersiveMapSettings.day
         settings.scene.starfield.starCount = 0
         return settings
     }
@@ -323,16 +327,18 @@ final class HorizonOffscreenRenderTests: XCTestCase {
     /// zoom and a latitude, where the camera stands one render unit from
     /// the point it looks at.
     private static func thickGroundFog(zoom: Int, latitudeDegrees: Double) -> ImmersiveMapSettings.GroundFogSettings {
-        let renderMapSize = 2 * Double.pi * ImmersiveMapSettings.default.presentation.globeRadiusScale
+        let renderMapSize = 2 * Double.pi * ImmersiveMapSettings.day.presentation.globeRadiusScale
             * pow(2, Double(zoom))
         let unitsPerMeter = ImmersiveMapProjection.worldUnitsPerMeter(latitudeRadians: latitudeDegrees * .pi / 180,
                                                                       renderMapSize: renderMapSize)
         let cameraDistance = Float(1 / unitsPerMeter)
-        return ImmersiveMapSettings.GroundFogSettings(densityPerKilometer: ImmersiveMapZoomCurve(2000 / cameraDistance),
-                                                      heightMeters: ImmersiveMapZoomCurve(10 * cameraDistance),
-                                                      startDistanceMeters: ImmersiveMapZoomCurve(4 * cameraDistance),
-                                                      startSoftnessMeters: ImmersiveMapZoomCurve(4 * cameraDistance),
-                                                      maximumOpacity: 1)
+        return changed(ImmersiveMapSettings.day.scene.groundFog) {
+            $0.densityPerKilometer = ImmersiveMapZoomCurve(2000 / cameraDistance)
+            $0.heightMeters = ImmersiveMapZoomCurve(10 * cameraDistance)
+            $0.startDistanceMeters = ImmersiveMapZoomCurve(4 * cameraDistance)
+            $0.startSoftnessMeters = ImmersiveMapZoomCurve(4 * cameraDistance)
+            $0.maximumOpacity = 1
+        }
     }
 
     /// A magenta world tilted almost to the horizon at zoom 10, with every
@@ -343,14 +349,14 @@ final class HorizonOffscreenRenderTests: XCTestCase {
     private func renderTiltedPlane(clearColor: SIMD4<Double>,
                                    fog: ImmersiveMapSettings.FogSettings,
                                    groundFog: ImmersiveMapSettings.GroundFogSettings) async throws -> RenderedFrame {
-        let configuration = ProtomapsBasemapTheme.default
+        let configuration = ProtomapsBasemapTheme.day
             .layers { layers in
                 layers.water = Self.fixtureWater
                 // The clear colour is the theme's land.
                 layers.land = SIMD4<Float>(Float(clearColor.x), Float(clearColor.y),
                                            Float(clearColor.z), Float(clearColor.w))
             }
-        var settings = ImmersiveMapSettings.default
+        var settings = ImmersiveMapSettings.day
             .mapStyle(ProtomapsBasemapMapStyle(theme: configuration))
         settings.scene.starfield.starCount = 0
         settings.scene.shadows.isEnabled = false

@@ -10,10 +10,10 @@ import XCTest
 /// line or a road), and the camera zoom the casing shows from (the casing
 /// pass's fade band).
 final class RoadPathAndCasingStyleTests: XCTestCase {
-    private let style = ProtomapsBasemapDefaultMapStyle()
+    private let style = ProtomapsBasemapDefaultMapStyle(theme: .day)
     /// The same style with the theme's casing switched on.
     private let casedStyle = ProtomapsBasemapDefaultMapStyle(
-        theme: ProtomapsBasemapTheme.default.roadMetrics { $0.drawsCasing = true })
+        theme: ProtomapsBasemapTheme.day.roadMetrics { $0.drawsCasing = true })
 
     private func roadStyle(cls: String, zoom: Int, cased: Bool = false) -> FeatureStyle {
         (cased ? casedStyle : style).makeStyle(data: DetFeatureStyleData(layerName: "roads",

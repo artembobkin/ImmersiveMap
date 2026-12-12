@@ -9,7 +9,7 @@ final class ImmersiveMapSettingsApplicationPlannerTests: XCTestCase {
     /// made in place. The map's own tiles do not depend on the models, so
     /// no cache is invalidated and nothing is prepared again.
     func testModelArchiveChangeAppliesInPlaceAndKeepsTheTiles() {
-        let oldSettings = ImmersiveMapSettings.default
+        let oldSettings = ImmersiveMapSettings.day
         let newSettings = oldSettings.modelArchive(URL(string: "https://tiles.example.com/models.pmtiles")!)
 
         let plan = ImmersiveMapSettingsApplicationPlanner.makePlan(from: oldSettings, to: newSettings)
@@ -27,35 +27,37 @@ final class ImmersiveMapSettingsApplicationPlannerTests: XCTestCase {
     /// The modifier names the source alone and keeps how the models load
     /// and draw, set before it or after.
     func testModelArchiveModifierKeepsTheBudgets() {
-        let settings = ImmersiveMapSettings.default
-            .modelArchiveSettings(.init(archiveURL: URL(string: "https://tiles.example.com/a.pmtiles")!,
-                                        memoryBudgetInBytes: 1_000,
-                                        diskCacheSizeInBytes: 2_000))
+        let settings = ImmersiveMapSettings.day
+            .modelArchiveSettings(changed(ImmersiveMapSettings.day.modelArchive) {
+                $0.archiveURL = URL(string: "https://tiles.example.com/a.pmtiles")!
+                $0.memoryBudgetInBytes = 1_000
+                $0.diskCacheSizeInBytes = 2_000
+            })
             .modelArchive(URL(string: "https://tiles.example.com/b.pmtiles")!, headers: ["Authorization": "Bearer x"])
 
         XCTAssertEqual(settings.modelArchive.archiveURL?.lastPathComponent, "b.pmtiles")
         XCTAssertEqual(settings.modelArchive.requestHeaders, ["Authorization": "Bearer x"])
         XCTAssertEqual(settings.modelArchive.memoryBudgetInBytes, 1_000)
         XCTAssertEqual(settings.modelArchive.diskCacheSizeInBytes, 2_000)
-        XCTAssertEqual(ImmersiveMapSettings.default.modelArchive.archiveURL, ImmersiveMapTilesService.modelArchiveURL,
-                       "The hosted models by default")
+        XCTAssertEqual(ImmersiveMapSettings.day.modelArchive.archiveURL, ImmersiveMapTilesService.modelArchiveURL,
+                       "The day's file names the hosted models")
         XCTAssertNil(settings.modelArchive(nil).modelArchive.archiveURL, "nil turns them off")
 
-        let tunedFirst = ImmersiveMapSettings.default
+        let tunedFirst = ImmersiveMapSettings.day
             .modelArchiveSettings(depthBias: 0.02, minimumZoom: 15)
             .modelArchive(URL(string: "https://tiles.example.com/b.pmtiles")!)
         XCTAssertEqual(tunedFirst.modelArchive.depthBias, 0.02, "Tuned before the source is named")
         XCTAssertEqual(tunedFirst.modelArchive.minimumZoom, 15)
-        XCTAssertEqual(ImmersiveMapSettings.default.modelArchive(nil).modelArchive(ImmersiveMapTilesService.modelArchiveURL).modelArchive,
-                       ImmersiveMapSettings.ModelArchiveSettings(),
-                       "Pointing back at the hosted archive turns them on with the default budgets")
+        XCTAssertEqual(ImmersiveMapSettings.day.modelArchive(nil).modelArchive(ImmersiveMapTilesService.modelArchiveURL).modelArchive,
+                       ImmersiveMapSettings.day.modelArchive,
+                       "Pointing back at the hosted archive turns them on with the file's budgets")
     }
 
 
     /// Hiding the controls hides views over the map: nothing is rebuilt,
     /// and the debug panel stays enabled with what was dragged in it.
     func testHidingTheControlsIsLiveApplied() {
-        let shown = ImmersiveMapSettings.default.debugPanel()
+        let shown = ImmersiveMapSettings.day.debugPanel()
         XCTAssertFalse(shown.controls.isHidden, "Shown by default")
         let hidden = shown.controlsHidden()
         XCTAssertTrue(hidden.debug.enableDebugPanel)
@@ -65,7 +67,7 @@ final class ImmersiveMapSettingsApplicationPlannerTests: XCTestCase {
     }
 
     func testSceneLightDirectionChangeIsLiveApplied() {
-        let oldSettings = ImmersiveMapSettings.default
+        let oldSettings = ImmersiveMapSettings.day
         let newSettings = oldSettings.sceneLight(direction: SIMD3<Float>(0.5, -0.3, 1.0))
 
         let plan = ImmersiveMapSettingsApplicationPlanner.makePlan(from: oldSettings, to: newSettings)
@@ -76,7 +78,7 @@ final class ImmersiveMapSettingsApplicationPlannerTests: XCTestCase {
     }
 
     func testShadowSettingsChangeIsLiveApplied() {
-        let oldSettings = ImmersiveMapSettings.default
+        let oldSettings = ImmersiveMapSettings.day
         var newSettings = oldSettings.shadows(isEnabled: false)
         newSettings.scene.shadows.mapResolution = 512
 
@@ -90,7 +92,7 @@ final class ImmersiveMapSettingsApplicationPlannerTests: XCTestCase {
     /// The atmosphere is a per-frame uniform: switching it, or recolouring
     /// it, must not recreate the renderer.
     func testAtmosphereSettingsChangeIsLiveApplied() {
-        let oldSettings = ImmersiveMapSettings.default
+        let oldSettings = ImmersiveMapSettings.day
         var newSettings = oldSettings.atmosphere(isEnabled: false)
         newSettings.scene.atmosphere.color = SIMD3<Float>(1, 0.8, 0.6)
 
@@ -102,7 +104,7 @@ final class ImmersiveMapSettingsApplicationPlannerTests: XCTestCase {
     }
 
     func testPostProcessingFXAAChangeIsLiveApplied() {
-        let oldSettings = ImmersiveMapSettings.default
+        let oldSettings = ImmersiveMapSettings.day
         let newSettings = oldSettings.fxaa(isEnabled: true)
 
         let plan = ImmersiveMapSettingsApplicationPlanner.makePlan(from: oldSettings, to: newSettings)
@@ -113,7 +115,7 @@ final class ImmersiveMapSettingsApplicationPlannerTests: XCTestCase {
     }
 
     func testDebugPanelEnabledChangeRecreatesRendererForTileStatusInstrumentation() {
-        let oldSettings = ImmersiveMapSettings.default
+        let oldSettings = ImmersiveMapSettings.day
         let newSettings = oldSettings.debugPanel()
 
         let plan = ImmersiveMapSettingsApplicationPlanner.makePlan(from: oldSettings, to: newSettings)
@@ -126,7 +128,7 @@ final class ImmersiveMapSettingsApplicationPlannerTests: XCTestCase {
     /// Whether the labels show is read every frame: the tiles keep their
     /// text and the renderer stays.
     func testLabelsEnabledChangeAppliesLive() {
-        let oldSettings = ImmersiveMapSettings.default
+        let oldSettings = ImmersiveMapSettings.day
         let newSettings = oldSettings.labels(isEnabled: false)
 
         let plan = ImmersiveMapSettingsApplicationPlanner.makePlan(from: oldSettings, to: newSettings)
@@ -140,7 +142,7 @@ final class ImmersiveMapSettingsApplicationPlannerTests: XCTestCase {
     /// prepared-data change: the tiles are prepared again behind the
     /// ones on screen, and the renderer stays.
     func testLabelsPreparedChangeRebuildsPreparedData() {
-        let oldSettings = ImmersiveMapSettings.default
+        let oldSettings = ImmersiveMapSettings.day
         let newSettings = oldSettings.labels(isPrepared: false)
 
         let plan = ImmersiveMapSettingsApplicationPlanner.makePlan(from: oldSettings, to: newSettings)
@@ -152,7 +154,7 @@ final class ImmersiveMapSettingsApplicationPlannerTests: XCTestCase {
 
     /// A change of both in one update is the heavier of the two.
     func testLabelsEnabledChangeBesideAnotherLabelFieldRebuildsPreparedData() {
-        let oldSettings = ImmersiveMapSettings.default
+        let oldSettings = ImmersiveMapSettings.day
         let newSettings = oldSettings.labels(isEnabled: false, isPrepared: false)
 
         let plan = ImmersiveMapSettingsApplicationPlanner.makePlan(from: oldSettings, to: newSettings)
@@ -161,7 +163,7 @@ final class ImmersiveMapSettingsApplicationPlannerTests: XCTestCase {
     }
 
     func testLabelFallbackPolicyChangeRebuildsPreparedData() {
-        let oldSettings = ImmersiveMapSettings.default
+        let oldSettings = ImmersiveMapSettings.day
         var newSettings = oldSettings
         newSettings.labels.fallbackPolicy = .localFirst
 
@@ -175,7 +177,7 @@ final class ImmersiveMapSettingsApplicationPlannerTests: XCTestCase {
     /// The sample count is baked into every pipeline state, so switching
     /// MSAA rebuilds the GPU resources and the renderer, unlike FXAA.
     func testMultisampleCountChangeRecreatesTheRenderer() {
-        let oldSettings = ImmersiveMapSettings.default
+        let oldSettings = ImmersiveMapSettings.day
         let newSettings = oldSettings.msaa()
 
         let plan = ImmersiveMapSettingsApplicationPlanner.makePlan(from: oldSettings, to: newSettings)
@@ -190,7 +192,7 @@ final class ImmersiveMapSettingsApplicationPlannerTests: XCTestCase {
     /// The globe switch is a per-frame input of the presentation resolver:
     /// no tile is prepared differently, so it applies live.
     func testGlobeEnabledChangeIsLiveApplied() {
-        let oldSettings = ImmersiveMapSettings.default
+        let oldSettings = ImmersiveMapSettings.day
         let newSettings = oldSettings.globe(isEnabled: false)
 
         let plan = ImmersiveMapSettingsApplicationPlanner.makePlan(from: oldSettings, to: newSettings)
@@ -201,10 +203,10 @@ final class ImmersiveMapSettingsApplicationPlannerTests: XCTestCase {
     }
 
     func testMapStyleLabelPaletteChangeRebuildsPreparedData() {
-        let oldSettings = ImmersiveMapSettings.default
-            .mapStyle(ProtomapsBasemapMapStyle(theme: .default))
-        let newSettings = ImmersiveMapSettings.default
-            .mapStyle(ProtomapsBasemapMapStyle(theme: .default.labels { labels in
+        let oldSettings = ImmersiveMapSettings.day
+            .mapStyle(ProtomapsBasemapMapStyle(theme: .day))
+        let newSettings = ImmersiveMapSettings.day
+            .mapStyle(ProtomapsBasemapMapStyle(theme: .day.labels { labels in
                 labels.town.haloEm = 0.11
             }))
 
@@ -222,23 +224,35 @@ final class ImmersiveMapSettingsApplicationPlannerTests: XCTestCase {
         typealias Archive = ImmersiveMapSettings.ModelArchiveSettings
         let url = URL(string: "https://tiles.example.com/models.pmtiles")!
 
-        XCTAssertEqual(Archive(archiveURL: url).depthBias, Archive.defaultDepthBias)
-        XCTAssertEqual(Archive(archiveURL: url, depthBias: -1).depthBias, 0)
-        XCTAssertEqual(Archive(archiveURL: url, depthBias: 3).depthBias, ImmersiveMapZoomCurve(Archive.maximumDepthBias))
-        XCTAssertEqual(Archive(archiveURL: url, depthBias: [12: .nan, 16: 9]).depthBias,
+        func archive(depthBias: ImmersiveMapZoomCurve) -> Archive {
+            let day = ImmersiveMapSettings.day.modelArchive
+            return Archive(archiveURL: url,
+                           requestHeaders: day.requestHeaders,
+                           memoryBudgetInBytes: day.memoryBudgetInBytes,
+                           diskCacheSizeInBytes: day.diskCacheSizeInBytes,
+                           depthBias: depthBias,
+                           minimumZoom: day.minimumZoom,
+                           mediumDetailZoom: day.mediumDetailZoom,
+                           highDetailZoom: day.highDetailZoom,
+                           detailSwitchMargin: day.detailSwitchMargin)
+        }
+        XCTAssertEqual(archive(depthBias: -1).depthBias, 0)
+        XCTAssertEqual(archive(depthBias: 3).depthBias, ImmersiveMapZoomCurve(Archive.maximumDepthBias))
+        XCTAssertEqual(archive(depthBias: [12: .nan, 16: 9]).depthBias,
                        [12: 0, 16: Archive.maximumDepthBias])
-        var archive = Archive(archiveURL: url)
+        var archive = archive(depthBias: 0)
         archive.depthBias = 9
         XCTAssertEqual(archive.depthBias, ImmersiveMapZoomCurve(Archive.maximumDepthBias))
 
-        let kept = ImmersiveMapSettings.default.modelArchive(url).modelArchiveSettings(depthBias: 0.02).modelArchive(url)
+        let kept = ImmersiveMapSettings.day.modelArchive(url).modelArchiveSettings(depthBias: 0.02).modelArchive(url)
         XCTAssertEqual(kept.modelArchive.depthBias, 0.02, "pointing at an archive again keeps the bias set")
     }
 
-    /// The default bias is there at the models' zoom and down to a trace
-    /// from zoom 15.5, read at the camera's zoom.
-    func testTheDefaultModelDepthBiasFallsByZoom15AndAHalf() {
-        let archive = ImmersiveMapSettings.ModelArchiveSettings(archiveURL: URL(string: "https://tiles.example.com/models.pmtiles")!)
+    /// A bias that is a curve is read at the camera's zoom, held past its
+    /// ends.
+    func testTheModelDepthBiasIsReadAtTheCamerasZoom() {
+        var archive = ImmersiveMapSettings.day.modelArchive
+        archive.depthBias = [14: 0.05, 15.5: 0.01]
         XCTAssertEqual(archive.depthBias(atZoom: 13), 0.05)
         XCTAssertEqual(archive.depthBias(atZoom: 14), 0.05)
         XCTAssertEqual(archive.depthBias(atZoom: 15.5), 0.01)
@@ -251,7 +265,7 @@ final class ImmersiveMapSettingsApplicationPlannerTests: XCTestCase {
     /// caches it would rebuild the renderer for are untouched.
     func testAChangeOfTheModelDepthBiasAloneAppliesLive() {
         let url = URL(string: "https://tiles.example.com/models.pmtiles")!
-        let oldSettings = ImmersiveMapSettings.default.modelArchive(url)
+        let oldSettings = ImmersiveMapSettings.day.modelArchive(url)
         let newSettings = oldSettings.modelArchiveSettings(depthBias: [14: 0.1, 16: 0])
         let plan = ImmersiveMapSettingsApplicationPlanner.makePlan(from: oldSettings, to: newSettings)
         XCTAssertEqual(plan.changedDomains, [.modelArchive])
@@ -262,12 +276,12 @@ final class ImmersiveMapSettingsApplicationPlannerTests: XCTestCase {
     /// What the frames place and collide the labels by is read every
     /// frame, so it applies to the open map: no tile carries it.
     func testTheLabelsPlacementSettingsApplyLive() {
-        var newSettings = ImmersiveMapSettings.default
+        var newSettings = ImmersiveMapSettings.day
         newSettings.labels.base.collisionSpacingPoints = 24
         newSettings.labels.base.fadeInSeconds = 0.5
         newSettings.labels.road.maxGlyphTurnRadians = 0.2
         newSettings.labels.road.hidesBehindBuildingsFromZoom = 14
-        let plan = ImmersiveMapSettingsApplicationPlanner.makePlan(from: .default, to: newSettings)
+        let plan = ImmersiveMapSettingsApplicationPlanner.makePlan(from: .day, to: newSettings)
         XCTAssertEqual(plan.changedDomains, [.labels])
         XCTAssertEqual(plan.actions, [.liveApply])
     }
@@ -276,12 +290,12 @@ final class ImmersiveMapSettingsApplicationPlannerTests: XCTestCase {
     /// and the drawers are built of: a change of either is applied, by the
     /// renderer made anew, and never left as it was.
     func testWhatIsBuiltWithTheRendererIsNeverLeftStale() {
-        var flattening = ImmersiveMapSettings.default
+        var flattening = ImmersiveMapSettings.day
         flattening.tiles.groundFlattening.isEnabled.toggle()
-        var relief = ImmersiveMapSettings.default
+        var relief = ImmersiveMapSettings.day
         relief.tiles.groundRelief.appearZoom += 1
         for settings in [flattening, relief] {
-            let plan = ImmersiveMapSettingsApplicationPlanner.makePlan(from: .default, to: settings)
+            let plan = ImmersiveMapSettingsApplicationPlanner.makePlan(from: .day, to: settings)
             XCTAssertTrue(plan.requiresRendererRecreation)
         }
     }
@@ -290,32 +304,32 @@ final class ImmersiveMapSettingsApplicationPlannerTests: XCTestCase {
     /// the parser keeps of a tile by them is prepared again behind the
     /// tiles on screen: the renderer stays.
     func testTheBuildingsAndTheTreesNeverMakeTheRendererAnew() {
-        var rise = ImmersiveMapSettings.default
+        var rise = ImmersiveMapSettings.day
         rise.scene.extrusion.riseSeconds += 1
-        XCTAssertEqual(ImmersiveMapSettingsApplicationPlanner.makePlan(from: .default, to: rise).actions, [.liveApply])
-        var trees = ImmersiveMapSettings.default
+        XCTAssertEqual(ImmersiveMapSettingsApplicationPlanner.makePlan(from: .day, to: rise).actions, [.liveApply])
+        var trees = ImmersiveMapSettings.day
         trees.scene.trees.isEnabled.toggle()
-        let plan = ImmersiveMapSettingsApplicationPlanner.makePlan(from: .default, to: trees)
+        let plan = ImmersiveMapSettingsApplicationPlanner.makePlan(from: .day, to: trees)
         XCTAssertEqual(plan.actions, [.invalidateCaches, .rebuildPreparedData])
     }
 
     /// How the frames draw the relief is taken in place: its height, where
     /// it collapses, its shadows, the camera's clearance over it.
     func testHowTheReliefIsDrawnAppliesLive() {
-        var newSettings = ImmersiveMapSettings.default
+        var newSettings = ImmersiveMapSettings.day
         newSettings.tiles.groundRelief.castsShadows.toggle()
         newSettings.tiles.groundRelief.exaggeration += 1
         newSettings.tiles.groundRelief.collapseZoom -= 1
         newSettings.tiles.groundRelief.cameraClearanceMetres += 10
-        let plan = ImmersiveMapSettingsApplicationPlanner.makePlan(from: .default, to: newSettings)
+        let plan = ImmersiveMapSettingsApplicationPlanner.makePlan(from: .day, to: newSettings)
         XCTAssertEqual(plan.actions, [.liveApply])
     }
 
     /// The engine asks the store only when something it is made of has
     /// changed: a colour, a fog or a camera limit is none of it.
     func testOnlyWhatTheStoreIsMadeOfReachesIt() {
-        let settings = ImmersiveMapSettings.default
-        XCTAssertTrue(RenderPersistentContext.preparesTilesAlike(settings, settings.styleFile(.night)))
+        let settings = ImmersiveMapSettings.day
+        XCTAssertTrue(RenderPersistentContext.preparesTilesAlike(settings, ImmersiveMapSettings.night))
         var fog = settings
         fog.scene.fog.skyColor = SIMD3<Float>(1, 0, 0)
         XCTAssertTrue(RenderPersistentContext.preparesTilesAlike(settings, fog))
@@ -323,7 +337,7 @@ final class ImmersiveMapSettingsApplicationPlannerTests: XCTestCase {
         language.labels.language = ImmersiveMapSettings.LabelLanguage("de")
         XCTAssertFalse(RenderPersistentContext.preparesTilesAlike(settings, language))
         var source = settings
-        source.tiles.network.tileArchiveURL = URL(string: "https://example.com/a.pmtiles")
+        source.tiles.network.tileSource = .archive(URL(string: "https://example.com/a.pmtiles")!)
         XCTAssertFalse(RenderPersistentContext.preparesTilesAlike(settings, source))
     }
 }

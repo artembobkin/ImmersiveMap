@@ -81,10 +81,10 @@ final class TreePointTests: XCTestCase {
         let data = VectorTileFixture.layerTile(
             layerName: "pois",
             features: [VectorTileFixture.Feature.poi(id: 1, at: (1024, 3072), kind: "tree", name: "", minZoom: 16)])
-        let parser = TileMvtParser.forTests(settings: ImmersiveMapSettings.defaultWithoutRelief)
+        let parser = TileMvtParser.forTests(settings: ImmersiveMapSettings.dayWithoutRelief)
         let parsed = try parser.parse(tile: tile, mvtData: data)
         XCTAssertEqual(parsed.trees.map(\.position), [TileCoordinateSpace.renderPoint(SIMD2<Float>(1024, 3072))])
         XCTAssertTrue(parsed.textLabels.isEmpty, "a mapped tree is not named")
-        XCTAssertEqual(ProtomapsBasemapTheme.default.layers.trees.mapped, mappedStyle)
+        XCTAssertEqual(ProtomapsBasemapTheme.day.layers.trees.mapped, mappedStyle)
     }
 }

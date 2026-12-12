@@ -12,7 +12,7 @@ import XCTest
 final class ShadowOffscreenRenderTests: XCTestCase {
     @MainActor
     func testShadowToggleChangesSlabBrightness() async throws {
-        let settings = ImmersiveMapSettings.default
+        let settings = ImmersiveMapSettings.day
         let harness = try OffscreenFrameHarness.makeOrSkip(settings: settings, size: 128)
 
         // Zoom 16 keeps the flat presentation on (transition saturates at

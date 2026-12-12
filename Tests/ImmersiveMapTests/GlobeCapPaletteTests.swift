@@ -36,10 +36,10 @@ final class GlobeCapPaletteTests: XCTestCase {
     /// constants the tiles paint the ocean and Antarctica with, so the caps
     /// continue the tiles seamlessly.
     func testTheBuiltInStyleCapsAreTheThemesWaterAndIce() {
-        let palette = GlobeCapRenderer.makePalette(baseColors: ProtomapsBasemapDefaultMapStyle().baseColors)
+        let palette = GlobeCapRenderer.makePalette(baseColors: ProtomapsBasemapDefaultMapStyle(theme: .day).baseColors)
 
-        assertColor(palette.north.color, equals: ProtomapsBasemapTheme.default.layers.water)
-        assertColor(palette.south.color, equals: ProtomapsBasemapTheme.default.layers.ice)
+        assertColor(palette.north.color, equals: ProtomapsBasemapTheme.day.layers.water)
+        assertColor(palette.south.color, equals: ProtomapsBasemapTheme.day.layers.ice)
     }
 
     private func assertColor(_ color: SIMD4<Float>,

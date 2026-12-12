@@ -6,7 +6,7 @@ import XCTest
 
 final class DebugOverlayRendererTests: XCTestCase {
     func testDebugPanelHudDoesNotRequireMetalDebugPass() {
-        var settings = ImmersiveMapSettings.default.debug
+        var settings = ImmersiveMapSettings.day.debug
         settings.enableDebugPanel = true
         let controls = DebugOverlayControlState()
 
@@ -14,7 +14,7 @@ final class DebugOverlayRendererTests: XCTestCase {
     }
 
     func testTileLayerDebugRequiresMetalDebugPass() {
-        var settings = ImmersiveMapSettings.default.debug
+        var settings = ImmersiveMapSettings.day.debug
         settings.enableDebugPanel = true
         let controls = DebugOverlayControlState()
         controls.setTileLayersEnabled(true)
@@ -23,7 +23,7 @@ final class DebugOverlayRendererTests: XCTestCase {
     }
 
     func testAxesDebugRequiresMetalDebugPass() {
-        var settings = ImmersiveMapSettings.default.debug
+        var settings = ImmersiveMapSettings.day.debug
         settings.enableDebugPanel = true
         let controls = DebugOverlayControlState()
         controls.setAxesEnabled(true)
@@ -32,7 +32,7 @@ final class DebugOverlayRendererTests: XCTestCase {
     }
 
     func testWireframeDebugDoesNotRequireMetalDebugPass() {
-        var settings = ImmersiveMapSettings.default.debug
+        var settings = ImmersiveMapSettings.day.debug
         settings.enableDebugPanel = true
         let controls = DebugOverlayControlState()
         controls.setWireframeEnabled(true)
@@ -41,7 +41,7 @@ final class DebugOverlayRendererTests: XCTestCase {
     }
 
     func testDebugControlsDoNotEncodeWhenPanelIsDisabled() {
-        var settings = ImmersiveMapSettings.default.debug
+        var settings = ImmersiveMapSettings.day.debug
         settings.enableDebugPanel = false
         let controls = DebugOverlayControlState()
         controls.setAxesEnabled(true)
@@ -52,7 +52,7 @@ final class DebugOverlayRendererTests: XCTestCase {
     }
 
     func testHudSnapshotIsNilWhenDebugPanelIsDisabled() {
-        var settings = ImmersiveMapSettings.default.debug
+        var settings = ImmersiveMapSettings.day.debug
         settings.enableDebugPanel = false
 
         let snapshot = DebugOverlayHUDSnapshot.make(
@@ -68,7 +68,7 @@ final class DebugOverlayRendererTests: XCTestCase {
     }
 
     func testHudSnapshotIncludesCoordinatesAndDiagnosticsLines() {
-        var settings = ImmersiveMapSettings.default.debug
+        var settings = ImmersiveMapSettings.day.debug
         settings.enableDebugPanel = true
         let diagnostics = FrameDiagnostics(frameIndex: 42, frameDeltaTime: 0.0167)
 

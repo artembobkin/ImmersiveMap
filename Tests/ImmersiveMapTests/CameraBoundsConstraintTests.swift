@@ -7,7 +7,7 @@ import XCTest
 final class CameraBoundsConstraintTests: XCTestCase {
     private typealias Bounds = ImmersiveMapSettings.CameraSettings.Bounds
 
-    private let moscow = Bounds(southWest: GeoCoordinate(latitude: 55.57, longitude: 37.36),
+    private let moscow = Bounds.pulled(southWest: GeoCoordinate(latitude: 55.57, longitude: 37.36),
                                 northEast: GeoCoordinate(latitude: 55.92, longitude: 37.86),
                                 pullZoomRange: 1...2,
                                 pullCurve: .linear)
@@ -63,7 +63,7 @@ final class CameraBoundsConstraintTests: XCTestCase {
     }
 
     func testRegionAcrossTheAntimeridianClampsTheShortWay() {
-        let chukotka = Bounds(southWest: GeoCoordinate(latitude: 64, longitude: 170),
+        let chukotka = Bounds.pulled(southWest: GeoCoordinate(latitude: 64, longitude: 170),
                               northEast: GeoCoordinate(latitude: 68, longitude: -170))
         let constraint = CameraBoundsConstraint(bounds: chukotka)
 
@@ -81,7 +81,7 @@ final class CameraBoundsConstraintTests: XCTestCase {
     func testHardEdgeZoomingInDrawsTheCenterToTheRegion() {
         var bounds = moscow
         bounds.edgeBehavior = .hard
-        var settings = ImmersiveMapSettings.default.camera
+        var settings = ImmersiveMapSettings.day.camera
         settings.bounds = bounds
         let controller = CameraStateController(settings: settings)
         controller.setCameraPosition(ImmersiveMapCameraPosition(latitudeDegrees: 48.86,
@@ -200,7 +200,7 @@ final class CameraBoundsConstraintTests: XCTestCase {
     private func elasticController(pullProgression: Double) -> CameraStateController {
         var bounds = moscow
         bounds.edgeBehavior = .elastic(maximumStretch: 200, pullHalfLife: 0.35, pullProgression: pullProgression)
-        var settings = ImmersiveMapSettings.default.camera
+        var settings = ImmersiveMapSettings.day.camera
         settings.bounds = bounds
         return CameraStateController(settings: settings)
     }
@@ -230,7 +230,7 @@ final class CameraBoundsConstraintTests: XCTestCase {
     /// A region shrunk to the point (0, 0), strict from zoom 2: at zoom 5 the
     /// area is the world point (0.5, 0.5).
     private var equatorPoint: Bounds {
-        Bounds(southWest: GeoCoordinate(latitude: 0, longitude: 0),
+        Bounds.pulled(southWest: GeoCoordinate(latitude: 0, longitude: 0),
                northEast: GeoCoordinate(latitude: 0, longitude: 0))
     }
 

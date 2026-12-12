@@ -89,12 +89,12 @@ final class FlatSubstituteStencilOffscreenRenderTests: XCTestCase {
 
     @MainActor
     private func makeHarness() throws -> OffscreenFrameHarness {
-        let configuration = ProtomapsBasemapTheme.default
+        let configuration = ProtomapsBasemapTheme.day
             .layers { layers in
                 layers.water = Self.fixtureWater
                 layers.ice = Self.fixtureSnow
             }
-        var settings = ImmersiveMapSettings.default
+        var settings = ImmersiveMapSettings.day
             .mapStyle(ProtomapsBasemapMapStyle(theme: configuration))
         settings.scene.starfield.starCount = 0
         return try OffscreenFrameHarness.makeOrSkip(settings: settings)

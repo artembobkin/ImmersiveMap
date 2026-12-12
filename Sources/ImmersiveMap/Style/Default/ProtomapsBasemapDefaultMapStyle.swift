@@ -68,7 +68,7 @@ public struct ProtomapsBasemapDefaultMapStyle: ImmersiveMapVectorTileStyle {
         theme.treePalette
     }
 
-    public init(theme: ProtomapsBasemapTheme = .default) {
+    public init(theme: ProtomapsBasemapTheme) {
         self.theme = theme
     }
 

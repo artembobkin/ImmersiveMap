@@ -337,7 +337,7 @@ final class PreparedTileDiskCodecTests: XCTestCase {
 
         let tile = Tile(x: 11, y: 12, z: 13)
         let cacheIdentity = makeCacheIdentity(labelLanguage: .english)
-        let config = ImmersiveMapSettings.default
+        let config = ImmersiveMapSettings.day
             .tileSettings(preparedDiskCacheSizeInBytes: 4 * 1_024 * 1_024)
         let cache = PreparedTileDiskCaching(config: config,
                                             cacheIdentity: cacheIdentity,
@@ -361,7 +361,7 @@ final class PreparedTileDiskCodecTests: XCTestCase {
 
         let tile = Tile(x: 14, y: 15, z: 13)
         let cacheIdentity = makeCacheIdentity(labelLanguage: .english)
-        let config = ImmersiveMapSettings.default
+        let config = ImmersiveMapSettings.day
             .tileSettings(preparedDiskCacheSizeInBytes: 4 * 1_024 * 1_024)
         let cache = PreparedTileDiskCaching(config: config,
                                             cacheIdentity: cacheIdentity,
@@ -415,7 +415,7 @@ final class PreparedTileDiskCodecTests: XCTestCase {
         try fileManager.setAttributes([.modificationDate: now.addingTimeInterval(-100)],
                                       ofItemAtPath: newest.path)
 
-        let config = ImmersiveMapSettings.default
+        let config = ImmersiveMapSettings.day
             .tileSettings(preparedDiskCacheSizeInBytes: 15)
         let cache = PreparedTileDiskCaching(config: config,
                                             cacheIdentity: makeCacheIdentity(labelLanguage: .english),
@@ -451,7 +451,7 @@ final class PreparedTileDiskCodecTests: XCTestCase {
         try fileManager.setAttributes([.modificationDate: now.addingTimeInterval(-10)],
                                       ofItemAtPath: current.path)
 
-        let config = ImmersiveMapSettings.default
+        let config = ImmersiveMapSettings.day
             .tileSettings(preparedDiskTimeToLive: 60,
                           preparedDiskCacheSizeInBytes: 1_024)
         let cache = PreparedTileDiskCaching(config: config,

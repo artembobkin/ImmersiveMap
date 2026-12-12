@@ -96,7 +96,7 @@ final class LabelScreenUnitTests: XCTestCase {
     /// many labels into a physically smaller screen. In points the cell keeps
     /// the same perceived size, so density does not change with the display.
     func testCollisionGridCellIsExpressedInPoints() {
-        let settings = ImmersiveMapSettings.default.labels
+        let settings = ImmersiveMapSettings.day.labels
         XCTAssertEqual(settings.base.gridCellSizePoints, 16, accuracy: 0.0001)
         XCTAssertEqual(ScreenScale(pixelsPerPoint: 2).pixels(settings.base.gridCellSizePoints), 32, accuracy: 0.0001)
         XCTAssertEqual(ScreenScale(pixelsPerPoint: 3).pixels(settings.base.gridCellSizePoints), 48, accuracy: 0.0001)
@@ -127,7 +127,7 @@ final class LabelScreenUnitTests: XCTestCase {
     /// must never reach the screen under it is a resolved style. This walks the
     /// classes whose curve is lowest, which are the ones the floor exists for.
     func testNoResolvedLabelStyleIsBelowTheReadableFloor() {
-        let style = ProtomapsBasemapDefaultMapStyle(theme: .default)
+        let style = ProtomapsBasemapDefaultMapStyle(theme: .day)
         let cases: [(String, String, [String: MvtValue])] = [
             ("poi", "pois", ["kind": stringValue("restaurant"), "name": stringValue("Cafe")]),
             ("water", "water", ["kind": stringValue("lake"), "name": stringValue("Lake")]),
@@ -167,7 +167,7 @@ final class LabelScreenUnitTests: XCTestCase {
     /// an ocean label is the water appearance a few points larger, and lifting
     /// water first would make the ocean larger than the design asks for.
     func testTheFloorDoesNotPushDerivedClassesUp() {
-        let style = ProtomapsBasemapDefaultMapStyle(theme: .default)
+        let style = ProtomapsBasemapDefaultMapStyle(theme: .day)
         func sizePoints(kind: String) -> Float {
             let properties: [String: MvtValue] = ["kind": stringValue(kind), "name": stringValue("Water")]
             let featureStyle = style.makeStyle(data: DetFeatureStyleData(layerName: "water",

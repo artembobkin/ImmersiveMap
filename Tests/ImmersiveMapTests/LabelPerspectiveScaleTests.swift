@@ -23,6 +23,6 @@ final class LabelPerspectiveScaleTests: XCTestCase {
     }
 
     func testTheDefaultShrinksToThreeQuarters() {
-        XCTAssertEqual(ImmersiveMapSettings.default.labels.base.perspectiveMinimumScale, 0.75)
+        XCTAssertEqual(ImmersiveMapSettings.day.labels.base.perspectiveMinimumScale, 0.75)
     }
 }

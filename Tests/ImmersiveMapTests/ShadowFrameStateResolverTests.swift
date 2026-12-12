@@ -577,7 +577,9 @@ final class ShadowFrameStateResolverTests: XCTestCase {
         XCTAssertEqual(shadows.strength(atZoom: 12.5), 0.11, accuracy: 1e-6)
         XCTAssertEqual(shadows.strength(atZoom: 13), 0.22)
         XCTAssertEqual(shadows.strength(atZoom: 16), 0.22)
-        XCTAssertEqual(ImmersiveMapSettings.ShadowSettings(strength: 3).strength(atZoom: 16), 1, "Clamped to one")
+        XCTAssertEqual(changed(ImmersiveMapSettings.day.scene.shadows) {
+            $0.strength = 3
+        }.strength(atZoom: 16), 1, "Clamped to one")
 
         let eye = SIMD3<Float>(0.2, -0.35, 0.7)
         XCTAssertNil(ShadowFrameStateResolver.resolveInputs(renderSurfaceMode: .flat,
@@ -641,9 +643,9 @@ final class ShadowFrameStateResolverTests: XCTestCase {
         let state = try XCTUnwrap(Self.resolve(eye: eye))
         let farMatrix = try XCTUnwrap(state.farLightProjectionView)
         let near = ShadowFrameStateResolver.windowSpec(
-            radiusMeters: ImmersiveMapSettings.default.scene.shadows.nearCoverageMeters(atZoom: Self.zoom),
+            radiusMeters: ImmersiveMapSettings.day.scene.shadows.nearCoverageMeters(atZoom: Self.zoom),
             unitsPerMeter: Self.unitsPerMeter,
-            maxCasterHeightMeters: ImmersiveMapSettings.default.scene.shadows.maxCasterHeightMeters)
+            maxCasterHeightMeters: ImmersiveMapSettings.day.scene.shadows.maxCasterHeightMeters)
         let footprint = ShadowFrameStateResolver.visibleGroundFootprint(
             inverseProjectionView: simd_inverse(Self.makeProjectionView(eye: eye)),
             cameraEye: eye,
@@ -714,7 +716,7 @@ final class ShadowFrameStateResolverTests: XCTestCase {
         XCTAssertEqual(cascade.uvMinimum.x, cascade.uvMinimum.y)
         XCTAssertEqual(cascade.uvMaximum.x, cascade.uvMaximum.y)
 
-        let expectedRadius = Self.radius(ImmersiveMapSettings.default.scene.shadows.nearCoverageMeters)
+        let expectedRadius = Self.radius(ImmersiveMapSettings.day.scene.shadows.nearCoverageMeters)
         XCTAssertEqual(state.shadowUniform.near.fadeEndDistance, expectedRadius, accuracy: expectedRadius * 1e-5)
         XCTAssertEqual(state.shadowUniform.near.fadeStartDistance, expectedRadius * 0.75, accuracy: expectedRadius * 1e-5)
         XCTAssertEqual(state.shadowUniform.eye, eye)
@@ -722,7 +724,7 @@ final class ShadowFrameStateResolverTests: XCTestCase {
         // The geometric self-shadow test in the shaders relies on a normalized
         // sun direction.
         XCTAssertEqual(simd_length(state.shadowUniform.lightDirection), 1.0, accuracy: 1e-6)
-        let expectedDirection = simd_normalize(ImmersiveMapSettings.default.scene.light.direction)
+        let expectedDirection = simd_normalize(ImmersiveMapSettings.day.scene.light.direction)
         XCTAssertEqual(simd_distance(state.shadowUniform.lightDirection, expectedDirection), 0, accuracy: 1e-6)
     }
 
@@ -731,7 +733,7 @@ final class ShadowFrameStateResolverTests: XCTestCase {
     /// The default scene: the tests that pin the window's scaling with
     /// the camera distance set the coverages in metres for their eye.
     private static func makeScene() -> ImmersiveMapSettings.SceneSettings {
-        ImmersiveMapSettings.default.scene
+        ImmersiveMapSettings.day.scene
     }
 
     /// The window is the coverage in metres, in the frame's world units,
@@ -759,7 +761,7 @@ final class ShadowFrameStateResolverTests: XCTestCase {
     private static func resolve(renderSurfaceMode: ViewMode = .flat,
                                 eye: SIMD3<Float> = SIMD3<Float>(0.2, -0.35, 0.7),
                                 flatRenderPan: SIMD2<Double> = SIMD2<Double>(0.312, -0.144),
-                                scene: ImmersiveMapSettings.SceneSettings = ImmersiveMapSettings.default.scene,
+                                scene: ImmersiveMapSettings.SceneSettings = ImmersiveMapSettings.day.scene,
                                 zoom: Double = ShadowFrameStateResolverTests.zoom) -> ShadowFrameState? {
         ShadowFrameStateResolver.resolve(renderSurfaceMode: renderSurfaceMode,
                                          projectionView: makeProjectionView(eye: eye),

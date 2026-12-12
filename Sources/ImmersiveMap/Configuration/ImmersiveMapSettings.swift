@@ -8,7 +8,8 @@ import simd
 // classifies a settings change into the domains it touches. It describes
 // intent and performs no runtime side effect: no controllers mutating render,
 // tile, camera or UI state, no networking or secrets, no Metal, no tile
-// parsing or label decisions. Defaults here are safe to publish.
+// parsing or label decisions. It holds no values of its own: every value
+// comes from a style file, and the modifiers change it in place.
 
 public struct ImmersiveMapSettings: Equatable, Sendable {
     /// The language the map's names are shown in, by its code (`"en"`,
@@ -28,7 +29,7 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
     /// (Japanese, Chinese, Arabic, Greek and the rest) cannot be drawn
     /// and falls back too.
     ///
-    /// The default is `system`, the language of the person using the map.
+    /// The engine's style files have `system`, the language of the person using the map.
     public struct LabelLanguage: Hashable, Codable, Sendable {
         public let code: String
 
@@ -57,8 +58,8 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
 
         /// The language of the person using the map: the first of the
         /// system's preferred languages, which is the app's own language
-        /// where the person chose one for the app. The default of the
-        /// settings. Set a language explicitly for a map that reads the
+        /// where the person chose one for the app. A style file that names
+        /// no language asks for this one. Set a language explicitly for a map that reads the
         /// same for everyone.
         public static var system: LabelLanguage {
             LabelLanguage(systemLanguage: Locale.preferredLanguages.first ?? english.code)
@@ -196,7 +197,7 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
     public struct CameraSettings: Equatable, Sendable {
         /// The invisible drag zones in the bottom corners that let one thumb drive
         /// the camera: pitch in the bottom leading corner, zoom in the bottom
-        /// trailing one. Both are on by default, so a map on a phone is driven
+        /// trailing one. Both are on in the engine's style files, so a map on a phone is driven
         /// with one hand out of the box. A zone captures the drags that would
         /// otherwise pan the map there, and nothing on screen announces it:
         /// turn a zone off (`cameraControlZones(pitch:zoom:)`) where the
@@ -206,8 +207,8 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
             public var isPitchZoneEnabled: Bool
             public var isZoomZoneEnabled: Bool
 
-            public init(isPitchZoneEnabled: Bool = true,
-                        isZoomZoneEnabled: Bool = true) {
+            public init(isPitchZoneEnabled: Bool,
+                        isZoomZoneEnabled: Bool) {
                 self.isPitchZoneEnabled = isPitchZoneEnabled
                 self.isZoomZoneEnabled = isZoomZoneEnabled
             }
@@ -248,8 +249,8 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
             /// the way back. Zero straightens at once.
             public var halfLife: Double
 
-            public init(zoomRange: ClosedRange<Double> = 3...6,
-                        halfLife: Double = 0.2) {
+            public init(zoomRange: ClosedRange<Double>,
+                        halfLife: Double) {
                 self.zoomRange = zoomRange
                 self.halfLife = halfLife
             }
@@ -281,9 +282,9 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
                 /// the far field steep. A drag itself is also damped past the
                 /// edge, the center stopping about `maximumStretch` points
                 /// out however far the finger goes.
-                case elastic(maximumStretch: Double = 200,
-                             pullHalfLife: Double = 0.35,
-                             pullProgression: Double = 2)
+                case elastic(maximumStretch: Double,
+                             pullHalfLife: Double,
+                             pullProgression: Double)
             }
 
 
@@ -330,15 +331,15 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
             public var pullZoomRange: ClosedRange<Double>
             /// How the pull runs across `pullZoomRange`.
             public var pullCurve: PullCurve
-            /// A wall or an elastic band at the edge of the area, elastic by
-            /// default.
+            /// A wall or an elastic band at the edge of the area, elastic in
+            /// the engine's style files.
             public var edgeBehavior: EdgeBehavior
 
             public init(southWest: GeoCoordinate,
                         northEast: GeoCoordinate,
-                        pullZoomRange: ClosedRange<Double> = 1...2,
-                        pullCurve: PullCurve = .easeInOut,
-                        edgeBehavior: EdgeBehavior = .elastic()) {
+                        pullZoomRange: ClosedRange<Double>,
+                        pullCurve: PullCurve,
+                        edgeBehavior: EdgeBehavior) {
                 self.southWest = southWest
                 self.northEast = northEast
                 self.pullZoomRange = pullZoomRange
@@ -348,10 +349,10 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         }
 
         /// The highest pitch the camera can reach, in radians from straight
-        /// down: 85 degrees by default.
+        /// down: 85 degrees in the engine's style files.
         public var maximumPitch: Float
         /// The lowest pitch the camera can reach, in radians from straight down.
-        /// Zero (the default) allows the top-down view. A floor above the
+        /// Zero (as in the engine's style files) allows the top-down view. A floor above the
         /// ceiling yields to it.
         public var minimumPitch: Float
         /// The lowest zoom the camera can reach. Gestures, zoom commands and
@@ -360,24 +361,24 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         public var minimumZoom: Double
         public var maximumZoom: Double
         /// How far the camera may rotate away from north, in radians, symmetric
-        /// around it; `nil` (the default) leaves rotation unbounded. The cap
+        /// around it; `nil` (as in the engine's style files) leaves rotation unbounded. The cap
         /// applies on both surfaces. With a `globeBearingLimit` the globe's
         /// window opens with zoom, and the cap becomes the widest that window
         /// opens instead of the full half turn.
         public var maximumAbsoluteBearing: Float?
-        /// The globe's zoom-dependent rotation window, `nil` (the default)
+        /// The globe's zoom-dependent rotation window, `nil` (as in the engine's style files)
         /// for none: the globe then turns as freely as the flat map.
         public var globeBearingLimit: GlobeBearingLimit?
-        /// The pull that keeps a zoomed-out globe upright, on by default.
+        /// The pull that keeps a zoomed-out globe upright, on in the engine's style files.
         /// `nil` turns it off: the globe then keeps any bearing and pitch at
         /// every zoom.
         public var globeUprightPull: GlobeUprightPull?
-        /// The region the camera is held to, `nil` (the default) for the
+        /// The region the camera is held to, `nil` (as in the engine's style files) for the
         /// whole world.
         public var bounds: Bounds?
         /// The part of the map view the camera leaves out when it
-        /// centres, in points (`ImmersiveMapCameraPadding`), none by
-        /// default: the point the camera looks at is the centre of the
+        /// centres, in points (`ImmersiveMapCameraPadding`), none in
+        /// the engine's style files: the point the camera looks at is the centre of the
         /// view inset by it. Set it for a map under a sheet or a panel,
         /// or to place the globe off the middle of the view. A change
         /// applies at once. A flight of the camera controller animates it
@@ -408,10 +409,10 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         /// rotation gesture on touch screens and on the macOS trackpad.
         /// Positive turns the map with the fingers, as the system maps do,
         /// negative inverts it, and zero leaves the gesture without effect.
-        /// The default is 0.6.
+        /// The engine's style files have 0.6.
         public var rotationGestureSensitivity: Float
         /// Whether a double tap (a double click on macOS) zooms the map in
-        /// by one level toward the point. On by default. While it is on, a
+        /// by one level toward the point. On in the engine's style files. While it is on, a
         /// single tap is not known to be single until the system's double
         /// tap interval has passed, so everything a tap does (a pin, a
         /// shape of a layer, a tile of the tile grid) answers that much
@@ -427,7 +428,7 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         /// the mouse a point or two, and without a tolerance such a click
         /// is taken for a drag: the map shifts and nothing is picked. The
         /// second click of a double click may land three times as far
-        /// from the first. 4 by default. Raise it for a mouse that slips
+        /// from the first. 4 in the engine's style files. Raise it for a mouse that slips
         /// under a click, lower it for a drag that answers sooner. Touch
         /// screens use the system's own tolerance.
         public var tapMovementTolerancePoints: Float
@@ -435,7 +436,7 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         /// that a drag across the whole view height sweeps. Applies to the
         /// two-finger vertical drag on touch platforms and to the tilt drag
         /// (right button, or Option-drag) on macOS; 1 makes a full-height
-        /// drag exactly span the range, the default 2 reaches it in half.
+        /// drag exactly span the range, 2, the value of the engine's style files, reaches it in half.
         /// Dragging down tilts further and up levels off; a negative value
         /// inverts the direction, so -2 tilts on the way up at the same speed.
         public var tiltGestureSensitivity: Float
@@ -464,45 +465,45 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         public var controlZones: ControlZoneSettings
 
         public init(maximumPitch: Float,
-                    minimumPitch: Float = 0,
-                    minimumZoom: Double = 0,
+                    minimumPitch: Float,
+                    minimumZoom: Double,
                     maximumZoom: Double,
-                    maximumAbsoluteBearing: Float? = nil,
-                    globeBearingLimit: GlobeBearingLimit? = nil,
-                    globeUprightPull: GlobeUprightPull? = GlobeUprightPull(),
-                    bounds: Bounds? = nil,
-                    padding: ImmersiveMapCameraPadding = .zero,
-                    highZoomPitchExtension: Float = 0,
-                    highZoomPitchExtensionStartZoom: Double = 15.0,
-                    highZoomPitchExtensionEndZoom: Double = 16.0,
-                    extraHighZoomPitchExtension: Float = 0,
-                    extraHighZoomPitchExtensionStartZoom: Double = 18.4,
-                    extraHighZoomPitchExtensionEndZoom: Double = 20.0,
+                    maximumAbsoluteBearing: Float?,
+                    globeBearingLimit: GlobeBearingLimit?,
+                    globeUprightPull: GlobeUprightPull?,
+                    bounds: Bounds?,
+                    padding: ImmersiveMapCameraPadding,
+                    highZoomPitchExtension: Float,
+                    highZoomPitchExtensionStartZoom: Double,
+                    highZoomPitchExtensionEndZoom: Double,
+                    extraHighZoomPitchExtension: Float,
+                    extraHighZoomPitchExtensionStartZoom: Double,
+                    extraHighZoomPitchExtensionEndZoom: Double,
                     gesturePanTranslationScale: Double,
                     worldPanSensitivity: Double,
                     worldPanSpeed: Double,
                     pinchZoomFactor: Double,
                     pinchZoomVelocityFactor: Double,
                     pinchZoomVelocityLimit: Double,
-                    zoomAnchorFactor: Double = 1.0,
+                    zoomAnchorFactor: Double,
                     dragZoomFactor: Double,
                     dragZoomVelocityFactor: Double,
                     dragZoomVelocityLimit: Double,
                     rotationGestureSensitivity: Float,
-                    isDoubleTapZoomEnabled: Bool = true,
-                    tapMovementTolerancePoints: Float = 4,
-                    tiltGestureSensitivity: Float = 2.0,
-                    globePanInertiaEnabled: Bool = true,
-                    globePanInertiaHalfLife: Double = 0.28,
-                    globePanInertiaActivationVelocity: Double = 450.0,
-                    globePanInertiaStopVelocity: Double = 60.0,
-                    globePanInertiaMaxInitialVelocity: Double = 7000.0,
-                    pitchFollowEnabled: Bool = true,
-                    pitchFollowHalfLife: Double = 0.06,
-                    bearingFollowEnabled: Bool = true,
-                    bearingFollowHalfLife: Double = 0.06,
-                    animatedZoomHalfLife: Double = 0.15,
-                    controlZones: ControlZoneSettings = ControlZoneSettings()) {
+                    isDoubleTapZoomEnabled: Bool,
+                    tapMovementTolerancePoints: Float,
+                    tiltGestureSensitivity: Float,
+                    globePanInertiaEnabled: Bool,
+                    globePanInertiaHalfLife: Double,
+                    globePanInertiaActivationVelocity: Double,
+                    globePanInertiaStopVelocity: Double,
+                    globePanInertiaMaxInitialVelocity: Double,
+                    pitchFollowEnabled: Bool,
+                    pitchFollowHalfLife: Double,
+                    bearingFollowEnabled: Bool,
+                    bearingFollowHalfLife: Double,
+                    animatedZoomHalfLife: Double,
+                    controlZones: ControlZoneSettings) {
             self.maximumPitch = maximumPitch
             self.minimumPitch = minimumPitch
             self.minimumZoom = minimumZoom
@@ -622,11 +623,11 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         /// in it, so showing them again brings them back as they were, and
         /// the renderer is not rebuilt either way. The hidden debug panel
         /// costs the frame nothing. The attribution stays: the map data's
-        /// license requires it on screen (`AttributionSettings`). False by
-        /// default.
+        /// license requires it on screen (`AttributionSettings`). False in
+        /// the engine's style files.
         public var isHidden: Bool
 
-        public init(isHidden: Bool = false) {
+        public init(isHidden: Bool) {
             self.isHidden = isHidden
         }
     }
@@ -635,23 +636,18 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         public var isEnabled: Bool
         public var parkedTimeToLive: TimeInterval
 
-        public init(isEnabled: Bool = true,
-                    parkedTimeToLive: TimeInterval = 30) {
+        public init(isEnabled: Bool,
+                    parkedTimeToLive: TimeInterval) {
             self.isEnabled = isEnabled
             self.parkedTimeToLive = parkedTimeToLive
         }
     }
 
     public struct PresentationSettings: Equatable, Sendable {
-        /// `globeRadiusScale` as the default settings have it: what the
-        /// scale helpers of `ImmersiveMapCameraPosition` assume when they
-        /// are given none.
-        public static let defaultGlobeRadiusScale: Double = 0.14
-
         public var automaticTransitionStartZoom: Double
         public var automaticTransitionSpan: Double
         public var globeRadiusScale: Double
-        /// Whether the map is a globe at low zoom. On (the default), the
+        /// Whether the map is a globe at low zoom. On (as in the engine's style files), the
         /// world is a sphere until the camera zooms into the transition
         /// window and unrolls it into the plane. Off, the world is the
         /// Mercator plane at every zoom: no sphere, no morph, no stars, the
@@ -666,22 +662,22 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         /// halo's colour turns into the sky's colour at the horizon, space
         /// behind the stars brightens into the map's colour, and the world
         /// tile is laid under the far ground as the plane's horizon
-        /// backdrop. 0.7 by default. Applies live.
+        /// backdrop. 0.7 in the engine's style files. Applies live.
         public var airHandoverStart: Float
         /// Where the handover is complete, as a fraction `0...1` of the
         /// transition window, at or past `airHandoverStart`. From here to
         /// the end of the window the sphere's path draws exactly the
         /// plane's air, so the switch of surfaces at the end changes
-        /// nothing on screen. 0.9 by default, where the unroll's geometry
+        /// nothing on screen. 0.9 in the engine's style files, where the unroll's geometry
         /// is a finished plane. Applies live.
         public var airHandoverEnd: Float
 
         public init(automaticTransitionStartZoom: Double,
                     automaticTransitionSpan: Double,
                     globeRadiusScale: Double,
-                    isGlobeEnabled: Bool = true,
-                    airHandoverStart: Float = 0.7,
-                    airHandoverEnd: Float = 0.9) {
+                    isGlobeEnabled: Bool,
+                    airHandoverStart: Float,
+                    airHandoverEnd: Float) {
             self.automaticTransitionStartZoom = automaticTransitionStartZoom
             self.automaticTransitionSpan = automaticTransitionSpan
             self.globeRadiusScale = globeRadiusScale
@@ -705,7 +701,7 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
     public struct TileSettings: Equatable, Sendable {
         public struct CoverageSettings: Equatable, Sendable {
             /// The deepest tile zoom the map asks the tile source for, at
-            /// most: nil, the default, takes the source's own depth, the
+            /// most: nil, as in the engine's style files, takes the source's own depth, the
             /// deepest zoom an archive's header names or an address was
             /// given with. A cap under it leaves the source's
             /// deepest zooms unread. Past the deepest zoom the camera keeps
@@ -718,8 +714,8 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
             var archiveMaximumZoomLevel: Int?
             /// How far past the visible ground the flat map's texture bands
             /// (the ring rules with a `rasterSize`) ask for their tiles, as
-            /// a share of the footprint's reach from the camera: 0.25 by
-            /// default, a quarter of the way further out on every side, 0
+            /// a share of the footprint's reach from the camera: 0.25 in
+            /// the engine's style files, a quarter of the way further out on every side, 0
             /// for the visible ground alone. A far band's tile has no
             /// resident stand-in when it comes into view (its ancestors are
             /// the world cover, which nothing goes down to), so a turn of
@@ -730,7 +726,7 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
             /// a loading tile, and their tiles cost far more.
             public var rasterBandMarginShare: Float
 
-            public init(maximumZoomLevel: Int? = nil, rasterBandMarginShare: Float = 0.25) {
+            public init(maximumZoomLevel: Int?, rasterBandMarginShare: Float) {
                 self.maximumZoomLevel = maximumZoomLevel
                 self.rasterBandMarginShare = rasterBandMarginShare
             }
@@ -753,8 +749,8 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         public struct NetworkSettings: Equatable, Sendable {
             public var maxConcurrentFetches: Int
             public var pendingRequestQueueCapacity: Int
-            /// The tile source: the hosted tiles by address by default, or
-            /// tiles at another address, or a PMTiles archive
+            /// The tile source: tiles by address, the hosted ones in the
+            /// style files the engine ships, or a PMTiles archive
             /// (`ImmersiveMapTileSource`).
             public var tileSource: ImmersiveMapTileSource
             /// HTTP header fields added to every tile request. This is how
@@ -762,24 +758,18 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
             public var tileRequestHeaders: [String: String]
 
             /// The archive the map reads its tiles from, nil for a map that
-            /// reads them by address. Setting one makes it the tile source,
-            /// and setting nil goes back to the hosted tiles.
+            /// reads them by address.
             public var tileArchiveURL: URL? {
-                get {
-                    guard case .archive(let url) = tileSource else {
-                        return nil
-                    }
-                    return url
+                guard case .archive(let url) = tileSource else {
+                    return nil
                 }
-                set {
-                    tileSource = newValue.map { .archive($0) } ?? .hosted
-                }
+                return url
             }
 
             public init(maxConcurrentFetches: Int,
                         pendingRequestQueueCapacity: Int,
-                        tileSource: ImmersiveMapTileSource = .hosted,
-                        tileRequestHeaders: [String: String] = [:]) {
+                        tileSource: ImmersiveMapTileSource,
+                        tileRequestHeaders: [String: String]) {
                 self.maxConcurrentFetches = maxConcurrentFetches
                 self.pendingRequestQueueCapacity = pendingRequestQueueCapacity
                 self.tileSource = tileSource
@@ -790,7 +780,7 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
             public init(maxConcurrentFetches: Int,
                         pendingRequestQueueCapacity: Int,
                         tileArchiveURL: URL,
-                        tileRequestHeaders: [String: String] = [:]) {
+                        tileRequestHeaders: [String: String]) {
                 self.init(maxConcurrentFetches: maxConcurrentFetches,
                           pendingRequestQueueCapacity: pendingRequestQueueCapacity,
                           tileSource: .archive(tileArchiveURL),
@@ -799,8 +789,6 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         }
 
         public struct CacheSettings: Equatable, Sendable {
-            public static let defaultPreparedDiskCacheSizeInBytes: Int = 2 * 1_024 * 1_024 * 1_024
-
             public var clearDiskCachesOnLaunch: Bool
             /// On-disk cache of parsed/tessellated tiles: the layer every tile
             /// the camera has already looked at comes back from, without the
@@ -814,18 +802,18 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
             public var preparedDiskCompressionEnabled: Bool
             public var preparedDiskTimeToLive: TimeInterval
             /// Root-wide byte quota for all prepared-tile format/style namespaces
-            /// (2 GiB by default). The most recently initialized map/cache
+            /// (2 GiB in the engine's style files). The most recently initialized map/cache
             /// instance makes its quota the active root-wide policy. Tiles stay
             /// in GPU memory only while a frame draws them, so this quota
             /// decides how much of a revisited area comes back without a
             /// re-download and re-parse.
             public var preparedDiskCacheSizeInBytes: Int
 
-            public init(clearDiskCachesOnLaunch: Bool = false,
-                        preparedTileCacheEnabled: Bool = true,
-                        preparedDiskCompressionEnabled: Bool = true,
+            public init(clearDiskCachesOnLaunch: Bool,
+                        preparedTileCacheEnabled: Bool,
+                        preparedDiskCompressionEnabled: Bool,
                         preparedDiskTimeToLive: TimeInterval,
-                        preparedDiskCacheSizeInBytes: Int = CacheSettings.defaultPreparedDiskCacheSizeInBytes) {
+                        preparedDiskCacheSizeInBytes: Int) {
                 self.clearDiskCachesOnLaunch = clearDiskCachesOnLaunch
                 self.preparedTileCacheEnabled = preparedTileCacheEnabled
                 self.preparedDiskCompressionEnabled = preparedDiskCompressionEnabled
@@ -841,13 +829,11 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
             /// slot until the tile is in the GPU's buffers and saved. More
             /// slots land a burst of tiles sooner and take the cores the
             /// frame and the rest of the app share with them, fewer keep a
-            /// fast zoom from crowding the device. 4 by default.
+            /// fast zoom from crowding the device. 4 in the engine's style files.
             public var maximumConcurrentParses: Int
 
-            public static let defaultMaximumConcurrentParses = 4
-
             public init(addTestBorders: Bool,
-                        maximumConcurrentParses: Int = ParsingSettings.defaultMaximumConcurrentParses) {
+                        maximumConcurrentParses: Int) {
                 self.addTestBorders = addTestBorders
                 self.maximumConcurrentParses = maximumConcurrentParses
             }
@@ -868,7 +854,7 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
             public var isEnabled: Bool
             /// The tile zoom the ground is flattened from: a tile of this
             /// zoom or deeper is flattened whatever the camera's zoom, a
-            /// coarser one keeps its layers. Nil, the default, is the
+            /// coarser one keeps its layers. Nil, as in the engine's style files, is the
             /// tileset's deepest zoom (`CoverageSettings.maximumZoomLevel`,
             /// `tileMaximumZoomLevel(_:)`): only the tiles the camera blows
             /// up to many screens are flattened, whatever depth the archive
@@ -883,7 +869,7 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
             /// gives the coarse zooms more cells.
             public var grid: Int
             /// The grid of a tile zoom, over `grid` for the zooms it names.
-            /// By default the zooms the relief is drawn at
+            /// In the engine's style files the zooms the relief is drawn at
             /// (`GroundReliefSettings.appearZoom`, `collapseZoom`) take a
             /// cell of about the same ground, 75 m at the Alps' latitude
             /// from zoom 12 on and the 256 ceiling above it: 256 at zooms
@@ -907,13 +893,10 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
             /// displacement wants these raised with it.
             public var gridByTileZoom: [Int: Int]
 
-            public static let defaultGridByTileZoom: [Int: Int] = [0: 64, 1: 64, 2: 32, 3: 32,
-                                                                   9: 128, 10: 128, 11: 128, 12: 128, 13: 64, 14: 32]
-
-            public init(isEnabled: Bool = true,
-                        fromTileZoom: Int? = nil,
-                        grid: Int = 16,
-                        gridByTileZoom: [Int: Int] = Self.defaultGridByTileZoom) {
+            public init(isEnabled: Bool,
+                        fromTileZoom: Int?,
+                        grid: Int,
+                        gridByTileZoom: [Int: Int]) {
                 self.isEnabled = isEnabled
                 self.fromTileZoom = fromTileZoom
                 self.grid = grid
@@ -939,17 +922,16 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         /// roads, the ground lines, the buildings, the models, the labels
         /// and the ground's shadows stay on the plane, so a hill covers the
         /// roads that cross it. Read at draw time, not baked into the
-        /// prepared tiles. Off by default, the map lying flat and the tiles
+        /// prepared tiles. Off in the engine's style files, the map lying flat and the tiles
         /// flattened from the flattening's own zoom, not from the relief's
         /// (`appearZoom`): `groundRelief(isEnabled: true)` raises the ground
-        /// on the terrain of `source`, Mapterhorn's open terrain by default.
+        /// on the terrain of `source`, Mapterhorn's open terrain in the engine's style files.
         public struct GroundReliefSettings: Equatable, Sendable {
-            /// Whether the flattened ground rises. False by default.
+            /// Whether the flattened ground rises. False in the engine's style files.
             public var isEnabled: Bool
             /// Where the heights come from (`ImmersiveMapTerrainSource`):
-            /// Mapterhorn's open global terrain by default
-            /// (`ImmersiveMapTerrainSource.mapterhorn`). Set with
-            /// `ImmersiveMapView.terrain(_:)`.
+            /// Mapterhorn's open global terrain in the engine's style files.
+            /// Set with `ImmersiveMapView.terrain(_:)`.
             public var source: ImmersiveMapTerrainSource
             /// How much taller than the ground's real heights the relief is
             /// drawn: 1 is true scale, 2 doubles every height. Raise it to
@@ -959,7 +941,7 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
             /// it the map is flat, no terrain is read or loaded and the
             /// camera stands on the plane, and the rise is a short
             /// animation in time (`transitionSeconds`) once the zoom
-            /// crosses it, not a scaling with the zoom. 10 by default. 0
+            /// crosses it, not a scaling with the zoom. 10 in the engine's style files. 0
             /// draws the relief from the plane's first frame. Read at the
             /// zoom a drag over the terrain began with, held through the
             /// drag, as `collapseZoom` is.
@@ -986,7 +968,7 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
             /// buildings and the forests in them, and close up those cells
             /// read as hills where there are none, so a street-level view
             /// stands on the plane the way the big map services draw it.
-            /// 13.7 by default. A zoom past the deepest keeps the relief at
+            /// 13.7 in the engine's style files. A zoom past the deepest keeps the relief at
             /// every zoom. Once collapsed no terrain is read or loaded and
             /// the camera stands on the plane. Read at the camera's zoom as
             /// a drag over the terrain began with it, held through the
@@ -999,7 +981,7 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
             public var collapseZoom: Double
             /// Whether the relief collapses where the terrain source has no
             /// tile at the zoom the near ring reads it, under the point the
-            /// camera looks at. True by default. A missing tile is no hole:
+            /// camera looks at. True in the engine's style files. A missing tile is no hole:
             /// the ring draws the finest ancestor the source has, and past
             /// the ancestor's own zoom its cells, 30 m over most of the
             /// world, read as hills where there are none, which is what
@@ -1017,15 +999,15 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
             public var collapsesWhereTerrainIsMissing: Bool
             /// How long the relief takes to rise out of the plane and to
             /// collapse back into it, in seconds, when the zoom crosses
-            /// `appearZoom` or `collapseZoom`: 0.3 by default. 0 switches
+            /// `appearZoom` or `collapseZoom`: 0.3 in the engine's style files. 0 switches
             /// at once.
             public var transitionSeconds: TimeInterval
             /// The coarsest terrain zoom a tile falls back to when the
             /// source has no terrain tile at its own zoom. Mapterhorn
             /// covers the whole world to zoom 12.
             public var minimumSourceZoom: Int
-            /// The zoom of the terrain tiles the camera flies over, 10 by
-            /// default: one map at every zoom, the map the point the camera
+            /// The zoom of the terrain tiles the camera flies over, 10 in
+            /// the engine's style files: one map at every zoom, the map the point the camera
             /// looks at lies on and its height over the ground is kept by.
             /// The ground is drawn by its rings' own terrain, which the
             /// ring rules pick (`FlatRingRule.terrainZoomDrop`, the debug
@@ -1040,8 +1022,8 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
             /// drawn ground more closely at the street zooms, at the cost
             /// of more terrain tiles read under the camera.
             public var cameraTerrainZoom: Int
-            /// The finest terrain zoom the ground's vertices rise by, 10 by
-            /// default: a ring whose terrain is finer than this (`FlatRingRule
+            /// The finest terrain zoom the ground's vertices rise by, 10 in
+            /// the engine's style files: a ring whose terrain is finer than this (`FlatRingRule
             /// .terrainZoomDrop`, zoom 13 at the near ring of a zoom 13
             /// frame) still shades its slopes by that terrain, pixel by
             /// pixel, but displaces its grid by this zoom's tile over it, one
@@ -1060,21 +1042,21 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
             /// (`GroundReliefStore.request(tiles:)`), and the loads take
             /// that order. More slots fill a fresh view sooner over a fast
             /// network, fewer leave the network and the decoding cores to
-            /// the map's tiles. 4 by default.
+            /// the map's tiles. 4 in the engine's style files.
             public var maximumConcurrentLoads: Int
             /// How many bytes of terrain tiles the frame has stopped reading
             /// are kept for a frame that reads them again, the most recently
             /// released kept: a zoom out below the relief's zoom and back,
             /// or a pan away and back, finds its terrain without a load or
             /// a decode. The frame's own terrain is never counted against
-            /// it, it is kept for as long as the frame reads it. 50 MB by
-            /// default, about fifty tiles. 0 keeps nothing: every terrain
+            /// it, it is kept for as long as the frame reads it. 50 MB in
+            /// the engine's style files, about fifty tiles. 0 keeps nothing: every terrain
             /// the frame stops reading is loaded again when it is read
             /// again. Lower it on a device short of memory.
             public var releasedCacheBytes: Int
             /// The height in metres the camera keeps over a ridge under it,
             /// the terrain between the eye and the point it looks at that
-            /// rises over that point. Zero by default: the camera flies
+            /// rises over that point. Zero in the engine's style files: the camera flies
             /// right up to the ridge and is held only from going under
             /// its surface. Set, the margin grows with the ridge's rise,
             /// from nothing over ground level with the point to this over
@@ -1091,11 +1073,11 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
             /// shadow map's windows only (`ShadowSettings.coverageCameraDistances`,
             /// `farCoverageCameraDistances`), fading at their rim, only with
             /// the shadows on and from the shadows' zoom
-            /// (`ShadowSettings.minimumZoom`, 14 by default, past the zoom the
+            /// (`ShadowSettings.minimumZoom`, 14 in the engine's style files, past the zoom the
             /// relief collapses at, so the mountains cast only where that zoom
             /// is set lower, and the hillshade carries them otherwise). The slopes' own
             /// shading is the hillshade's (`ImmersiveMapHillshade`).
-            /// True by default. The shadow map is drawn again when the
+            /// True in the engine's style files. The shadow map is drawn again when the
             /// terrain under it changes, so a camera at rest costs nothing.
             public var castsShadows: Bool
             /// How the country around the point the camera looks at is read
@@ -1103,21 +1085,21 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
             /// reading `ImmersiveMapView.onTerrainSurroundingsChange` reports.
             public var surroundings: TerrainSurroundingsSettings
 
-            public init(isEnabled: Bool = false,
-                        source: ImmersiveMapTerrainSource = .mapterhorn,
-                        exaggeration: Float = 1,
-                        appearZoom: Double = 10,
-                        collapseZoom: Double = 13.7,
-                        collapsesWhereTerrainIsMissing: Bool = true,
-                        transitionSeconds: TimeInterval = 0.3,
-                        minimumSourceZoom: Int = 12,
-                        cameraTerrainZoom: Int = 10,
-                        displacementMaximumZoom: Int = 10,
-                        maximumConcurrentLoads: Int = 4,
-                        releasedCacheBytes: Int = 50 << 20,
-                        cameraClearanceMetres: Float = 0,
-                        castsShadows: Bool = true,
-                        surroundings: TerrainSurroundingsSettings = TerrainSurroundingsSettings()) {
+            public init(isEnabled: Bool,
+                        source: ImmersiveMapTerrainSource,
+                        exaggeration: Float,
+                        appearZoom: Double,
+                        collapseZoom: Double,
+                        collapsesWhereTerrainIsMissing: Bool,
+                        transitionSeconds: TimeInterval,
+                        minimumSourceZoom: Int,
+                        cameraTerrainZoom: Int,
+                        displacementMaximumZoom: Int,
+                        maximumConcurrentLoads: Int,
+                        releasedCacheBytes: Int,
+                        cameraClearanceMetres: Float,
+                        castsShadows: Bool,
+                        surroundings: TerrainSurroundingsSettings) {
                 self.isEnabled = isEnabled
                 self.source = source
                 self.exaggeration = exaggeration
@@ -1172,28 +1154,28 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         /// on the debug panel's Relief tab, which shows the reading live.
         public struct TerrainSurroundingsSettings: Equatable, Sendable {
             /// The radius of the disc the heights are read over, in metres,
-            /// 4000 by default. Wider reads the region, so a town at the foot
+            /// 4000 in the engine's style files. Wider reads the region, so a town at the foot
             /// of a range counts as mountains sooner, narrower reads the
             /// ground at hand, so a wide valley floor counts as a plain.
             public var sampleRadiusMetres: Float
             /// The span of heights under which the country is a plain, in
-            /// metres, 150 by default: the mountainousness is 0 there, and
+            /// metres, 150 in the engine's style files: the mountainousness is 0 there, and
             /// the kind falls back to `.plain` once the span is under it.
             public var plainBelowMetres: Float
             /// The span of heights from which the country is mountains, in
-            /// metres, 600 by default: the mountainousness is 1 there, and
+            /// metres, 600 in the engine's style files: the mountainousness is 1 there, and
             /// the kind rises to `.mountains` once the span reaches it. The
             /// band between the two thresholds is the kind's hysteresis.
             public var mountainsAboveMetres: Float
             /// How long the span takes to go half the way to a new reading,
-            /// in seconds, 0.5 by default: a pan into the mountains fades
+            /// in seconds, 0.5 in the engine's style files: a pan into the mountains fades
             /// the reading in rather than steps it. 0 follows at once.
             public var smoothingHalfLife: TimeInterval
 
-            public init(sampleRadiusMetres: Float = 4000,
-                        plainBelowMetres: Float = 150,
-                        mountainsAboveMetres: Float = 600,
-                        smoothingHalfLife: TimeInterval = 0.5) {
+            public init(sampleRadiusMetres: Float,
+                        plainBelowMetres: Float,
+                        mountainsAboveMetres: Float,
+                        smoothingHalfLife: TimeInterval) {
                 self.sampleRadiusMetres = max(sampleRadiusMetres, 1)
                 self.plainBelowMetres = max(plainBelowMetres, 0)
                 self.mountainsAboveMetres = max(mountainsAboveMetres, 0)
@@ -1232,8 +1214,8 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
             /// is softer and quieter, below 0 sharper and busier.
             public var mipLevelBias: Float
 
-            public init(maximumAnisotropy: Int = 16,
-                        mipLevelBias: Float = 0) {
+            public init(maximumAnisotropy: Int,
+                        mipLevelBias: Float) {
                 self.maximumAnisotropy = maximumAnisotropy
                 self.mipLevelBias = mipLevelBias
             }
@@ -1245,8 +1227,8 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         /// style paints and draws the land cover over
         /// (`ProtomapsBasemapTheme.BiomeStyles`, where the zooms are set).
         public struct OverviewSettings: Equatable, Sendable {
-            /// Whether the overview's layers are laid into the tiles. On by
-            /// default. Off, the overview zooms draw the tile source's own
+            /// Whether the overview's layers are laid into the tiles. On in
+            /// the engine's style files. Off, the overview zooms draw the tile source's own
             /// land cover alone: for a source in another schema whose style
             /// has no use for the layers, or to see the source's land cover
             /// on the globe. Part of the prepared tiles' identity, so a
@@ -1256,7 +1238,7 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
             /// The camera zoom the overview's credit (the biomes' license
             /// asks for one, `OverviewTileSource.credit`) stays on the
             /// attribution line up to: from there on the map draws none of
-            /// the overview and the credit goes. 8 by default, where the
+            /// the overview and the credit goes. 8 in the engine's style files, where the
             /// built-in style has faded the biomes out (the fade from tile
             /// zoom `ProtomapsBasemapTheme.BiomeStyles.maximumTileZoom` to
             /// the next). Raise or lower it with a theme that keeps the
@@ -1266,15 +1248,15 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
 
             /// Where the overview's tiles come from
             /// (`ImmersiveMapOverviewSource`): the archive the engine ships
-            /// by default, or a PMTiles archive of the map's own, for a map
+            /// in the engine's style files, or a PMTiles archive of the map's own, for a map
             /// that paints its overview zooms with other data. Part of the
             /// prepared tiles' identity, so a change prepares them again,
             /// behind the tiles on screen.
             public var source: ImmersiveMapOverviewSource
 
-            public init(isEnabled: Bool = true,
-                        creditMaximumZoom: Double = 8,
-                        source: ImmersiveMapOverviewSource = .builtIn) {
+            public init(isEnabled: Bool,
+                        creditMaximumZoom: Double,
+                        source: ImmersiveMapOverviewSource) {
                 self.isEnabled = isEnabled
                 self.creditMaximumZoom = creditMaximumZoom
                 self.source = source
@@ -1294,10 +1276,10 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
                     network: NetworkSettings,
                     cache: CacheSettings,
                     parsing: ParsingSettings,
-                    groundFlattening: GroundFlatteningSettings = GroundFlatteningSettings(),
-                    groundRelief: GroundReliefSettings = GroundReliefSettings(),
-                    rasterization: RasterizationSettings = RasterizationSettings(),
-                    overview: OverviewSettings = OverviewSettings()) {
+                    groundFlattening: GroundFlatteningSettings,
+                    groundRelief: GroundReliefSettings,
+                    rasterization: RasterizationSettings,
+                    overview: OverviewSettings) {
             self.coverage = coverage
             self.network = network
             self.cache = cache
@@ -1367,9 +1349,9 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
             public init(gridCellSizePoints: Float,
                         fadeInSeconds: TimeInterval,
                         fadeOutSeconds: TimeInterval,
-                        collisionSpacingPoints: Float = 10,
-                        perspectiveMinimumScale: Float = 0.75,
-                        localDetailMaximumDistanceMeters: Float = 400) {
+                        collisionSpacingPoints: Float,
+                        perspectiveMinimumScale: Float,
+                        localDetailMaximumDistanceMeters: Float) {
                 self.gridCellSizePoints = gridCellSizePoints
                 self.fadeInSeconds = fadeInSeconds
                 self.fadeOutSeconds = fadeOutSeconds
@@ -1388,12 +1370,12 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
             /// front of it cuts it. The names keep their place in the
             /// collisions and their fades. On the flat map only, and the frames
             /// that do it keep the world's depth for the label pass, one more
-            /// full-screen depth texture. `.infinity` never paints over a road
+            /// full-screen depth texture. Nil never paints over a road
             /// name. Read once, when the map is created, like the fades.
-            public var hidesBehindBuildingsFromZoom: Float
+            public var hidesBehindBuildingsFromZoom: Float?
 
             public init(maxGlyphTurnRadians: Float,
-                        hidesBehindBuildingsFromZoom: Float = 16) {
+                        hidesBehindBuildingsFromZoom: Float?) {
                 self.maxGlyphTurnRadians = maxGlyphTurnRadians
                 self.hidesBehindBuildingsFromZoom = hidesBehindBuildingsFromZoom
             }
@@ -1405,7 +1387,7 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         /// behind it are skipped, while the tiles keep their text, so on
         /// brings the labels back in place. Read every frame: a change
         /// re-prepares no tile and keeps the renderer. A map that never
-        /// shows a label turns `isPrepared` off instead. On by default.
+        /// shows a label turns `isPrepared` off instead. On in the engine's style files.
         public var isEnabled: Bool
         /// Whether the tiles are prepared with their labels. Off, the
         /// parser bakes no text into the prepared tiles (no name
@@ -1414,11 +1396,11 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         /// for less. Turn it off for a map that never shows a label, and
         /// leave it on where the labels are only hidden for a while.
         /// Baked at parse time: a change re-prepares the tiles, like any
-        /// other label setting but `isEnabled`. On by default.
+        /// other label setting but `isEnabled`. On in the engine's style files.
         public var isPrepared: Bool
         /// Where the glyphs of the labels come from. `.system` draws them
         /// with the system's fonts, in every script the system has a font
-        /// for, and is the default. A product that brings another source
+        /// for, and is the one in the engine's style files. A product that brings another source
         /// adds its value to `ImmersiveMapTextGlyphs`:
         /// `ImmersiveMapBakedText` brings `.baked`, an atlas shipped with
         /// the app, the same on every system, of Latin and Cyrillic
@@ -1429,11 +1411,11 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         public var base: BaseSettings
         public var road: RoadSettings
 
-        public init(isEnabled: Bool = true,
-                    isPrepared: Bool = true,
-                    glyphs: ImmersiveMapTextGlyphs = .system,
+        public init(isEnabled: Bool,
+                    isPrepared: Bool,
+                    glyphs: ImmersiveMapTextGlyphs,
                     language: LabelLanguage,
-                    fallbackPolicy: LabelFallbackPolicy = .international,
+                    fallbackPolicy: LabelFallbackPolicy,
                     base: BaseSettings,
                     road: RoadSettings) {
             self.isEnabled = isEnabled
@@ -1458,7 +1440,7 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         public var isTransparent: Bool
 
         public init(clearColor: SIMD4<Double>,
-                    isTransparent: Bool = false) {
+                    isTransparent: Bool) {
             self.clearColor = clearColor
             self.isTransparent = isTransparent
         }
@@ -1501,7 +1483,7 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         /// basis (+X east, +Y north, +Z up). Normalized before use.
         public var direction: SIMD3<Float>
 
-        public init(direction: SIMD3<Float> = SIMD3<Float>(-0.4, -0.6, 1.0)) {
+        public init(direction: SIMD3<Float>) {
             self.direction = direction
         }
     }
@@ -1513,13 +1495,13 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         /// How dark the shadows are, 0 to 1, by the camera zoom: nothing
         /// up to zoom 14, the buildings' zoom
         /// (`ExtrusionSettings.buildingsMinimumZoom`), and 0.22 from zoom
-        /// 15 on by default, rising smoothly between the two stops so the
+        /// 15 on in the engine's style files, rising smoothly between the two stops so the
         /// shadows never appear at one frame. Where the curve is zero no shadow pass
         /// runs. From an overview the shadows of the mountains and the
         /// buildings read as stains on the map, and the hillshade carries
         /// the relief on its own. Put the first stop lower for a map that
         /// wants the mountains' shadows from afar (the relief draws from
-        /// `GroundReliefSettings.appearZoom`, 10 by default), higher for
+        /// `GroundReliefSettings.appearZoom`, 10 in the engine's style files), higher for
         /// shadows in street views alone. Read at the animated zoom, so a
         /// zoom gesture plays the change.
         public var strength: ImmersiveMapZoomCurve
@@ -1528,7 +1510,7 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         /// Coverage radius of the shadow map's near window, in metres on
         /// the ground around the point the camera looks at, by the camera
         /// zoom: 24 km at zoom 12, 6 km at 14, 1.5 km at 16 and 500 m at
-        /// 18 by default, halving with every zoom between the stops as the
+        /// 18 in the engine's style files, halving with every zoom between the stops as the
         /// map's scale does (the curve runs geometrically). One slice of
         /// the map is stretched over the radius, so raising it coarsens
         /// every shadow in the window in proportion, and `mapResolution` is
@@ -1548,7 +1530,7 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         /// metres by the zoom: the second slice of the map, as many texels
         /// over a wider disc and so coarser, for the shadows beyond the
         /// near window, the mountains casting across a valley from
-        /// kilometres away. Four times the near coverage by default (96 km
+        /// kilometres away. Four times the near coverage in the engine's style files (96 km
         /// at zoom 12 down to 1.5 km at 18). A receiver reads the near
         /// window where it reaches and the far one past it, and the shadows
         /// fade out over the outer quarter of this radius. The far window
@@ -1575,7 +1557,7 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         /// to the shadows on screen. Set it too low and a building above it
         /// stops casting into the window at all.
         ///
-        /// The default is the range's ceiling: every building casts its whole
+        /// The engine's style files have the range's ceiling: every building casts its whole
         /// shadow into the window, a tower at the edge of the visible ground
         /// included, and the texels it costs are paid back by the 4K shadow
         /// map and the window's floor in meters (`minimumCoverageMeters`).
@@ -1605,7 +1587,7 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         /// render time. `1` is the plain 3x3 tent, and every step up widens
         /// the ramp in proportion.
         ///
-        /// The default sits a step above the plain tent, which is where a
+        /// The value of the engine's style files sits a step above the plain tent, which is where a
         /// shadow's edge stops reading as a hard cut without the contact under
         /// a building going soft.
         ///
@@ -1625,22 +1607,22 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         public var softness: Float
         /// The cast of the shadowed light, as an RGB multiplier applied on top
         /// of `strength` where a surface is fully in shadow: white keeps the
-        /// neutral darkening, and the default cool tint gives shadows the
+        /// neutral darkening, and the cool tint of the engine's style files gives shadows the
         /// bluish cast of light arriving only from the sky, which is what
         /// keeps a shadowed street reading as daylight rather than as a grey
         /// stain. Components run `0...1`; a partially shadowed fragment takes
         /// on the tint in proportion.
         public var tint: SIMD3<Float>
 
-        public init(isEnabled: Bool = true,
-                    strength: ImmersiveMapZoomCurve = [14: 0, 15: 0.22],
-                    mapResolution: Int = 4096,
-                    nearCoverageMeters: ImmersiveMapZoomCurve = [12: 24_000, 14: 6000, 16: 1500, 18: 500],
-                    farCoverageMeters: ImmersiveMapZoomCurve = [12: 96_000, 14: 24_000, 16: 6000, 18: 1500],
-                    maxCasterHeightMeters: Float = 500,
-                    normalOffsetTexels: Float = 2.5,
-                    softness: Float = 1.5,
-                    tint: SIMD3<Float> = SIMD3<Float>(0.88, 0.92, 1.0)) {
+        public init(isEnabled: Bool,
+                    strength: ImmersiveMapZoomCurve,
+                    mapResolution: Int,
+                    nearCoverageMeters: ImmersiveMapZoomCurve,
+                    farCoverageMeters: ImmersiveMapZoomCurve,
+                    maxCasterHeightMeters: Float,
+                    normalOffsetTexels: Float,
+                    softness: Float,
+                    tint: SIMD3<Float>) {
             self.isEnabled = isEnabled
             self.strength = strength
             self.mapResolution = mapResolution
@@ -1680,8 +1662,8 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
     /// with the atmosphere off.
     public struct AtmosphereSettings: Equatable, Sendable {
         public var isEnabled: Bool
-        /// The color of the scattered light, RGB in `0...1`. A deep blue by
-        /// default; the very edge of the halo whitens toward the limb on
+        /// The color of the scattered light, RGB in `0...1`. A deep blue in
+        /// the engine's style files; the very edge of the halo whitens toward the limb on
         /// its own.
         public var color: SIMD3<Float>
         /// Brightness multiplier of the halo and of the surface glow. Expected
@@ -1694,7 +1676,7 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         /// shell. The halo scales with the globe on screen, so at one zoom
         /// it looks the same from every side, and the curve lets it be a
         /// wide glow around the whole planet from afar and a thin ring as
-        /// the camera comes down to the surface. By default 3 up to zoom 2,
+        /// the camera comes down to the surface. In the engine's style files 3 up to zoom 2,
         /// down to 0.25 by zoom 6, where the globe unrolls. A single value
         /// states the same at every zoom.
         public var thickness: ImmersiveMapZoomCurve
@@ -1705,11 +1687,11 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         /// the way around.
         public var sunInfluence: Float
 
-        public init(isEnabled: Bool = true,
-                    color: SIMD3<Float> = SIMD3<Float>(0.008, 0.18, 0.482),
-                    intensity: Float = 1.2,
-                    thickness: ImmersiveMapZoomCurve = [2: 3, 6: 0.25],
-                    sunInfluence: Float = 0.69) {
+        public init(isEnabled: Bool,
+                    color: SIMD3<Float>,
+                    intensity: Float,
+                    thickness: ImmersiveMapZoomCurve,
+                    sunInfluence: Float) {
             self.isEnabled = isEnabled
             self.color = color
             self.intensity = intensity
@@ -1720,7 +1702,7 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
 
     /// The sky of the flat presentation: above the horizon line the sky, a
     /// short pale glow at the line that gives way to the sky colour within
-    /// a few degrees. On by default. Off, nothing is painted above the
+    /// a few degrees. On in the engine's style files. Off, nothing is painted above the
     /// line (the sky is the map's clear colour). Nothing is painted on the
     /// ground under the line: the far ground is veiled by the ground fog
     /// (`GroundFogSettings`), by its distance,
@@ -1734,13 +1716,13 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         public var skyColor: SIMD3<Float>
         /// The colour at the horizon: the glow the sky brightens into over
         /// its last degrees coming down and, unless it states its own, the
-        /// ground fog, so the two meet at the line in one colour. White by
-        /// default, the way a hazy day's sky whitens toward the ground.
+        /// ground fog, so the two meet at the line in one colour. White in
+        /// the engine's style files, the way a hazy day's sky whitens toward the ground.
         public var horizonColor: SIMD3<Float>
 
-        public init(isEnabled: Bool = true,
-                    skyColor: SIMD3<Float> = SIMD3<Float>(0.40, 0.66, 1.0),
-                    horizonColor: SIMD3<Float> = SIMD3<Float>(0.97, 0.97, 0.98)) {
+        public init(isEnabled: Bool,
+                    skyColor: SIMD3<Float>,
+                    horizonColor: SIMD3<Float>) {
             self.isEnabled = isEnabled
             self.skyColor = skyColor
             self.horizonColor = horizonColor
@@ -1760,8 +1742,8 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         /// come up out of it whole, from `ModelArchiveSettings.minimumZoom`.
         public var riseSeconds: TimeInterval
 
-        public init(buildingsMinimumZoom: Double = 14,
-                    riseSeconds: TimeInterval = 0.6) {
+        public init(buildingsMinimumZoom: Double,
+                    riseSeconds: TimeInterval) {
             self.buildingsMinimumZoom = buildingsMinimumZoom
             self.riseSeconds = riseSeconds
         }
@@ -1776,36 +1758,36 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
     /// at their zooms the ground relief is not drawn. Each lays a soft
     /// disc of shadow on the ground under its crown, away from the sun,
     /// with the darkening of `ShadowSettings` and none while the shadows
-    /// are off. On by default.
+    /// are off. On in the engine's style files.
     public struct TreeSettings: Equatable, Sendable {
         public var isEnabled: Bool
         /// The camera zoom the trees draw from. Below it there are none.
         /// Read per frame: the tiles carry their trees from the buildings'
-        /// zoom whatever this says (`TreeCoveragePlanner`). 14 by default,
+        /// zoom whatever this says (`TreeCoveragePlanner`). 14 in the engine's style files,
         /// the buildings' zoom, so the trees stand up with them.
         public var minimumZoom: Double
         /// The camera zoom from which every tree of a tile draws. Below it
         /// the trees thin out, halving with every zoom away from it, so a
         /// wood at the first zoom is a scattering that fills in as the
         /// camera comes closer, and the trees a far zoom shows are among
-        /// the ones a near zoom shows. 14 by default, the trees' own
+        /// the ones a near zoom shows. 14 in the engine's style files, the trees' own
         /// zoom, so every tree draws from the first: raise it on a map
         /// whose woods cost too much at the far zooms.
         public var fullDensityZoom: Double
         /// The camera zoom from which the trees draw in their near detail
-        /// (the model's first level), the far level below it. 16.5 by
-        /// default.
+        /// (the model's first level), the far level below it. 16.5 in
+        /// the engine's style files.
         public var nearDetailZoom: Double
         /// The most trees a tile keeps, the first by priority, so a dense
         /// wood never costs more than this many per tile. Part of the
-        /// prepared tiles' identity. 4000 by default.
+        /// prepared tiles' identity. 4000 in the engine's style files.
         public var maximumPerTile: Int
 
-        public init(isEnabled: Bool = true,
-                    minimumZoom: Double = 14,
-                    fullDensityZoom: Double = 14,
-                    nearDetailZoom: Double = 16.5,
-                    maximumPerTile: Int = 4000) {
+        public init(isEnabled: Bool,
+                    minimumZoom: Double,
+                    fullDensityZoom: Double,
+                    nearDetailZoom: Double,
+                    maximumPerTile: Int) {
             self.isEnabled = isEnabled
             self.minimumZoom = minimumZoom
             self.fullDensityZoom = fullDensityZoom
@@ -1822,7 +1804,7 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
     /// tall building rises out of it. It veils the ground, the roads, the
     /// labels painted on the map, the buildings and the models
     /// (`veilsBuildings`), so it hides the far detail and its shimmer and
-    /// draws the eye to the near ground. On by default. The horizon's sky
+    /// draws the eye to the near ground. On in the engine's style files. The horizon's sky
     /// (`FogSettings`) is the horizon's own: either can be on without the
     /// other. The globe has none.
     ///
@@ -1838,7 +1820,7 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
     /// the map in between. A curve holds its first stop's value below it,
     /// so a fog meant to keep its look while the camera pulls away needs a
     /// stop at the lowest zoom it shows at, its lengths there scaled by two
-    /// per zoom. The defaults: no fog up to zoom 8, coming in by zoom 10.
+    /// per zoom. The engine's style files: no fog up to zoom 8, coming in by zoom 10.
     /// From zoom 7 to 12 the zoom 12 look at the map's scale: at zoom 12 a
     /// thin haze from 40 km out, complete only toward the horizon some
     /// 200 km away, so the view still reaches far, and at zoom 7, 32 times
@@ -1861,29 +1843,6 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
     /// than the one before. `baseAltitudeMeters` is the altitude the
     /// density is stated at. The debug panel's Air tab drags all of it.
     public struct GroundFogSettings: Equatable, Sendable {
-        /// The air over mountains to start from, made of a plain's air
-        /// (`SceneSettings.mountainGroundFog`, its default over the default
-        /// plain air): the haze from the camera on with no clear stretch,
-        /// thin (half the light gone in some 35 km), a 2.5 km layer that is
-        /// thickest up to the valleys' floor at 1500 m and thins over the
-        /// summits, in the plain air's own colour (the horizon's white by
-        /// default). The stops at zooms 7 and 12 are replaced, the street
-        /// zooms' (16 and 22) kept, so the city's fog stays as the app has
-        /// it.
-        public static func mountainAir(from plain: GroundFogSettings) -> GroundFogSettings {
-            var preset = plain
-            preset.isEnabled = true
-            preset.heightsFromSeaLevel = true
-            preset.baseAltitudeMeters = 1500
-            preset.densityPerKilometer = replacingOverviewStops(of: plain.densityPerKilometer, with: 0.02)
-            preset.heightMeters = replacingOverviewStops(of: plain.heightMeters, with: 2500)
-            // Geometric curves cannot hold a zero: ten metres is no clear
-            // stretch to speak of.
-            preset.startDistanceMeters = replacingOverviewStops(of: plain.startDistanceMeters, with: 10)
-            preset.startSoftnessMeters = replacingOverviewStops(of: plain.startSoftnessMeters, with: 3000)
-            return preset
-        }
-
         /// The zooms the overview's stops of the shipping curves sit at,
         /// the relief's zooms and below.
         package static let overviewStopZooms: ClosedRange<Double> = 0...13
@@ -1926,20 +1885,20 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         /// to bring the fog in or out with the zoom.
         public var maximumOpacity: ImmersiveMapZoomCurve
         /// Whether the fog veils the extruded buildings and the models with
-        /// the ground. On (the default) a far building sinks into the fog
+        /// the ground. On (as in the engine's style files) a far building sinks into the fog
         /// from its base up, standing in it as the ground does. Off they
         /// draw in their own colour, crisp, and seem to float over the
         /// fogged ground at their feet.
         public var veilsBuildings: Bool
         /// Whether the fog takes the sky's colour above the horizon line,
         /// in the direction of the view, where the horizon paints a sky
-        /// (`FogSettings.isEnabled`). Off (the default) the fog is one
+        /// (`FogSettings.isEnabled`). Off (as in the engine's style files) the fog is one
         /// colour everywhere, and a far building fades toward it as into a
         /// haze. On, a building veiled in full is the sky behind it, which
         /// reads as the building turning see-through.
         public var takesSkyColor: Bool
         /// On the ground relief, whether the fog's height is measured from
-        /// sea level, the terrain's own metres (on, the default), or from
+        /// sea level, the terrain's own metres (on, as in the engine's style files), or from
         /// the plane the ground is drawn from, the terrain under the point
         /// the camera looks at. From sea level, the density falls with the
         /// altitude of the ground itself: the floor of a valley at 1500 m
@@ -1951,23 +1910,23 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         public var heightsFromSeaLevel: Bool
         /// The altitude the density is stated at, in meters: at and below
         /// it the fog is `densityPerKilometer` thick, above it the density
-        /// falls by a factor of e every `heightMeters`. 0 by default, sea
+        /// falls by a factor of e every `heightMeters`. 0 in the engine's style files, sea
         /// level. Raise it to the valleys' floor for mountains whose air is
         /// meant to be thick in the valleys and thin on the summits, at a
         /// smaller `heightMeters`. Read only with `heightsFromSeaLevel`.
         public var baseAltitudeMeters: Float
 
-        public init(isEnabled: Bool = true,
-                    densityPerKilometer: ImmersiveMapZoomCurve = [7: 0.0019, 12: 0.06, 16: 1.4, 22: 6],
-                    heightMeters: ImmersiveMapZoomCurve = [7: 256_000, 12: 8000, 16: 150, 22: 60],
-                    startDistanceMeters: ImmersiveMapZoomCurve = [7: 1_280_000, 12: 40_000, 16: 400, 22: 250],
-                    startSoftnessMeters: ImmersiveMapZoomCurve = [7: 4_800_000, 12: 150_000, 16: 800, 22: 950],
-                    color: SIMD3<Float>? = nil,
-                    maximumOpacity: ImmersiveMapZoomCurve = [8: 0, 10: 1],
-                    veilsBuildings: Bool = true,
-                    takesSkyColor: Bool = false,
-                    heightsFromSeaLevel: Bool = true,
-                    baseAltitudeMeters: Float = 0) {
+        public init(isEnabled: Bool,
+                    densityPerKilometer: ImmersiveMapZoomCurve,
+                    heightMeters: ImmersiveMapZoomCurve,
+                    startDistanceMeters: ImmersiveMapZoomCurve,
+                    startSoftnessMeters: ImmersiveMapZoomCurve,
+                    color: SIMD3<Float>?,
+                    maximumOpacity: ImmersiveMapZoomCurve,
+                    veilsBuildings: Bool,
+                    takesSkyColor: Bool,
+                    heightsFromSeaLevel: Bool,
+                    baseAltitudeMeters: Float) {
             self.isEnabled = isEnabled
             self.densityPerKilometer = densityPerKilometer
             self.heightMeters = heightMeters
@@ -1997,34 +1956,34 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         public var isEnabled: Bool
         /// Where the sun stands overhead, in degrees: the latitude north
         /// positive, the longitude east positive. Over the Atlantic off
-        /// West Africa by default (10, -15), which lights Europe and Africa
+        /// West Africa in the engine's style files (10, -15), which lights Europe and Africa
         /// from the south-west and puts the night over Asia and the
         /// Pacific. The sun stays there as the globe turns.
         public var subsolarLatitudeDegrees: Float
         public var subsolarLongitudeDegrees: Float
         /// How far the night side goes toward `nightColor`, 0 to 1, by the
         /// camera zoom (`ImmersiveMapZoomCurve`): 1 draws the night side in
-        /// the night colour outright, 0 leaves the surface as it is. By
-        /// default 0.6 at zoom 0, gone by zoom 1: the terminator shows on
+        /// the night colour outright, 0 leaves the surface as it is. In
+        /// the engine's style files 0.6 at zoom 0, gone by zoom 1: the terminator shows on
         /// the whole planet, and past it the shading would only darken the
         /// map in view. A single value states the same at every zoom.
         public var strength: ImmersiveMapZoomCurve
         /// The width of the terminator, as the cosine of the sun's angle to
         /// the surface: the shading runs from day to night over
-        /// `-terminatorSoftness...terminatorSoftness` of it. 0.25 by
-        /// default, the halo's own dusk. Smaller is a sharper line, 1 a
+        /// `-terminatorSoftness...terminatorSoftness` of it. 0.25 in
+        /// the engine's style files, the halo's own dusk. Smaller is a sharper line, 1 a
         /// dusk over the whole lit half.
         public var terminatorSoftness: Float
         /// The colour the night side is drawn toward, RGB in `0...1`: a
-        /// deep blue by default, the planet's night under a blue sky.
+        /// deep blue in the engine's style files, the planet's night under a blue sky.
         public var nightColor: SIMD3<Float>
 
-        public init(isEnabled: Bool = true,
-                    subsolarLatitudeDegrees: Float = 10,
-                    subsolarLongitudeDegrees: Float = -15,
-                    strength: ImmersiveMapZoomCurve = [0: 0.6, 1: 0],
-                    terminatorSoftness: Float = 0.25,
-                    nightColor: SIMD3<Float> = SIMD3<Float>(0.05, 0.08, 0.18)) {
+        public init(isEnabled: Bool,
+                    subsolarLatitudeDegrees: Float,
+                    subsolarLongitudeDegrees: Float,
+                    strength: ImmersiveMapZoomCurve,
+                    terminatorSoftness: Float,
+                    nightColor: SIMD3<Float>) {
             self.isEnabled = isEnabled
             self.subsolarLatitudeDegrees = subsolarLatitudeDegrees
             self.subsolarLongitudeDegrees = subsolarLongitudeDegrees
@@ -2045,8 +2004,7 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         /// The air over the flat map, and over a plain where
         /// `mountainGroundFog` is set.
         public var groundFog: GroundFogSettings
-        /// The air over the mountains: by default the mountain air made of
-        /// the default plain air (`GroundFogSettings.mountainAir(from:)`),
+        /// The air over the mountains: a second air the style file states,
         /// nil for one air everywhere. Set, the frame draws the air
         /// between this and `groundFog` by how
         /// mountainous the country around the camera reads
@@ -2063,15 +2021,15 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
 
         public init(space: SpaceSettings,
                     starfield: StarfieldSettings,
-                    light: SceneLightSettings = SceneLightSettings(),
-                    shadows: ShadowSettings = ShadowSettings(),
-                    atmosphere: AtmosphereSettings = AtmosphereSettings(),
-                    globeLight: GlobeLightSettings = GlobeLightSettings(),
-                    fog: FogSettings = FogSettings(),
-                    groundFog: GroundFogSettings = GroundFogSettings(),
-                    mountainGroundFog: GroundFogSettings? = GroundFogSettings.mountainAir(from: GroundFogSettings()),
-                    extrusion: ExtrusionSettings = ExtrusionSettings(),
-                    trees: TreeSettings = TreeSettings()) {
+                    light: SceneLightSettings,
+                    shadows: ShadowSettings,
+                    atmosphere: AtmosphereSettings,
+                    globeLight: GlobeLightSettings,
+                    fog: FogSettings,
+                    groundFog: GroundFogSettings,
+                    mountainGroundFog: GroundFogSettings?,
+                    extrusion: ExtrusionSettings,
+                    trees: TreeSettings) {
             self.space = space
             self.starfield = starfield
             self.light = light
@@ -2090,7 +2048,7 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         public var enableDebugPanel: Bool
         /// Whether the debug panel shows the zoom badge in the map's top
         /// trailing corner: the camera's zoom and the planning zoom, large,
-        /// to read at a glance while a gesture is under way. On by default,
+        /// to read at a glance while a gesture is under way. On in the engine's style files,
         /// shown only with the panel.
         public var showsZoomBadge: Bool
         public var coordinateScale: Float
@@ -2107,7 +2065,7 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
                     topPadding: Float,
                     sectionSpacing: Float,
                     textColor: SIMD3<Float>,
-                    showsZoomBadge: Bool = true) {
+                    showsZoomBadge: Bool) {
             self.enableDebugPanel = enableDebugPanel
             self.showsZoomBadge = showsZoomBadge
             self.coordinateScale = coordinateScale
@@ -2120,13 +2078,13 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
     }
 
     public struct PostProcessingSettings: Equatable, Sendable {
-        /// FXAA over the finished frame, off by default: the engine renders
+        /// FXAA over the finished frame, off in the engine's style files: the engine renders
         /// at one sample per pixel with the ground lines antialiased
         /// analytically in the tile shaders, and FXAA is the optional extra
         /// smoothing of geometry silhouettes (building edges most visibly),
         /// at the price of one fullscreen pass.
         public var fxaaEnabled: Bool
-        /// Multisampling of the world pass: 1 (the default) renders one
+        /// Multisampling of the world pass: 1 (as in the engine's style files) renders one
         /// sample per pixel, 4 is MSAA 4x. The device decides what it can
         /// do; a count it does not support falls back to the largest one
         /// under it that it does. Unlike FXAA this is not a pass over the
@@ -2139,8 +2097,8 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         /// renderer.
         public var multisampleCount: Int
 
-        public init(fxaaEnabled: Bool = false,
-                    multisampleCount: Int = 1) {
+        public init(fxaaEnabled: Bool,
+                    multisampleCount: Int) {
             self.fxaaEnabled = fxaaEnabled
             self.multisampleCount = multisampleCount
         }
@@ -2175,11 +2133,11 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         public var size: Size
         public var position: Position
         /// Distance in points between the badge and the view edges (applied
-        /// after the safe area). 0, the default, pins the badge tightly into
+        /// after the safe area). 0, as in the engine's style files, pins the badge tightly into
         /// its corner; raise it to float the badge over the map.
         public var margin: Double
         /// Whether a badge at the bottom stays above the view's bottom safe
-        /// area, the home indicator's on an iPhone. Off, the default, it sits
+        /// area, the home indicator's on an iPhone. Off, as in the engine's style files, it sits
         /// at the map view's bottom edge: the very bottom of the screen for a
         /// map that runs under the safe area (`.ignoresSafeArea()`), moved in
         /// from the sides by the bottom safe area's height so the screen's
@@ -2189,14 +2147,14 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         /// side safe areas are always kept.
         public var respectsBottomSafeArea: Bool
         /// Badge text color as RGBA in `0...1` (same convention as
-        /// `PinSettings.borderColor`); `nil` keeps the default white.
+        /// `PinSettings.borderColor`); `nil` keeps the badge's own white.
         /// The line renders at the given alpha, so a translucent badge is
         /// a colour with an alpha under 1.
         public var textColor: SIMD4<Float>?
         /// Whether the first credit on the line leads: bold at the colour's
         /// alpha, the rest of the line at 76% of it. The first is the
         /// engine's own while `showsEngineCredit` holds, and the tile
-        /// source's otherwise. Off, the default, every credit is set the
+        /// source's otherwise. Off, as in the engine's style files, every credit is set the
         /// same way, as one list.
         public var emphasizesLeadingCredit: Bool
         /// The app declares that it shows the data credit itself (its own
@@ -2205,41 +2163,41 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         public var isProvidedExternally: Bool
         /// Whether the engine's own credit, "Powered by ImmersiveMap",
         /// opens the badge's line (`ImmersiveMapAttribution.engineCredit`).
-        /// On by default. A courtesy, not a license term: off leaves the
+        /// On in the engine's style files. A courtesy, not a license term: off leaves the
         /// data's credits alone.
         public var showsEngineCredit: Bool
         /// Whether a line wider than the map view scrolls along the edge
         /// to show every credit, a marquee: it runs from its start to its
         /// end and back, resting at each (`scrollPauseSeconds`), at
         /// `scrollSpeed`, with its ends fading out at the badge's edges.
-        /// On by default, since the credits at the end of a line are ones
+        /// On in the engine's style files, since the credits at the end of a line are ones
         /// the data's licences ask to show. A line that fits never moves.
         /// Off, or with Reduce Motion on in the system's accessibility
         /// settings, a line that does not fit is shrunk a little and then
         /// cut with an ellipsis.
         public var scrollsWhenOverflowing: Bool
-        /// How fast an overflowing line scrolls, in points a second. 30 by
-        /// default, slow enough to read. Zero or less leaves the line
+        /// How fast an overflowing line scrolls, in points a second. 30 in
+        /// the engine's style files, slow enough to read. Zero or less leaves the line
         /// still, as `scrollsWhenOverflowing` off does.
         public var scrollSpeed: Double
         /// How long an overflowing line rests at its start and at its end
-        /// before it turns back, in seconds. 2 by default.
+        /// before it turns back, in seconds. 2 in the engine's style files.
         public var scrollPauseSeconds: Double
         public var attributionOverride: ImmersiveMapAttribution?
 
-        public init(isVisible: Bool = true,
-                    size: Size = .regular,
-                    position: Position = .bottomTrailing,
-                    margin: Double = 0,
-                    respectsBottomSafeArea: Bool = false,
-                    textColor: SIMD4<Float>? = nil,
-                    emphasizesLeadingCredit: Bool = false,
-                    isProvidedExternally: Bool = false,
-                    showsEngineCredit: Bool = true,
-                    scrollsWhenOverflowing: Bool = true,
-                    scrollSpeed: Double = 30,
-                    scrollPauseSeconds: Double = 2,
-                    attributionOverride: ImmersiveMapAttribution? = nil) {
+        public init(isVisible: Bool,
+                    size: Size,
+                    position: Position,
+                    margin: Double,
+                    respectsBottomSafeArea: Bool,
+                    textColor: SIMD4<Float>?,
+                    emphasizesLeadingCredit: Bool,
+                    isProvidedExternally: Bool,
+                    showsEngineCredit: Bool,
+                    scrollsWhenOverflowing: Bool,
+                    scrollSpeed: Double,
+                    scrollPauseSeconds: Double,
+                    attributionOverride: ImmersiveMapAttribution?) {
             self.isVisible = isVisible
             self.size = size
             self.position = position
@@ -2276,7 +2234,7 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         /// one of the app's own, from a picture of it
         /// (`.mask(_:anchor:pictureArea:)`) or from a path
         /// (`.path(_:anchor:pictureArea:)`), or no frame at all
-        /// (`.picture(anchor:)`). The bubble by default.
+        /// (`.picture(anchor:)`). The bubble in the engine's style files.
         public var shape: PinShape
         /// The width of the frame's outline, in pixels. Zero draws no
         /// outline.
@@ -2286,7 +2244,7 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         public var borderColor: SIMD4<Float>
         /// The color of the frame under and around the picture. It shows in
         /// the band between the outline and the picture, and through the
-        /// transparent parts of a picture. White by default.
+        /// transparent parts of a picture. White in the engine's style files.
         public var fillColor: SIMD4<Float>
         /// How far the picture is set in from the frame's edge, as a part of
         /// the pin's size. The picture never reaches into the outline. Zero
@@ -2307,7 +2265,7 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         /// pushed off its place stays tied to it by a beam, like a pin on
         /// a rubber band, and comes back when there is room. Off, every
         /// pin stands exactly on its coordinate and pins may cover each
-        /// other. On by default. Turn it off for pins whose exact place
+        /// other. On in the engine's style files. Turn it off for pins whose exact place
         /// matters more than being seen whole.
         public var spreadsApart: Bool
 
@@ -2325,10 +2283,10 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
                     collisionIterations: Int,
                     springK: Float,
                     smoothing: Float,
-                    spreadsApart: Bool = true,
-                    shape: PinShape = .bubble,
-                    fillColor: SIMD4<Float> = SIMD4<Float>(1.0, 1.0, 1.0, 1.0),
-                    contentInset: Float = 0.06) {
+                    spreadsApart: Bool,
+                    shape: PinShape,
+                    fillColor: SIMD4<Float>,
+                    contentInset: Float) {
             self.size = size
             self.sizeScale = sizeScale
             self.compressedScale = compressedScale
@@ -2374,19 +2332,11 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
     /// level shows the nearest one it has in its place, so an archive of
     /// zoom 16 tiles alone shows them at every zoom.
     public struct ModelArchiveSettings: Equatable, Sendable {
-        public static let defaultMemoryBudgetInBytes: Int = 128 * 1_024 * 1_024
-        public static let defaultDiskCacheSizeInBytes: Int = 512 * 1_024 * 1_024
-        /// The bias at the models' zoom, where the map's merged buildings
-        /// reach out of them, and a trace of it from zoom 15.5 on, where
-        /// every building is its own and left out under its model: more
-        /// there would put a model over a tree or a building standing
-        /// right before it.
-        public static let defaultDepthBias: ImmersiveMapZoomCurve = [14: 0.05, 15.5: 0.01]
         public static let maximumDepthBias: Float = 0.25
 
         /// The archive, over HTTP(S) range requests or from disk for a file
         /// URL. A query string is sent as written, so a key can live there.
-        /// The hosted archive by default
+        /// The hosted archive in the engine's style files
         /// (`ImmersiveMapTilesService.modelArchiveURL`), and nil for a map
         /// without models: the models are a download of their own, and a
         /// map that does not want it sets nil.
@@ -2422,10 +2372,10 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         /// model is nearer than that and still covers it. The cost of a
         /// larger share is a model showing over a neighbour that stands
         /// right before it, a tree in front of a wall among them. Zero
-        /// draws a model where it stands. The default is 0.05 at zoom 14,
+        /// draws a model where it stands. The engine's style files have 0.05 at zoom 14,
         /// the models' zoom, falling to 0.01 by zoom 15.5, where the tiles
         /// carry every building apart and the map leaves the ones the
-        /// models stand in for out (`defaultDepthBias`). Every stop is
+        /// models stand in for out. Every stop is
         /// kept within 0...`maximumDepthBias`. Applies live.
         public var depthBias: ImmersiveMapZoomCurve {
             didSet { depthBias = Self.clampedDepthBias(depthBias) }
@@ -2454,15 +2404,15 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         /// live.
         public var detailSwitchMargin: Double
 
-        public init(archiveURL: URL? = ImmersiveMapTilesService.modelArchiveURL,
-                    requestHeaders: [String: String] = [:],
-                    memoryBudgetInBytes: Int = ModelArchiveSettings.defaultMemoryBudgetInBytes,
-                    diskCacheSizeInBytes: Int = ModelArchiveSettings.defaultDiskCacheSizeInBytes,
-                    depthBias: ImmersiveMapZoomCurve = ModelArchiveSettings.defaultDepthBias,
-                    minimumZoom: Double = 14,
-                    mediumDetailZoom: Double = 15,
-                    highDetailZoom: Double = 16,
-                    detailSwitchMargin: Double = 0.15) {
+        public init(archiveURL: URL?,
+                    requestHeaders: [String: String],
+                    memoryBudgetInBytes: Int,
+                    diskCacheSizeInBytes: Int,
+                    depthBias: ImmersiveMapZoomCurve,
+                    minimumZoom: Double,
+                    mediumDetailZoom: Double,
+                    highDetailZoom: Double,
+                    detailSwitchMargin: Double) {
             self.archiveURL = archiveURL
             self.requestHeaders = requestHeaders
             self.memoryBudgetInBytes = memoryBudgetInBytes
@@ -2557,7 +2507,7 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         /// of the camera's zoom, clamped into this range: `12...15` follows
         /// the camera between those zooms and stays at 12 above and at 15
         /// below, and `15...15` shows the zoom 15 tiles alone, whatever the
-        /// camera's zoom. Every zoom by default.
+        /// camera's zoom. Every zoom in the engine's style files.
         public var zoomRange: ClosedRange<Int>
         /// The grid hides while a tile is narrower on screen than this, in
         /// points, so a deep zoom seen from far above is not a mesh of
@@ -2597,13 +2547,13 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         /// `selectionGesture`. Turn it off to show the grid and a
         /// selection made from code without letting the user change it.
         public var isTapSelectionEnabled: Bool
-        /// The gesture that selects and deselects a tile, a tap by
-        /// default. Change it when the tap or the double tap is wanted
+        /// The gesture that selects and deselects a tile, a tap in
+        /// the engine's style files. Change it when the tap or the double tap is wanted
         /// for something else, or to keep a stray tap from changing the
         /// selection.
         public var selectionGesture: SelectionGesture
         /// Whether the gesture may hold many tiles selected or one,
-        /// many by default. A selection made from code is not held to it.
+        /// many in the engine's style files. A selection made from code is not held to it.
         public var selectionMode: SelectionMode
         /// The most tiles taps may select, nil for no limit. A tap past
         /// the limit selects nothing and is reported through
@@ -2615,24 +2565,24 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         /// selection made from code is not checked against it.
         public var selectableBounds: ImmersiveMapGeoBounds?
 
-        public init(zoomRange: ClosedRange<Int> = 0 ... ImmersiveMapTileID.maximumZoom,
-                    minimumTileScreenPoints: Float = 48,
-                    labelMinimumTileScreenPoints: Float = 96,
-                    maximumDrawnTiles: Int = 512,
-                    lineColor: SIMD4<Float> = SIMD4<Float>(0.05, 0.07, 0.1, 0.75),
-                    lineWidthPoints: Float = 1,
-                    labelColor: SIMD4<Float> = SIMD4<Float>(0.05, 0.07, 0.1, 1),
-                    labelHaloColor: SIMD4<Float> = SIMD4<Float>(1, 1, 1, 0.9),
-                    labelHaloWidthPoints: Float = 1.5,
-                    selectedFillColor: SIMD4<Float> = SIMD4<Float>(0.1, 0.45, 1, 0.35),
-                    labelFormat: LabelFormat = .zxy,
-                    labelMaximumWidthShare: Float = 0.7,
-                    labelMaximumHeightShare: Float = 0.12,
-                    isTapSelectionEnabled: Bool = true,
-                    selectionGesture: SelectionGesture = .tap,
-                    selectionMode: SelectionMode = .multiple,
-                    selectionLimit: Int? = nil,
-                    selectableBounds: ImmersiveMapGeoBounds? = nil) {
+        public init(zoomRange: ClosedRange<Int>,
+                    minimumTileScreenPoints: Float,
+                    labelMinimumTileScreenPoints: Float,
+                    maximumDrawnTiles: Int,
+                    lineColor: SIMD4<Float>,
+                    lineWidthPoints: Float,
+                    labelColor: SIMD4<Float>,
+                    labelHaloColor: SIMD4<Float>,
+                    labelHaloWidthPoints: Float,
+                    selectedFillColor: SIMD4<Float>,
+                    labelFormat: LabelFormat,
+                    labelMaximumWidthShare: Float,
+                    labelMaximumHeightShare: Float,
+                    isTapSelectionEnabled: Bool,
+                    selectionGesture: SelectionGesture,
+                    selectionMode: SelectionMode,
+                    selectionLimit: Int?,
+                    selectableBounds: ImmersiveMapGeoBounds?) {
             self.zoomRange = Self.clamped(zoomRange)
             self.minimumTileScreenPoints = minimumTileScreenPoints
             self.labelMinimumTileScreenPoints = labelMinimumTileScreenPoints
@@ -2676,7 +2626,7 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
     /// The controls drawn over the map, see `ControlsSettings`.
     public var controls: ControlsSettings
     /// The archive the map loads building models from by tile, and how
-    /// the models load and draw. No archive by default
+    /// the models load and draw. No archive in the engine's style files
     /// (`ModelArchiveSettings.archiveURL`), and then no models. See
     /// `ModelArchiveSettings`.
     public var modelArchive: ModelArchiveSettings
@@ -2688,18 +2638,18 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
     public init(renderLoop: RenderLoopSettings,
                 camera: CameraSettings,
                 presentation: PresentationSettings,
-                mapStyle: AnyImmersiveMapMapStyle = AnyImmersiveMapMapStyle(ProtomapsBasemapMapStyle()),
+                mapStyle: AnyImmersiveMapMapStyle,
                 tiles: TileSettings,
                 labels: LabelSettings,
                 scene: SceneSettings,
                 pins: PinSettings,
-                attribution: AttributionSettings = AttributionSettings(),
-                postProcessing: PostProcessingSettings = PostProcessingSettings(),
-                viewReuse: ViewReuseSettings = ViewReuseSettings(),
+                attribution: AttributionSettings,
+                postProcessing: PostProcessingSettings,
+                viewReuse: ViewReuseSettings,
                 debug: DebugSettings,
-                controls: ControlsSettings = ControlsSettings(),
-                modelArchive: ModelArchiveSettings = ModelArchiveSettings(),
-                tileGrid: TileGridSettings = TileGridSettings()) {
+                controls: ControlsSettings,
+                modelArchive: ModelArchiveSettings,
+                tileGrid: TileGridSettings) {
         self.renderLoop = renderLoop
         self.camera = camera
         self.presentation = presentation
@@ -2716,100 +2666,6 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         self.modelArchive = modelArchive
         self.tileGrid = tileGrid
     }
-
-    public static let `default` = ImmersiveMapSettings(
-        renderLoop: RenderLoopSettings(forceContinuousRendering: false,
-                                       interactionFramesPerSecond: 60,
-                                       labelFadeFramesPerSecond: 30),
-        // Tilted nearly to the horizon, 85 degrees from straight down, on
-        // both surfaces and at every zoom: a camera can look along the
-        // streets at the skyline.
-        camera: CameraSettings(maximumPitch: Float.pi * 17.0 / 36.0,
-                               minimumZoom: 0.0,
-                               // Five levels past the deepest tile (15), close
-                               // enough to stand among the trees and read the
-                               // facades. The tiles' detail is blown up there
-                               // past what it was drawn for. The flattened
-                               // ground (`TileSettings.GroundFlatteningSettings`,
-                               // on by default) keeps the near ground whole at
-                               // any depth. A layered ground's rank depth holds
-                               // a level past the tiles' zoom (Tile.metal), so
-                               // with the flattening off a street tilt this deep
-                               // can drop blocks of the near ground: a map that
-                               // turns the flattening off lowers this with it.
-                               maximumZoom: 20.0,
-                               highZoomPitchExtension: 0,
-                               highZoomPitchExtensionStartZoom: 15.0,
-                               highZoomPitchExtensionEndZoom: 16.0,
-                               extraHighZoomPitchExtension: 0,
-                               extraHighZoomPitchExtensionStartZoom: 18.4,
-                               extraHighZoomPitchExtensionEndZoom: 20.0,
-                               gesturePanTranslationScale: 0.1,
-                               worldPanSensitivity: 0.05,
-                               worldPanSpeed: 0.5,
-                               pinchZoomFactor: 0.4,
-                               pinchZoomVelocityFactor: 0.2,
-                               pinchZoomVelocityLimit: 8.0,
-                               dragZoomFactor: 2.0,
-                               dragZoomVelocityFactor: 0.35,
-                               dragZoomVelocityLimit: 5.0,
-                               rotationGestureSensitivity: 0.6,
-                               tiltGestureSensitivity: 2.0,
-                               globePanInertiaEnabled: true,
-                               globePanInertiaHalfLife: 0.28,
-                               globePanInertiaActivationVelocity: 450.0,
-                               globePanInertiaStopVelocity: 60.0,
-                               globePanInertiaMaxInitialVelocity: 7000.0),
-        presentation: PresentationSettings(automaticTransitionStartZoom: 6.0,
-                                           automaticTransitionSpan: 1.0,
-                                           globeRadiusScale: PresentationSettings.defaultGlobeRadiusScale),
-        mapStyle: AnyImmersiveMapMapStyle(ProtomapsBasemapMapStyle()),
-        tiles: TileSettings(coverage: TileSettings.CoverageSettings(),
-                            network: TileSettings.NetworkSettings(maxConcurrentFetches: 5,
-                                                                  pendingRequestQueueCapacity: 50),
-                            cache: TileSettings.CacheSettings(clearDiskCachesOnLaunch: false,
-                                                              preparedDiskTimeToLive: 7 * 24 * 60 * 60),
-                            parsing: TileSettings.ParsingSettings(addTestBorders: false)),
-        labels: LabelSettings(language: .system,
-                              fallbackPolicy: .international,
-                              base: LabelSettings.BaseSettings(gridCellSizePoints: 16.0,
-                                                               fadeInSeconds: 0.15,
-                                                               fadeOutSeconds: 0.25),
-                              road: LabelSettings.RoadSettings(maxGlyphTurnRadians: Float(Double.pi / 6))),
-        scene: SceneSettings(space: SpaceSettings(clearColor: SIMD4<Double>(0.008, 0.012, 0.032, 1.0)),
-                             starfield: StarfieldSettings(starCount: 3400,
-                                                          sizeMin: 0.9,
-                                                          sizeMax: 5.2,
-                                                          brightnessMin: 0.16,
-                                                          brightnessMax: 1.05,
-                                                          near: 0.1,
-                                                          far: 6000.0,
-                                                          radiusScale: 10.5)),
-        pins: PinSettings(size: .px64,
-                                sizeScale: 1.7,
-                                compressedScale: 0.55,
-                                atlasSizePx: 4096,
-                                atlasPagesMax: 1,
-                                borderWidthPx: 3.0,
-                                borderColor: SIMD4<Float>(0.0, 0.0, 0.0, 1.0),
-                                beamColor: SIMD4<Float>(0.65, 0.75, 1.0, 1.0),
-                                collisionPaddingPx: 0.0,
-                                groupingThreshold: 5,
-                                maxOffsetPx: 220.0,
-                                collisionIterations: 10,
-                                springK: 0.25,
-                                smoothing: 0.35),
-        attribution: AttributionSettings(),
-        postProcessing: PostProcessingSettings(fxaaEnabled: false),
-        debug: DebugSettings(enableDebugPanel: false,
-                             coordinateScale: 80.0,
-                             diagnosticsScale: 60.0,
-                             leftPadding: 100.0,
-                             topPadding: 190.0,
-                             sectionSpacing: 28.0,
-                             textColor: SIMD3<Float>(0.82, 0.36, 0.0)),
-        modelArchive: ModelArchiveSettings()
-    )
 }
 
 public extension ImmersiveMapSettings {
@@ -2862,9 +2718,13 @@ public extension ImmersiveMapSettings {
     }
 
     /// See `ImmersiveMapView.globeUprightPull(zoomRange:halfLife:)`.
-    func globeUprightPull(zoomRange: ClosedRange<Double> = 3...6,
-                          halfLife: Double = 0.2) -> ImmersiveMapSettings {
-        globeUprightPull(CameraSettings.GlobeUprightPull(zoomRange: zoomRange, halfLife: halfLife))
+    func globeUprightPull(zoomRange: ClosedRange<Double>? = nil,
+                          halfLife: Double? = nil) -> ImmersiveMapSettings {
+        guard let zoomRange = zoomRange ?? camera.globeUprightPull?.zoomRange,
+              let halfLife = halfLife ?? camera.globeUprightPull?.halfLife else {
+            return self
+        }
+        return globeUprightPull(CameraSettings.GlobeUprightPull(zoomRange: zoomRange, halfLife: halfLife))
     }
 
     func globeUprightPull(_ pull: CameraSettings.GlobeUprightPull?) -> ImmersiveMapSettings {
@@ -2876,9 +2736,9 @@ public extension ImmersiveMapSettings {
     /// See `ImmersiveMapView.cameraBounds(southWest:northEast:pullZoomRange:pullCurve:edgeBehavior:)`.
     func cameraBounds(southWest: GeoCoordinate,
                       northEast: GeoCoordinate,
-                      pullZoomRange: ClosedRange<Double> = 1...2,
-                      pullCurve: CameraSettings.Bounds.PullCurve = .easeInOut,
-                      edgeBehavior: CameraSettings.Bounds.EdgeBehavior = .elastic()) -> ImmersiveMapSettings {
+                      pullZoomRange: ClosedRange<Double>,
+                      pullCurve: CameraSettings.Bounds.PullCurve,
+                      edgeBehavior: CameraSettings.Bounds.EdgeBehavior) -> ImmersiveMapSettings {
         cameraBounds(CameraSettings.Bounds(southWest: southWest,
                                            northEast: northEast,
                                            pullZoomRange: pullZoomRange,
@@ -2982,7 +2842,7 @@ public extension ImmersiveMapSettings {
     /// every archive request. The source is just bytes: how they are parsed
     /// and drawn is configured separately through `mapStyle(_:)`, and the
     /// zoom coverage through `tileMaximumZoomLevel(_:)` when the archive is
-    /// built to a depth other than the default.
+    /// built to another depth than the style file states.
     func tileArchive(_ archiveURL: URL,
                      headers: [String: String] = [:]) -> ImmersiveMapSettings {
         var settings = self
@@ -3007,12 +2867,18 @@ public extension ImmersiveMapSettings {
         self.mapStyle(AnyImmersiveMapMapStyle(mapStyle))
     }
 
-    /// The built-in style, spelled without its type name:
-    /// `.mapStyle(.default.apply { theme in ... })`. A concrete overload, so
-    /// the leading dot resolves on the built-in style whatever the closure
-    /// body does.
+    /// The built-in style in a theme of the app's own. A concrete
+    /// overload, so the built-in style is passed without a type erasure.
     func mapStyle(_ mapStyle: ProtomapsBasemapMapStyle) -> ImmersiveMapSettings {
         self.mapStyle(AnyImmersiveMapMapStyle(mapStyle))
+    }
+
+    /// The same settings with the changes the closure makes to the theme
+    /// of the built-in style (`ProtomapsBasemapTheme`), which a style file
+    /// holds. Settings that draw another style are returned as they are.
+    func mapTheme(_ change: (inout ProtomapsBasemapTheme) -> Void) -> ImmersiveMapSettings {
+        guard let theme = mapStyle.basemapTheme else { return self }
+        return mapStyle(ProtomapsBasemapMapStyle(theme: theme.apply(change)))
     }
 
     func mapStyle(_ mapStyle: AnyImmersiveMapMapStyle) -> ImmersiveMapSettings {
@@ -3479,7 +3345,7 @@ public extension ImmersiveMapSettings {
     }
 
     /// The air over the mountains (`SceneSettings.mountainGroundFog`): the
-    /// one set so far (the default one, made of the default plain air), or
+    /// one set so far, or
     /// a copy of the plain's air to start from where none is set, with the
     /// given values in place. A nil leaves a value as it is.
     func mountainGroundFog(isEnabled: Bool = true,
@@ -3539,28 +3405,15 @@ public extension ImmersiveMapSettings {
 
     /// The extruded buildings' zoom and the rise out of the ground
     /// (`ExtrusionSettings`), a nil leaving a value as configured.
-    /// `risesFromTheGround` is the rise's switch, read after
-    /// `riseSeconds`: off, a layer stands up at once, and on, it takes
-    /// the configured time, or the default when the configured time is
-    /// zero.
+    /// A rise of zero seconds stands a layer up at once.
     func buildingExtrusion(buildingsMinimumZoom: Double? = nil,
-                           riseSeconds: TimeInterval? = nil,
-                           risesFromTheGround: Bool? = nil) -> ImmersiveMapSettings {
+                           riseSeconds: TimeInterval? = nil) -> ImmersiveMapSettings {
         var settings = self
         if let buildingsMinimumZoom {
             settings.scene.extrusion.buildingsMinimumZoom = buildingsMinimumZoom
         }
         if let riseSeconds {
             settings.scene.extrusion.riseSeconds = max(riseSeconds, 0)
-        }
-        if let risesFromTheGround {
-            if risesFromTheGround {
-                if settings.scene.extrusion.riseSeconds <= 0 {
-                    settings.scene.extrusion.riseSeconds = ExtrusionSettings().riseSeconds
-                }
-            } else {
-                settings.scene.extrusion.riseSeconds = 0
-            }
         }
         return settings
     }
@@ -3755,7 +3608,7 @@ public extension ImmersiveMapSettings {
 
     /// Restyles the attribution badge without replacing the whole settings
     /// value: `nil` leaves a field unchanged. Because of that, `textColor`
-    /// cannot be reset to the default here; pass a full `AttributionSettings`
+    /// cannot be reset to `nil` here; pass a full `AttributionSettings`
     /// to `attributionSettings(_:)` instead.
     func attributionSettings(isVisible: Bool? = nil,
                              size: AttributionSettings.Size? = nil,
@@ -3819,7 +3672,7 @@ public extension ImmersiveMapSettings {
     }
 
     /// What the badge actually shows: the app override, or, when absent, the
-    /// hosted service's credit, which is what the default source requires,
+    /// hosted service's credit, which is what the hosted source requires,
     /// and after either the credit of the overview the engine lays into the
     /// tiles while it is on (`OverviewTileSource.credit`, at the zooms up to
     /// `TileSettings.OverviewSettings.creditMaximumZoom`), then the credit
@@ -3852,8 +3705,8 @@ public extension ImmersiveMapSettings {
         return settings
     }
 
-    /// FXAA over the finished frame, applied as the last pass. Off by
-    /// default; see `PostProcessingSettings.fxaaEnabled`.
+    /// FXAA over the finished frame, applied as the last pass. Off in
+    /// the engine's style files; see `PostProcessingSettings.fxaaEnabled`.
     func fxaa(isEnabled: Bool = true) -> ImmersiveMapSettings {
         var settings = self
         settings.postProcessing.fxaaEnabled = isEnabled

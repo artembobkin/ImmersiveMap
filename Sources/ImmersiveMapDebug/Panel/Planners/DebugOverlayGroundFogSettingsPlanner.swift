@@ -57,11 +57,27 @@ enum DebugOverlayGroundFogSettingsPlanner {
         "Max opacity \(String(format: "%.2f", value(opacity, maximumOpacityAxes, cameraZoom)))"
     }
 
-    /// A starting point for the air over mountains, to drag from: the
-    /// settings' own (`GroundFogSettings.mountainAir(from:)`), the default
-    /// air over the mountains made of the plain's.
-    static func mountainAirPreset(from fog: ImmersiveMapSettings.GroundFogSettings) -> ImmersiveMapSettings.GroundFogSettings {
-        ImmersiveMapSettings.GroundFogSettings.mountainAir(from: fog)
+    /// A starting point for the air over mountains, to drag from, made of
+    /// a plain's air: the haze from the camera on with no clear stretch,
+    /// thin (half the light gone in some 35 km), a 2.5 km layer that is
+    /// thickest up to the valleys' floor at 1500 m and thins over the
+    /// summits, in the plain air's own colour. The stops at zooms 7 and 12
+    /// are replaced, the street zooms' kept, so the city's fog stays as
+    /// the app has it. A tuning aid of the panel's, not a setting: the air
+    /// a map draws by is its style file's.
+    static func mountainAirPreset(from plain: ImmersiveMapSettings.GroundFogSettings) -> ImmersiveMapSettings.GroundFogSettings {
+        typealias Fog = ImmersiveMapSettings.GroundFogSettings
+        var preset = plain
+        preset.isEnabled = true
+        preset.heightsFromSeaLevel = true
+        preset.baseAltitudeMeters = 1500
+        preset.densityPerKilometer = Fog.replacingOverviewStops(of: plain.densityPerKilometer, with: 0.02)
+        preset.heightMeters = Fog.replacingOverviewStops(of: plain.heightMeters, with: 2500)
+        // Geometric curves cannot hold a zero: ten metres is no clear
+        // stretch to speak of.
+        preset.startDistanceMeters = Fog.replacingOverviewStops(of: plain.startDistanceMeters, with: 10)
+        preset.startSoftnessMeters = Fog.replacingOverviewStops(of: plain.startSoftnessMeters, with: 3000)
+        return preset
     }
 
     /// The zooms the overview's stops of the shipping curves sit at, the

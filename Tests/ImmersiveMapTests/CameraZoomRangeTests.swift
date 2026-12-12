@@ -10,7 +10,7 @@ import XCTest
 final class CameraZoomRangeTests: XCTestCase {
     private func cameraSettings(minimumZoom: Double,
                                 maximumZoom: Double = 20) -> ImmersiveMapSettings.CameraSettings {
-        var camera = ImmersiveMapSettings.default.camera
+        var camera = ImmersiveMapSettings.day.camera
         camera.minimumZoom = minimumZoom
         camera.maximumZoom = maximumZoom
         return camera
@@ -29,7 +29,7 @@ final class CameraZoomRangeTests: XCTestCase {
     func testDefaultSettingsKeepTheWholeGlobeReachable() {
         // The default range must stay open at the bottom: an app that never
         // touches minimumZoom keeps the globe overview it had before.
-        let camera = ImmersiveMapSettings.default.camera
+        let camera = ImmersiveMapSettings.day.camera
         XCTAssertEqual(camera.minimumZoom, 0)
         XCTAssertEqual(camera.clampZoom(0), 0)
     }

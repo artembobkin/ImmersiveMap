@@ -12,7 +12,7 @@ struct RenderPassAvailabilityBuilder {
     var labelsEnabled: Bool = false
     var pinsEnabled: Bool = false
     var debugOverlayEnabled: Bool = false
-    /// Unlike the content-driven flags above, the starfield is on by default and
+    /// Unlike the content-driven flags above, the starfield is on in the engine's style files and
     /// is turned off by settings, so it starts enabled instead of accumulating.
     var starfieldEnabled: Bool = true
     /// Content-driven: on once a frame has scene models to draw.

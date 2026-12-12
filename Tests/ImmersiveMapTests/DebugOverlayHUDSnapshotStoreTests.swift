@@ -64,7 +64,7 @@ final class DebugOverlayHUDSnapshotStoreTests: XCTestCase {
     }
 
     private func makeSnapshot(zoom: String) -> DebugOverlayHUDSnapshot {
-        let settings = ImmersiveMapSettings.default.debug
+        let settings = ImmersiveMapSettings.day.debug
         return DebugOverlayHUDSnapshot(
             coordinateLines: DebugOverlayCoordinateLines(zoom: zoom, latLon: "lat: 55.756 lon: 37.617"),
             diagnosticsLines: ["frame:1 dt:16.67ms fps:60.0"],

@@ -74,26 +74,25 @@ public protocol ImmersiveMapVectorTileStyle: Sendable {
     /// at once, with no tile prepared again.
     var palette: ImmersiveMapPalette { get }
     /// The colours of what no tile paints: the map where no tile has
-    /// arrived and the two polar caps. The default is the built-in theme's.
+    /// arrived and the two polar caps.
     var baseColors: ImmersiveMapBaseColors { get }
     /// How the slopes are shaded where the ground relief stands. Drawn at
-    /// frame time, not part of the cache fingerprint. The default is the
-    /// built-in theme's.
+    /// frame time, not part of the cache fingerprint. `.none` shades
+    /// nothing.
     var hillshade: ImmersiveMapHillshade { get }
     /// How the ground is darkened where the terrain hides the sky, where
     /// the ground relief stands. Drawn at frame time, not part of the
-    /// cache fingerprint. The default is the built-in theme's.
+    /// cache fingerprint. `.none` darkens nothing.
     var terrainOcclusion: ImmersiveMapTerrainOcclusion { get }
     /// The colours of the trees on the woods and the parks. Drawn at frame
-    /// time, not part of the cache fingerprint. The default is the
-    /// built-in theme's.
+    /// time, not part of the cache fingerprint.
     var treePalette: ImmersiveMapTreePalette { get }
     /// How opaque the names and the POIs are by the zoom, over each
     /// label's own opacity. Drawn at frame time, not part of the cache
-    /// fingerprint. The default is the built-in theme's.
+    /// fingerprint. `.solid` leaves every label as its own style has it.
     var labelOpacity: ImmersiveMapLabelOpacity { get }
     /// The style's identity: the namespace its label identities are minted
-    /// in, so two styles never share a label across tiles. The default is
+    /// in, so two styles never share a label across tiles. The engine's style files have
     /// one shared namespace for styles that state none.
     var styleID: String { get }
     /// Whether a label keeps one identity across tiles by its feature id, so
@@ -111,31 +110,11 @@ public protocol ImmersiveMapVectorTileStyle: Sendable {
 
     /// The style of a water name the parser adds itself at zooms 0 to 2,
     /// for a schema whose tiles carry the ocean and sea names unreliably.
-    /// Nil, the default, adds none.
+    /// Nil, as in the engine's style files, adds none.
     func waterNameStyle(_ kind: WaterNameKind, tileZoom: Int) -> FeatureStyle?
 }
 
 public extension ImmersiveMapVectorTileStyle {
-    var baseColors: ImmersiveMapBaseColors {
-        ProtomapsBasemapTheme.default.baseColors
-    }
-
-    var hillshade: ImmersiveMapHillshade {
-        ProtomapsBasemapTheme.default.hillshade
-    }
-
-    var terrainOcclusion: ImmersiveMapTerrainOcclusion {
-        ProtomapsBasemapTheme.default.terrainOcclusion
-    }
-
-    var treePalette: ImmersiveMapTreePalette {
-        ProtomapsBasemapTheme.default.treePalette
-    }
-
-    var labelOpacity: ImmersiveMapLabelOpacity {
-        ProtomapsBasemapTheme.default.labelOpacity
-    }
-
     var styleID: String {
         AnyImmersiveMapMapStyle.genericStyleID
     }
@@ -155,7 +134,9 @@ public extension ImmersiveMapVectorTileStyle {
 }
 
 /// One colour for everything: the placeholder a source starts with before
-/// it has a style.
+/// it has a style. What no tile paints and the trees are that colour too,
+/// the slopes are not shaded and the labels are as opaque as their own
+/// styles have them.
 public struct BasicVectorTileStyle: ImmersiveMapVectorTileStyle {
     public var cacheFingerprint: UInt32
     public var fallbackColor: SIMD4<Float>
@@ -170,6 +151,21 @@ public struct BasicVectorTileStyle: ImmersiveMapVectorTileStyle {
     public var palette: ImmersiveMapPalette {
         ImmersiveMapPalette([ImmersiveMapPaletteColor(fallbackColor)])
     }
+
+    public var baseColors: ImmersiveMapBaseColors {
+        ImmersiveMapBaseColors(map: fallbackColor, northCap: fallbackColor, southCap: fallbackColor)
+    }
+
+    public var hillshade: ImmersiveMapHillshade { .none }
+
+    public var terrainOcclusion: ImmersiveMapTerrainOcclusion { .none }
+
+    public var treePalette: ImmersiveMapTreePalette {
+        let color = SIMD3<Float>(fallbackColor.x, fallbackColor.y, fallbackColor.z)
+        return ImmersiveMapTreePalette(crownColor: color, crownShadeColor: color, trunkColor: color)
+    }
+
+    public var labelOpacity: ImmersiveMapLabelOpacity { .solid }
 
     public func makeStyle(for feature: ImmersiveMapFeatureStyleContext) -> FeatureStyle {
         .polygon(key: 2, color: ImmersiveMapPalette.id(ofStyleColorAt: 0))

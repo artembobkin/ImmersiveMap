@@ -78,7 +78,7 @@ final class FlatBuildingCoverageOffscreenRenderTests: XCTestCase {
 
     @MainActor
     private func makeHarness(buildingExtrusion: Bool, buildingsMinimumZoom: Double) throws -> OffscreenFrameHarness {
-        let configuration = ProtomapsBasemapTheme.default
+        let configuration = ProtomapsBasemapTheme.day
             .layers { layers in
                 layers.water = Self.fixtureWater
                 layers.ice = Self.fixtureSnow
@@ -87,7 +87,7 @@ final class FlatBuildingCoverageOffscreenRenderTests: XCTestCase {
                 features.buildingFillColor = Self.fixtureBuilding
                 features.buildingExtrusion = buildingExtrusion
             }
-        var settings = ImmersiveMapSettings.default
+        var settings = ImmersiveMapSettings.day
             .mapStyle(ProtomapsBasemapMapStyle(theme: configuration))
         settings.scene.extrusion.buildingsMinimumZoom = buildingsMinimumZoom
         settings.scene.extrusion.riseSeconds = 0

@@ -296,7 +296,7 @@ final class ModelTileSourceTests: XCTestCase {
     /// The hosted models alone have addresses: another archive's tiles are
     /// read out of it.
     func testOnlyTheHostedModelsHaveAddresses() {
-        let hosted = ImmersiveMapSettings.default
+        let hosted = ImmersiveMapSettings.day
         XCTAssertNotNil(hosted.modelArchive.tileURLTemplate)
         XCTAssertNil(hosted.modelArchive(URL(string: "https://tiles.example.com/models.pmtiles")!).modelArchive.tileURLTemplate)
         XCTAssertNil(hosted.modelArchive(nil).modelArchive.tileURLTemplate)

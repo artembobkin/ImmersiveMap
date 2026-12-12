@@ -12,7 +12,7 @@ import XCTest
 /// precedent: ZoomAnchorMathTests.projectToScreen.
 final class GeoScreenProjectionMathTests: XCTestCase {
     private let drawSize = CGSize(width: 800, height: 600)
-    private let presentationSettings = ImmersiveMapSettings.default.presentation
+    private let presentationSettings = ImmersiveMapSettings.day.presentation
 
     // MARK: - Flat
 

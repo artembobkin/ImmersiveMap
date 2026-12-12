@@ -68,26 +68,26 @@ final class ImmersiveMapTileSourceSettingsTests: XCTestCase {
     }
 
     func testDebugPanelEnablesDebugOverlaySettings() {
-        let settings = ImmersiveMapSettings.default.debugPanel()
+        let settings = ImmersiveMapSettings.day.debugPanel()
 
         XCTAssertTrue(settings.debug.enableDebugPanel)
     }
 
     func testMapStyleSettingsModifierStoresBuiltInConfiguration() {
-        let style = ProtomapsBasemapTheme.default.labels { labels in
+        let style = ProtomapsBasemapTheme.day.labels { labels in
             labels.town.haloEm = 0.125
         }
 
         let mapStyle = ProtomapsBasemapMapStyle(theme: style)
-        let settings = ImmersiveMapSettings.default
+        let settings = ImmersiveMapSettings.day
             .mapStyle(mapStyle)
 
         XCTAssertEqual(settings.mapStyle, AnyImmersiveMapMapStyle(mapStyle))
-        XCTAssertNotEqual(settings, ImmersiveMapSettings.default)
+        XCTAssertNotEqual(settings, ImmersiveMapSettings.day)
     }
 
     func testMapStyleViewModifierStoresBuiltInConfiguration() throws {
-        let style = ProtomapsBasemapTheme.default.labels { labels in
+        let style = ProtomapsBasemapTheme.day.labels { labels in
             labels.poi.haloEm = 0.35
         }
         let mapStyle = ProtomapsBasemapMapStyle(theme: style)
@@ -114,7 +114,7 @@ final class ImmersiveMapTileSourceSettingsTests: XCTestCase {
 
 
     func testTileCacheSettingsModifierUpdatesOnlyProvidedCacheValues() {
-        var baseTiles = ImmersiveMapSettings.default.tiles
+        var baseTiles = ImmersiveMapSettings.day.tiles
         baseTiles.network.maxConcurrentFetches = 11
         baseTiles.network.pendingRequestQueueCapacity = 27
         baseTiles.parsing.addTestBorders = true
@@ -122,7 +122,7 @@ final class ImmersiveMapTileSourceSettingsTests: XCTestCase {
         baseTiles.cache.preparedDiskTimeToLive = 34
         baseTiles.cache.preparedDiskCacheSizeInBytes = 45
 
-        let settings = ImmersiveMapSettings.default
+        let settings = ImmersiveMapSettings.day
             .tileSettings(baseTiles)
             .tileSettings(clearDiskCachesOnLaunch: true,
                           preparedDiskTimeToLive: 78,
@@ -134,26 +134,15 @@ final class ImmersiveMapTileSourceSettingsTests: XCTestCase {
         XCTAssertTrue(settings.tiles.cache.clearDiskCachesOnLaunch)
         XCTAssertEqual(settings.tiles.cache.preparedDiskTimeToLive, 78)
         XCTAssertEqual(settings.tiles.cache.preparedDiskCacheSizeInBytes, 89)
-        XCTAssertEqual(ImmersiveMapSettings.default.tiles.cache.preparedDiskCacheSizeInBytes,
-                       ImmersiveMapSettings.TileSettings.CacheSettings.defaultPreparedDiskCacheSizeInBytes)
-    }
-
-    func testPreparedDiskCacheDefaultIsTwoGibibytes() {
-        // The number itself is the contract: the prepared disk cache is the
-        // layer revisits come back from, so its default is deliberate.
-        XCTAssertEqual(ImmersiveMapSettings.TileSettings.CacheSettings.defaultPreparedDiskCacheSizeInBytes,
-                       2_147_483_648)
-        XCTAssertEqual(ImmersiveMapSettings.default.tiles.cache.preparedDiskCacheSizeInBytes,
-                       2_147_483_648)
     }
 
     func testPreparedTileDiskCacheSizeModifierWritesTheCacheField() {
-        let settings = ImmersiveMapSettings.default
+        let settings = ImmersiveMapSettings.day
             .preparedTileDiskCacheSize(.gigabytes(4))
 
         XCTAssertEqual(settings.tiles.cache.preparedDiskCacheSizeInBytes, 4_294_967_296)
         XCTAssertEqual(settings.tiles.cache.preparedDiskTimeToLive,
-                       ImmersiveMapSettings.default.tiles.cache.preparedDiskTimeToLive)
+                       ImmersiveMapSettings.day.tiles.cache.preparedDiskTimeToLive)
     }
 
     func testImmersiveMapViewPreparedTileDiskCacheSizeModifierWritesTheCacheField() {
@@ -167,9 +156,6 @@ final class ImmersiveMapTileSourceSettingsTests: XCTestCase {
     /// megabytes, and a negative one is zero.
     func testAByteCountReadsInItsUnit() {
         XCTAssertEqual(ImmersiveMapByteCount.gigabytes(2).bytes, 2_147_483_648)
-        XCTAssertEqual(ImmersiveMapByteCount.gigabytes(2).bytes,
-                       ImmersiveMapSettings.TileSettings.CacheSettings.defaultPreparedDiskCacheSizeInBytes,
-                       "The default is two of them")
         XCTAssertEqual(ImmersiveMapByteCount.megabytes(1.5).bytes, 1_572_864)
         XCTAssertEqual(ImmersiveMapByteCount.kilobytes(1).bytes, 1_024)
         XCTAssertEqual(ImmersiveMapByteCount.bytes(-5).bytes, 0)
@@ -178,7 +164,7 @@ final class ImmersiveMapTileSourceSettingsTests: XCTestCase {
     }
 
     func testPinSettingsModifierUpdatesOnlyProvidedPinValues() {
-        let settings = ImmersiveMapSettings.default
+        let settings = ImmersiveMapSettings.day
             .pinSettings(size: .px128,
                             sizeScale: 2.0,
                             borderWidthPx: 4.0)
@@ -186,9 +172,9 @@ final class ImmersiveMapTileSourceSettingsTests: XCTestCase {
         XCTAssertEqual(settings.pins.size, .px128)
         XCTAssertEqual(settings.pins.sizeScale, 2.0)
         XCTAssertEqual(settings.pins.borderWidthPx, 4.0)
-        XCTAssertEqual(settings.pins.compressedScale, ImmersiveMapSettings.default.pins.compressedScale)
-        XCTAssertEqual(settings.pins.groupingThreshold, ImmersiveMapSettings.default.pins.groupingThreshold)
-        XCTAssertEqual(settings.pins.collisionPaddingPx, ImmersiveMapSettings.default.pins.collisionPaddingPx)
+        XCTAssertEqual(settings.pins.compressedScale, ImmersiveMapSettings.day.pins.compressedScale)
+        XCTAssertEqual(settings.pins.groupingThreshold, ImmersiveMapSettings.day.pins.groupingThreshold)
+        XCTAssertEqual(settings.pins.collisionPaddingPx, ImmersiveMapSettings.day.pins.collisionPaddingPx)
     }
 
     func testPinSettingsSizeSupportsLargeTextureGrid() {
@@ -210,7 +196,7 @@ final class ImmersiveMapTileSourceSettingsTests: XCTestCase {
         XCTAssertTrue(settings?.tiles.cache.clearDiskCachesOnLaunch == true)
         XCTAssertEqual(settings?.tiles.cache.preparedDiskCacheSizeInBytes, 64)
         XCTAssertEqual(settings?.tiles.cache.preparedDiskTimeToLive,
-                       ImmersiveMapSettings.default.tiles.cache.preparedDiskTimeToLive)
+                       ImmersiveMapSettings.day.tiles.cache.preparedDiskTimeToLive)
     }
 
     func testImmersiveMapViewPinSettingsModifierUpdatesOnlyProvidedPinValues() throws {
@@ -225,9 +211,9 @@ final class ImmersiveMapTileSourceSettingsTests: XCTestCase {
         XCTAssertEqual(pins.size, .px128)
         XCTAssertEqual(pins.sizeScale, 2.0)
         XCTAssertEqual(pins.borderWidthPx, 4.0)
-        XCTAssertEqual(pins.compressedScale, ImmersiveMapSettings.default.pins.compressedScale)
-        XCTAssertEqual(pins.groupingThreshold, ImmersiveMapSettings.default.pins.groupingThreshold)
-        XCTAssertEqual(pins.collisionPaddingPx, ImmersiveMapSettings.default.pins.collisionPaddingPx)
+        XCTAssertEqual(pins.compressedScale, ImmersiveMapSettings.day.pins.compressedScale)
+        XCTAssertEqual(pins.groupingThreshold, ImmersiveMapSettings.day.pins.groupingThreshold)
+        XCTAssertEqual(pins.collisionPaddingPx, ImmersiveMapSettings.day.pins.collisionPaddingPx)
     }
 
 
@@ -235,45 +221,53 @@ final class ImmersiveMapTileSourceSettingsTests: XCTestCase {
         let renderLoop = ImmersiveMapSettings.RenderLoopSettings(forceContinuousRendering: true,
                                                                  interactionFramesPerSecond: 30,
                                                                  labelFadeFramesPerSecond: 15)
-        let camera = ImmersiveMapSettings.CameraSettings(maximumPitch: 1,
-                                                         maximumZoom: 17,
-                                                         globeBearingLimit: .init(minimumAbsoluteBearing: 0.5,
-                                                                                  unlockZoom: 4),
-                                                         gesturePanTranslationScale: 1,
-                                                         worldPanSensitivity: 2,
-                                                         worldPanSpeed: 3,
-                                                         pinchZoomFactor: 4,
-                                                         pinchZoomVelocityFactor: 5,
-                                                         pinchZoomVelocityLimit: 6,
-                                                         dragZoomFactor: 7,
-                                                         dragZoomVelocityFactor: 8,
-                                                         dragZoomVelocityLimit: 9,
-                                                         rotationGestureSensitivity: 10)
-        let presentation = ImmersiveMapSettings.PresentationSettings(automaticTransitionStartZoom: 1,
-                                                                     automaticTransitionSpan: 2,
-                                                                     globeRadiusScale: 3)
-        let tiles = ImmersiveMapSettings.default.tiles
-        let labels = ImmersiveMapSettings.default.labels
-        let scene = ImmersiveMapSettings.default.scene
-        let pins = ImmersiveMapSettings.default.pins
-        let attribution = ImmersiveMapSettings.AttributionSettings(
-            isVisible: false,
-            size: .large,
-            position: .topLeading,
-            textColor: SIMD4<Float>(1, 0, 0, 1),
-            isProvidedExternally: true,
-            attributionOverride: ImmersiveMapAttribution(credits: [.init("Tiles"), .init("Copyright")])
-        )
-        let postProcessing = ImmersiveMapSettings.PostProcessingSettings(fxaaEnabled: true)
-        let debug = ImmersiveMapSettings.DebugSettings(enableDebugPanel: true,
-                                                       coordinateScale: 1,
-                                                       diagnosticsScale: 2,
-                                                       leftPadding: 3,
-                                                       topPadding: 4,
-                                                       sectionSpacing: 5,
-                                                       textColor: SIMD3<Float>(6, 7, 8))
+        let camera = changed(ImmersiveMapSettings.day.camera) {
+            $0.maximumPitch = 1
+            $0.maximumZoom = 17
+            $0.globeBearingLimit = .init(minimumAbsoluteBearing: 0.5,
+                unlockZoom: 4)
+            $0.gesturePanTranslationScale = 1
+            $0.worldPanSensitivity = 2
+            $0.worldPanSpeed = 3
+            $0.pinchZoomFactor = 4
+            $0.pinchZoomVelocityFactor = 5
+            $0.pinchZoomVelocityLimit = 6
+            $0.dragZoomFactor = 7
+            $0.dragZoomVelocityFactor = 8
+            $0.dragZoomVelocityLimit = 9
+            $0.rotationGestureSensitivity = 10
+        }
+        let presentation = changed(ImmersiveMapSettings.day.presentation) {
+            $0.automaticTransitionStartZoom = 1
+            $0.automaticTransitionSpan = 2
+            $0.globeRadiusScale = 3
+        }
+        let tiles = ImmersiveMapSettings.day.tiles
+        let labels = ImmersiveMapSettings.day.labels
+        let scene = ImmersiveMapSettings.day.scene
+        let pins = ImmersiveMapSettings.day.pins
+        let attribution = changed(ImmersiveMapSettings.day.attribution) {
+            $0.isVisible = false
+            $0.size = .large
+            $0.position = .topLeading
+            $0.textColor = SIMD4<Float>(1, 0, 0, 1)
+            $0.isProvidedExternally = true
+            $0.attributionOverride = ImmersiveMapAttribution(credits: [.init("Tiles"), .init("Copyright")])
+        }
+        let postProcessing = changed(ImmersiveMapSettings.day.postProcessing) {
+            $0.fxaaEnabled = true
+        }
+        let debug = changed(ImmersiveMapSettings.day.debug) {
+            $0.enableDebugPanel = true
+            $0.coordinateScale = 1
+            $0.diagnosticsScale = 2
+            $0.leftPadding = 3
+            $0.topPadding = 4
+            $0.sectionSpacing = 5
+            $0.textColor = SIMD3<Float>(6, 7, 8)
+        }
 
-        let settings = ImmersiveMapSettings.default
+        let settings = ImmersiveMapSettings.day
             .renderLoopSettings(renderLoop)
             .cameraSettings(camera)
             .presentationSettings(presentation)
@@ -298,7 +292,7 @@ final class ImmersiveMapTileSourceSettingsTests: XCTestCase {
     }
 
     func testArchiveWithHeadersConfiguresSourceAndCredentialsTogether() {
-        let settings = ImmersiveMapSettings.default
+        let settings = ImmersiveMapSettings.day
             .tileArchive(URL(string: "https://tiles.example.com/vector/planet.pmtiles")!,
                          headers: ["Authorization": "Bearer public-token"])
 

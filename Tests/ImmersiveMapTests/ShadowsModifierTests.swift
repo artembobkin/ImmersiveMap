@@ -12,9 +12,9 @@ final class ShadowsModifierTests: XCTestCase {
         let settings = ImmersiveMapView()
             .shadows(strength: 0.4, nearCoverageMeters: [14: 5000, 18: 400])
             .shadows(farCoverageMeters: 20_000, maxCasterHeightMeters: 120)
-            .settings
+            .settings!
         let shadows = settings.scene.shadows
-        let defaults = ImmersiveMapSettings.default.scene.shadows
+        let defaults = ImmersiveMapSettings.day.scene.shadows
 
         XCTAssertTrue(shadows.isEnabled)
         XCTAssertEqual(shadows.maxCasterHeightMeters, 120)
@@ -27,8 +27,8 @@ final class ShadowsModifierTests: XCTestCase {
 
     @MainActor
     func testTheSwitchAloneStillTurnsThemOff() {
-        let shadows = ImmersiveMapView().shadows(isEnabled: false).settings.scene.shadows
+        let shadows = ImmersiveMapView().shadows(isEnabled: false).settings!.scene.shadows
         XCTAssertFalse(shadows.isEnabled)
-        XCTAssertEqual(shadows.nearCoverageMeters, ImmersiveMapSettings.default.scene.shadows.nearCoverageMeters)
+        XCTAssertEqual(shadows.nearCoverageMeters, ImmersiveMapSettings.day.scene.shadows.nearCoverageMeters)
     }
 }

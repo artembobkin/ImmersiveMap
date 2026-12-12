@@ -40,7 +40,7 @@ public struct ImmersiveMapPaletteColor: Equatable, Sendable {
     /// `airHandoverEnd`). The alpha stays `color`'s.
     public var globeColor: SIMD3<Float>?
     /// The share of the alpha the colour keeps on the globe, in `0...1`:
-    /// one, the default, is the same colour on both surfaces, and less is
+    /// one, as in the engine's style files, is the same colour on both surfaces, and less is
     /// a veil the globe's view lays over what is drawn in it, so the
     /// ground stays the picture of a continent and the roads a net over
     /// it. Handed over to the plane's whole alpha with `globeColor`.
@@ -48,8 +48,8 @@ public struct ImmersiveMapPaletteColor: Equatable, Sendable {
     /// The camera zoom the colour keeps its globe look up to, on the plane
     /// as well as on the globe: `globeColor` and `globeAlpha` below it,
     /// `color` from it, switched at once with no blend, so the change lands
-    /// where the style wants it rather than with the globe's air. Nil, the
-    /// default, hands the look over with the air and draws the plane in
+    /// where the style wants it rather than with the globe's air. Nil, as in
+    /// the engine's style files, hands the look over with the air and draws the plane in
     /// `color`.
     public var globeLookUntilZoom: Float?
 

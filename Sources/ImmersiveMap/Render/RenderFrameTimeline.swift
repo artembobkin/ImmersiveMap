@@ -6,7 +6,7 @@ import Foundation
 /// Source of per-frame scene time (`FrameContext.time`/`deltaTime`) and the
 /// wall date stamped into `FrameContextServices.now` (sun position).
 ///
-/// The default is `RenderFrameWallClock`; the offline video export injects a
+/// The engine's style files have `RenderFrameWallClock`; the offline video export injects a
 /// scripted clock so scene time follows the export timeline instead of real time.
 protocol RenderFrameClock: AnyObject {
     /// Produces the next frame tick. Implementations must increment the frame

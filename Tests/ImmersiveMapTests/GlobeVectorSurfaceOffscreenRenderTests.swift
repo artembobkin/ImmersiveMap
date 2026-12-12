@@ -123,7 +123,7 @@ final class GlobeVectorSurfaceOffscreenRenderTests: XCTestCase {
     @MainActor
     func testTheNearSideStaysWaterMidMorph() async throws {
         let harness = try makeHarness(size: 256)
-        let presentation = ImmersiveMapSettings.default.presentation
+        let presentation = ImmersiveMapSettings.day.presentation
         // The window is the settings' span at every latitude (the camera's
         // globe proximity absorbs the Mercator inflation).
         let midMorphZoom = presentation.automaticTransitionStartZoom
@@ -185,7 +185,7 @@ final class GlobeVectorSurfaceOffscreenRenderTests: XCTestCase {
 
     @MainActor
     private func makeHarness(size: Int = 160) throws -> OffscreenFrameHarness {
-        let configuration = ProtomapsBasemapTheme.default
+        let configuration = ProtomapsBasemapTheme.day
             .layers {
                 $0.water = Self.fixtureWater
                 // The land cover blends forest toward grass by zoom: both
@@ -196,7 +196,7 @@ final class GlobeVectorSurfaceOffscreenRenderTests: XCTestCase {
                 // paint the overview zooms, as it does with the overview off.
                 $0.biomes.maximumTileZoom = -1
             }
-        var settings = ImmersiveMapSettings.default
+        var settings = ImmersiveMapSettings.day
             .mapStyle(ProtomapsBasemapMapStyle(theme: configuration))
         // The stars twinkle with scene time, so a settle loop over a globe
         // frame never sees two identical pictures while they are drawn.

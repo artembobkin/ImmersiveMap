@@ -11,13 +11,6 @@ import simd
 /// tile loading, no styling or label rules.
 struct PresentationStateResolver {
     static func resolve(cameraState: ImmersiveMapCameraState,
-                        renderSurfaceMode: ViewMode) -> ResolvedPresentationState {
-        return resolve(cameraState: cameraState,
-                       settings: ImmersiveMapSettings.default.presentation,
-                       forcedRenderSurfaceMode: renderSurfaceMode)
-    }
-
-    static func resolve(cameraState: ImmersiveMapCameraState,
                         settings: ImmersiveMapSettings.PresentationSettings,
                         renderSurfaceMode: ViewMode) -> ResolvedPresentationState {
         return resolve(cameraState: cameraState,

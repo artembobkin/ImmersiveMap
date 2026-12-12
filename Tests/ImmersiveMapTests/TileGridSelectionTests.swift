@@ -60,7 +60,7 @@ final class TileGridSelectionTests: XCTestCase {
     }
 
     private func makeHandler(_ features: [any SelectableMapFeature]) -> ImmersiveMapSelectionHandler {
-        let renderRuntime = ImmersiveMapRenderRuntime(configuration: ImmersiveMapSettings.default.renderLoop)
+        let renderRuntime = ImmersiveMapRenderRuntime(configuration: ImmersiveMapSettings.day.renderLoop)
         return ImmersiveMapSelectionHandler(
             host: ImmersiveMapSelectionHost(viewportRuntime: ImmersiveMapViewportRuntime(), renderRuntime: renderRuntime),
             features: features)
@@ -94,7 +94,7 @@ final class TileGridSelectionTests: XCTestCase {
         let object = StubFeature(kind: "object", point: CGPoint(x: 5, y: 5), isSelectable: true,
                                  clearsSelectionOnTap: false)
         let ground = StubFeature(kind: "ground", point: nil, isSelectable: false, clearsSelectionOnTap: true)
-        let renderRuntime = ImmersiveMapRenderRuntime(configuration: ImmersiveMapSettings.default.renderLoop)
+        let renderRuntime = ImmersiveMapRenderRuntime(configuration: ImmersiveMapSettings.day.renderLoop)
         let handler = ImmersiveMapSelectionHandler(
             host: ImmersiveMapSelectionHost(viewportRuntime: ImmersiveMapViewportRuntime(), renderRuntime: renderRuntime),
             features: [object, ground])
@@ -137,7 +137,10 @@ final class TileGridSelectionTests: XCTestCase {
             return TextMetrics(size: TextSize(width: 2, height: 1),
                                vertices: corners.map { LabelVertex(position: $0, uv: $0, labelIndex: 0) })
         }
-        let settings = ImmersiveMapSettings.TileGridSettings(labelMaximumWidthShare: 0.5, labelMaximumHeightShare: 1)
+        let settings = changed(ImmersiveMapSettings.day.tileGrid) {
+            $0.labelMaximumWidthShare = 0.5
+            $0.labelMaximumHeightShare = 1
+        }
         let content = TileGridContent(selectedTiles: [], labelRevision: 0, labelProvider: { _ in "same" })
         let tiles = [VisibleTile(x: 0, y: 0, z: 1), VisibleTile(x: 1, y: 0, z: 1)]
         let glyphs = labels.glyphs(for: tiles, settings: settings, content: content, minimumTilePx: 200)

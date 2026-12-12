@@ -97,7 +97,7 @@ final class TwoFingerTiltGestureMathTests: XCTestCase {
     }
 
     func testDefaultSettingsTiltAtDoubleSpeed() {
-        XCTAssertEqual(ImmersiveMapSettings.default.camera.tiltGestureSensitivity,
+        XCTAssertEqual(ImmersiveMapSettings.day.camera.tiltGestureSensitivity,
                        2.0,
                        accuracy: 0.0001)
     }

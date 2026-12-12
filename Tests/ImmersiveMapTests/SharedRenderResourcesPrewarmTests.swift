@@ -47,7 +47,7 @@ final class SharedRenderResourcesPrewarmTests: XCTestCase {
     func testThePublicPrewarmReachesTheSameCache() async throws {
         try MetalTestEnvironment.requireDevice()
         SharedRenderResources.dropCachedForTesting(sampleCount: sampleCount)
-        var settings = ImmersiveMapSettings.default
+        var settings = ImmersiveMapSettings.day
         settings.postProcessing.multisampleCount = sampleCount
 
         await ImmersiveMapView.prewarm(settings: settings)

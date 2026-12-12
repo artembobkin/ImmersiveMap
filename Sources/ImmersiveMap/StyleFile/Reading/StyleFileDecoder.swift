@@ -1,10 +1,10 @@
 // Copyright (c) 2025-2026 Artem Bobkin.
 // SPDX-License-Identifier: MIT
 
-/// Reads the bytes of a style file into its patch by the schema's table and
-/// checks every value against its range: the reading every port does, the
-/// core's `read` and the web engine's `decodeStyleFile`, so a file means the
-/// same patch to each.
+/// Reads the bytes of a style file into its settings by the schema's table
+/// and checks that every setting is there and every value in its range: the
+/// reading every port does, the core's `read` and the web engine's
+/// `decodeStyleFile`, so a file means the same settings to each.
 struct StyleFileDecoder {
     /// The four bytes a style file starts with.
     static let magic: [UInt8] = Array("IMST".utf8)
@@ -12,8 +12,8 @@ struct StyleFileDecoder {
     struct Contents: Equatable, Sendable {
         /// The engine that wrote the file (`"0.5.0"`), for the record.
         let engineVersion: String
-        /// The settings that differ from the defaults, in the engine's shape.
-        let patch: [String: StyleFileValue]
+        /// Every setting of the map, in the engines' shared shape.
+        let settings: [String: StyleFileValue]
         /// The files the file carries, by the name the settings know each by.
         let assets: [String: Asset]
     }
@@ -34,7 +34,7 @@ struct StyleFileDecoder {
         let file = schema.message("StyleFile")
         var problems: [ImmersiveMapStyleFileProblem] = []
         let engineVersion: String
-        let patch: [String: StyleFileValue]
+        let settings: [String: StyleFileValue]
         var assets: [String: Asset] = [:]
         do {
             let raw = try readRaw(file, bytes[Self.magic.count...])
@@ -44,10 +44,10 @@ struct StyleFileDecoder {
                 throw ImmersiveMapStyleFileError(reason: .unsupportedFormatVersion(UInt32(clamping: formatVersion)))
             }
             engineVersion = raw.last(field("engineVersion").number)?.string ?? ""
-            if case .bytes(let settings)? = raw.last(field("settings").number) {
-                patch = try readMessage(schema.message("Settings"), settings, path: "", problems: &problems).object ?? [:]
+            if case .bytes(let bytes)? = raw.last(field("settings").number) {
+                settings = try readMessage(schema.message("Settings"), bytes, path: "", problems: &problems).object ?? [:]
             } else {
-                patch = [:]
+                settings = [:]
             }
             let assetMessage = schema.message("Asset")
             for (index, value) in raw.all(field("assets").number).enumerated() {
@@ -74,10 +74,10 @@ struct StyleFileDecoder {
         } catch {
             throw ImmersiveMapStyleFileError(reason: .damaged(String(describing: error)))
         }
-        checkMessage(schema.message("Settings"), .object(patch), path: "", valuesRange: nil, problems: &problems)
+        checkMessage(schema.message("Settings"), .object(settings), path: "", valuesRange: nil, problems: &problems)
         // A look and the data it draws are one file: what the settings
         // name is carried, and what they do not name is not kept.
-        let named = namedAssets(schema.message("Settings"), .object(patch), path: "")
+        let named = namedAssets(schema.message("Settings"), .object(settings), path: "")
         for (path, name) in named where assets[name] == nil {
             problems.append(ImmersiveMapStyleFileProblem(path: path, message: "the file carries no asset named \"\(name)\""))
         }
@@ -85,7 +85,7 @@ struct StyleFileDecoder {
         guard problems.isEmpty else {
             throw ImmersiveMapStyleFileError(reason: .invalidValues, problems: problems)
         }
-        return Contents(engineVersion: engineVersion, patch: patch, assets: assets)
+        return Contents(engineVersion: engineVersion, settings: settings, assets: assets)
     }
 
     /// The assets the settings name (the strings the schema marks
@@ -451,9 +451,13 @@ struct StyleFileDecoder {
                 return
             }
             for field in message.fields {
-                guard let entry = object[field.key] else { continue }
+                let here = ImmersiveMapStyleFileProblem.join(path, field.key)
+                guard let entry = object[field.key] else {
+                    problems.append(ImmersiveMapStyleFileProblem(path: here, message: "missing: a file holds every setting"))
+                    continue
+                }
                 if entry == .null, field.nullNumber != nil { continue }
-                checkValue(field, entry, path: ImmersiveMapStyleFileProblem.join(path, field.key), problems: &problems)
+                checkValue(field, entry, path: here, problems: &problems)
             }
         }
     }

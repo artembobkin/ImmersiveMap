@@ -31,7 +31,7 @@ final class LayerOffscreenRenderTests: XCTestCase {
     }
 
     private static func settings() -> ImmersiveMapSettings {
-        var settings = ImmersiveMapSettings.default
+        var settings = ImmersiveMapSettings.day
         settings.scene.starfield.starCount = 0
         // Under the globe's sun a colour is shaded by the time of day: the
         // test reads the layer's own.

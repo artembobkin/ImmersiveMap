@@ -77,7 +77,7 @@ final class ImmersiveMapStillRecorderTests: XCTestCase {
 
         // Settings spelled out rather than left to the default argument: the
         // capture that gets through builds a whole runtime, and `capture`
-        // defaults to `ImmersiveMapSettings.default`, which streams from the
+        // defaults to `ImmersiveMapSettings.day`, which streams from the
         // hosted tile service.
         let settings = FixtureTiles.tilelessSettings()
 
@@ -128,7 +128,7 @@ final class ImmersiveMapStillRecorderTests: XCTestCase {
                                                            settleTimeout: 0,
                                                            sceneDate: Date(timeIntervalSinceReferenceDate: 0))
 
-        let image = try await recorder.capture(settings: FixtureTiles.tilelessSettings(.default.transparentSpace()),
+        let image = try await recorder.capture(settings: FixtureTiles.tilelessSettings(.day.transparentSpace()),
                                                camera: ImmersiveMapCameraPosition(latitudeDegrees: 0,
                                                                                   longitudeDegrees: 0,
                                                                                   zoom: 1),

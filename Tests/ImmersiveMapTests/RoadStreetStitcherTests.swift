@@ -11,7 +11,7 @@ import simd
 /// endpoint no third road shares become one polyline before tessellation;
 /// junctions, different streets, different classes and nameless pieces do not.
 final class RoadStreetStitcherTests: XCTestCase {
-    private let style = ProtomapsBasemapDefaultMapStyle(theme: .default)
+    private let style = ProtomapsBasemapDefaultMapStyle(theme: .day)
 
     private func value(_ string: String) -> MvtValue {
         .string(string)

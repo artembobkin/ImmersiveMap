@@ -25,7 +25,7 @@ final class DebugOverlayHUDLiveTileRowsTests: XCTestCase {
     private let tile = Tile(x: 77, y: 40, z: 7)
 
     func testARowLandingAfterTheLastFrameIsRefreshedOnTheReportersWordWhileTheLoopSleeps() async {
-        var settings = ImmersiveMapSettings.default
+        var settings = ImmersiveMapSettings.day
         settings.debug.enableDebugPanel = true
         settings.tiles.network.maxConcurrentFetches = 1
         let reporter = TileLoadingStatusReporter()
@@ -89,7 +89,7 @@ final class DebugOverlayHUDLiveTileRowsTests: XCTestCase {
     }
 
     func testARowThatReallyStaysInAStageShowsItsAgeGrowing() async {
-        var settings = ImmersiveMapSettings.default
+        var settings = ImmersiveMapSettings.day
         settings.debug.enableDebugPanel = true
         settings.tiles.network.maxConcurrentFetches = 1
         var now: TimeInterval = 1000

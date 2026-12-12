@@ -3,42 +3,42 @@
 
 import Foundation
 
-/// An .imstyle file: the map's settings in one file, the same file for
-/// every ImmersiveMap engine. It is made in the studio
-/// (immersivemap.dev/studio/) and read here whole:
+/// An .imstyle file: every setting of the map in one file, the same file
+/// for every ImmersiveMap engine. The file is the one source of how the map
+/// is drawn: the engine holds no setting of its own, so a map is always
+/// made from a file. The engine ships two, the day and the night
+/// (`ImmersiveMapStyleFile.day`, `.night`), and any other look is a file
+/// made in the studio (immersivemap.dev/studio/):
 ///
 /// ```swift
+/// ImmersiveMapView(styleFile: .night)
+///
 /// let style = try ImmersiveMapStyleFile(contentsOf: url)
-/// ImmersiveMapView()
-///     .styleFile(style)
+/// ImmersiveMapView(styleFile: style)
 /// ```
 ///
-/// The file holds the settings that differ from the defaults, so a setting
-/// it does not hold keeps the value it has where the file is laid: the
-/// default, or what the modifiers before `.styleFile(_:)` set. A modifier
-/// after it changes the file's value in turn.
+/// A file holds every setting, and one that leaves a setting out is
+/// refused. The modifiers of `ImmersiveMapView` change the file's values
+/// from the app's code, and a modifier's value is the one the map draws by.
 ///
 /// The file's layout is protobuf by the schema of ImmersiveMapCore
 /// (`crates/map-style-file`), which every engine reads a file by, so a file
-/// means the same map to each. A setting this engine does not have is left
-/// out. Reading checks every value against its range, so a file that holds
-/// one out of it is refused whole, with every problem by its path.
+/// means the same map to each. Reading checks every value against its
+/// range, so a file that holds one out of it is refused whole, with every
+/// problem by its path.
 ///
 /// Changing the file on an open map applies it as any change of settings:
-/// a file that changes only colours draws from the tiles already prepared.
+/// a file that differs from the one before only in colours draws from the
+/// tiles already prepared.
 public struct ImmersiveMapStyleFile: Equatable, Sendable {
     /// The engine that wrote the file (`"0.5.0"`), for the record: it does
     /// not change how the file is read.
     public let engineVersion: String
 
-    /// The settings that differ from the defaults, in the engine's shape.
-    let patch: [String: StyleFileValue]
-    /// The glyph sources the app hands the file, by the literal the file
-    /// names them by (`"baked"`).
-    let glyphs: [ImmersiveMapTextGlyphs]
-    /// The files the file carries that its settings name (the overview's
-    /// archive), each at the file the engine keeps it in.
-    let assets: [String: URL]
+    /// The file's settings, or why there are none: a file the engine ships
+    /// whose resource could not be read. A file an app reads itself always
+    /// has them, since reading throws otherwise.
+    let contents: Result<ImmersiveMapSettings, ImmersiveMapStyleFileError>
 
     /// Reads a style file from its bytes. A file that carries data its
     /// settings name (an overview archive of its own) has that data
@@ -52,9 +52,10 @@ public struct ImmersiveMapStyleFile: Equatable, Sendable {
     ///     `.baked` here, since they live in the `ImmersiveMapBakedText`
     ///     product an app links when it wants them.
     /// - Throws: `ImmersiveMapStyleFileError` for bytes that are not a style
-    ///   file, one of a later layout, a value out of its range, or a value
-    ///   this engine cannot take (a pin's path that does not parse, a glyph
-    ///   source the app did not hand over), each problem with its path.
+    ///   file, one of a later layout, a setting left out, a value out of
+    ///   its range, or a value this engine cannot take (a pin's path that
+    ///   does not parse, a glyph source the app did not hand over), each
+    ///   problem with its path.
     public init(data: Data, glyphs: [ImmersiveMapTextGlyphs] = []) throws {
         let schema: StyleFileSchema
         do {
@@ -63,52 +64,18 @@ public struct ImmersiveMapStyleFile: Equatable, Sendable {
             throw ImmersiveMapStyleFileError(reason: .schemaUnavailable(String(describing: error)))
         }
         let contents = try StyleFileDecoder(schema: schema).decode([UInt8](data))
-        engineVersion = contents.engineVersion
-        patch = contents.patch
-        self.glyphs = glyphs
+        let assets: [String: URL]
         do {
             assets = try contents.assets.mapValues { try StyleFileAssetStore.store($0.data) }
         } catch {
             throw ImmersiveMapStyleFileError(reason: .assetNotStored(String(describing: error)))
         }
-        // Laid once over the defaults, so that every value the engine
-        // cannot take is found here, and laying the file over any settings
-        // later cannot fail.
-        var settings = ImmersiveMapSettings.default
-        let problems = StyleFileSettingsPatch(schema: schema, glyphs: glyphs, assets: assets).apply(patch, to: &settings)
-        guard problems.isEmpty else {
-            throw ImmersiveMapStyleFileError(reason: .invalidValues, problems: problems)
+        let built = StyleFileSettingsBuilder(schema: schema, glyphs: glyphs, assets: assets).build(contents.settings)
+        guard let settings = built.settings else {
+            throw ImmersiveMapStyleFileError(reason: .invalidValues, problems: built.problems)
         }
-    }
-
-    /// The map of a night, the look the engine ships: the dark map (the
-    /// land a deep blue-grey, the water a navy, the labels a light grey)
-    /// under a navy sky, the globe kept in the day's colours under its own
-    /// sun. It is a style file like any other, the same one in every
-    /// engine (ImmersiveMapCore's `presets/night.imstyle`), and it changes
-    /// colours alone, so it applies to an open map from the tiles already
-    /// prepared:
-    ///
-    ///     ImmersiveMapView()
-    ///         .styleFile(.night)
-    ///
-    /// The day is the settings without it. For a night of your own, change
-    /// the settings after it, or make the file in the studio.
-    public static let night: ImmersiveMapStyleFile = {
-        // Without the engine's bundle there is no map either, and the map
-        // view says so in its place (`RendererUnavailableView`).
-        guard let url = try? ImmersiveMapResourceBundle.bundle().url(forResource: "night", withExtension: "imstyle"),
-              let file = try? ImmersiveMapStyleFile(contentsOf: url) else {
-            return ImmersiveMapStyleFile(engineVersion: "", patch: [:], glyphs: [])
-        }
-        return file
-    }()
-
-    private init(engineVersion: String, patch: [String: StyleFileValue], glyphs: [ImmersiveMapTextGlyphs]) {
-        self.engineVersion = engineVersion
-        self.patch = patch
-        self.glyphs = glyphs
-        self.assets = [:]
+        engineVersion = contents.engineVersion
+        self.contents = .success(settings)
     }
 
     /// Reads a style file from a file on disk.
@@ -120,15 +87,50 @@ public struct ImmersiveMapStyleFile: Equatable, Sendable {
         try self.init(data: Data(contentsOf: url), glyphs: glyphs)
     }
 
-    /// The settings with the file's laid over them.
-    func applied(to settings: ImmersiveMapSettings) -> ImmersiveMapSettings {
-        guard let schema = try? StyleFileSchema.shared() else {
-            return settings
+    /// The map of a day, the look the engine ships: the same file in every
+    /// engine (ImmersiveMapCore's `presets/day.imstyle`).
+    ///
+    ///     ImmersiveMapView(styleFile: .day)
+    ///
+    /// For a day of your own, change the settings with the modifiers, or
+    /// make the file in the studio.
+    public static let day = ImmersiveMapStyleFile(shipped: "day")
+
+    /// The map of a night, the other look the engine ships: the dark map
+    /// (the land a deep blue-grey, the water a navy, the labels a light
+    /// grey) under a navy sky, the globe kept in the day's colours under
+    /// its own sun. A style file like any other, the same one in every
+    /// engine (ImmersiveMapCore's `presets/night.imstyle`). It differs from
+    /// the day in colours alone, so changing one for the other on an open
+    /// map draws from the tiles already prepared:
+    ///
+    ///     ImmersiveMapView(styleFile: isNight ? .night : .day)
+    public static let night = ImmersiveMapStyleFile(shipped: "night")
+
+    /// A file of the engine's resources. Without the engine's bundle, or
+    /// with a file in it that does not read, there are no settings, and
+    /// the map view says so in the map's place (`RendererUnavailableView`).
+    private init(shipped name: String) {
+        do {
+            guard let url = try ImmersiveMapResourceBundle.bundle().url(forResource: name, withExtension: "imstyle") else {
+                throw ImmersiveMapStyleFileError(reason: .resourceUnavailable("\(name).imstyle is not in the engine's resources"))
+            }
+            self = try ImmersiveMapStyleFile(contentsOf: url)
+        } catch let error as ImmersiveMapStyleFileError {
+            engineVersion = ""
+            contents = .failure(error)
+        } catch {
+            engineVersion = ""
+            contents = .failure(ImmersiveMapStyleFileError(reason: .resourceUnavailable(String(describing: error))))
         }
-        var applied = settings
-        let problems = StyleFileSettingsPatch(schema: schema, glyphs: glyphs, assets: assets).apply(patch, to: &applied)
-        assert(problems.isEmpty, "A style file read whole takes on any settings: \(problems)")
-        return applied
+    }
+
+    /// The file's settings, every one the map draws by.
+    ///
+    /// - Throws: `ImmersiveMapStyleFileError` for a file the engine ships
+    ///   whose resource could not be read.
+    public func settings() throws -> ImmersiveMapSettings {
+        try contents.get()
     }
 }
 
@@ -141,14 +143,17 @@ public struct ImmersiveMapStyleFileError: Error, Equatable, Sendable, CustomStri
         case damaged(String)
         /// A layout this engine does not know: a later one, or none.
         case unsupportedFormatVersion(UInt32)
-        /// It decodes, but holds values out of their range, or values this
-        /// engine cannot take (`problems`).
+        /// It decodes, but leaves settings out, holds values out of their
+        /// range, or values this engine cannot take (`problems`).
         case invalidValues
         /// The engine's copy of the schema is not in its resources.
         case schemaUnavailable(String)
         /// A file the style file carries could not be written to the
         /// app's caches, where the map reads it from.
         case assetNotStored(String)
+        /// A file the engine ships (the day, the night) is not in its
+        /// resources, or the resources could not be found.
+        case resourceUnavailable(String)
     }
 
     public let reason: Reason
@@ -175,6 +180,8 @@ public struct ImmersiveMapStyleFileError: Error, Equatable, Sendable, CustomStri
             return "the engine's .imstyle schema could not be read: \(why)"
         case .assetNotStored(let why):
             return "a file the .imstyle file carries could not be written to the caches: \(why)"
+        case .resourceUnavailable(let why):
+            return "the engine's .imstyle file could not be read: \(why)"
         }
     }
 }
@@ -187,14 +194,12 @@ extension StyleFileDecoder {
 }
 
 public extension ImmersiveMapSettings {
-    /// The default settings with a style file's laid over them.
-    init(styleFile: ImmersiveMapStyleFile) {
-        self = styleFile.applied(to: .default)
-    }
-
-    /// These settings with a style file's laid over them: a setting the
-    /// file holds takes the file's value, the rest keep theirs.
-    func styleFile(_ styleFile: ImmersiveMapStyleFile) -> ImmersiveMapSettings {
-        styleFile.applied(to: self)
+    /// The settings of a style file: the one way settings come to be. The
+    /// modifiers change them from there.
+    ///
+    /// - Throws: `ImmersiveMapStyleFileError` for a file the engine ships
+    ///   whose resource could not be read.
+    init(styleFile: ImmersiveMapStyleFile) throws {
+        self = try styleFile.settings()
     }
 }

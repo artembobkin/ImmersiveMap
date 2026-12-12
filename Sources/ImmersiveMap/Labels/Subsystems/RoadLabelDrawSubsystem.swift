@@ -62,8 +62,9 @@ final class RoadLabelDrawSubsystem: RenderSubsystem, RenderPassAvailabilityProvi
 
     /// Whether the buildings paint over the road names this frame: on the
     /// flat map, where the names and the buildings are, from the zoom.
-    static func paintsOverNames(frameContext: FrameContext, fromZoom zoom: Float) -> Bool {
-        frameContext.renderSurfaceMode == .flat
+    static func paintsOverNames(frameContext: FrameContext, fromZoom zoom: Float?) -> Bool {
+        guard let zoom else { return false }
+        return frameContext.renderSurfaceMode == .flat
             && frameContext.screenSpaceProjectionMode == .flat
             && Float(frameContext.planningZoom) >= zoom
     }

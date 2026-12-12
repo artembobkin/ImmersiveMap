@@ -147,6 +147,7 @@ final class ImmersiveMapRuntimeGraph {
             return nil
         }
         let host = ImmersiveMapDebugPanelHost(mapView: mapView,
+                                              settings: cameraRuntime.currentSettings,
                                               controls: debugOverlayControls,
                                               hudSnapshotStore: debugOverlayHUDSnapshotStore,
                                               tileTraceRecorder: tileTraceRecorder,

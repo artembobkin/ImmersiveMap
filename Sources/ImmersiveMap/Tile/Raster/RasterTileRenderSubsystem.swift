@@ -127,7 +127,7 @@ final class RasterTileRenderSubsystem: RenderSubsystem {
          groundShadowMaskFallbackTexture: MTLTexture,
          shadowMapTextureProvider: @escaping () -> MTLTexture? = { nil },
          shadowFallbackTexture: MTLTexture? = nil,
-         groundFlattening: ImmersiveMapSettings.TileSettings.GroundFlatteningSettings = .init()) {
+         groundFlattening: ImmersiveMapSettings.TileSettings.GroundFlatteningSettings) {
         self.device = device
         self.pipeline = pipeline
         self.groundFlattening = groundFlattening

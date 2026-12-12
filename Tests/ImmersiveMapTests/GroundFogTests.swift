@@ -101,7 +101,7 @@ final class GroundFogTests: XCTestCase {
     /// it in over a tenth of the transition span past the morph's end
     /// rather than at its first frame.
     func testTheFogComesInPastTheGlobesMorph() {
-        let presentation = ImmersiveMapSettings.default.presentation
+        let presentation = ImmersiveMapSettings.day.presentation
         let planeZoom = presentation.automaticTransitionStartZoom + presentation.automaticTransitionSpan
         let width = presentation.automaticTransitionSpan * GroundFogUniform.morphFadeSpanShare
         XCTAssertEqual(GroundFogUniform.morphFade(presentation: presentation, zoom: planeZoom), 0)

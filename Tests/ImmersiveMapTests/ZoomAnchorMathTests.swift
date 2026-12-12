@@ -11,7 +11,7 @@ import XCTest
 /// before and after the center compensation from `ZoomAnchorMath`.
 final class ZoomAnchorMathTests: XCTestCase {
     private let viewport = CGSize(width: 800, height: 600)
-    private let presentationSettings = ImmersiveMapSettings.default.presentation
+    private let presentationSettings = ImmersiveMapSettings.day.presentation
 
     func testFlatAnchoredZoomKeepsPointUnderCursor() throws {
         try assertFlatAnchorInvariant(zoomBefore: 15.3,

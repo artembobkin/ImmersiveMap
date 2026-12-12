@@ -159,20 +159,16 @@ struct FrameContext {
          cameraEye: SIMD3<Float>,
          commandBuffer: MTLCommandBuffer?,
          services: FrameContextServices,
-         mapCameraState: ImmersiveMapCameraState = .default,
          animatedZoom: Double? = nil,
          planningZoom: Double? = nil,
          terrainFollowReport: TerrainFollowReport? = nil,
          terrainSurroundings: ImmersiveMapTerrainSurroundings? = nil,
-         resolvedPresentation: ResolvedPresentationState? = nil,
+         resolvedPresentation: ResolvedPresentationState,
          visibleContent: VisibleContentState = .empty,
          state: FrameStateBoard = FrameStateBoard(),
          shadowFrameState: ShadowFrameState? = nil,
          shadowMapReuse: ShadowMapReuseController = ShadowMapReuseController(),
          diagnostics: FrameDiagnostics) {
-        let fallbackResolvedPresentation = resolvedPresentation ?? PresentationStateResolver.resolve(cameraState: mapCameraState,
-                                                                                              settings: ImmersiveMapSettings.default.presentation,
-                                                                                              forcedRenderSurfaceMode: nil)
         self.frameIndex = frameIndex
         self.frameSlotIndex = frameSlotIndex
         self.time = time
@@ -182,12 +178,12 @@ struct FrameContext {
         self.viewport = viewport
         self.cameraMatrices = cameraMatrices
         self.cameraEye = cameraEye
-        self.mapCameraState = fallbackResolvedPresentation.semanticWorldState.cameraState
-        self.animatedZoom = animatedZoom ?? fallbackResolvedPresentation.semanticWorldState.cameraState.zoom
-        self.planningZoom = planningZoom ?? fallbackResolvedPresentation.semanticWorldState.cameraState.zoom
+        self.mapCameraState = resolvedPresentation.semanticWorldState.cameraState
+        self.animatedZoom = animatedZoom ?? resolvedPresentation.semanticWorldState.cameraState.zoom
+        self.planningZoom = planningZoom ?? resolvedPresentation.semanticWorldState.cameraState.zoom
         self.terrainFollowReport = terrainFollowReport
         self.terrainSurroundings = terrainSurroundings
-        self.resolvedPresentation = fallbackResolvedPresentation
+        self.resolvedPresentation = resolvedPresentation
         self.visibleContent = visibleContent
         self.commandBuffer = commandBuffer
         self.services = services

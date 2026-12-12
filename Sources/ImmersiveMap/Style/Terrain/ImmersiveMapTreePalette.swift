@@ -18,15 +18,11 @@ public struct ImmersiveMapTreePalette: Equatable, Sendable {
     public var crownShadeColor: SIMD3<Float>
     public var trunkColor: SIMD3<Float>
 
-    public init(crownColor: SIMD3<Float> = SIMD3<Float>(0.64, 0.82, 0.46),
-                crownShadeColor: SIMD3<Float> = SIMD3<Float>(0.40, 0.63, 0.36),
-                trunkColor: SIMD3<Float> = SIMD3<Float>(0.48, 0.36, 0.25)) {
+    public init(crownColor: SIMD3<Float>,
+                crownShadeColor: SIMD3<Float>,
+                trunkColor: SIMD3<Float>) {
         self.crownColor = crownColor
         self.crownShadeColor = crownShadeColor
         self.trunkColor = trunkColor
     }
-
-    /// The day's trees: a crown a touch deeper than the map's wood, so a
-    /// tree reads on it, lightening to the wood's own tone at the top.
-    public static let `default` = ImmersiveMapTreePalette()
 }

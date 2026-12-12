@@ -24,7 +24,7 @@ final class FlatRingRuleCoverageTests: XCTestCase {
                                     pitchDegrees: Double,
                                     bearingDegrees: Double = 0,
                                     aspect: Float = 4 / 3) throws -> Fixture {
-        let settings = ImmersiveMapSettings.default.presentation
+        let settings = ImmersiveMapSettings.day.presentation
         let center = ImmersiveMapProjection.worldMercator(latitude: 40.7 * .pi / 180, longitude: -74 * .pi / 180)
         let cameraState = ImmersiveMapCameraState(centerWorldMercator: center,
                                                   zoom: zoom,
@@ -48,7 +48,7 @@ final class FlatRingRuleCoverageTests: XCTestCase {
     /// far edge, or beside its sides, is still in view where the ground
     /// rises or falls there.
     func testTheFootprintOverTheReliefHoldsThePlanesAndReachesPastIt() throws {
-        let settings = ImmersiveMapSettings.default.presentation
+        let settings = ImmersiveMapSettings.day.presentation
         let center = ImmersiveMapProjection.worldMercator(latitude: 46 * .pi / 180, longitude: 7.7 * .pi / 180)
         let cameraState = ImmersiveMapCameraState(centerWorldMercator: center, zoom: 12.5, bearing: 0, pitch: 1.1)
         let presentation = PresentationStateResolver.resolve(cameraState: cameraState,

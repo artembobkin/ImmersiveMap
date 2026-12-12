@@ -57,7 +57,7 @@ final class TileCullingBackdropTests: XCTestCase {
 
     private func makeFixture(zoom: Double,
                              renderSurfaceMode: ViewMode) throws -> Fixture {
-        let settings = ImmersiveMapSettings.default
+        let settings = ImmersiveMapSettings.day
         let center = ImmersiveMapProjection.worldMercator(latitude: 40.7 * Double.pi / 180.0,
                                                           longitude: -74.0 * Double.pi / 180.0)
         let cameraState = ImmersiveMapCameraState(centerWorldMercator: center,

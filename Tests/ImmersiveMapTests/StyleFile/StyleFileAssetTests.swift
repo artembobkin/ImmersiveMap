@@ -11,51 +11,59 @@ final class StyleFileAssetTests: XCTestCase {
     private static let archiveBytes: [UInt8] = Array("not a real archive, only its bytes".utf8)
 
     func testTheOverviewIsReadFromTheArchiveTheFileCarries() throws {
-        let file = try ImmersiveMapStyleFile(data: Self.file(source: Self.assetSource("overview"),
-                                                             assets: [("overview", Self.archiveBytes)]))
-        let settings = ImmersiveMapSettings(styleFile: file)
-        guard case .archive(let url) = settings.tiles.overview.source else {
-            return XCTFail("The overview is read from the file's archive")
-        }
+        // The engine keeps a carried archive in a file of its own, the same
+        // bytes the same file, whichever style file carries them.
+        let url = try StyleFileAssetStore.store(Self.archiveBytes)
         defer { try? FileManager.default.removeItem(at: url) }
         XCTAssertTrue(url.isFileURL)
         XCTAssertEqual(try [UInt8](Data(contentsOf: url)), Self.archiveBytes)
+        XCTAssertEqual(try StyleFileAssetStore.store(Self.archiveBytes), url)
+
+        var values = try StyleFileTests.day()
+        StyleFileTests.set("tiles.overview.source", .object(["kind": .string("asset"), "name": .string("overview")]), in: &values)
+        let built = StyleFileSettingsBuilder(schema: try StyleFileSchema.shared(), glyphs: [], assets: ["overview": url]).build(values)
+        XCTAssertEqual(built.problems, [])
+        let settings = try XCTUnwrap(built.settings)
+        XCTAssertEqual(settings.tiles.overview.source, .archive(url))
 
         // Another archive is other prepared tiles, made behind the ones on
         // screen, and the engine's credit is for the engine's own archive.
-        let plan = ImmersiveMapSettingsApplicationPlanner.makePlan(from: .default, to: settings)
+        let plan = ImmersiveMapSettingsApplicationPlanner.makePlan(from: .day, to: settings)
         XCTAssertTrue(plan.actions.contains(.rebuildPreparedData))
         XCTAssertFalse(plan.requiresRendererRecreation)
         XCTAssertNotEqual(settings.tiles.overview.source.preparedTileRevision, 0)
         XCTAssertEqual(ImmersiveMapOverviewSource.builtIn.preparedTileRevision, 0)
         let credits = { (settings: ImmersiveMapSettings) in settings.resolvedAttribution.credits.map(\.text) }
-        XCTAssertTrue(credits(.default).contains(OverviewTileSource.creditText))
+        XCTAssertTrue(credits(.day).contains(OverviewTileSource.creditText))
         XCTAssertFalse(credits(settings).contains(OverviewTileSource.creditText))
-
-        // The same bytes are the same file, whichever style file carries them.
-        let again = try ImmersiveMapStyleFile(data: Self.file(source: Self.assetSource("biomes"),
-                                                              assets: [("biomes", Self.archiveBytes)]))
-        XCTAssertEqual(ImmersiveMapSettings(styleFile: again).tiles.overview.source, .archive(url))
     }
 
-    func testAFileThatNamesAnAssetItDoesNotCarryIsRefused() {
-        XCTAssertThrowsError(try ImmersiveMapStyleFile(data: Self.file(source: Self.assetSource("overview"), assets: []))) { error in
-            let error = error as? ImmersiveMapStyleFileError
-            XCTAssertEqual(error?.reason, .invalidValues)
-            XCTAssertEqual(error?.problems.map(\.path), ["tiles.overview.source.name"])
-        }
+    func testSettingsThatNameAnAssetTheFileDoesNotCarryAreRefused() throws {
+        var values = try StyleFileTests.day()
+        StyleFileTests.set("tiles.overview.source", .object(["kind": .string("asset"), "name": .string("overview")]), in: &values)
+        let built = try StyleFileTests.build(values)
+        XCTAssertNil(built.settings)
+        XCTAssertEqual(built.problems.map(\.path), ["tiles.overview.source.name"])
     }
 
+    /// The day's file with an asset after it that none of its settings
+    /// names: the asset is not kept, and the file reads as the day.
     func testAnAssetNoSettingNamesIsNotKept() throws {
-        let file = try ImmersiveMapStyleFile(data: Self.file(source: nil, assets: [("font", [1, 2, 3])]))
-        XCTAssertEqual(file.assets, [:])
-        XCTAssertEqual(ImmersiveMapSettings(styleFile: file).tiles.overview.source, .builtIn)
+        let url = try XCTUnwrap(ImmersiveMapResourceBundle.bundle().url(forResource: "day", withExtension: "imstyle"))
+        let bytes = try [UInt8](Data(contentsOf: url)) + Self.message([(4, Self.message([(1, Array("font".utf8)),
+                                                                                         (2, Array("font/ttf".utf8)),
+                                                                                         (3, [1, 2, 3])]))])
+        let contents = try StyleFileDecoder(schema: StyleFileSchema.shared()).decode(bytes)
+        XCTAssertTrue(contents.assets.isEmpty)
+        XCTAssertEqual(try ImmersiveMapStyleFile(data: Data(bytes)).settings().tiles.overview.source, .builtIn)
     }
 
     func testTheOverviewIsReadFromAURL() throws {
-        let source = Self.message([(3, Self.message([(1, Array("https://example.com/overview.pmtiles".utf8))]))])
-        let file = try ImmersiveMapStyleFile(data: Self.file(source: source, assets: []))
-        XCTAssertEqual(ImmersiveMapSettings(styleFile: file).tiles.overview.source,
+        var values = try StyleFileTests.day()
+        StyleFileTests.set("tiles.overview.source",
+                           .object(["kind": .string("url"), "url": .string("https://example.com/overview.pmtiles")]),
+                           in: &values)
+        XCTAssertEqual(try StyleFileTests.build(values).settings!.tiles.overview.source,
                        .archive(URL(string: "https://example.com/overview.pmtiles")!))
     }
 
@@ -76,33 +84,13 @@ final class StyleFileAssetTests: XCTestCase {
                                   styleRevision: 1,
                                   tileSourceRevision: 1,
                                   textRevision: 1,
-                                  labelLanguage: ImmersiveMapSettings.default.labels.language,
-                                  labelFallbackPolicy: ImmersiveMapSettings.default.labels.fallbackPolicy,
+                                  labelLanguage: ImmersiveMapSettings.day.labels.language,
+                                  labelFallbackPolicy: ImmersiveMapSettings.day.labels.fallbackPolicy,
                                   addTestBorders: false,
                                   labelsEnabled: true)
     }
 
     // MARK: - A style file's bytes
-
-    /// `OverviewSource` of the kind `asset`.
-    private static func assetSource(_ name: String) -> [UInt8] {
-        message([(2, message([(1, Array(name.utf8))]))])
-    }
-
-    /// A style file whose settings hold the overview's source alone.
-    private static func file(source: [UInt8]?, assets: [(name: String, data: [UInt8])]) -> Data {
-        var bytes: [UInt8] = Array("IMST".utf8) + [0x08, 0x01]
-        if let source {
-            let settings = message([(5, message([(8, message([(3, source)]))]))])
-            bytes += message([(3, settings)])
-        }
-        for asset in assets {
-            bytes += message([(4, message([(1, Array(asset.name.utf8)),
-                                           (2, Array("application/vnd.pmtiles".utf8)),
-                                           (3, asset.data)]))])
-        }
-        return Data(bytes)
-    }
 
     /// Length-delimited fields, each by its number, lengths under 128.
     private static func message(_ fields: [(number: UInt8, bytes: [UInt8])]) -> [UInt8] {

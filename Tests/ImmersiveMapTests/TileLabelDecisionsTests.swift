@@ -214,7 +214,7 @@ final class TileLabelDecisionsTests: XCTestCase {
     }
 
     func testTheDecisionsBuildATextLabelCompatibleDecision() throws {
-        let style = ProtomapsBasemapDefaultMapStyle()
+        let style = ProtomapsBasemapDefaultMapStyle(theme: .day)
         let decisions = TileLabelDecisions(style: style,
                                            glyphCoverage: .legacyAtlasForTests,
                                            language: .english,

@@ -43,7 +43,7 @@ final class TileQuartersTests: XCTestCase {
     /// The tiles coarser than the tileset's deepest zoom keep quarters,
     /// from the buildings' zoom on: with the default tileset, zoom 14.
     func testTheTilesThatKeepQuarters() {
-        let options = TileParseOptions(settings: .default)
+        let options = TileParseOptions(settings: .day)
         XCTAssertEqual(options.buildingDeepestSourceZoom, 15)
         XCTAssertFalse(options.keepsQuarters(tileZoom: 13), "No buildings")
         XCTAssertTrue(options.keepsQuarters(tileZoom: 14))
@@ -63,7 +63,7 @@ final class TileQuartersTests: XCTestCase {
             .building(id: 1, ring: across, height: "30"),
             .building(id: 2, ring: southEast, height: "12")
         ])
-        let parser = TileMvtParser.forTests(settings: .default)
+        let parser = TileMvtParser.forTests(settings: .day)
 
         let quartered = try parser.parse(tile: Tile(x: 9908, y: 5140, z: 14), mvtData: data).drawingExtruded
         let starts = quartered.quarterIndexStarts.map(Int.init)

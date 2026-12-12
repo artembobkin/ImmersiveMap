@@ -52,6 +52,12 @@
     "controlZones": {
       "isPitchZoneEnabled": true,
       "isZoomZoneEnabled": true
+    },
+    "padding": {
+      "top": 0,
+      "left": 0,
+      "bottom": 0,
+      "right": 0
     }
   },
   "presentation": {
@@ -1389,7 +1395,7 @@
       "source": {
         "tileURLTemplate": "https://tiles.mapterhorn.com/{z}/{x}/{y}.webp",
         "encoding": "terrarium",
-        "credit": "\u00a9 Mapterhorn"
+        "credit": "© Mapterhorn"
       },
       "exaggeration": 1,
       "appearZoom": 10,
@@ -1424,9 +1430,7 @@
   },
   "labels": {
     "isEnabled": true,
-    "language": {
-      "code": "en"
-    },
+    "language": null,
     "glyphs": "system",
     "fallbackPolicy": "international",
     "base": {

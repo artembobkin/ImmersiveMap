@@ -14,7 +14,7 @@ import XCTest
 /// important thing in its layer. A water name and a POI rank by the tile
 /// zoom the basemap ships them from (`min_zoom`).
 final class ProtomapsBasemapLabelRulesTests: XCTestCase {
-    private let style = ProtomapsBasemapDefaultMapStyle()
+    private let style = ProtomapsBasemapDefaultMapStyle(theme: .day)
 
     // MARK: Rank
 
@@ -152,7 +152,7 @@ final class ProtomapsBasemapLabelRulesTests: XCTestCase {
         XCTAssertEqual(region.maxCameraZoom, 10)
         XCTAssertEqual(city.maxCameraZoom, .infinity)
 
-        let deeper = ProtomapsBasemapDefaultMapStyle(theme: .default.labelVisibility { visibility in
+        let deeper = ProtomapsBasemapDefaultMapStyle(theme: .day.labelVisibility { visibility in
             visibility.countryMaximumZoom = 6
             visibility.regionMaximumZoom = 12
         })

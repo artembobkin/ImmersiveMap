@@ -9,7 +9,7 @@ import XCTest
 @MainActor
 final class TileGridSettingsTests: XCTestCase {
     func testTheDefaults() {
-        let grid = ImmersiveMapSettings.TileGridSettings()
+        let grid = ImmersiveMapSettings.day.tileGrid
         XCTAssertEqual(grid.zoomRange, 0 ... ImmersiveMapTileID.maximumZoom)
         XCTAssertEqual(grid.labelFormat, .zxy)
         XCTAssertTrue(grid.isTapSelectionEnabled)
@@ -17,31 +17,31 @@ final class TileGridSettingsTests: XCTestCase {
         XCTAssertNil(grid.selectableBounds)
         XCTAssertEqual(grid.selectionGesture, .tap)
         XCTAssertEqual(grid.selectionMode, .multiple)
-        let picked = ImmersiveMapSettings.default.tileGridSettings(selectionGesture: .doubleTap, selectionMode: .single)
+        let picked = ImmersiveMapSettings.day.tileGridSettings(selectionGesture: .doubleTap, selectionMode: .single)
         XCTAssertEqual(picked.tileGrid.selectionGesture, .doubleTap)
         XCTAssertEqual(picked.tileGrid.selectionMode, .single)
         XCTAssertEqual(picked.tileGridSettings(lineWidthPoints: 2).tileGrid.selectionGesture, .doubleTap)
-        XCTAssertEqual(ImmersiveMapSettings.default.tileGrid, grid)
+        XCTAssertEqual(ImmersiveMapSettings.day.tileGrid, grid)
     }
 
     func testAnOmittedValueIsLeftAsConfigured() {
-        let settings = ImmersiveMapSettings.default
+        let settings = ImmersiveMapSettings.day
             .tileGridSettings(zoomRange: 12 ... 15, lineWidthPoints: 2)
             .tileGridSettings(labelFormat: .xyz)
         XCTAssertEqual(settings.tileGrid.zoomRange, 12 ... 15)
         XCTAssertEqual(settings.tileGrid.lineWidthPoints, 2)
         XCTAssertEqual(settings.tileGrid.labelFormat, .xyz)
-        XCTAssertEqual(settings.tileGrid.labelColor, ImmersiveMapSettings.TileGridSettings().labelColor)
+        XCTAssertEqual(settings.tileGrid.labelColor, ImmersiveMapSettings.day.tileGrid.labelColor)
 
-        XCTAssertEqual(ImmersiveMapSettings.default.tileGridSettings(zoomRange: -4 ... 99).tileGrid.zoomRange,
+        XCTAssertEqual(ImmersiveMapSettings.day.tileGridSettings(zoomRange: -4 ... 99).tileGrid.zoomRange,
                        0 ... ImmersiveMapTileID.maximumZoom, "A range is kept within the zooms a tile is named at")
-        XCTAssertEqual(ImmersiveMapSettings.default.tileGridSettings(lineWidthPoints: -1).tileGrid.lineWidthPoints, 0)
+        XCTAssertEqual(ImmersiveMapSettings.day.tileGridSettings(lineWidthPoints: -1).tileGrid.lineWidthPoints, 0)
     }
 
     func testTheSelectionRulesAreSetAsGiven() {
         let city = ImmersiveMapGeoBounds(southWest: GeoCoordinate(latitude: 40.5, longitude: -74.3),
                                          northEast: GeoCoordinate(latitude: 40.9, longitude: -73.7))
-        let limited = ImmersiveMapSettings.default.tileGridSelection(limit: 20, selectableBounds: city)
+        let limited = ImmersiveMapSettings.day.tileGridSelection(limit: 20, selectableBounds: city)
         XCTAssertEqual(limited.tileGrid.selectionLimit, 20)
         XCTAssertEqual(limited.tileGrid.selectableBounds, city)
         let free = limited.tileGridSelection(limit: nil, selectableBounds: nil)
@@ -50,17 +50,20 @@ final class TileGridSettingsTests: XCTestCase {
     }
 
     func testTheViewsModifiersWriteThrough() {
-        let custom = ImmersiveMapSettings.TileGridSettings(zoomRange: 15 ... 15, selectionLimit: 3)
-        XCTAssertEqual(ImmersiveMapView().tileGridSettings(custom).settings.tileGrid, custom)
-        XCTAssertEqual(ImmersiveMapView().tileGridSettings(zoomRange: 14 ... 14).settings.tileGrid.zoomRange, 14 ... 14)
-        XCTAssertEqual(ImmersiveMapView().tileGridSelection(limit: 5, selectableBounds: nil).settings.tileGrid.selectionLimit,
+        let custom = changed(ImmersiveMapSettings.day.tileGrid) {
+            $0.zoomRange = 15 ... 15
+            $0.selectionLimit = 3
+        }
+        XCTAssertEqual(ImmersiveMapView().tileGridSettings(custom).settings!.tileGrid, custom)
+        XCTAssertEqual(ImmersiveMapView().tileGridSettings(zoomRange: 14 ... 14).settings!.tileGrid.zoomRange, 14 ... 14)
+        XCTAssertEqual(ImmersiveMapView().tileGridSelection(limit: 5, selectableBounds: nil).settings!.tileGrid.selectionLimit,
                        5)
     }
 
     func testAChangeIsAppliedInPlace() {
         let plan = ImmersiveMapSettingsApplicationPlanner.makePlan(
-            from: .default,
-            to: ImmersiveMapSettings.default.tileGridSettings(zoomRange: 15 ... 15))
+            from: .day,
+            to: ImmersiveMapSettings.day.tileGridSettings(zoomRange: 15 ... 15))
         XCTAssertEqual(plan.changedDomains, [.tileGrid])
         XCTAssertEqual(plan.actions, [.liveApply])
         XCTAssertFalse(plan.requiresRendererRecreation)
