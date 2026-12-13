@@ -1703,8 +1703,8 @@ public extension ImmersiveMapView {
                     subsolarLatitudeDegrees: Float? = nil,
                     subsolarLongitudeDegrees: Float? = nil,
                     strength: ImmersiveMapZoomCurve? = nil,
-                    terminatorSoftness: Float? = nil,
-                    nightColor: SIMD3<Float>? = nil) -> ImmersiveMapView {
+                    terminatorSoftness: ImmersiveMapZoomCurve? = nil,
+                    nightColor: ImmersiveMapRGBCurve? = nil) -> ImmersiveMapView {
         var view = self
         view.settings = view.settings?.globeLight(isEnabled: isEnabled,
                                                  subsolarLatitudeDegrees: subsolarLatitudeDegrees,
@@ -1761,7 +1761,7 @@ public extension ImmersiveMapView {
                    heightMeters: ImmersiveMapZoomCurve? = nil,
                    startDistanceMeters: ImmersiveMapZoomCurve? = nil,
                    startSoftnessMeters: ImmersiveMapZoomCurve? = nil,
-                   color: SIMD3<Float>? = nil,
+                   color: ImmersiveMapRGBCurve? = nil,
                    maximumOpacity: ImmersiveMapZoomCurve? = nil,
                    veilsBuildings: Bool? = nil,
                    takesSkyColor: Bool? = nil,
@@ -1803,7 +1803,7 @@ public extension ImmersiveMapView {
                            heightMeters: ImmersiveMapZoomCurve? = nil,
                            startDistanceMeters: ImmersiveMapZoomCurve? = nil,
                            startSoftnessMeters: ImmersiveMapZoomCurve? = nil,
-                           color: SIMD3<Float>? = nil,
+                           color: ImmersiveMapRGBCurve? = nil,
                            maximumOpacity: ImmersiveMapZoomCurve? = nil,
                            veilsBuildings: Bool? = nil,
                            takesSkyColor: Bool? = nil,
@@ -1882,8 +1882,8 @@ public extension ImmersiveMapView {
                  farCoverageMeters: ImmersiveMapZoomCurve? = nil,
                  maxCasterHeightMeters: Float? = nil,
                  normalOffsetTexels: Float? = nil,
-                 softness: Float? = nil,
-                 tint: SIMD3<Float>? = nil) -> ImmersiveMapView {
+                 softness: ImmersiveMapZoomCurve? = nil,
+                 tint: ImmersiveMapRGBCurve? = nil) -> ImmersiveMapView {
         var view = self
         view.settings = view.settings?.shadows(isEnabled: isEnabled,
                                               strength: strength,

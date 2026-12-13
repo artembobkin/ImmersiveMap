@@ -336,11 +336,11 @@ package enum ShadowFrameStateResolver {
                          far: far,
                          groundHeights: ground,
                          normalOffsetTexels: normalOffsetTexels,
-                         softness: min(max(scene.shadows.softness, softnessRange.lowerBound),
+                         softness: min(max(scene.shadows.softness.value(atZoom: zoom), softnessRange.lowerBound),
                                        softnessRange.upperBound),
                          panShift: panShift,
                          strength: strength,
-                         tint: simd_clamp(scene.shadows.tint,
+                         tint: simd_clamp(scene.shadows.tint.value(atZoom: zoom),
                                           SIMD3<Float>(repeating: 0),
                                           SIMD3<Float>(repeating: 1)))
     }

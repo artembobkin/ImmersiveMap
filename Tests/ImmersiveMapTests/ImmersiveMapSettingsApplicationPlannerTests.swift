@@ -94,7 +94,7 @@ final class ImmersiveMapSettingsApplicationPlannerTests: XCTestCase {
     func testAtmosphereSettingsChangeIsLiveApplied() {
         let oldSettings = ImmersiveMapSettings.day
         var newSettings = oldSettings.atmosphere(isEnabled: false)
-        newSettings.scene.atmosphere.color = SIMD3<Float>(1, 0.8, 0.6)
+        newSettings.scene.atmosphere.color = [1, 0.8, 0.6]
 
         let plan = ImmersiveMapSettingsApplicationPlanner.makePlan(from: oldSettings, to: newSettings)
 
@@ -331,7 +331,7 @@ final class ImmersiveMapSettingsApplicationPlannerTests: XCTestCase {
         let settings = ImmersiveMapSettings.day
         XCTAssertTrue(RenderPersistentContext.preparesTilesAlike(settings, ImmersiveMapSettings.night))
         var fog = settings
-        fog.scene.fog.skyColor = SIMD3<Float>(1, 0, 0)
+        fog.scene.fog.skyColor = [1, 0, 0]
         XCTAssertTrue(RenderPersistentContext.preparesTilesAlike(settings, fog))
         var language = settings
         language.labels.language = ImmersiveMapSettings.LabelLanguage("de")

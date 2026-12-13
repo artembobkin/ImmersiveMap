@@ -230,6 +230,10 @@ final class DebugOverlayHUDView: NSView {
     private let hillshadeFadeEndLabel = NSTextField(labelWithString: "")
     private let hillshadeFadeEndGraph = DebugOverlayZoomCurveView()
     private var hillshadeFade: GroundReliefHillshade.Fade
+    /// The style's hillshade, and the amounts dragged over it, nil before
+    /// any drag.
+    private var hillshadeStyle: ImmersiveMapHillshade
+    private var hillshadeAmounts: GroundReliefHillshade.Amounts?
     /// The hillshade's amounts (`GroundReliefHillshade.Amounts`): the
     /// intensity, and how far a slope goes toward the shadow colour and
     /// toward the highlight colour, each 0 to 1.
@@ -443,7 +447,7 @@ final class DebugOverlayHUDView: NSView {
             }
         }
     }
-    private var groundFogHorizonColor: SIMD3<Float>
+    private var groundFogHorizonColor: ImmersiveMapRGBCurve
     private var terrainSurroundingsSettings: ImmersiveMapSettings.TileSettings.TerrainSurroundingsSettings
     /// The camera zoom the fog's curves are read and edited at, from the
     /// frame snapshot.
@@ -531,6 +535,7 @@ final class DebugOverlayHUDView: NSView {
         labelOpacity = style.labelOpacity
         terrainOcclusion = style.terrainOcclusion
         hillshadeFade = GroundReliefHillshade.Fade(style: style.hillshade)
+        hillshadeStyle = style.hillshade
         shadowSettings = settings.scene.shadows
         sunDirection = settings.scene.light.direction
         fogSettings = settings.scene.fog
@@ -630,7 +635,7 @@ final class DebugOverlayHUDView: NSView {
         configureControlLabel(occlusionEnabledLabel, text: "Enabled")
         configureSwitch(occlusionEnabledSwitch, action: #selector(occlusionControlChanged))
         configureControlLabel(occlusionStrengthLabel, text: "")
-        configureSlider(occlusionStrengthSlider, range: 0...1, action: #selector(occlusionControlChanged))
+        configureSlider(occlusionStrengthSlider, range: 0...1, action: #selector(occlusionStrengthSliderChanged))
         configureControlLabel(occlusionRadiusLabel, text: "")
         configureSlider(occlusionRadiusSlider, range: 0...1, action: #selector(occlusionControlChanged))
         configureControlLabel(occlusionDirectionsLabel, text: "Directions")
@@ -1031,16 +1036,20 @@ final class DebugOverlayHUDView: NSView {
             sunDialView.viewAzimuthDegrees = viewAzimuth
         }
         if let zoom = snapshot?.cameraZoom, zoom != groundFogCameraZoom {
-            // The graphs mark the camera's zoom and their titles read the
-            // curves there: the air's, the atmosphere's, the globe light's,
-            // the shadows' and the hillshade's.
+            // The graphs mark the camera's zoom, and the titles, the
+            // sliders and the colour wells read the curves there: the
+            // air's, the sky's, the atmosphere's, the globe light's, the
+            // shadows', the hillshade's and the occlusion's.
             groundFogCameraZoom = zoom
             updateGroundFogControls()
+            updateFogControls()
             updateAtmosphereControls()
             updateGlobeLightControls()
             updateModelControls()
             updateShadowControls()
             updateHillshadeFadeControls()
+            updateHillshadeAmountControls()
+            updateOcclusionControls()
             updateLabelOpacityControls()
         }
         updateText()
@@ -1514,7 +1523,7 @@ final class DebugOverlayHUDView: NSView {
     /// The atmosphere group reflects the live settings, like the others.
     /// The ground fog group reflects the live settings, like the others.
     /// The colour well shows the horizon's colour while the fog takes it.
-    func apply(groundFogSettings: ImmersiveMapSettings.GroundFogSettings, horizonColor: SIMD3<Float>) {
+    func apply(groundFogSettings: ImmersiveMapSettings.GroundFogSettings, horizonColor: ImmersiveMapRGBCurve) {
         guard plainGroundFogSettings != groundFogSettings || groundFogHorizonColor != horizonColor else {
             return
         }
@@ -2235,8 +2244,9 @@ final class DebugOverlayHUDView: NSView {
         shadowNormalOffsetLabel.stringValue = DebugOverlayShadowSettingsPlanner.normalOffsetTitle(shadowSettings.normalOffsetTexels)
         shadowCasterHeightSlider.doubleValue = Double(shadowSettings.maxCasterHeightMeters)
         shadowCasterHeightLabel.stringValue = DebugOverlayShadowSettingsPlanner.casterHeightTitle(shadowSettings.maxCasterHeightMeters)
-        shadowSoftnessSlider.doubleValue = Double(shadowSettings.softness)
-        shadowSoftnessLabel.stringValue = DebugOverlayShadowSettingsPlanner.softnessTitle(shadowSettings.softness)
+        let softness = shadowSettings.softness.value(atZoom: zoom)
+        shadowSoftnessSlider.doubleValue = Double(softness)
+        shadowSoftnessLabel.stringValue = DebugOverlayShadowSettingsPlanner.softnessTitle(softness)
 
         let angles = DebugOverlaySunAngles.angles(direction: sunDirection)
         sunDialView.azimuthDegrees = angles.azimuthDegrees
@@ -2323,8 +2333,8 @@ final class DebugOverlayHUDView: NSView {
 
     private func updateFogControls() {
         fogEnabledSwitch.state = fogSettings.isEnabled ? .on : .off
-        fogSkyColorWell.color = Self.color(fogSettings.skyColor)
-        fogHorizonColorWell.color = Self.color(fogSettings.horizonColor)
+        fogSkyColorWell.color = Self.color(fogSettings.skyColor.value(atZoom: groundFogCameraZoom))
+        fogHorizonColorWell.color = Self.color(fogSettings.horizonColor.value(atZoom: groundFogCameraZoom))
 
         // Everything below the switch only means something with the fog on.
         [fogSkyColorWell, fogHorizonColorWell]
@@ -2363,7 +2373,7 @@ final class DebugOverlayHUDView: NSView {
             graph.cameraZoom = zoom
             graph.isEnabled = fog.isEnabled
         }
-        groundFogColorWell.color = Self.color(fog.color ?? groundFogHorizonColor)
+        groundFogColorWell.color = Self.color((fog.color ?? groundFogHorizonColor).value(atZoom: zoom))
         groundFogColorWell.isEnabled = fog.isEnabled
     }
 
@@ -2395,10 +2405,11 @@ final class DebugOverlayHUDView: NSView {
         globeLightStrengthGraph.isEnabled = light.isEnabled
         globeLightStrengthLabel.stringValue = DebugOverlayGlobeLightSettingsPlanner.strengthTitle(light.strength,
                                                                                                  cameraZoom: groundFogCameraZoom)
-        globeLightSoftnessSlider.doubleValue = Double(light.terminatorSoftness)
+        let softness = light.terminatorSoftness.value(atZoom: groundFogCameraZoom)
+        globeLightSoftnessSlider.doubleValue = Double(softness)
         globeLightSoftnessSlider.isEnabled = light.isEnabled
-        globeLightSoftnessLabel.stringValue = DebugOverlayGlobeLightSettingsPlanner.softnessTitle(light.terminatorSoftness)
-        globeLightNightColorWell.color = Self.color(light.nightColor)
+        globeLightSoftnessLabel.stringValue = DebugOverlayGlobeLightSettingsPlanner.softnessTitle(softness)
+        globeLightNightColorWell.color = Self.color(light.nightColor.value(atZoom: groundFogCameraZoom))
         globeLightNightColorWell.isEnabled = light.isEnabled
     }
 
@@ -2425,15 +2436,18 @@ final class DebugOverlayHUDView: NSView {
 
     private func updateAtmosphereControls() {
         atmosphereEnabledSwitch.state = atmosphereSettings.isEnabled ? .on : .off
-        atmosphereColorWell.color = Self.color(atmosphereSettings.color)
-        atmosphereIntensitySlider.doubleValue = Double(atmosphereSettings.intensity)
-        atmosphereIntensityLabel.stringValue = DebugOverlayAtmosphereSettingsPlanner.intensityTitle(atmosphereSettings.intensity)
+        let zoom = groundFogCameraZoom
+        atmosphereColorWell.color = Self.color(atmosphereSettings.color.value(atZoom: zoom))
+        let intensity = atmosphereSettings.intensity.value(atZoom: zoom)
+        atmosphereIntensitySlider.doubleValue = Double(intensity)
+        atmosphereIntensityLabel.stringValue = DebugOverlayAtmosphereSettingsPlanner.intensityTitle(intensity)
         atmosphereThicknessGraph.curve = atmosphereSettings.thickness
-        atmosphereThicknessGraph.cameraZoom = groundFogCameraZoom
+        atmosphereThicknessGraph.cameraZoom = zoom
         atmosphereThicknessLabel.stringValue = DebugOverlayAtmosphereSettingsPlanner.thicknessTitle(atmosphereSettings.thickness,
                                                                                                     cameraZoom: groundFogCameraZoom)
-        atmosphereSunInfluenceSlider.doubleValue = Double(atmosphereSettings.sunInfluence)
-        atmosphereSunInfluenceLabel.stringValue = DebugOverlayAtmosphereSettingsPlanner.sunInfluenceTitle(atmosphereSettings.sunInfluence)
+        let sunInfluence = atmosphereSettings.sunInfluence.value(atZoom: zoom)
+        atmosphereSunInfluenceSlider.doubleValue = Double(sunInfluence)
+        atmosphereSunInfluenceLabel.stringValue = DebugOverlayAtmosphereSettingsPlanner.sunInfluenceTitle(sunInfluence)
 
         // Off keeps only the limb feather; the rest means nothing then.
         [atmosphereColorWell, atmosphereIntensitySlider, atmosphereSunInfluenceSlider]
@@ -2690,8 +2704,9 @@ final class DebugOverlayHUDView: NSView {
 
     private func updateOcclusionControls() {
         occlusionEnabledSwitch.state = terrainOcclusion.isEnabled ? .on : .off
-        occlusionStrengthSlider.doubleValue = Double(terrainOcclusion.strength)
-        occlusionStrengthLabel.stringValue = DebugOverlayOcclusionPlanner.strengthTitle(terrainOcclusion.strength)
+        let strength = terrainOcclusion.strength.value(atZoom: groundFogCameraZoom)
+        occlusionStrengthSlider.doubleValue = Double(strength)
+        occlusionStrengthLabel.stringValue = DebugOverlayOcclusionPlanner.strengthTitle(strength)
         occlusionRadiusSlider.doubleValue = DebugOverlayOcclusionPlanner.sliderValue(radiusMetres: terrainOcclusion.radiusMeters)
         occlusionRadiusLabel.stringValue = DebugOverlayOcclusionPlanner.radiusTitle(terrainOcclusion.radiusMeters)
         occlusionDirectionsControl.selectedSegment = DebugOverlayOcclusionPlanner.directionsIndex(for: terrainOcclusion.directions)
@@ -2701,16 +2716,26 @@ final class DebugOverlayHUDView: NSView {
         }
     }
 
-    /// The controls as one: an edit of any of them sends the whole.
+    /// The strength at the camera's zoom, to a hundredth.
+    @objc private func occlusionStrengthSliderChanged() {
+        var occlusion = terrainOcclusion
+        occlusion.strength.set(Float((occlusionStrengthSlider.doubleValue * 100).rounded() / 100), nearZoom: groundFogCameraZoom)
+        publish(terrainOcclusion: occlusion)
+    }
+
+    /// The other controls as one: an edit of any of them sends the whole.
     @objc private func occlusionControlChanged() {
         var occlusion = terrainOcclusion
         occlusion.isEnabled = occlusionEnabledSwitch.state == .on
-        occlusion.strength = Float((occlusionStrengthSlider.doubleValue * 100).rounded() / 100)
         occlusion.radiusMeters = DebugOverlayOcclusionPlanner.radiusMetres(sliderValue: occlusionRadiusSlider.doubleValue)
         let directions = DebugOverlayOcclusionPlanner.directionsOptions
         let resolutions = DebugOverlayOcclusionPlanner.resolutionOptions
         occlusion.directions = directions[min(max(occlusionDirectionsControl.selectedSegment, 0), directions.count - 1)]
         occlusion.resolution = resolutions[min(max(occlusionResolutionControl.selectedSegment, 0), resolutions.count - 1)]
+        publish(terrainOcclusion: occlusion)
+    }
+
+    private func publish(terrainOcclusion occlusion: ImmersiveMapTerrainOcclusion) {
         terrainOcclusion = occlusion
         updateOcclusionControls()
         onTerrainOcclusionChanged?(occlusion)
@@ -2721,8 +2746,15 @@ final class DebugOverlayHUDView: NSView {
     }
 
     /// The hillshade's amounts, as the map runs with them: the panel's own
-    /// once dragged, the style's before.
-    func apply(hillshadeAmounts amounts: GroundReliefHillshade.Amounts) {
+    /// once dragged, the style's at the camera's zoom before.
+    func apply(hillshadeAmounts amounts: GroundReliefHillshade.Amounts?, style: ImmersiveMapHillshade) {
+        hillshadeAmounts = amounts
+        hillshadeStyle = style
+        updateHillshadeAmountControls()
+    }
+
+    private func updateHillshadeAmountControls() {
+        let amounts = hillshadeAmounts ?? GroundReliefHillshade.Amounts(style: hillshadeStyle, zoom: groundFogCameraZoom)
         hillshadeIntensitySlider.doubleValue = Double(amounts.intensity)
         hillshadeShadowSlider.doubleValue = Double(amounts.shadow)
         hillshadeHighlightSlider.doubleValue = Double(amounts.highlight)
@@ -2737,6 +2769,7 @@ final class DebugOverlayHUDView: NSView {
         let amounts = GroundReliefHillshade.Amounts(intensity: rounded(hillshadeIntensitySlider),
                                                     shadow: rounded(hillshadeShadowSlider),
                                                     highlight: rounded(hillshadeHighlightSlider))
+        hillshadeAmounts = amounts
         updateHillshadeAmountLabels(amounts)
         onHillshadeAmountsChanged?(amounts)
     }
@@ -2806,7 +2839,7 @@ final class DebugOverlayHUDView: NSView {
 
     @objc private func shadowSoftnessSliderChanged() {
         var settings = shadowSettings
-        settings.softness = Float(shadowSoftnessSlider.doubleValue)
+        settings.softness.set(Float(shadowSoftnessSlider.doubleValue), nearZoom: groundFogCameraZoom)
         publish(shadowSettings: settings)
     }
 
@@ -2819,14 +2852,14 @@ final class DebugOverlayHUDView: NSView {
     @objc private func fogSkyColorWellChanged() {
         guard let rgb = Self.rgb(fogSkyColorWell.color) else { return }
         var settings = fogSettings
-        settings.skyColor = rgb
+        settings.skyColor.set(rgb, nearZoom: groundFogCameraZoom)
         publish(fogSettings: settings)
     }
 
     @objc private func fogHorizonColorWellChanged() {
         guard let rgb = Self.rgb(fogHorizonColorWell.color) else { return }
         var settings = fogSettings
-        settings.horizonColor = rgb
+        settings.horizonColor.set(rgb, nearZoom: groundFogCameraZoom)
         publish(fogSettings: settings)
     }
 
@@ -2935,7 +2968,9 @@ final class DebugOverlayHUDView: NSView {
     @objc private func groundFogColorWellChanged() {
         guard let rgb = Self.rgb(groundFogColorWell.color) else { return }
         var settings = groundFogSettings
-        settings.color = rgb
+        var color = settings.color ?? ImmersiveMapRGBCurve(rgb)
+        color.set(rgb, nearZoom: groundFogCameraZoom)
+        settings.color = color
         publish(groundFogSettings: settings)
     }
 
@@ -2960,19 +2995,19 @@ final class DebugOverlayHUDView: NSView {
     @objc private func atmosphereColorWellChanged() {
         guard let rgb = Self.rgb(atmosphereColorWell.color) else { return }
         var settings = atmosphereSettings
-        settings.color = rgb
+        settings.color.set(rgb, nearZoom: groundFogCameraZoom)
         publish(atmosphereSettings: settings)
     }
 
     @objc private func atmosphereIntensitySliderChanged() {
         var settings = atmosphereSettings
-        settings.intensity = Float(atmosphereIntensitySlider.doubleValue)
+        settings.intensity.set(Float(atmosphereIntensitySlider.doubleValue), nearZoom: groundFogCameraZoom)
         publish(atmosphereSettings: settings)
     }
 
     @objc private func atmosphereSunInfluenceSliderChanged() {
         var settings = atmosphereSettings
-        settings.sunInfluence = Float(atmosphereSunInfluenceSlider.doubleValue)
+        settings.sunInfluence.set(Float(atmosphereSunInfluenceSlider.doubleValue), nearZoom: groundFogCameraZoom)
         publish(atmosphereSettings: settings)
     }
 
@@ -3009,14 +3044,15 @@ final class DebugOverlayHUDView: NSView {
 
     @objc private func globeLightSoftnessSliderChanged() {
         var settings = globeLightSettings
-        settings.terminatorSoftness = Float((globeLightSoftnessSlider.doubleValue * 100).rounded() / 100)
+        settings.terminatorSoftness.set(Float((globeLightSoftnessSlider.doubleValue * 100).rounded() / 100),
+                                        nearZoom: groundFogCameraZoom)
         publish(globeLightSettings: settings)
     }
 
     @objc private func globeLightNightColorWellChanged() {
         guard let rgb = Self.rgb(globeLightNightColorWell.color) else { return }
         var settings = globeLightSettings
-        settings.nightColor = rgb
+        settings.nightColor.set(rgb, nearZoom: groundFogCameraZoom)
         publish(globeLightSettings: settings)
     }
 

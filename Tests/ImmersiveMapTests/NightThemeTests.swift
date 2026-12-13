@@ -116,10 +116,10 @@ final class NightThemeTests: XCTestCase {
     func testTheNightFileSetsThePaletteAndTheAir() {
         let night = Self.nightSettings
         XCTAssertNotEqual(night.mapStyle, ImmersiveMapSettings.day.mapStyle)
-        XCTAssertEqual(night.scene.fog.skyColor, SIMD3<Float>(0.03, 0.05, 0.11))
-        XCTAssertEqual(night.scene.fog.horizonColor, SIMD3<Float>(0.09, 0.12, 0.22))
+        XCTAssertEqual(night.scene.fog.skyColor, [0.03, 0.05, 0.11])
+        XCTAssertEqual(night.scene.fog.horizonColor, [0.09, 0.12, 0.22])
         XCTAssertNil(night.scene.groundFog.color, "The ground fog follows the night's horizon")
-        XCTAssertEqual(night.mapStyle.frameLook.treePalette.trunkColor, SIMD3<Float>(0.14, 0.12, 0.11))
+        XCTAssertEqual(night.mapStyle.frameLook.treePalette.trunkColor, [0.14, 0.12, 0.11])
         var rest = night
         rest.mapStyle = ImmersiveMapSettings.day.mapStyle
         rest.scene.fog = ImmersiveMapSettings.day.scene.fog

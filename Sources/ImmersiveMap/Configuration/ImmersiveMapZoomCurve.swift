@@ -127,9 +127,9 @@ public struct ImmersiveMapCurve<Value: ImmersiveMapCurveValue>: Hashable, Sendab
         guard upper > 0 else { return stops[0].value }
         let from = stops[upper - 1]
         let to = stops[upper]
-        let t = simd_clamp(Float((zoom - from.zoom) / (to.zoom - from.zoom)), 0, 1)
+        let t = Float((zoom - from.zoom) / (to.zoom - from.zoom))
         func smooth() -> Value {
-            Value.curveValue(from: from.value, to: to.value, share: t * t * (3 - 2 * t))
+            Value.curveValue(from: from.value, to: to.value, share: smoothstep(t))
         }
         switch interpolation {
         case .smooth: return smooth()

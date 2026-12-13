@@ -420,10 +420,9 @@ class CameraStateController {
     }
 
     private func horizontalCompensationRamp(zoom: Double) -> Double {
-        let start = Self.horizontalPanCompensationStartZoom
-        let end = Self.horizontalPanCompensationEndZoom
-        let progress = min(max((zoom - start) / (end - start), 0.0), 1.0)
-        return progress * progress * (3.0 - 2.0 * progress)
+        smoothstep(edge0: Self.horizontalPanCompensationStartZoom,
+                   edge1: Self.horizontalPanCompensationEndZoom,
+                   x: zoom)
     }
 
     func setZoom(zoom: Double) {

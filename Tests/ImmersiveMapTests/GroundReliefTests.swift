@@ -915,6 +915,26 @@ final class GroundReliefTests: XCTestCase {
 
     // MARK: - The hillshade
 
+    func testTheShadingFollowsTheZoom() {
+        let style = changed(ProtomapsBasemapTheme.day.hillshade) {
+            $0.intensity = [8: 0, 12: 1]
+            $0.shadowColor = [8: [0, 0, 0, 0.2], 12: [1, 0, 0, 0.6]]
+        }
+        func shaded(_ zoom: Double) -> GroundReliefHillshade {
+            GroundReliefHillshade.resolve(style: style, lightDirection: SIMD3(0, 0, 1), risenShare: 1,
+                                          cameraEye: SIMD3(0, -30, 40), zoom: zoom, unitsPerMetre: 0.01)
+        }
+        XCTAssertEqual(shaded(8), .none)
+        XCTAssertEqual(shaded(10).light.w, 0.5, accuracy: 1e-6)
+        XCTAssertEqual(shaded(10).shadowColor.w, 0.4, accuracy: 1e-6)
+        XCTAssertEqual(shaded(14).shadowColor, SIMD4(1, 0, 0, 0.6))
+        let amounts = GroundReliefHillshade.Amounts(style: style, zoom: 12)
+        XCTAssertEqual(amounts.shadow, 0.6)
+        let dragged = GroundReliefHillshade.Amounts(intensity: 0.3, shadow: 0.1, highlight: 0.2).applied(to: style)
+        XCTAssertEqual(dragged.intensity, 0.3, "The panel's amount holds at every zoom")
+        XCTAssertEqual(dragged.shadowColor, [8: [0, 0, 0, 0.1], 12: [1, 0, 0, 0.1]], "The colour still follows the zoom")
+    }
+
     /// The slopes are shaded by the scene's light at the style's intensity,
     /// times how far the relief has risen, and not at all by a light at or
     /// under the horizon.
@@ -929,7 +949,7 @@ final class GroundReliefTests: XCTestCase {
         XCTAssertEqual(risen.light.y, 0.6, accuracy: 1e-6)
         XCTAssertEqual(risen.light.z, 0.8, accuracy: 1e-6)
         XCTAssertEqual(risen.light.w, 0.8, accuracy: 1e-6, "The style's intensity")
-        XCTAssertEqual(risen.shadowColor, style.shadowColor)
+        XCTAssertEqual(risen.shadowColor, style.shadowColor.streets)
         XCTAssertEqual(GroundReliefHillshade.resolve(style: style, lightDirection: SIMD3(0, 3, 4), risenShare: 0.5,
                                                      cameraEye: eye, zoom: 14, unitsPerMetre: 0.01).light.w,
                        0.4, accuracy: 1e-6, "Half risen, half shaded")

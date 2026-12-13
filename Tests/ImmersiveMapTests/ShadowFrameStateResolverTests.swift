@@ -327,6 +327,17 @@ final class ShadowFrameStateResolverTests: XCTestCase {
                        "Below 1 the taps would collapse onto the sample point and the tent would be gone")
     }
 
+    /// The kernel and the tint are read at the frame's zoom.
+    func testTheSoftnessAndTheTintFollowTheZoom() throws {
+        var scene = Self.makeScene()
+        scene.shadows.softness = [0: 1, 22: 2]
+        scene.shadows.tint = [0: [0, 0, 0], 22: [1, 1, 1]]
+        let uniform = try XCTUnwrap(Self.resolve(scene: scene)).shadowUniform
+        XCTAssertGreaterThan(uniform.near.tentSpread, 1)
+        XCTAssertLessThan(uniform.near.tentSpread, 2)
+        XCTAssertEqual(uniform.tint.x, uniform.near.tentSpread - 1, accuracy: 1e-5, "Both at the same zoom")
+    }
+
     /// Softening the edge must not move it, and must not cost a refit: the
     /// window, its texel size and its bias are the same at every softness, so
     /// only the ramp around the boundary changes.
@@ -335,7 +346,7 @@ final class ShadowFrameStateResolverTests: XCTestCase {
         scene.shadows.softness = 1.0
         let plain = try XCTUnwrap(Self.resolve(scene: scene))
 
-        scene.shadows.softness = ShadowFrameStateResolver.softnessRange.upperBound
+        scene.shadows.softness = ImmersiveMapZoomCurve(ShadowFrameStateResolver.softnessRange.upperBound)
         let softest = try XCTUnwrap(Self.resolve(scene: scene))
 
         XCTAssertEqual(plain.shadowUniform.near.texelSizeUV, softest.shadowUniform.near.texelSizeUV)

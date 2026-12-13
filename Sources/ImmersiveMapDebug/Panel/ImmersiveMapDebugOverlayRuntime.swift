@@ -375,7 +375,7 @@ final class ImmersiveMapDebugOverlayRuntime: ImmersiveMapDebugPanelRuntime {
         let hillshade = settings.mapStyle.vectorTileStyle.hillshade
         hudView.apply(labelOpacity: controls.labelOpacity() ?? settings.mapStyle.vectorTileStyle.labelOpacity)
         hudView.apply(hillshadeFade: controls.hillshadeFade() ?? GroundReliefHillshade.Fade(style: hillshade))
-        hudView.apply(hillshadeAmounts: controls.hillshadeAmounts() ?? GroundReliefHillshade.Amounts(style: hillshade))
+        hudView.apply(hillshadeAmounts: controls.hillshadeAmounts(), style: hillshade)
         hudView.apply(terrainOcclusion: controls.terrainOcclusion() ?? settings.mapStyle.vectorTileStyle.terrainOcclusion)
         hudView.apply(terrainOcclusionDebugView: controls.terrainOcclusionDebugView())
         hudView.apply(labelMinimumScale: controls.labelPerspectiveMinimum()

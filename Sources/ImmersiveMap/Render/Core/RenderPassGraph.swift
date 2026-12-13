@@ -246,6 +246,7 @@ final class RenderPassGraph {
 
         let clearColor = RenderFrameClearColor.make(transition: frameContext.transition,
                                                     settings: settings,
+                                                    zoom: frameContext.planningZoom,
                                                     mapColor: frameContext.services.baseColors.map)
         let layerAvailability = renderGraph.passAvailability(settings: settings,
                                                              renderSurfaceMode: frameContext.renderSurfaceMode)

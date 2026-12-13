@@ -87,7 +87,6 @@ enum GlobeUnrollMath {
         let threshold = unrollRadius * unrollRadius / normalization
         let delta = normalizedDot - threshold
         let band: Float = 0.03
-        let t = simd_clamp((delta + band) / (2.0 * band), 0.0, 1.0)
-        return t * t * (3.0 - 2.0 * t)
+        return smoothstep((delta + band) / (2.0 * band))
     }
 }

@@ -165,7 +165,7 @@ enum HorizonFrameResolver {
         // The halo's width at the camera zoom, floored: a shell of nothing
         // would put the feather and the rim at the same angle.
         let thickness = max(atmosphere.thickness.value(atZoom: zoom), 0.05)
-        let intensity = max(atmosphere.intensity, 0)
+        let intensity = max(atmosphere.intensity.value(atZoom: zoom), 0)
 
         // A shell of `radii` planet radii subtends `radii * R / limbDistance`
         // at the limb; infinite limb distance (the plane) gives zero. On
@@ -177,8 +177,8 @@ enum HorizonFrameResolver {
         }
 
         let clearColor = SIMD3<Float>(mapColor.x, mapColor.y, mapColor.z)
-        let planeTint = fog.isEnabled ? fog.horizonColor : clearColor
-        let globeTint = isOn ? atmosphere.color : clearColor
+        let planeTint = fog.isEnabled ? fog.horizonColor.value(atZoom: zoom) : clearColor
+        let globeTint = isOn ? atmosphere.color.value(atZoom: zoom) : clearColor
         // The colour at the edge, the halo's turning into the sky's at the
         // line through the handover, so the two meet in one colour.
         let tint = globeTint + (planeTint - globeTint) * fogFade
@@ -236,7 +236,7 @@ enum HorizonFrameResolver {
         return HorizonHaze(edge: edge,
                            center: curvature > 0 ? SIMD3<Float>(0, 0, -1 / curvature) : SIMD3<Float>(0, 0, -1e6),
                            light: light,
-                           sunInfluence: isOn ? min(max(atmosphere.sunInfluence, 0), 1) * haloShare : 0,
+                           sunInfluence: isOn ? min(max(atmosphere.sunInfluence.value(atZoom: zoom), 0), 1) * haloShare : 0,
                            skyStrength: isOn ? intensity * haloShare : 0,
                            tint: tint,
                            whitenWeight: isOn ? haloWhitenWeight * atmosphereFade : 0,
@@ -249,7 +249,7 @@ enum HorizonFrameResolver {
                            groundGain: groundGain,
                            cutoffStartRadians: cutoffStartRadians,
                            cutoffEndRadians: cutoffEndRadians,
-                           skyColor: fog.skyColor,
+                           skyColor: fog.skyColor.value(atZoom: zoom),
                            skyOpacity: skyOpacity,
                            skyGradientRadians: skyGradientRadians,
                            drawsSky: drawsSky,
@@ -262,8 +262,7 @@ enum HorizonFrameResolver {
     /// the edge.
     static func groundProfile(belowRadians: Float, haze: HorizonHaze) -> Float {
         let amount = min(max(exp(-belowRadians / haze.groundBandRadians) * haze.groundGain, 0), 1)
-        let t = min(max((belowRadians - haze.cutoffStartRadians)
-                        / max(haze.cutoffEndRadians - haze.cutoffStartRadians, 1e-6), 0), 1)
-        return amount * (1 - t * t * (3 - 2 * t))
+        let share = (belowRadians - haze.cutoffStartRadians) / max(haze.cutoffEndRadians - haze.cutoffStartRadians, 1e-6)
+        return amount * (1 - smoothstep(share))
     }
 }

@@ -100,7 +100,7 @@ struct GroundFogUniform {
                                                          air.startDistanceMeters,
                                                          maximumOpacity,
                                                          strength),
-                                skyColorAndGradient: SIMD4<Float>(sky.skyColor, air.skyGradient),
+                                skyColorAndGradient: SIMD4<Float>(sky.skyColor.value(atZoom: zoom), air.skyGradient),
                                 startSoftness: SIMD4<Float>(air.startSoftnessMeters,
                                                             air.datumShare * datumMetres,
                                                             air.baseAltitudeMeters,
@@ -152,7 +152,7 @@ struct GroundFogUniform {
             startDistanceMeters = length(fog.startDistanceMeters)
             startSoftnessMeters = length(fog.startSoftnessMeters)
             maximumOpacity = fog.maximumOpacity.value(atZoom: zoom)
-            color = fog.color ?? sky.horizonColor
+            color = (fog.color ?? sky.horizonColor).value(atZoom: zoom)
             let takesSky = fog.takesSkyColor && sky.isEnabled && onGroundRelief == false
             skyGradient = takesSky ? HorizonFrameResolver.skyGradientRadians : 0
             datumShare = fog.heightsFromSeaLevel ? 1 : 0
@@ -229,8 +229,7 @@ struct GroundFogUniform {
         let span = max(presentation.automaticTransitionSpan, 0)
         let planeZoom = presentation.automaticTransitionStartZoom + span
         let width = max(span * morphFadeSpanShare, 1e-6)
-        let t = simd_clamp(Float((zoom - planeZoom) / width), 0, 1)
-        return t * t * (3 - 2 * t)
+        return Float(smoothstep((zoom - planeZoom) / width))
     }
 
     /// Binds the fog for every fogged fragment shader the encoder draws

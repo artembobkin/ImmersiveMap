@@ -123,8 +123,7 @@ enum GeoScreenProjectionMath {
                                                          flatWorldPosition: flatWorldPosition,
                                                          transition: constants.globe.transition,
                                                          radius: constants.globe.radius)
-            let t = simd_clamp(clearance / 0.05, 0.0, 1.0)
-            alpha *= t * t * (3.0 - 2.0 * t)
+            alpha *= smoothstep(clearance / 0.05)
         }
         return (alpha > 0.0, alpha)
     }

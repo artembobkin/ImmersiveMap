@@ -162,7 +162,7 @@ public struct BasicVectorTileStyle: ImmersiveMapVectorTileStyle {
     public var terrainOcclusion: ImmersiveMapTerrainOcclusion { .none }
 
     public var treePalette: ImmersiveMapTreePalette {
-        let color = SIMD3<Float>(fallbackColor.x, fallbackColor.y, fallbackColor.z)
+        let color = ImmersiveMapRGBCurve(SIMD3<Float>(fallbackColor.x, fallbackColor.y, fallbackColor.z))
         return ImmersiveMapTreePalette(crownColor: color, crownShadeColor: color, trunkColor: color)
     }
 

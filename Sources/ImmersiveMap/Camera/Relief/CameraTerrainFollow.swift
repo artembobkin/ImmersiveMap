@@ -39,8 +39,7 @@ struct CameraTerrainFollow {
     /// to the clearance over a ridge a clearance higher than the point.
     static func clearanceMargin(rise: Double, clearance: Double) -> Double {
         guard clearance > 0, rise > 0 else { return 0 }
-        let t = min(rise / clearance, 1)
-        return clearance * t * t * (3 - 2 * t)
+        return clearance * smoothstep(rise / clearance)
     }
     /// `PresentationSettings.globeRadiusScale`, the render world's scale.
     let globeRadiusScale: Double

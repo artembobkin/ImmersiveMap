@@ -14,25 +14,25 @@ final class StarfieldTransitionFadeTests: XCTestCase {
     func testSpaceClearColorBlendsIntoTheMapColorOverTheAirHandover() {
         let settings = ImmersiveMapSettings.day
         let presentation = settings.presentation
-        let space = settings.scene.space.clearColor
+        let space = SIMD4<Double>(settings.scene.space.clearColor.country)
         let mapColor = ProtomapsBasemapTheme.day.baseColors.map.country
         let map = SIMD4<Double>(Double(mapColor.x), Double(mapColor.y), Double(mapColor.z), Double(mapColor.w))
 
         for transition in [Float(0), 0.5, presentation.airHandoverStart] {
-            let sphere = RenderFrameClearColor.make(transition: transition, settings: settings, mapColor: mapColor)
+            let sphere = RenderFrameClearColor.make(transition: transition, settings: settings, zoom: 3, mapColor: mapColor)
             XCTAssertEqual(sphere.red, space.x, accuracy: 1e-9, "at \(transition)")
             XCTAssertEqual(sphere.green, space.y, accuracy: 1e-9, "at \(transition)")
             XCTAssertEqual(sphere.blue, space.z, accuracy: 1e-9, "at \(transition)")
         }
 
         let midway = (presentation.airHandoverStart + presentation.airHandoverEnd) / 2
-        let blended = RenderFrameClearColor.make(transition: midway, settings: settings, mapColor: mapColor)
+        let blended = RenderFrameClearColor.make(transition: midway, settings: settings, zoom: 3, mapColor: mapColor)
         XCTAssertEqual(blended.red, (space.x + map.x) / 2, accuracy: 1e-6)
         XCTAssertEqual(blended.green, (space.y + map.y) / 2, accuracy: 1e-6)
         XCTAssertEqual(blended.blue, (space.z + map.z) / 2, accuracy: 1e-6)
 
         for transition in [presentation.airHandoverEnd, 0.95, 0.999, 1] {
-            let flat = RenderFrameClearColor.make(transition: transition, settings: settings, mapColor: mapColor)
+            let flat = RenderFrameClearColor.make(transition: transition, settings: settings, zoom: 3, mapColor: mapColor)
             XCTAssertEqual(flat.red, map.x, accuracy: 1e-9, "at \(transition)")
             XCTAssertEqual(flat.green, map.y, accuracy: 1e-9, "at \(transition)")
             XCTAssertEqual(flat.blue, map.z, accuracy: 1e-9, "at \(transition)")

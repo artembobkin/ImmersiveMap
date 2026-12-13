@@ -44,17 +44,19 @@ package struct GroundReliefHillshade: Equatable {
             self.highlight = min(max(highlight, 0), 1)
         }
 
-        /// The amounts a style shades by.
-        package init(style: ImmersiveMapHillshade) {
-            self.init(intensity: style.intensity, shadow: style.shadowColor.w, highlight: style.highlightColor.w)
+        /// The amounts a style shades by at a camera zoom.
+        package init(style: ImmersiveMapHillshade, zoom: Double) {
+            self.init(intensity: style.intensity.value(atZoom: zoom),
+                      shadow: style.shadowColor.value(atZoom: zoom).w,
+                      highlight: style.highlightColor.value(atZoom: zoom).w)
         }
 
-        /// The style with these amounts in place of its own.
+        /// The style with these amounts in place of its own, at every zoom.
         package func applied(to style: ImmersiveMapHillshade) -> ImmersiveMapHillshade {
             var adjusted = style
-            adjusted.intensity = intensity
-            adjusted.shadowColor.w = shadow
-            adjusted.highlightColor.w = highlight
+            adjusted.intensity = ImmersiveMapZoomCurve(intensity)
+            adjusted.shadowColor = style.shadowColor.map { SIMD4<Float>($0.x, $0.y, $0.z, shadow) }
+            adjusted.highlightColor = style.highlightColor.map { SIMD4<Float>($0.x, $0.y, $0.z, highlight) }
             return adjusted
         }
     }
@@ -88,7 +90,7 @@ package struct GroundReliefHillshade: Equatable {
     /// The shading of a style under a light (`SceneLightSettings.direction`,
     /// toward the light) with the relief risen by `risenShare`, 0 to 1,
     /// seen from `cameraEye`, the world's origin being the point it looks
-    /// at, at the camera `zoom` the fade's curves are read at and
+    /// at, at the camera `zoom` the style's curves are read at and
     /// `unitsPerMetre` world units a metre. `fade` replaces the style's
     /// fade and `amounts` its amounts (the debug panel's). A light at or
     /// under the horizon shades nothing: the level ground would be lit as
@@ -105,7 +107,7 @@ package struct GroundReliefHillshade: Equatable {
         var style = amounts?.applied(to: style) ?? style
         style = fade?.applied(to: style) ?? style
         let light = simd_normalize(lightDirection)
-        let amount = max(0, style.intensity) * min(max(risenShare, 0), 1)
+        let amount = max(0, style.intensity.value(atZoom: zoom)) * min(max(risenShare, 0), 1)
         guard light.z > minimumLightZ, amount > 0, light.x.isFinite, light.y.isFinite, light.z.isFinite,
               unitsPerMetre.isFinite, unitsPerMetre > 0 else {
             return .none
@@ -116,8 +118,8 @@ package struct GroundReliefHillshade: Equatable {
         let startWorld = startMetres * unitsPerMetre
         let spanWorld = max((endMetres - startMetres) * unitsPerMetre, max(startWorld, unitsPerMetre) * 1e-3)
         return GroundReliefHillshade(light: SIMD4<Float>(light, amount),
-                                     shadowColor: style.shadowColor,
-                                     highlightColor: style.highlightColor,
+                                     shadowColor: style.shadowColor.value(atZoom: zoom),
+                                     highlightColor: style.highlightColor.value(atZoom: zoom),
                                      eye: SIMD4<Float>(cameraEye, 0),
                                      fade: SIMD4<Float>(startWorld, 1 / spanWorld, 0, 0))
     }

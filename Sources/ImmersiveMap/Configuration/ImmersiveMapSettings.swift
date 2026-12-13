@@ -693,8 +693,7 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         public func airHandover(atTransition transition: Float) -> Float {
             let start = min(max(airHandoverStart, 0), 1)
             let end = min(max(airHandoverEnd, start), 1)
-            let t = min(max((transition - start) / max(end - start, 1e-6), 0), 1)
-            return t * t * (3 - 2 * t)
+            return smoothstep((transition - start) / max(end - start, 1e-6))
         }
     }
 
@@ -1429,7 +1428,7 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
     }
 
     public struct SpaceSettings: Equatable, Sendable {
-        public var clearColor: SIMD4<Double>
+        public var clearColor: ImmersiveMapRGBACurve
         /// Leaves everything outside the globe unpainted, so whatever the app
         /// puts behind the map shows through: the frame is cleared to a fully
         /// transparent pixel and the starfield layer (space background, stars
@@ -1439,7 +1438,7 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         /// colour (`ImmersiveMapBaseColors.map`).
         public var isTransparent: Bool
 
-        public init(clearColor: SIMD4<Double>,
+        public init(clearColor: ImmersiveMapRGBACurve,
                     isTransparent: Bool) {
             self.clearColor = clearColor
             self.isTransparent = isTransparent
@@ -1604,7 +1603,7 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         /// `maxCasterHeightMeters` decide between them. Raising softness far
         /// also softens the contact where a building meets the ground, which
         /// is what makes it read as standing on it.
-        public var softness: Float
+        public var softness: ImmersiveMapZoomCurve
         /// The cast of the shadowed light, as an RGB multiplier applied on top
         /// of `strength` where a surface is fully in shadow: white keeps the
         /// neutral darkening, and the cool tint of the engine's style files gives shadows the
@@ -1612,7 +1611,7 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         /// keeps a shadowed street reading as daylight rather than as a grey
         /// stain. Components run `0...1`; a partially shadowed fragment takes
         /// on the tint in proportion.
-        public var tint: SIMD3<Float>
+        public var tint: ImmersiveMapRGBCurve
 
         public init(isEnabled: Bool,
                     strength: ImmersiveMapZoomCurve,
@@ -1621,8 +1620,8 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
                     farCoverageMeters: ImmersiveMapZoomCurve,
                     maxCasterHeightMeters: Float,
                     normalOffsetTexels: Float,
-                    softness: Float,
-                    tint: SIMD3<Float>) {
+                    softness: ImmersiveMapZoomCurve,
+                    tint: ImmersiveMapRGBCurve) {
             self.isEnabled = isEnabled
             self.strength = strength
             self.mapResolution = mapResolution
@@ -1664,11 +1663,11 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         /// The color of the scattered light, RGB in `0...1`. A deep blue in
         /// the engine's style files; the very edge of the halo whitens toward the limb on
         /// its own.
-        public var color: SIMD3<Float>
+        public var color: ImmersiveMapRGBCurve
         /// Brightness multiplier of the halo and of the surface glow. Expected
         /// range: `0...2`; 1 is the designed look, 0 leaves the sphere bare
         /// while keeping the layer on.
-        public var intensity: Float
+        public var intensity: ImmersiveMapZoomCurve
         /// Width multiplier of the halo, relative to the globe radius, by
         /// the camera zoom (`ImmersiveMapZoomCurve`): 1 is the full shell,
         /// 0.25 a thin bright ring hugging the limb, 3 three times the full
@@ -1684,13 +1683,13 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         /// at 1 the halo is full where the limb faces the light and dims to
         /// a residual glow opposite it; at 0 it is the same brightness all
         /// the way around.
-        public var sunInfluence: Float
+        public var sunInfluence: ImmersiveMapZoomCurve
 
         public init(isEnabled: Bool,
-                    color: SIMD3<Float>,
-                    intensity: Float,
+                    color: ImmersiveMapRGBCurve,
+                    intensity: ImmersiveMapZoomCurve,
                     thickness: ImmersiveMapZoomCurve,
-                    sunInfluence: Float) {
+                    sunInfluence: ImmersiveMapZoomCurve) {
             self.isEnabled = isEnabled
             self.color = color
             self.intensity = intensity
@@ -1712,16 +1711,16 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
     public struct FogSettings: Equatable, Sendable {
         public var isEnabled: Bool
         /// The sky's colour away from the horizon, RGB in `0...1`.
-        public var skyColor: SIMD3<Float>
+        public var skyColor: ImmersiveMapRGBCurve
         /// The colour at the horizon: the glow the sky brightens into over
         /// its last degrees coming down and, unless it states its own, the
         /// ground fog, so the two meet at the line in one colour. White in
         /// the engine's style files, the way a hazy day's sky whitens toward the ground.
-        public var horizonColor: SIMD3<Float>
+        public var horizonColor: ImmersiveMapRGBCurve
 
         public init(isEnabled: Bool,
-                    skyColor: SIMD3<Float>,
-                    horizonColor: SIMD3<Float>) {
+                    skyColor: ImmersiveMapRGBCurve,
+                    horizonColor: ImmersiveMapRGBCurve) {
             self.isEnabled = isEnabled
             self.skyColor = skyColor
             self.horizonColor = horizonColor
@@ -1879,7 +1878,7 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         /// The fog's colour, RGB in `0...1`. Nil takes the horizon's colour
         /// (`FogSettings.horizonColor`), so the fog meets the sky at the
         /// line in one colour.
-        public var color: SIMD3<Float>?
+        public var color: ImmersiveMapRGBCurve?
         /// The most the fog veils anything, `0...1`: under 1 the farthest
         /// ground still shows through, and at 0 there is no fog. The value
         /// to bring the fog in or out with the zoom.
@@ -1921,7 +1920,7 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
                     heightMeters: ImmersiveMapZoomCurve,
                     startDistanceMeters: ImmersiveMapZoomCurve,
                     startSoftnessMeters: ImmersiveMapZoomCurve,
-                    color: SIMD3<Float>?,
+                    color: ImmersiveMapRGBCurve?,
                     maximumOpacity: ImmersiveMapZoomCurve,
                     veilsBuildings: Bool,
                     takesSkyColor: Bool,
@@ -1973,17 +1972,17 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         /// `-terminatorSoftness...terminatorSoftness` of it. 0.25 in
         /// the engine's style files, the halo's own dusk. Smaller is a sharper line, 1 a
         /// dusk over the whole lit half.
-        public var terminatorSoftness: Float
+        public var terminatorSoftness: ImmersiveMapZoomCurve
         /// The colour the night side is drawn toward, RGB in `0...1`: a
         /// deep blue in the engine's style files, the planet's night under a blue sky.
-        public var nightColor: SIMD3<Float>
+        public var nightColor: ImmersiveMapRGBCurve
 
         public init(isEnabled: Bool,
                     subsolarLatitudeDegrees: Float,
                     subsolarLongitudeDegrees: Float,
                     strength: ImmersiveMapZoomCurve,
-                    terminatorSoftness: Float,
-                    nightColor: SIMD3<Float>) {
+                    terminatorSoftness: ImmersiveMapZoomCurve,
+                    nightColor: ImmersiveMapRGBCurve) {
             self.isEnabled = isEnabled
             self.subsolarLatitudeDegrees = subsolarLatitudeDegrees
             self.subsolarLongitudeDegrees = subsolarLongitudeDegrees
@@ -3245,8 +3244,8 @@ public extension ImmersiveMapSettings {
                     subsolarLatitudeDegrees: Float? = nil,
                     subsolarLongitudeDegrees: Float? = nil,
                     strength: ImmersiveMapZoomCurve? = nil,
-                    terminatorSoftness: Float? = nil,
-                    nightColor: SIMD3<Float>? = nil) -> ImmersiveMapSettings {
+                    terminatorSoftness: ImmersiveMapZoomCurve? = nil,
+                    nightColor: ImmersiveMapRGBCurve? = nil) -> ImmersiveMapSettings {
         var settings = self
         settings.scene.globeLight.isEnabled = isEnabled
         if let subsolarLatitudeDegrees {
@@ -3301,7 +3300,7 @@ public extension ImmersiveMapSettings {
                    heightMeters: ImmersiveMapZoomCurve? = nil,
                    startDistanceMeters: ImmersiveMapZoomCurve? = nil,
                    startSoftnessMeters: ImmersiveMapZoomCurve? = nil,
-                   color: SIMD3<Float>? = nil,
+                   color: ImmersiveMapRGBCurve? = nil,
                    maximumOpacity: ImmersiveMapZoomCurve? = nil,
                    veilsBuildings: Bool? = nil,
                    takesSkyColor: Bool? = nil,
@@ -3351,7 +3350,7 @@ public extension ImmersiveMapSettings {
                            heightMeters: ImmersiveMapZoomCurve? = nil,
                            startDistanceMeters: ImmersiveMapZoomCurve? = nil,
                            startSoftnessMeters: ImmersiveMapZoomCurve? = nil,
-                           color: SIMD3<Float>? = nil,
+                           color: ImmersiveMapRGBCurve? = nil,
                            maximumOpacity: ImmersiveMapZoomCurve? = nil,
                            veilsBuildings: Bool? = nil,
                            takesSkyColor: Bool? = nil,
@@ -3441,8 +3440,8 @@ public extension ImmersiveMapSettings {
                  farCoverageMeters: ImmersiveMapZoomCurve? = nil,
                  maxCasterHeightMeters: Float? = nil,
                  normalOffsetTexels: Float? = nil,
-                 softness: Float? = nil,
-                 tint: SIMD3<Float>? = nil) -> ImmersiveMapSettings {
+                 softness: ImmersiveMapZoomCurve? = nil,
+                 tint: ImmersiveMapRGBCurve? = nil) -> ImmersiveMapSettings {
         var settings = self
         settings.scene.shadows.isEnabled = isEnabled
         if let strength { settings.scene.shadows.strength = strength }

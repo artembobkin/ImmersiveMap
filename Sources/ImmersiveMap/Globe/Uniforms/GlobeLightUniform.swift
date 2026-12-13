@@ -59,8 +59,7 @@ struct GlobeLightUniform {
     /// `morphFadeOutEnd` of the transition on and on the plane.
     static func morphFade(transition: Float, renderSurfaceMode: ViewMode) -> Float {
         guard renderSurfaceMode == .spherical else { return 0 }
-        let t = simd_clamp(transition / morphFadeOutEnd, 0, 1)
-        return 1 - t * t * (3 - 2 * t)
+        return 1 - smoothstep(transition / morphFadeOutEnd)
     }
 
     /// The light a frame shades the globe with: `sunWorldDirection` for
@@ -80,9 +79,9 @@ struct GlobeLightUniform {
             return .disabled
         }
         let light = simd_normalize(lightDirection)
-        let night = simd_clamp(settings.nightColor, SIMD3<Float>(repeating: 0), SIMD3<Float>(repeating: 1))
+        let night = simd_clamp(settings.nightColor.value(atZoom: zoom), SIMD3<Float>(repeating: 0), SIMD3<Float>(repeating: 1))
         return GlobeLightUniform(lightAndStrength: SIMD4<Float>(light, strength),
-                                 nightColorAndSoftness: SIMD4<Float>(night, min(max(settings.terminatorSoftness, 0.001), 1)))
+                                 nightColorAndSoftness: SIMD4<Float>(night, min(max(settings.terminatorSoftness.value(atZoom: zoom), 0.001), 1)))
     }
 
     static func resolve(frameContext: FrameContext) -> GlobeLightUniform {

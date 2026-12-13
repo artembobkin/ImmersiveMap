@@ -88,7 +88,7 @@ final class MultisampleRenderTests: XCTestCase {
         harness.setZoom(1.0)
         let frame = try await harness.renderFrame()
         XCTAssertEqual(frame.count(where: { $0.alpha != 255 }), 0, "The 4x frame must leave no pixel unpainted")
-        let space = settings.scene.space.clearColor
+        let space = settings.scene.space.clearColor.value(atZoom: 1)
         for corner in frame.corners {
             XCTAssertEqual(Int(corner.blue), Int((space.z * 255).rounded()), accuracy: 2, "Space in the corners")
         }

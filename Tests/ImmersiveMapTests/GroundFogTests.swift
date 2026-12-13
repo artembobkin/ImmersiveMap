@@ -121,8 +121,8 @@ final class GroundFogTests: XCTestCase {
         XCTAssertEqual(byDefault.skyColorAndGradient.w, 0, "By default the fog is one colour everywhere")
         let settings = FixtureTiles.tilelessSettings().groundFog(takesSkyColor: true)
         let fog = uniform(settings)
-        let horizon = settings.scene.fog.horizonColor
-        let sky = settings.scene.fog.skyColor
+        let horizon = settings.scene.fog.horizonColor.streets
+        let sky = settings.scene.fog.skyColor.streets
         XCTAssertEqual(fog.skyColorAndGradient.w, HorizonFrameResolver.skyGradientRadians)
         XCTAssertEqual(fog.color(elevation: -0.1), horizon, "Under the line: the fog's own colour")
         XCTAssertEqual(fog.color(elevation: 0), horizon, "At the line: the horizon's colour")
@@ -133,13 +133,26 @@ final class GroundFogTests: XCTestCase {
         XCTAssertEqual(skyOff.color(elevation: .pi / 4), horizon, "No sky painted: the fog keeps its colour")
     }
 
+    func testTheColourFollowsTheZoom() {
+        func colour(_ settings: ImmersiveMapSettings, _ zoom: Double) -> SIMD3<Float> {
+            GroundFogUniform.Air(fog: settings.scene.groundFog, sky: settings.scene.fog, zoom: zoom, onGroundRelief: false).color
+        }
+        var settings = FixtureTiles.tilelessSettings().groundFog(color: [12: [0, 0, 0], 16: [1, 0, 0]])
+        XCTAssertEqual(colour(settings, 12), SIMD3(0, 0, 0))
+        XCTAssertEqual(colour(settings, 16), SIMD3(1, 0, 0))
+        settings.scene.groundFog.color = nil
+        settings.scene.fog.horizonColor = [12: [0, 1, 0], 16: [0, 0, 1]]
+        XCTAssertEqual(colour(settings, 12), SIMD3(0, 1, 0), "The horizon's, at the same zoom")
+        XCTAssertEqual(colour(settings, 16), SIMD3(0, 0, 1))
+    }
+
     /// The fog takes the horizon's colour unless it states its own.
     func testTheColourIsTheHorizonsByDefault() {
         var settings = FixtureTiles.tilelessSettings().groundFog()
-        settings.scene.fog.horizonColor = SIMD3(0.1, 0.2, 0.3)
+        settings.scene.fog.horizonColor = [0.1, 0.2, 0.3]
         let horizon = uniform(settings).colorAndDensity
         XCTAssertEqual(SIMD3(horizon.x, horizon.y, horizon.z), SIMD3(0.1, 0.2, 0.3))
-        let own = uniform(settings.groundFog(color: SIMD3(0.9, 0.8, 0.7))).colorAndDensity
+        let own = uniform(settings.groundFog(color: [0.9, 0.8, 0.7])).colorAndDensity
         XCTAssertEqual(SIMD3(own.x, own.y, own.z), SIMD3(0.9, 0.8, 0.7))
     }
 

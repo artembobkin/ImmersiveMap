@@ -235,7 +235,7 @@ final class GroundReliefFrameState {
         } else {
             standingShare = target
         }
-        let eased = standingShare * standingShare * (3 - 2 * standingShare)
+        let eased = smoothstep(standingShare)
         risenShare = eased
         strength = configuredExaggeration * eased
         resolveHillshade()
@@ -341,7 +341,7 @@ final class GroundReliefFrameState {
     /// the occlusion alone: the style's strength times how far the relief
     /// has risen, so the darkening rises and collapses with the mountains.
     private var occlusionUniform: SIMD4<Float> {
-        let strength = occlusion.isEnabled ? min(max(occlusion.strength, 0), 1) * risenShare : 0
+        let strength = occlusion.isEnabled ? min(max(occlusion.strength.value(atZoom: frameZoom), 0), 1) * risenShare : 0
         return SIMD4<Float>(strength, occlusionDebugView ? 1 : 0, 0, 0)
     }
 

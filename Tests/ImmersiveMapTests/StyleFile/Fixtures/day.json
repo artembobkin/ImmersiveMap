@@ -1349,7 +1349,9 @@
         }
       },
       "hillshade": {
-        "intensity": 0.76,
+        "intensity": {
+          "0": 0.76
+        },
         "shadowColor": [
           0.05,
           0.07,
@@ -1377,7 +1379,9 @@
       },
       "terrainOcclusion": {
         "isEnabled": true,
-        "strength": 0.6,
+        "strength": {
+          "0": 0.6
+        },
         "radiusMeters": 3000,
         "directions": 8,
         "resolution": 128
@@ -1541,7 +1545,9 @@
       },
       "maxCasterHeightMeters": 500,
       "normalOffsetTexels": 2.5,
-      "softness": 1.5,
+      "softness": {
+        "0": 1.5
+      },
       "tint": [
         0.88,
         0.92,
@@ -1555,12 +1561,16 @@
         0.18,
         0.482
       ],
-      "intensity": 1.2,
+      "intensity": {
+        "0": 1.2
+      },
       "thickness": {
         "2": 3,
         "6": 0.25
       },
-      "sunInfluence": 0.69
+      "sunInfluence": {
+        "0": 0.69
+      }
     },
     "globeLight": {
       "isEnabled": true,
@@ -1570,7 +1580,9 @@
         "0": 0.6,
         "1": 0
       },
-      "terminatorSoftness": 0.25,
+      "terminatorSoftness": {
+        "0": 0.25
+      },
       "nightColor": [
         0.05,
         0.08,

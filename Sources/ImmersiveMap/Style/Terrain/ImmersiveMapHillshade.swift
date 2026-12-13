@@ -17,14 +17,14 @@ public struct ImmersiveMapHillshade: Equatable, Sendable {
     /// How strongly the slopes are shaded: 0 draws none, 1 takes a slope
     /// that faces the light square on, or turns away from it entirely, all
     /// the way to its colour. 0.76 in the engine's style files.
-    public var intensity: Float
+    public var intensity: ImmersiveMapZoomCurve
     /// The colour a slope turned away from the light is drawn toward, RGBA
     /// in 0...1. The alpha caps how far, 0.34 in the engine's style files.
-    public var shadowColor: SIMD4<Float>
+    public var shadowColor: ImmersiveMapRGBACurve
     /// The colour a slope turned toward the light is drawn toward, RGBA in
     /// 0...1. The alpha caps how far, 0.18 in the engine's style files: the light side of a
     /// mountain keeps the map's colour, the shade side carries the form.
-    public var highlightColor: SIMD4<Float>
+    public var highlightColor: ImmersiveMapRGBACurve
     /// Where the shading starts to fade, in metres from the eye, by the
     /// camera zoom (`ImmersiveMapZoomCurve`, read at the zoom the relief
     /// stands by): 60 km at zoom 10, 4 km at 14 and 250 m at 18 in
@@ -45,9 +45,9 @@ public struct ImmersiveMapHillshade: Equatable, Sendable {
     /// shimmers.
     public var fadeEndMeters: ImmersiveMapZoomCurve
 
-    public init(intensity: Float,
-                shadowColor: SIMD4<Float>,
-                highlightColor: SIMD4<Float>,
+    public init(intensity: ImmersiveMapZoomCurve,
+                shadowColor: ImmersiveMapRGBACurve,
+                highlightColor: ImmersiveMapRGBACurve,
                 fadeStartMeters: ImmersiveMapZoomCurve,
                 fadeEndMeters: ImmersiveMapZoomCurve) {
         self.intensity = intensity
@@ -59,8 +59,8 @@ public struct ImmersiveMapHillshade: Equatable, Sendable {
 
     /// No shading.
     public static let none = ImmersiveMapHillshade(intensity: 0,
-                                                   shadowColor: .zero,
-                                                   highlightColor: .zero,
+                                                   shadowColor: [0, 0, 0, 0],
+                                                   highlightColor: [0, 0, 0, 0],
                                                    fadeStartMeters: 0,
                                                    fadeEndMeters: 0)
 }

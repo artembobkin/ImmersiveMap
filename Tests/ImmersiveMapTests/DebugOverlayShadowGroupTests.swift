@@ -206,7 +206,7 @@ final class DebugOverlayShadowGroupTests: XCTestCase {
         XCTAssertEqual(DebugOverlayShadowSettingsPlanner.softnessRange.upperBound,
                        Double(range.upperBound))
         XCTAssertTrue(DebugOverlayShadowSettingsPlanner.softnessRange
-            .contains(Double(ImmersiveMapSettings.day.scene.shadows.softness)))
+            .contains(Double(ImmersiveMapSettings.day.scene.shadows.softness.streets)))
     }
 
     func testTitlesCarryTheValue() {
@@ -279,8 +279,8 @@ final class DebugOverlaySettingsOverrideTests: XCTestCase {
     func testTheFogOverrideRidesOnTopLikeTheShadows() {
         var override = DebugOverlaySettingsOverride()
         var dragged = ImmersiveMapSettings.day.scene.fog
-        dragged.horizonColor = SIMD3<Float>(0.9, 0.8, 0.7)
-        dragged.skyColor = SIMD3<Float>(0.1, 0.2, 0.9)
+        dragged.horizonColor = [0.9, 0.8, 0.7]
+        dragged.skyColor = [0.1, 0.2, 0.9]
         override.fog = dragged
         let resent = settingsWithDebugPanel(true)
 
@@ -492,17 +492,42 @@ final class DebugOverlaySettingsExportTests: XCTestCase {
     }
 }
 
+/// What a slider or a colour well of the panel does to the curve it shows
+/// at the camera's zoom.
+final class DebugOverlayCurveAtZoomTests: XCTestCase {
+    func testAValueTheSameAtEveryZoomStaysOne() {
+        var curve: ImmersiveMapZoomCurve = 0.5
+        curve.set(0.7, nearZoom: 9)
+        XCTAssertEqual(curve, 0.7)
+    }
+
+    func testTheStopNearestToTheZoomTakesTheValue() {
+        var curve = ImmersiveMapZoomCurve([5: 1, 7: 2], interpolation: .step)
+        curve.set(3, nearZoom: 6.6)
+        XCTAssertEqual(curve, ImmersiveMapZoomCurve([5: 1, 7: 3], interpolation: .step))
+        var colour: ImmersiveMapRGBCurve = [5: [0, 0, 0], 7: [1, 1, 1]]
+        colour.set([1, 0, 0], nearZoom: 2)
+        XCTAssertEqual(colour, [5: [1, 0, 0], 7: [1, 1, 1]])
+    }
+
+    func testAColourIsExportedAsTheLiteralThatWritesIt() {
+        XCTAssertEqual(DebugOverlaySettingsExport.curve([0.1, 0.2, 0.3] as ImmersiveMapRGBCurve), "[0.1, 0.2, 0.3]")
+        XCTAssertEqual(DebugOverlaySettingsExport.curve([5: [0, 0, 0], 7: [1, 1, 1]] as ImmersiveMapRGBCurve),
+                       "[5: [0, 0, 0], 7: [1, 1, 1]]")
+    }
+}
+
 /// The arithmetic behind the debug panel's atmosphere group: ranges that
 /// cover the shipping defaults, and titles that carry the value.
 final class DebugOverlayAtmosphereGroupTests: XCTestCase {
     func testTheSlidersCoverTheShippingDefault() {
         let atmosphere = ImmersiveMapSettings.day.scene.atmosphere
-        XCTAssertTrue(DebugOverlayAtmosphereSettingsPlanner.intensityRange.contains(Double(atmosphere.intensity)))
+        XCTAssertTrue(DebugOverlayAtmosphereSettingsPlanner.intensityRange.contains(Double(atmosphere.intensity.country)))
         for stop in atmosphere.thickness.stops {
             XCTAssertTrue(DebugOverlayAtmosphereSettingsPlanner.thicknessAxes.valueRange.contains(Double(stop.value)))
             XCTAssertTrue(DebugOverlayAtmosphereSettingsPlanner.thicknessAxes.zoomRange.contains(stop.zoom))
         }
-        XCTAssertTrue(DebugOverlayAtmosphereSettingsPlanner.sunInfluenceRange.contains(Double(atmosphere.sunInfluence)))
+        XCTAssertTrue(DebugOverlayAtmosphereSettingsPlanner.sunInfluenceRange.contains(Double(atmosphere.sunInfluence.country)))
     }
 
     func testTitlesCarryTheValue() {

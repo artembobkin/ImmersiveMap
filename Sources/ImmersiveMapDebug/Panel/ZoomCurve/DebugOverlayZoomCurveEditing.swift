@@ -100,6 +100,18 @@ enum DebugOverlayValueText {
     }
 }
 
+extension ImmersiveMapCurve {
+    /// The edit of a slider or a colour well that shows the curve's value at
+    /// the camera's zoom: the stop nearest to the zoom takes the value and
+    /// the others stay, so a value the same at every zoom stays one.
+    mutating func set(_ value: Value, nearZoom zoom: Double) {
+        guard let nearest = stops.indices.min(by: { abs(stops[$0].zoom - zoom) < abs(stops[$1].zoom - zoom) }) else { return }
+        var edited = stops
+        edited[nearest] = Stop(zoom: edited[nearest].zoom, value: value)
+        self = Self(stops: edited, interpolation: interpolation)
+    }
+}
+
 /// The edits a pointer makes to a curve on the graph. An edited curve runs
 /// between its stops as it did.
 enum DebugOverlayZoomCurveEditing {

@@ -18,7 +18,7 @@ final class GlobeDisabledOffscreenRenderTests: XCTestCase {
         // The atmosphere's halo reaches the corners of a frame at zoom 1:
         // the corners are read as space, so the air is off.
         settings.scene.atmosphere.isEnabled = false
-        let space = Self.pixel(of: settings.scene.space.clearColor)
+        let space = Self.pixel(of: SIMD4<Double>(settings.scene.space.clearColor.value(atZoom: 1)))
         let mapColor = ProtomapsBasemapTheme.day.baseColors.map.country
         let map = Self.pixel(of: SIMD4<Double>(Double(mapColor.x), Double(mapColor.y), Double(mapColor.z), Double(mapColor.w)))
 

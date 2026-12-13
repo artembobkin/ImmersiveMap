@@ -60,8 +60,8 @@ enum DebugOverlaySettingsExport {
         let globeLight = scene.globeLight
         var lines = [
             ".fogSettings(ImmersiveMapSettings.FogSettings(isEnabled: \(fog.isEnabled), "
-                + "skyColor: \(vector(fog.skyColor)), "
-                + "horizonColor: \(vector(fog.horizonColor))))",
+                + "skyColor: \(curve(fog.skyColor)), "
+                + "horizonColor: \(curve(fog.horizonColor))))",
             ".groundFog(\(groundFogArguments(scene.groundFog).joined(separator: ", ")))"
         ]
         if let mountainGroundFog = scene.mountainGroundFog {
@@ -76,19 +76,19 @@ enum DebugOverlaySettingsExport {
                 + "farCoverageMeters: \(curve(shadows.farCoverageMeters)), "
                 + "maxCasterHeightMeters: \(number(shadows.maxCasterHeightMeters)), "
                 + "normalOffsetTexels: \(number(shadows.normalOffsetTexels)), "
-                + "softness: \(number(shadows.softness)), "
-                + "tint: \(vector(shadows.tint)))",
+                + "softness: \(curve(shadows.softness)), "
+                + "tint: \(curve(shadows.tint)))",
             ".atmosphereSettings(ImmersiveMapSettings.AtmosphereSettings(isEnabled: \(atmosphere.isEnabled), "
-                + "color: \(vector(atmosphere.color)), "
-                + "intensity: \(number(atmosphere.intensity)), "
+                + "color: \(curve(atmosphere.color)), "
+                + "intensity: \(curve(atmosphere.intensity)), "
                 + "thickness: \(curve(atmosphere.thickness)), "
-                + "sunInfluence: \(number(atmosphere.sunInfluence))))",
+                + "sunInfluence: \(curve(atmosphere.sunInfluence))))",
             ".globeLight(isEnabled: \(globeLight.isEnabled), "
                 + "subsolarLatitudeDegrees: \(number(globeLight.subsolarLatitudeDegrees)), "
                 + "subsolarLongitudeDegrees: \(number(globeLight.subsolarLongitudeDegrees)), "
                 + "strength: \(curve(globeLight.strength)), "
-                + "terminatorSoftness: \(number(globeLight.terminatorSoftness)), "
-                + "nightColor: \(vector(globeLight.nightColor)))",
+                + "terminatorSoftness: \(curve(globeLight.terminatorSoftness)), "
+                + "nightColor: \(curve(globeLight.nightColor)))",
             ".terrainSurroundings(sampleRadiusMetres: \(number(surroundings.sampleRadiusMetres)), "
                 + "plainBelowMetres: \(number(surroundings.plainBelowMetres)), "
                 + "mountainsAboveMetres: \(number(surroundings.mountainsAboveMetres)), "
@@ -105,7 +105,7 @@ enum DebugOverlaySettingsExport {
                          "startDistanceMeters: \(curve(groundFog.startDistanceMeters))",
                          "startSoftnessMeters: \(curve(groundFog.startSoftnessMeters))"]
         if let color = groundFog.color {
-            arguments.append("color: \(vector(color))")
+            arguments.append("color: \(curve(color))")
         }
         arguments.append("maximumOpacity: \(curve(groundFog.maximumOpacity))")
         arguments.append("veilsBuildings: \(groundFog.veilsBuildings)")
@@ -118,10 +118,19 @@ enum DebugOverlaySettingsExport {
     /// A curve as the literal that writes it: one value, or its stops, with
     /// the way to run between them where it is not the default.
     static func curve(_ curve: ImmersiveMapZoomCurve) -> String {
+        literal(curve, value: number)
+    }
+
+    /// A colour by the zoom, the same way.
+    static func curve(_ curve: ImmersiveMapRGBCurve) -> String {
+        literal(curve) { "[\(number($0.x)), \(number($0.y)), \(number($0.z))]" }
+    }
+
+    private static func literal<Value>(_ curve: ImmersiveMapCurve<Value>, value text: (Value) -> String) -> String {
         if let value = curve.constantValue {
-            return number(value)
+            return text(value)
         }
-        let stops = curve.stops.map { "\(zoom($0.zoom)): \(number($0.value))" }
+        let stops = curve.stops.map { "\(zoom($0.zoom)): \(text($0.value))" }
         let literal = "[\(stops.joined(separator: ", "))]"
         return curve.interpolation == .smooth ? literal : ".init(\(literal), interpolation: .\(curve.interpolation.rawValue))"
     }

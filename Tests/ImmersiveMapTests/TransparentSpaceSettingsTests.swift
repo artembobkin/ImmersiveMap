@@ -22,7 +22,7 @@ final class TransparentSpaceSettingsTests: XCTestCase {
     /// no longer matters.
     func testTransparentSpaceClearsToATransparentPixel() {
         let settings = ImmersiveMapSettings.day.transparentSpace()
-        let clearColor = RenderFrameClearColor.make(transition: 0, settings: settings, mapColor: ProtomapsBasemapTheme.day.baseColors.map.country)
+        let clearColor = RenderFrameClearColor.make(transition: 0, settings: settings, zoom: 3, mapColor: ProtomapsBasemapTheme.day.baseColors.map.country)
 
         XCTAssertEqual(clearColor.red, 0)
         XCTAssertEqual(clearColor.green, 0)
@@ -32,13 +32,24 @@ final class TransparentSpaceSettingsTests: XCTestCase {
 
     func testOpaqueSpaceKeepsItsConfiguredClearColor() {
         var settings = ImmersiveMapSettings.day
-        settings.scene.space.clearColor = SIMD4<Double>(0.1, 0.2, 0.3, 1.0)
-        let clearColor = RenderFrameClearColor.make(transition: 0, settings: settings, mapColor: ProtomapsBasemapTheme.day.baseColors.map.country)
+        settings.scene.space.clearColor = [0.1, 0.2, 0.3, 1]
+        let clearColor = RenderFrameClearColor.make(transition: 0, settings: settings, zoom: 3, mapColor: ProtomapsBasemapTheme.day.baseColors.map.country)
 
-        XCTAssertEqual(clearColor.red, 0.1, accuracy: 1e-9)
-        XCTAssertEqual(clearColor.green, 0.2, accuracy: 1e-9)
-        XCTAssertEqual(clearColor.blue, 0.3, accuracy: 1e-9)
+        XCTAssertEqual(clearColor.red, 0.1, accuracy: 1e-6)
+        XCTAssertEqual(clearColor.green, 0.2, accuracy: 1e-6)
+        XCTAssertEqual(clearColor.blue, 0.3, accuracy: 1e-6)
         XCTAssertEqual(clearColor.alpha, 1.0, accuracy: 1e-9)
+    }
+
+    func testTheSpaceFollowsTheZoom() {
+        var settings = ImmersiveMapSettings.day
+        settings.scene.space.clearColor = [1: [0, 0, 0, 1], 3: [1, 0, 0, 1]]
+        func red(_ zoom: Double) -> Double {
+            RenderFrameClearColor.make(transition: 0, settings: settings, zoom: zoom, mapColor: .one).red
+        }
+        XCTAssertEqual(red(1), 0)
+        XCTAssertEqual(red(2), 0.5, accuracy: 1e-6)
+        XCTAssertEqual(red(4), 1)
     }
 
     /// The flat map covers the viewport, so the surface switch arrives at the
@@ -49,11 +60,11 @@ final class TransparentSpaceSettingsTests: XCTestCase {
         let settings = ImmersiveMapSettings.day.transparentSpace()
         let mapColor = SIMD4<Float>(1.0, 1.0, 1.0, 1.0)
 
-        let mid = RenderFrameClearColor.make(transition: 0.5, settings: settings, mapColor: mapColor)
+        let mid = RenderFrameClearColor.make(transition: 0.5, settings: settings, zoom: 3, mapColor: mapColor)
         XCTAssertEqual(mid.red, 0.0, accuracy: 1e-9)
         XCTAssertEqual(mid.alpha, 0.0, accuracy: 1e-9)
 
-        let flat = RenderFrameClearColor.make(transition: 1.0, settings: settings, mapColor: mapColor)
+        let flat = RenderFrameClearColor.make(transition: 1.0, settings: settings, zoom: 3, mapColor: mapColor)
         XCTAssertEqual(flat.red, 1.0, accuracy: 1e-9)
         XCTAssertEqual(flat.alpha, 1.0, accuracy: 1e-9)
     }

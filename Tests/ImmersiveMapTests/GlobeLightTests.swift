@@ -15,9 +15,9 @@ final class GlobeLightTests: XCTestCase {
         XCTAssertEqual(light.subsolarLongitudeDegrees, -15)
         XCTAssertEqual(light.strength, [0: 0.6, 1: 0])
         XCTAssertEqual(light.terminatorSoftness, 0.25)
-        XCTAssertEqual(light.nightColor, SIMD3<Float>(0.05, 0.08, 0.18))
+        XCTAssertEqual(light.nightColor, [0.05, 0.08, 0.18])
         XCTAssertEqual(ImmersiveMapSettings.day.scene.globeLight, light)
-        XCTAssertEqual(ImmersiveMapSettings.day.globeLight(strength: 1, nightColor: SIMD3<Float>(0, 0, 0)).scene.globeLight.strength, 1)
+        XCTAssertEqual(ImmersiveMapSettings.day.globeLight(strength: 1, nightColor: [0, 0, 0]).scene.globeLight.strength, 1)
         XCTAssertFalse(ImmersiveMapSettings.day.globeLight(isEnabled: false).scene.globeLight.isEnabled)
     }
 
@@ -50,6 +50,21 @@ final class GlobeLightTests: XCTestCase {
                                                  renderSurfaceMode: .spherical, transition: 0, zoom: 2).lightAndStrength.w, 0)
         XCTAssertEqual(GlobeLightUniform.disabled.lightAndStrength.w, 0)
         XCTAssertEqual(MemoryLayout<GlobeLightUniform>.stride, 32, "Mirrors GlobeLight in GlobeLight.h")
+    }
+
+    func testTheNightAndItsEdgeFollowTheZoom() {
+        let settings = changed(ImmersiveMapSettings.day.scene.globeLight) {
+            $0.strength = 1
+            $0.terminatorSoftness = [1: 0.2, 3: 0.4]
+            $0.nightColor = [1: [0, 0, 0], 3: [1, 0.5, 0]]
+        }
+        func night(_ zoom: Double) -> SIMD4<Float> {
+            GlobeLightUniform.resolve(settings: settings, lightDirection: SIMD3(0, 0, 1),
+                                      renderSurfaceMode: .spherical, transition: 0, zoom: zoom).nightColorAndSoftness
+        }
+        XCTAssertEqual(night(1), SIMD4(0, 0, 0, 0.2))
+        XCTAssertEqual(simd_distance(night(2), SIMD4(0.5, 0.25, 0, 0.3)), 0, accuracy: 1e-6)
+        XCTAssertEqual(night(5), SIMD4(1, 0.5, 0, 0.4))
     }
 
     /// The sun stands over its point whichever way the globe is turned:
@@ -88,7 +103,7 @@ final class GlobeLightTests: XCTestCase {
         XCTAssertEqual(DebugOverlayGlobeLightSettingsPlanner.softnessTitle(0.25), "Terminator softness 0.25")
         XCTAssertEqual(DebugOverlayGlobeLightSettingsPlanner.subsolarLatitudeTitle(10), "Sun latitude 10°")
         XCTAssertEqual(DebugOverlayGlobeLightSettingsPlanner.subsolarLongitudeTitle(-15), "Sun longitude -15°")
-        XCTAssertTrue(DebugOverlayGlobeLightSettingsPlanner.softnessRange.contains(Double(ImmersiveMapSettings.day.scene.globeLight.terminatorSoftness)))
+        XCTAssertTrue(DebugOverlayGlobeLightSettingsPlanner.softnessRange.contains(Double(ImmersiveMapSettings.day.scene.globeLight.terminatorSoftness.country)))
         XCTAssertEqual(DebugOverlayPanelCategory.globe.title, "Globe")
         var override = DebugOverlaySettingsOverride()
         override.globeLight = changed(ImmersiveMapSettings.day.scene.globeLight) {

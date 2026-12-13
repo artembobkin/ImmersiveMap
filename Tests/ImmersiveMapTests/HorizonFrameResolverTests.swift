@@ -17,11 +17,11 @@ final class HorizonFrameResolverTests: XCTestCase {
         let haze = resolve(settings: .day, transition: 0, geometryTransition: 0, mode: .spherical)
         let atmosphere = ImmersiveMapSettings.day.scene.atmosphere
         XCTAssertTrue(atmosphere.isEnabled, "The atmosphere is on by default, as it shipped")
-        XCTAssertEqual(haze.skyStrength, atmosphere.intensity)
-        XCTAssertEqual(haze.tint, atmosphere.color)
+        XCTAssertEqual(haze.skyStrength, atmosphere.intensity.country)
+        XCTAssertEqual(haze.tint, atmosphere.color.country)
         XCTAssertEqual(haze.whitenWeight, HorizonFrameResolver.haloWhitenWeight)
-        XCTAssertEqual(haze.sunInfluence, atmosphere.sunInfluence, accuracy: 1e-6)
-        XCTAssertEqual(haze.groundGain, atmosphere.intensity)
+        XCTAssertEqual(haze.sunInfluence, atmosphere.sunInfluence.country, accuracy: 1e-6)
+        XCTAssertEqual(haze.groundGain, atmosphere.intensity.country)
         XCTAssertEqual(haze.featherStrength, HorizonFrameResolver.featherPeakStrength)
         XCTAssertTrue(haze.drawsSky)
         XCTAssertTrue(haze.drawsGround)
@@ -99,8 +99,8 @@ final class HorizonFrameResolverTests: XCTestCase {
         XCTAssertEqual(haze.featherStrength, 0)
         XCTAssertEqual(haze.whitenWeight, 0, "No limb whitening on the plane: the sky brightens into the line on its own")
         XCTAssertEqual(haze.sunInfluence, 0)
-        XCTAssertEqual(haze.tint, fog.horizonColor, "The sky glows the horizon colour at the line")
-        XCTAssertEqual(haze.skyColor, fog.skyColor)
+        XCTAssertEqual(haze.tint, fog.horizonColor.streets, "The sky glows the horizon colour at the line")
+        XCTAssertEqual(haze.skyColor, fog.skyColor.streets)
         XCTAssertEqual(haze.skyOpacity, 1)
         XCTAssertEqual(haze.skyGradientRadians, HorizonFrameResolver.skyGradientRadians)
         XCTAssertEqual(haze.groundGain, 0, "Nothing is painted on the ground")
@@ -182,14 +182,14 @@ final class HorizonFrameResolverTests: XCTestCase {
         let fog = settings.scene.fog
         let midway = (presentation.airHandoverStart + presentation.airHandoverEnd) / 2
         let haze = resolve(settings: settings, transition: midway, geometryTransition: midway / 0.9, mode: .spherical, pitch: 1.25)
-        XCTAssertEqual(haze.skyStrength, atmosphere.intensity / 2, accuracy: 1e-5)
-        XCTAssertEqual(haze.groundGain, atmosphere.intensity / 2, accuracy: 1e-5)
+        XCTAssertEqual(haze.skyStrength, atmosphere.intensity.country / 2, accuracy: 1e-5)
+        XCTAssertEqual(haze.groundGain, atmosphere.intensity.country / 2, accuracy: 1e-5)
         XCTAssertEqual(haze.featherStrength, HorizonFrameResolver.featherPeakStrength / 2, accuracy: 1e-5)
-        XCTAssertEqual(haze.sunInfluence, atmosphere.sunInfluence / 2, accuracy: 1e-5)
+        XCTAssertEqual(haze.sunInfluence, atmosphere.sunInfluence.country / 2, accuracy: 1e-5)
         XCTAssertEqual(haze.whitenWeight, HorizonFrameResolver.haloWhitenWeight / 2, accuracy: 1e-5)
         XCTAssertEqual(haze.skyOpacity, 0.5, accuracy: 1e-5)
-        XCTAssertEqual(simd_distance(haze.tint, (atmosphere.color + fog.horizonColor) / 2), 0, accuracy: 1e-5)
-        XCTAssertEqual(haze.skyColor, fog.skyColor)
+        XCTAssertEqual(simd_distance(haze.tint, (atmosphere.color.country + fog.horizonColor.streets) / 2), 0, accuracy: 1e-5)
+        XCTAssertEqual(haze.skyColor, fog.skyColor.streets)
         XCTAssertTrue(haze.drawsSky)
         XCTAssertTrue(haze.drawsGround)
         XCTAssertGreaterThan(haze.bandTopRadians, HorizonFrameResolver.bandTopMarginRadians,
@@ -216,7 +216,7 @@ final class HorizonFrameResolverTests: XCTestCase {
         XCTAssertEqual(handedOver.featherStrength, 0)
         XCTAssertEqual(handedOver.groundGain, 0, "Nothing on the ground")
         XCTAssertEqual(handedOver.skyOpacity, 1)
-        XCTAssertEqual(handedOver.tint, fog.horizonColor)
+        XCTAssertEqual(handedOver.tint, fog.horizonColor.streets)
         XCTAssertTrue(handedOver.drawsSky)
         XCTAssertFalse(handedOver.drawsGround)
 
@@ -308,6 +308,28 @@ final class HorizonFrameResolverTests: XCTestCase {
         XCTAssertEqual(simd_distance(a.tint, b.tint), 0, accuracy: 1e-5, file: file, line: line)
         XCTAssertEqual(a.edge.depression, b.edge.depression, accuracy: 1e-5, file: file, line: line)
         XCTAssertEqual(simd_distance(a.edge.up, b.edge.up), 0, accuracy: 1e-5, file: file, line: line)
+    }
+
+    func testTheSkyAndTheAtmosphereFollowTheZoom() {
+        var settings = ImmersiveMapSettings.day
+        settings.scene.fog.skyColor = [8: [0, 0, 0], 12: [0, 0, 1]]
+        settings.scene.fog.horizonColor = [8: [1, 1, 1], 12: [1, 0, 0]]
+        settings.scene.atmosphere.intensity = [2: 2, 4: 1]
+        settings.scene.atmosphere.sunInfluence = [2: 0, 4: 0.5]
+        settings.scene.atmosphere.color = [2: [0, 0, 1], 4: [1, 0, 0]]
+        func plane(_ zoom: Double) -> HorizonHaze {
+            resolve(settings: settings, transition: 1, geometryTransition: 1, mode: .flat, pitch: 1.25, zoom: zoom)
+        }
+        XCTAssertEqual(plane(8).skyColor, SIMD3(0, 0, 0))
+        XCTAssertEqual(plane(12).skyColor, SIMD3(0, 0, 1))
+        XCTAssertEqual(plane(12).tint, SIMD3(1, 0, 0))
+        func globe(_ zoom: Double) -> HorizonHaze {
+            resolve(settings: settings, transition: 0, geometryTransition: 0, mode: .spherical, zoom: zoom)
+        }
+        XCTAssertEqual(globe(2).skyStrength, 2)
+        XCTAssertEqual(globe(3).skyStrength, 1.5, accuracy: 1e-6)
+        XCTAssertEqual(globe(4).sunInfluence, 0.5, accuracy: 1e-6)
+        XCTAssertEqual(globe(4).tint, SIMD3(1, 0, 0))
     }
 
     /// The render camera of the offscreen harness: unit distance from the

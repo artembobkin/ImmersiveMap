@@ -47,9 +47,7 @@ public struct ImmersiveMapZoomFade: Hashable, Sendable {
     /// from 0 at `zeroAlphaZoom` to 1 at `fullAlphaZoom`. The shader's
     /// `tileStyleFade` evaluates the same curve.
     public func alpha(atZoom zoom: Double) -> Float {
-        let progress = Float((zoom - zeroAlphaZoom) / (fullAlphaZoom - zeroAlphaZoom))
-        let clamped = simd_clamp(progress, 0, 1)
-        return clamped * clamped * (3 - 2 * clamped)
+        Float(smoothstep(edge0: zeroAlphaZoom, edge1: fullAlphaZoom, x: zoom))
     }
 
     /// The pair the tile shaders read per style: x the zero alpha zoom, y

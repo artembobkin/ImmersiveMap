@@ -20,7 +20,7 @@ public struct ImmersiveMapTerrainOcclusion: Equatable, Sendable {
     /// How dark a point the terrain hides the sky from entirely is drawn,
     /// 0 to 1: 0 draws nothing, 1 draws it black. 0.6 in the engine's style files: a deep
     /// valley reads clearly darker, the colours of the map still show.
-    public var strength: Float
+    public var strength: ImmersiveMapZoomCurve
     /// How far out the terrain is looked at for what hides the sky, in
     /// metres on the ground. 3000 in the engine's style files: a valley between ridges a
     /// few kilometres apart is read whole, a hill reads against its own
@@ -39,7 +39,7 @@ public struct ImmersiveMapTerrainOcclusion: Equatable, Sendable {
     public var resolution: Int
 
     public init(isEnabled: Bool,
-                strength: Float,
+                strength: ImmersiveMapZoomCurve,
                 radiusMeters: Float,
                 directions: Int,
                 resolution: Int) {

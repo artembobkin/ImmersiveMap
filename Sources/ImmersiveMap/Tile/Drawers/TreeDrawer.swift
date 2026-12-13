@@ -52,6 +52,7 @@ enum TreeDrawer {
                      mesh: TreeModelMesh,
                      level: Int,
                      palette: ImmersiveMapTreePalette,
+                            zoom: Double,
                      flatRenderState: FlatRenderState,
                      lightDirection: SIMD3<Float>,
                      pipeline: TreePipeline,
@@ -60,7 +61,7 @@ enum TreeDrawer {
         guard items.isEmpty == false else { return }
         let levelOfDetail = mesh.contents.levels[min(max(level, 0), mesh.contents.levels.count - 1)]
         var cameraUniformValue = cameraUniform
-        var frameUniform = TreeFrameUniform(mesh: mesh, palette: palette, lightDirection: lightDirection)
+        var frameUniform = TreeFrameUniform(mesh: mesh, palette: palette, zoom: zoom, lightDirection: lightDirection)
 
         // The model's triangles are wound counter-clockwise seen from
         // outside; the ground is declared the same in this encoder.
@@ -98,6 +99,7 @@ enum TreeDrawer {
                             items: [Item],
                             mesh: TreeModelMesh,
                             palette: ImmersiveMapTreePalette,
+                            zoom: Double,
                             flatRenderState: FlatRenderState,
                             lightDirection: SIMD3<Float>,
                             pipeline: TreePipeline,
@@ -105,7 +107,7 @@ enum TreeDrawer {
                             depthDisabledState: MTLDepthStencilState) {
         guard items.isEmpty == false, shadowUniform.strength > 0 else { return }
         var cameraUniformValue = cameraUniform
-        var frameUniform = TreeFrameUniform(mesh: mesh, palette: palette, lightDirection: lightDirection)
+        var frameUniform = TreeFrameUniform(mesh: mesh, palette: palette, zoom: zoom, lightDirection: lightDirection)
         var shadowUniformValue = shadowUniform
 
         renderEncoder.setCullMode(.none)
@@ -177,7 +179,7 @@ struct TreeTileUniform {
 }
 
 /// Mirror of `TreeFrame` in Trees.metal (vertex and fragment buffer 7):
-/// the direction towards the light, the palette's colours, and the
+/// the direction towards the light, the palette's colours at the camera zoom, and the
 /// crown's radius and centre height in the model's metres.
 struct TreeFrameUniform {
     var lightDirection: SIMD4<Float>
@@ -186,11 +188,11 @@ struct TreeFrameUniform {
     var trunkColor: SIMD4<Float>
     var crown: SIMD4<Float>
 
-    init(mesh: TreeModelMesh, palette: ImmersiveMapTreePalette, lightDirection: SIMD3<Float>) {
+    init(mesh: TreeModelMesh, palette: ImmersiveMapTreePalette, zoom: Double, lightDirection: SIMD3<Float>) {
         self.lightDirection = SIMD4<Float>(simd_normalize(lightDirection), 0)
-        crownColor = SIMD4<Float>(palette.crownColor, 1)
-        crownShadeColor = SIMD4<Float>(palette.crownShadeColor, 1)
-        trunkColor = SIMD4<Float>(palette.trunkColor, 1)
+        crownColor = SIMD4<Float>(palette.crownColor.value(atZoom: zoom), 1)
+        crownShadeColor = SIMD4<Float>(palette.crownShadeColor.value(atZoom: zoom), 1)
+        trunkColor = SIMD4<Float>(palette.trunkColor.value(atZoom: zoom), 1)
         crown = SIMD4<Float>(mesh.contents.radiusMetres * TreeDrawer.crownRadiusShare,
                              mesh.contents.heightMetres * TreeDrawer.crownCentreHeightShare,
                              0, 0)

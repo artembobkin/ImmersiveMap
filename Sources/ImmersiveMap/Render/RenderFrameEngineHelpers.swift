@@ -50,16 +50,17 @@ enum RenderDebugOverlayPolicy {
 enum RenderFrameClearColor {
     static func make(transition: Float,
                      settings: ImmersiveMapSettings,
+                     zoom: Double,
                      mapColor: SIMD4<Float>) -> MTLClearColor {
         let transitionMix = Double(settings.presentation.airHandover(atTransition: transition))
-        let mapColor = SIMD4<Double>(Double(mapColor.x), Double(mapColor.y), Double(mapColor.z), Double(mapColor.w))
+        let mapColor = SIMD4<Double>(mapColor)
         // Transparent space clears to a fully transparent pixel and reaches the
         // map color through premultiplied values: the drawable is composited by
         // the window server as premultiplied alpha, so a non-zero color at zero
         // alpha would tint the app's own background.
         let spaceColor = settings.scene.space.isTransparent
             ? SIMD4<Double>(repeating: 0.0)
-            : settings.scene.space.clearColor
+            : SIMD4<Double>(settings.scene.space.clearColor.value(atZoom: zoom))
         let targetColor = settings.scene.space.isTransparent
             ? SIMD4<Double>(mapColor.x * mapColor.w,
                             mapColor.y * mapColor.w,

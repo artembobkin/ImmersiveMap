@@ -12,7 +12,7 @@ final class AtmosphereSettingsTests: XCTestCase {
     func testTheDefaultsAreTheShippedOnes() {
         let atmosphere = ImmersiveMapSettings.day.scene.atmosphere
         XCTAssertTrue(atmosphere.isEnabled)
-        XCTAssertEqual(atmosphere.color, SIMD3<Float>(0.008, 0.18, 0.482))
+        XCTAssertEqual(atmosphere.color, [0.008, 0.18, 0.482])
         XCTAssertEqual(atmosphere.intensity, 1.2)
         XCTAssertEqual(atmosphere.thickness, [2: 3, 6: 0.25])
         XCTAssertEqual(atmosphere.thickness.value(atZoom: 0), 3, "A wide glow around the whole planet")
@@ -23,7 +23,7 @@ final class AtmosphereSettingsTests: XCTestCase {
 
     func testTheModifiersWriteThrough() {
         let custom = ImmersiveMapSettings.AtmosphereSettings(isEnabled: true,
-                                                             color: SIMD3<Float>(1, 0.5, 0.2),
+                                                             color: [1, 0.5, 0.2],
                                                              intensity: 0.4,
                                                              thickness: 1.5,
                                                              sunInfluence: 0)

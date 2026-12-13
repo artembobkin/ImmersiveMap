@@ -28,8 +28,7 @@ enum GlobeCameraProximity {
 
     /// 0 below the activation zoom, 1 a span above it, smooth between.
     static func activation(zoom: Double) -> Double {
-        let progress = min(max((zoom - activationZoom) / activationSpan, 0), 1)
-        return progress * progress * (3 - 2 * progress)
+        smoothstep((zoom - activationZoom) / activationSpan)
     }
 
     /// The factor on the camera's distance to the view centre: the local

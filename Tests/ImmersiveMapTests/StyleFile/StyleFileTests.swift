@@ -26,9 +26,9 @@ final class StyleFileTests: XCTestCase {
         let file = try ImmersiveMapStyleFile(data: Data(Self.fixture("example.imstyle")))
         let settings = try ImmersiveMapSettings(styleFile: file)
 
-        XCTAssertEqual(settings.scene.fog.skyColor, SIMD3<Float>(0.2, 0.3, 0.9))
+        XCTAssertEqual(settings.scene.fog.skyColor, [0.2, 0.3, 0.9])
         XCTAssertEqual(settings.scene.fog.horizonColor, ImmersiveMapSettings.day.scene.fog.horizonColor)
-        XCTAssertEqual(settings.scene.groundFog.color, SIMD3<Float>(0.8, 0.85, 0.9))
+        XCTAssertEqual(settings.scene.groundFog.color, [0.8, 0.85, 0.9])
         XCTAssertEqual(settings.tiles.groundRelief.exaggeration, 1.5)
         XCTAssertEqual(settings.tiles.network.tileSource, .archive(URL(string: "https://example.com/planet.pmtiles")!))
         XCTAssertNil(settings.camera.maximumAbsoluteBearing)
@@ -91,15 +91,15 @@ final class StyleFileTests: XCTestCase {
 
     /// A file of the layout before this one is refused, not half read.
     func testAnEarlierLayoutIsRefused() {
-        XCTAssertThrowsError(try ImmersiveMapStyleFile(data: Data(StyleFileDecoder.magic + [0x08, 0x01]))) { error in
-            XCTAssertEqual((error as? ImmersiveMapStyleFileError)?.reason, .unsupportedFormatVersion(1))
+        XCTAssertThrowsError(try ImmersiveMapStyleFile(data: Data(StyleFileDecoder.magic + [0x08, 0x02]))) { error in
+            XCTAssertEqual((error as? ImmersiveMapStyleFileError)?.reason, .unsupportedFormatVersion(2))
         }
     }
 
     func testALaterLayoutIsRefused() {
-        // format_version = 3
-        XCTAssertThrowsError(try ImmersiveMapStyleFile(data: Data(StyleFileDecoder.magic + [0x08, 0x03]))) { error in
-            XCTAssertEqual((error as? ImmersiveMapStyleFileError)?.reason, .unsupportedFormatVersion(3))
+        // format_version = 4
+        XCTAssertThrowsError(try ImmersiveMapStyleFile(data: Data(StyleFileDecoder.magic + [0x08, 0x04]))) { error in
+            XCTAssertEqual((error as? ImmersiveMapStyleFileError)?.reason, .unsupportedFormatVersion(4))
         }
     }
 
@@ -110,7 +110,7 @@ final class StyleFileTests: XCTestCase {
         // renderLoop.interactionFramesPerSecond = -1
         let renderLoop: [UInt8] = [0x11, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xF0, 0xBF]
         let settings: [UInt8] = [0x0A, UInt8(renderLoop.count)] + renderLoop
-        let file = StyleFileDecoder.magic + [0x08, 0x02, 0x1A, UInt8(settings.count)] + settings
+        let file = StyleFileDecoder.magic + [0x08, 0x03, 0x1A, UInt8(settings.count)] + settings
         XCTAssertThrowsError(try ImmersiveMapStyleFile(data: Data(file))) { error in
             let error = error as? ImmersiveMapStyleFileError
             XCTAssertEqual(error?.reason, .invalidValues)
