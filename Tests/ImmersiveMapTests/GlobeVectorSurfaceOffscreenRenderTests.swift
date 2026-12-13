@@ -187,11 +187,11 @@ final class GlobeVectorSurfaceOffscreenRenderTests: XCTestCase {
     private func makeHarness(size: Int = 160) throws -> OffscreenFrameHarness {
         let configuration = ProtomapsBasemapTheme.day
             .layers {
-                $0.water = Self.fixtureWater
+                $0.water = ImmersiveMapRGBACurve(Self.fixtureWater)
                 // The land cover blends forest toward grass by zoom: both
                 // cyan, so the far side is cyan at every zoom of the morph.
-                $0.wood = Self.fixtureForest
-                $0.grass = Self.fixtureForest
+                $0.wood = ImmersiveMapRGBACurve(Self.fixtureForest)
+                $0.grass = ImmersiveMapRGBACurve(Self.fixtureForest)
                 // The fixture tiles carry no biomes, so the land cover must
                 // paint the overview zooms, as it does with the overview off.
                 $0.biomes.maximumTileZoom = -1

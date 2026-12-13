@@ -60,10 +60,8 @@ struct TilePaletteFrame: FrameState {
 /// Writes the frame's palette: the colours of the style's palette
 /// (`ImmersiveMapPalette`, read from the settings, so a palette changed on
 /// an open map shows in the next frame), each resolved on the CPU for the
-/// frame, the globe's look handed over to the plane's by the air
-/// (`FrameContext.groundHandover`, 1 on the plane) and a look switched at
-/// a camera zoom read at the planning zoom, the one the styles' fades are
-/// read at. The tiles name a colour by its place, and every tile pipeline
+/// frame at the planning zoom, the one the styles' fades are read at, and
+/// by nothing of the surface. The tiles name a colour by its place, and every tile pipeline
 /// reads it from here, so the GPU decides nothing of a colour. The labels
 /// read the same colours on the CPU (`TilePaletteFrame.colors`): their
 /// colours are a draw's uniforms.
@@ -87,11 +85,10 @@ final class TilePaletteRenderSubsystem: RenderSubsystem {
 
     func update(frameContext: FrameContext) {
         let palette = frameContext.services.settings.mapStyle.palette
-        let handover = frameContext.groundHandover
-        let cameraZoom = Float(frameContext.planningZoom)
+        let zoom = frameContext.planningZoom
         resolved.removeAll(keepingCapacity: true)
         for color in palette.frameColors {
-            resolved.append(TilePaletteColor(color: color.resolved(handover: handover, cameraZoom: cameraZoom)))
+            resolved.append(TilePaletteColor(color: color.resolved(atZoom: zoom)))
         }
         let slot = min(max(frameContext.frameSlotIndex, 0), buffers.count - 1)
         let length = max(resolved.count, 1) * MemoryLayout<TilePaletteColor>.stride

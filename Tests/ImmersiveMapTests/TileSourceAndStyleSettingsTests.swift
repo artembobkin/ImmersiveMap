@@ -85,8 +85,8 @@ final class TileSourceAndStyleSettingsTests: XCTestCase {
             .mapStyle(ProtomapsBasemapMapStyle(theme: .day))
         let newSettings = ImmersiveMapSettings.day
             .mapStyle(ProtomapsBasemapMapStyle(theme: .day.layers { layers in
-                layers.water = SIMD4<Float>(0.12, 0.34, 0.56, 1.0)
-                layers.land = SIMD4<Float>(0.9, 0.9, 0.8, 1.0)
+                layers.water = [0.12, 0.34, 0.56, 1.0]
+                layers.land = [0.9, 0.9, 0.8, 1.0]
             }))
         XCTAssertNotEqual(oldSettings.mapStyle, newSettings.mapStyle)
 
@@ -104,7 +104,7 @@ final class TileSourceAndStyleSettingsTests: XCTestCase {
             .mapStyle(ProtomapsBasemapMapStyle(theme: .day))
         let newSettings = ImmersiveMapSettings.day
             .mapStyle(ProtomapsBasemapMapStyle(theme: .day.layers { layers in
-                layers.water = SIMD4<Float>(0.12, 0.34, 0.56, 0.5)
+                layers.water = [0.12, 0.34, 0.56, 0.5]
             }))
 
         let plan = ImmersiveMapSettingsApplicationPlanner.makePlan(from: oldSettings, to: newSettings)
@@ -121,7 +121,7 @@ final class TileSourceAndStyleSettingsTests: XCTestCase {
             .mapStyle(ProtomapsBasemapMapStyle(theme: .day))
         let recoloured = ImmersiveMapSettings.day
             .mapStyle(ProtomapsBasemapMapStyle(theme: .day.labels { labels in
-                labels.city.fillColor = SIMD3<Float>(1, 0, 0)
+                labels.city.fillColor = [1, 0, 0]
             }))
         let resized = ImmersiveMapSettings.day
             .mapStyle(ProtomapsBasemapMapStyle(theme: .day.labels { labels in

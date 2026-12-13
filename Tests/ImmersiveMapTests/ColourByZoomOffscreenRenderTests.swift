@@ -4,47 +4,39 @@
 @testable import ImmersiveMap
 import XCTest
 
-/// The globe wears the theme's globe palette and the plane the theme's
-/// own: a night whose planet keeps its daylight. The ground is a fixture
-/// ocean, the night's water a navy the plane shows and the globe's water
-/// a magenta no other colour of the frame comes near.
-final class GlobeNightOffscreenRenderTests: XCTestCase {
-    private static let globeWater = SIMD4<Float>(1, 0, 1, 1)
-    private static let planeWater = SIMD4<Float>(0.05, 0.1, 0.3, 1)
+/// A colour follows the zoom on either surface: an ocean that is a magenta
+/// over a country and a navy past it shows the magenta at a country's zoom
+/// whether the map there is a globe or a plane. No other colour of the
+/// frame comes near the magenta.
+final class ColourByZoomOffscreenRenderTests: XCTestCase {
+    private static let countryWater = SIMD4<Float>(1, 0, 1, 1)
+    private static let streetWater = SIMD4<Float>(0.05, 0.1, 0.3, 1)
 
-    /// On the resting globe the ocean is the globe palette's water.
     @MainActor
-    func testTheGlobeWearsTheGlobePalette() async throws {
-        let harness = try makeHarness(globe: true)
-        let painted = try await paintedFrame(harness)
-
-        let (magenta, checked) = Self.count(painted, where: Self.isGlobeWater)
-        XCTAssertGreaterThan(checked, 100)
-        XCTAssertGreaterThan(magenta, checked * 9 / 10,
-                             "\(checked - magenta) of \(checked) pixels at the globe's centre are not the globe palette's water")
+    func testTheGlobeWearsTheColourOfItsZoom() async throws {
+        try await assertTheOceanIsTheCountrys(globe: true)
     }
 
-    /// On the plane the same tiles show the theme's own water: the globe
-    /// palette is the sphere's alone.
     @MainActor
-    func testThePlaneWearsTheThemesOwnPalette() async throws {
-        let harness = try makeHarness(globe: false)
-        let painted = try await paintedFrame(harness)
+    func testThePlaneWearsTheColourOfItsZoom() async throws {
+        try await assertTheOceanIsTheCountrys(globe: false)
+    }
 
-        let (magenta, checked) = Self.count(painted, where: Self.isGlobeWater)
-        let (navy, _) = Self.count(painted, where: Self.isPlaneWater)
+    @MainActor
+    private func assertTheOceanIsTheCountrys(globe: Bool) async throws {
+        let painted = try await paintedFrame(try makeHarness(globe: globe))
+        let (magenta, checked) = Self.count(painted, where: Self.isCountryWater)
         XCTAssertGreaterThan(checked, 100)
-        XCTAssertEqual(magenta, 0, "The globe palette's water shows on the plane")
-        XCTAssertGreaterThan(navy, checked * 9 / 10,
-                             "\(checked - navy) of \(checked) pixels at the centre are not the theme's water")
+        XCTAssertGreaterThan(magenta, checked * 9 / 10,
+                             "\(checked - magenta) of \(checked) pixels at the centre are not the water of the zoom")
     }
 
     @MainActor
     private func makeHarness(globe: Bool) throws -> OffscreenFrameHarness {
         let night = ImmersiveMapSettings.night.mapStyle.basemapTheme ?? .day
-        let theme = night
-            .layers { $0.water = Self.planeWater }
-            .globeLayers { $0.water = Self.globeWater }
+        let theme = night.layers {
+            $0.water = ImmersiveMapRGBACurve([0: Self.countryWater, 5: Self.streetWater], interpolation: .step)
+        }
         var settings = ImmersiveMapSettings.day
             .mapStyle(ProtomapsBasemapMapStyle(theme: theme))
         settings.presentation.isGlobeEnabled = globe
@@ -94,11 +86,7 @@ final class GlobeNightOffscreenRenderTests: XCTestCase {
         return (matching, checked)
     }
 
-    private static func isGlobeWater(_ pixel: RenderedFrame.Pixel) -> Bool {
+    private static func isCountryWater(_ pixel: RenderedFrame.Pixel) -> Bool {
         pixel.red > 240 && pixel.green < 15 && pixel.blue > 240
-    }
-
-    private static func isPlaneWater(_ pixel: RenderedFrame.Pixel) -> Bool {
-        pixel.red < 40 && pixel.green < 50 && pixel.blue > 50 && pixel.blue < 110
     }
 }

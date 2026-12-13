@@ -48,9 +48,7 @@ struct GroundFogUniform {
                                            startSoftness: .zero)
 
     /// The fog a frame draws with, every zoom curve read at the camera
-    /// zoom, the lengths and the density geometrically between their stops
-    /// (`ImmersiveMapZoomCurve.Interpolation.geometric`), so they follow the
-    /// map's scale from one stop to the next. Every length is in meters,
+    /// zoom. Every length is in meters,
     /// and `worldUnitsPerMeter` turns the render world into them. Only the
     /// plane is fogged: the sphere's shaders draw none of it, and on a map
     /// with the globe the fog comes in over `morphFadeSpanShare` of the
@@ -132,10 +130,7 @@ struct GroundFogUniform {
         /// 1 where the fog veils the buildings and the models.
         var veilsBuildings: Float
 
-        /// The air's values at `zoom`, the lengths and the density read
-        /// geometrically between their stops
-        /// (`ImmersiveMapZoomCurve.Interpolation.geometric`), so they follow
-        /// the map's scale from one stop to the next. The colour is the
+        /// The air's values at `zoom`. The colour is the
         /// fog's own or the horizon's. Asked to, the fog takes the sky's
         /// colour above the line where the horizon paints a sky. With the
         /// sky off the plane's clear colour is behind, and the fog keeps its
@@ -148,7 +143,7 @@ struct GroundFogUniform {
              zoom: Double,
              onGroundRelief: Bool) {
             func length(_ curve: ImmersiveMapZoomCurve) -> Float {
-                max(curve.value(atZoom: zoom, interpolation: .geometric), 0)
+                max(curve.value(atZoom: zoom), 0)
             }
             isOn = fog.isEnabled ? 1 : 0
             // The settings state the density per kilometer, the shader per meter.

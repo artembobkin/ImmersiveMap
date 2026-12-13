@@ -43,10 +43,10 @@ extension FeatureStyle {
 
     /// The colour the style's main stroke or fill names in its palette.
     var color: ImmersiveMapColorID { primaryPass?.color ?? .transparent }
-    /// The colour on the plane the style's main stroke or fill draws in,
+    /// The colour the style's main stroke or fill draws in over a street,
     /// read from the palette of the style that made it.
-    func planeColor(in palette: ImmersiveMapPalette) -> SIMD4<Float> {
-        palette[color].color
+    func streetColor(in palette: ImmersiveMapPalette) -> SIMD4<Float> {
+        palette[color].resolved(atZoom: 14)
     }
     var zoomFade: ImmersiveMapZoomFade { primaryPass?.zoomFade ?? .none }
     var lineWidthPoints: Float { primaryPass?.lineWidthPoints ?? 0 }

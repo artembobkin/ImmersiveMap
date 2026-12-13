@@ -57,64 +57,54 @@ final class RoadSymbolWidthFadeTests: XCTestCase {
     }
 
     /// The style table's entry names the colour's place in the palette and
-    /// carries what the passes are chosen by: whether it is opaque, and
-    /// whether the globe veils it.
+    /// carries what the passes are chosen by: whether it is opaque at every
+    /// zoom.
     func testTheTableEntryCarriesThePaletteFlags() {
         var palette = ImmersiveMapPalette()
-        let plain = palette.add(ImmersiveMapPaletteColor(SIMD4<Float>(0.5, 0.6, 0.7, 1)))
-        let veiled = palette.add(ImmersiveMapPaletteColor(SIMD4<Float>(0.5, 0.6, 0.7, 1), globeAlpha: 0.4))
-        let translucent = palette.add(ImmersiveMapPaletteColor(SIMD4<Float>(0.5, 0.6, 0.7, 0.5)))
+        let plain = palette.add(ImmersiveMapPaletteColor([0.5, 0.6, 0.7, 1]))
+        let veiledBelow = palette.add(ImmersiveMapPaletteColor([6: [0.5, 0.6, 0.7, 0.4], 7: [0.5, 0.6, 0.7, 1]]))
         let geometry = LineGeometryStyle(lineWidth: 8)
 
         let plainEntry = BakedStyle(pass: LinePass(key: 1, color: plain, lineGeometry: geometry), palette: palette).tableEntry
         XCTAssertEqual(plainEntry.paletteIndex, UInt32(plain.index))
         XCTAssertTrue(plainEntry.isOpaque)
-        XCTAssertFalse(plainEntry.isGlobeVeiled)
 
-        let veiledEntry = BakedStyle(pass: LinePass(key: 2, color: veiled, lineGeometry: geometry), palette: palette).tableEntry
-        XCTAssertTrue(veiledEntry.isOpaque)
-        XCTAssertTrue(veiledEntry.isGlobeVeiled)
+        let veiledEntry = BakedStyle(pass: LinePass(key: 2, color: veiledBelow, lineGeometry: geometry), palette: palette).tableEntry
+        XCTAssertFalse(veiledEntry.isOpaque, "translucent at one zoom is translucent")
 
-        let fillEntry = BakedStyle(fill: FillStyle(key: 3, color: translucent), palette: palette).tableEntry
-        XCTAssertEqual(fillEntry.paletteIndex, UInt32(translucent.index))
+        let fillEntry = BakedStyle(fill: FillStyle(key: 3, color: veiledBelow), palette: palette).tableEntry
+        XCTAssertEqual(fillEntry.paletteIndex, UInt32(veiledBelow.index))
         XCTAssertFalse(fillEntry.isOpaque)
     }
 
-    /// The overview strokes wear the theme's globe veil, the street era's
-    /// symbols do not: a road of the street zooms is never on the sphere,
-    /// and the veil is part of what the tiles are prepared by.
-    func testTheOverviewStrokesWearTheGlobeVeil() throws {
-        func fill(_ theme: ProtomapsBasemapTheme, cls: String, z: Int) -> ImmersiveMapPaletteColor? {
+    /// The stops of a road's colour below the street zooms are the country
+    /// view's: the strokes of its tiles wear them and are translucent, and
+    /// from the road path's first tile the road is opaque.
+    func testTheCountryViewsVeilStaysOffTheStreets() throws {
+        func fill(_ theme: ProtomapsBasemapTheme, cls: String, z: Int) throws -> ImmersiveMapPaletteColor {
             let style = ProtomapsBasemapDefaultMapStyle(theme: theme)
-            let pass = style
-                .makeStyle(data: DetFeatureStyleData(layerName: "roads",
-                                                     properties: ProtomapsRoadSpelling.values(forClass: cls),
-                                                     tile: Tile(x: 0, y: 0, z: z)))
-                .resolvedLineRenderPasses.first { $0.roadPassRole == .fill }
-            return pass.map { style.palette[$0.color] }
+            let made = style.makeStyle(data: DetFeatureStyleData(layerName: "roads",
+                                                                 properties: ProtomapsRoadSpelling.values(forClass: cls),
+                                                                 tile: Tile(x: 0, y: 0, z: z)))
+            let pass = try XCTUnwrap(made.resolvedLineRenderPasses.first { $0.roadPassRole == .fill })
+            return style.palette[pass.color]
         }
-        let standard = ProtomapsBasemapTheme.day
-        XCTAssertEqual(standard.roadMetrics.globeOpacity, 0.6)
-        XCTAssertEqual(fill(standard, cls: "motorway", z: 6)?.globeAlpha, 0.6)
-        XCTAssertEqual(fill(standard, cls: "motorway", z: 7)?.globeAlpha, 0.6)
-        XCTAssertEqual(fill(standard, cls: "minor", z: 14)?.globeAlpha, 1)
+        let day = ProtomapsBasemapTheme.day
+        let country = try fill(day, cls: "motorway", z: 7)
+        XCTAssertFalse(country.isOpaque)
+        XCTAssertEqual(country.resolved(atZoom: 6.9).w, 0.6, accuracy: 1e-6)
+        XCTAssertEqual(country.resolved(atZoom: 7), day.layers.roads.motorway.streets, "asphalt at once")
+        let street = try fill(day, cls: "motorway", z: 8)
+        XCTAssertTrue(street.isOpaque)
+        XCTAssertEqual(street.resolved(atZoom: 8), day.layers.roads.motorway.streets)
 
-        // On the globe the strokes wear the overview network's tones: the
-        // motorways and the trunks the main one, the rest the minor one,
-        // and the street era's symbols their own asphalt.
-        let network = standard.layers.overviewRoads
-        let majorTone = SIMD3<Float>(network.major.x, network.major.y, network.major.z)
-        let minorTone = SIMD3<Float>(network.minor.x, network.minor.y, network.minor.z)
-        XCTAssertEqual(fill(standard, cls: "motorway", z: 6)?.globeColor, majorTone)
-        XCTAssertEqual(fill(standard, cls: "trunk", z: 6)?.globeColor, majorTone)
-        XCTAssertEqual(fill(standard, cls: "primary", z: 7)?.globeColor, minorTone)
-        XCTAssertNil(fill(standard, cls: "minor", z: 14)?.globeColor)
-
-        let lifted = standard.roadMetrics { $0.globeOpacity = 1 }
-        XCTAssertEqual(fill(lifted, cls: "motorway", z: 6)?.globeAlpha, 1)
+        // A road with no stop in the country view is opaque there too, so
+        // the tiles are prepared again for it.
+        let lifted = day.layers { $0.roads.motorway = [0.5, 0.5, 0.5, 1] }
+        XCTAssertTrue(try fill(lifted, cls: "motorway", z: 7).isOpaque)
         XCTAssertNotEqual(ProtomapsBasemapDefaultMapStyle(theme: lifted).palette.layoutFingerprint,
-                          ProtomapsBasemapDefaultMapStyle(theme: standard).palette.layoutFingerprint,
-                          "the veil decides how the tiles are drawn, so it is part of the cache identity")
+                          ProtomapsBasemapDefaultMapStyle(theme: day).palette.layoutFingerprint,
+                          "opacity decides how the tiles are drawn, so it is part of the cache identity")
     }
 
     func testRoadMarkingsShowWhereverTheTileStatesThem() {

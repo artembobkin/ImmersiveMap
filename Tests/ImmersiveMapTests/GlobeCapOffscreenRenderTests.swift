@@ -94,8 +94,8 @@ final class GlobeCapOffscreenRenderTests: XCTestCase {
     private func makeHarness() throws -> OffscreenFrameHarness {
         let configuration = ProtomapsBasemapTheme.day
             .layers {
-                $0.water = Self.fixtureWater
-                $0.ice = Self.fixtureWater
+                $0.water = ImmersiveMapRGBACurve(Self.fixtureWater)
+                $0.ice = ImmersiveMapRGBACurve(Self.fixtureWater)
             }
         var settings = ImmersiveMapSettings.day
             .mapStyle(ProtomapsBasemapMapStyle(theme: configuration))

@@ -25,9 +25,8 @@ import simd
 struct MapStyleRuntime {
     let schema: any ImmersiveMapTileSchema
     let style: any ImmersiveMapVectorTileStyle
-    /// The style's colours as the parser reads them: which are opaque and
-    /// which veiled on the globe, what the prepared tiles' passes are
-    /// chosen by. The frame reads the colours themselves from the
+    /// The style's colours as the parser reads them: which are opaque,
+    /// what the prepared tiles' passes are chosen by. The frame reads the colours themselves from the
     /// settings' style (`TilePaletteRenderSubsystem`), so a recolour needs
     /// no runtime of its own.
     let palette: ImmersiveMapPalette

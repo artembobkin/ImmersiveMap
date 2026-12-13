@@ -26,7 +26,7 @@ final class ShadowFrameStateResolverTests: XCTestCase {
 
     /// World units of a coverage curve at the tests' zoom.
     private static func radius(_ coverage: ImmersiveMapZoomCurve) -> Float {
-        Float(Double(coverage.value(atZoom: zoom, interpolation: .geometric)) * unitsPerMeter)
+        Float(Double(coverage.value(atZoom: zoom)) * unitsPerMeter)
     }
 
     // MARK: - Gates
@@ -690,8 +690,8 @@ final class ShadowFrameStateResolverTests: XCTestCase {
         var scene = Self.makeScene()
         // Shadows at every zoom read here: the default strength is off at 14.
         scene.shadows.strength = 0.22
-        scene.shadows.nearCoverageMeters = [14: 6000, 18: 500]
-        scene.shadows.farCoverageMeters = [14: 24_000, 18: 600]
+        scene.shadows.nearCoverageMeters = .init([14: 6000, 18: 500], interpolation: .geometric)
+        scene.shadows.farCoverageMeters = .init([14: 24_000, 18: 600], interpolation: .geometric)
         let overview = try XCTUnwrap(Self.resolve(scene: scene, zoom: 14))
         let street = try XCTUnwrap(Self.resolve(scene: scene, zoom: 18))
         XCTAssertEqual(overview.shadowUniform.near.fadeEndDistance, Float(6000 * Self.unitsPerMeter),
@@ -702,7 +702,7 @@ final class ShadowFrameStateResolverTests: XCTestCase {
         XCTAssertFalse(street.shadowUniform.far.isEnabled, "600 m does not reach past 500 m's band")
         let between = try XCTUnwrap(Self.resolve(scene: scene, zoom: 16))
         XCTAssertEqual(between.shadowUniform.near.fadeEndDistance, Float(sqrt(6000.0 * 500) * Self.unitsPerMeter),
-                       accuracy: Float(2 * Self.unitsPerMeter), "Geometric between the stops")
+                       accuracy: Float(2 * Self.unitsPerMeter), "As the curve runs between the stops")
     }
 
     func testSliceRectsAndFadeFollowTheCoverage() throws {

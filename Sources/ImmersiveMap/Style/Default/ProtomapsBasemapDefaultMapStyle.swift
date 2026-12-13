@@ -20,7 +20,7 @@ import simd
 /// Nothing in them is public: the members are
 /// internal only so that the extensions can share them across files.
 public struct ProtomapsBasemapDefaultMapStyle: ImmersiveMapVectorTileStyle {
-    static let implementationRevision: UInt32 = 28
+    static let implementationRevision: UInt32 = 29
     /// The style draws what the tile carries and adds no zoom gate of its
     /// own: the basemap already thins every layer per tile level, so a
     /// feature in a tile is a feature on the map. A road shows from the
@@ -29,19 +29,13 @@ public struct ProtomapsBasemapDefaultMapStyle: ImmersiveMapVectorTileStyle {
     /// The basemap ships the continuous `landcover` through tile z7 only,
     /// and the engine draws the z7 tiles for camera zoom 7.0 up to 8.0. The
     /// land cover and the biomes fade out over camera zoom 6.7 to 7.1,
-    /// around the globe's last tenths of the unroll and the roads' switch
-    /// to their own look (`roadLookSwitchZoom`), so the country view
-    /// arrives as one change. Up to zoom 7 the z6 tiles serve the view, and
+    /// around the stops the engine's style files give the roads and the
+    /// night's colours, so the country view arrives as one change. Up to zoom 7 the z6 tiles serve the view, and
     /// they carry a handful of the land use's woods and fields, so the land
     /// the cover leaves there is plainer until the z7 tiles bring them. The
     /// fade hides nothing a tile would otherwise show past it: from camera
     /// zoom 8 no tile has the cover.
     static let landcoverZoomFade = ImmersiveMapZoomFade.fadeOut(from: 6.7, to: 7.1)
-    /// The camera zoom the roads switch from the globe's look, the highway
-    /// yellow under its veil, to their own colour and alpha, at once
-    /// (`ImmersiveMapPaletteColor.globeLookUntilZoom`): where the globe has finished its
-    /// unroll and the land cover is fading out (`landcoverZoomFade`).
-    static let roadLookSwitchZoom: Float = 7.0
     let theme: ProtomapsBasemapTheme
 
     /// The land, the water and the ice of the theme, where no tile paints.

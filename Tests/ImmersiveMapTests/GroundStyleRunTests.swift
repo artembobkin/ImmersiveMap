@@ -81,13 +81,11 @@ final class GroundStyleRunTests: XCTestCase {
         XCTAssertTrue(runs[2].isLinesClass)
     }
 
-    /// A ribbons run whose colour keeps less than its whole alpha on the
-    /// sphere is flagged, and only a ribbons run: the sphere drawer pays
+    /// A ribbons run whose colour is translucent at some zoom is flagged, and only a ribbons run: the sphere drawer pays
     /// the two-phase draw for a tile with such a run alone.
-    func testScannerFlagsTheRibbonsVeiledOnTheSphere() {
+    func testScannerFlagsTheTranslucentRibbons() {
         let whole = TilePolygonStyle(paletteIndex: 2, flags: TilePolygonStyle.opaqueFlag)
-        let veiled = TilePolygonStyle(paletteIndex: 3,
-                                      flags: TilePolygonStyle.opaqueFlag | TilePolygonStyle.globeVeiledFlag)
+        let veiled = TilePolygonStyle(paletteIndex: 3, flags: 0)
         var vertices: [TileVertexIn] = []
         var indices: [UInt32] = []
         // One fill (style 0), then two ribbons (styles 1 and 2).
@@ -102,7 +100,7 @@ final class GroundStyleRunTests: XCTestCase {
                                                    styleZoomFades: [none, none, none],
                                                    fillsIndexCount: 3)
         let runs = GroundStyleRunScanner.scan(ground: ground)
-        XCTAssertEqual(runs.map(\.flags), [1, 3, 11])
+        XCTAssertEqual(runs.map(\.flags), [0, 3, 10])
         XCTAssertFalse(runs[0].isSphereVeiled, "A fill is never veiled, whatever its colour says")
         XCTAssertFalse(runs[1].isSphereVeiled)
         XCTAssertTrue(runs[2].isSphereVeiled)

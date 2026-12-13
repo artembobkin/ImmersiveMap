@@ -118,7 +118,7 @@ final class DebugOverlayZoomCurveView: NSView {
         while x <= plot.maxX {
             let share = Double((x - plot.minX) / plot.width)
             let zoom = axes.zoomRange.lowerBound + share * (axes.zoomRange.upperBound - axes.zoomRange.lowerBound)
-            let value = curve.value(atZoom: zoom, interpolation: axes.interpolation)
+            let value = curve.value(atZoom: zoom)
             let point = CGPoint(x: x, y: axes.y(value: Double(value), in: plot))
             if x == plot.minX { path.move(to: point) } else { path.line(to: point) }
             x += 1
@@ -138,7 +138,7 @@ final class DebugOverlayZoomCurveView: NSView {
         line.lineWidth = 1
         line.setLineDash([3, 2], count: 2, phase: 0)
         line.stroke()
-        let value = Double(curve.value(atZoom: cameraZoom, interpolation: axes.interpolation))
+        let value = Double(curve.value(atZoom: cameraZoom))
         let y = axes.y(value: value, in: plot)
         accent.setFill()
         NSBezierPath(ovalIn: CGRect(x: x - 3, y: y - 3, width: 6, height: 6)).fill()

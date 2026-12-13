@@ -13,8 +13,7 @@ import Foundation
 /// a graph of its own (`DebugOverlayZoomCurveView`, the one the air and the
 /// atmosphere edit theirs on): the zoom across, the value up, the title
 /// carrying the value at the camera's zoom, which the graph marks with a
-/// line. The lengths are drawn in decades and run geometrically between
-/// their stops, as the resolver reads them, so 50 m and 500 km are both on
+/// line. The lengths are drawn in decades, so 50 m and 500 km are both on
 /// one axis. The slider ranges are the ones that are useful to drag
 /// through, and the map size is a ladder of powers of two because those
 /// are the only sizes worth comparing.
@@ -38,12 +37,12 @@ enum DebugOverlayShadowSettingsPlanner {
         let range = ShadowFrameStateResolver.coverageMetersRange
         return DebugOverlayZoomCurveAxes(zoomRange: zoomRange,
                                          valueRange: Double(range.lowerBound)...Double(range.upperBound),
-                                         isLogarithmic: true, interpolation: .geometric)
+                                         isLogarithmic: true)
     }
     /// Metres from the eye the hillshade fades over, the street to the
     /// whole of a range seen from the relief's first zoom.
     static let hillshadeFadeAxes = DebugOverlayZoomCurveAxes(zoomRange: zoomRange, valueRange: 10...1_000_000,
-                                                             isLogarithmic: true, interpolation: .geometric)
+                                                             isLogarithmic: true)
     /// The resolver's own clamp, so the slider can reach everything the
     /// setting accepts and nothing it does not: a slider that runs past the
     /// clamp reports a value the renderer is not using.
@@ -114,17 +113,17 @@ enum DebugOverlayShadowSettingsPlanner {
     }
 
     static func hillshadeFadeStartTitle(_ start: ImmersiveMapZoomCurve, cameraZoom: Double) -> String {
-        "Hillshade from \(metersText(start.value(atZoom: cameraZoom, interpolation: .geometric)))"
+        "Hillshade from \(metersText(start.value(atZoom: cameraZoom)))"
     }
 
     static func hillshadeFadeEndTitle(_ end: ImmersiveMapZoomCurve, cameraZoom: Double) -> String {
-        "Hillshade to \(metersText(end.value(atZoom: cameraZoom, interpolation: .geometric)))"
+        "Hillshade to \(metersText(end.value(atZoom: cameraZoom)))"
     }
 
     /// A coverage at the camera's zoom as the resolver clamps it, in metres.
     static func coverageMeters(_ coverage: ImmersiveMapZoomCurve, cameraZoom: Double) -> Float {
         let range = ShadowFrameStateResolver.coverageMetersRange
-        let meters = coverage.value(atZoom: cameraZoom, interpolation: .geometric)
+        let meters = coverage.value(atZoom: cameraZoom)
         return meters.isFinite ? min(max(meters, range.lowerBound), range.upperBound) : range.lowerBound
     }
 

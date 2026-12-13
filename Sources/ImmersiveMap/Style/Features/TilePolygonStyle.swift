@@ -11,13 +11,12 @@ struct TilePolygonStyle: Equatable {
     /// which the shaders read the colour of this frame from
     /// (`TilePaletteRenderSubsystem`).
     let paletteIndex: UInt32
-    /// `opaqueFlag` and `globeVeiledFlag`, as the palette stated them when
-    /// the tile was prepared. A palette that changes either prepares the
-    /// tiles again (`ImmersiveMapPalette.layoutFingerprint`).
+    /// `opaqueFlag`, as the palette stated it when the tile was prepared. A
+    /// palette that changes it prepares the tiles again
+    /// (`ImmersiveMapPalette.layoutFingerprint`).
     let flags: UInt32
 
     static let opaqueFlag: UInt32 = 1
-    static let globeVeiledFlag: UInt32 = 2
 
     init(paletteIndex: UInt32, flags: UInt32) {
         self.paletteIndex = paletteIndex
@@ -28,18 +27,12 @@ struct TilePolygonStyle: Equatable {
     init(color: ImmersiveMapColorID, palette: ImmersiveMapPalette) {
         let paletteColor = palette[color]
         self.paletteIndex = UInt32(color.index)
-        self.flags = (paletteColor.isOpaque ? Self.opaqueFlag : 0)
-            | (paletteColor.isGlobeVeiled ? Self.globeVeiledFlag : 0)
+        self.flags = paletteColor.isOpaque ? Self.opaqueFlag : 0
     }
 
-    /// The colour is opaque on the plane.
+    /// The colour is opaque at every zoom.
     var isOpaque: Bool {
         flags & Self.opaqueFlag != 0
-    }
-
-    /// The colour keeps less than its whole alpha on the globe.
-    var isGlobeVeiled: Bool {
-        flags & Self.globeVeiledFlag != 0
     }
 }
 

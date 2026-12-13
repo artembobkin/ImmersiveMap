@@ -7,8 +7,8 @@ import simd
 /// one place of the palette (`ImmersiveMapPalette`) each, worked out from
 /// the theme on the CPU when the palette is read, never by the rules. A
 /// colour the rules used to derive from the theme (a tunnel's tone, a
-/// casing, the vegetation's blend toward the shared green of the globe,
-/// the softened borders, a road's globe look) is a place of its own here,
+/// casing, the vegetation's blend toward the shared green of the
+/// coarse tiles, the softened borders) is a place of its own here,
 /// so the rules name a place and the frame reads the colour.
 ///
 /// The places follow `all`, whatever the theme: a theme recoloured keeps
@@ -18,8 +18,6 @@ enum ProtomapsBasemapColor: Hashable, Sendable {
     case water
     /// A culverted waterway: the water at the tunnel opacity.
     case waterTunnel
-    /// A ferry route: the water, without the globe's own water.
-    case ferry
     case sand
     case ice
     case residential
@@ -29,32 +27,29 @@ enum ProtomapsBasemapColor: Hashable, Sendable {
     case farmland
     case wetland
     case aeroway
-    /// A runway or a taxiway line: the aeroway, without the globe's own.
-    case aerowayLine
     /// The faint green of a protected area over the land.
     case protectedArea
     /// A class of the raster-derived land cover, blended toward the grass
     /// by a step of `vegetationBlendAmounts`.
     case vegetation(Vegetation, step: Int)
     case biome(Biome)
-    /// The overview's road network, the main roads or the rest, under the
-    /// globe's veil.
+    /// The overview's road network, the main roads or the rest.
     case overviewNetwork(major: Bool)
     case boundary(Boundary)
     case building
-    /// A road of the overview era: the class's asphalt on the plane, the
-    /// overview network's tone under the veil on the globe and up to the
-    /// roads' look switch.
+    /// A road on the tiles of the country view, under
+    /// `roadPathMinimumTileZoom`: the class's colour at every zoom it has a
+    /// stop at.
     case overviewRoad(ProtomapsBasemapTheme.RoadClass, tunnel: Bool)
-    /// A road of the street era: its asphalt, its tunnel and its casing.
+    /// A road on the road path, from `roadPathMinimumTileZoom` on: its
+    /// colour, its tunnel and its casing.
     case road(ProtomapsBasemapTheme.RoadClass)
     case roadTunnel(ProtomapsBasemapTheme.RoadClass)
     case roadCasing(ProtomapsBasemapTheme.RoadClass)
     case roadMarking
     case rail
     case railTunnel
-    /// A slot of the theme's labels, its letters or its halo, with the
-    /// globe's labels' as its look on the globe.
+    /// A slot of the theme's labels, its letters or its halo.
     case label(LabelSlot, LabelPart)
     /// A house number's letters (`LabelStyles.addressFillColor`).
     case address
@@ -110,7 +105,7 @@ enum ProtomapsBasemapColor: Hashable, Sendable {
         case civic
         case worship
 
-        func color(in plates: ProtomapsBasemapTheme.PoiCategoryColors) -> SIMD3<Float> {
+        func color(in plates: ProtomapsBasemapTheme.PoiCategoryColors) -> ImmersiveMapRGBCurve {
             switch self {
             case .food: return plates.food
             case .coffee: return plates.coffee
@@ -165,7 +160,7 @@ enum ProtomapsBasemapColor: Hashable, Sendable {
         case farmlandCover
         case barrenCover
 
-        func color(in biomes: ProtomapsBasemapTheme.BiomeStyles) -> SIMD4<Float> {
+        func color(in biomes: ProtomapsBasemapTheme.BiomeStyles) -> ImmersiveMapRGBACurve {
             switch self {
             case .tropicalMoistForest: return biomes.tropicalMoistForest
             case .tropicalDryForest: return biomes.tropicalDryForest
@@ -250,8 +245,8 @@ enum ProtomapsBasemapColor: Hashable, Sendable {
     /// Every place of the palette, in the order they are laid in it.
     static let all: [ProtomapsBasemapColor] = {
         var colors: [ProtomapsBasemapColor] = [
-            .land, .water, .waterTunnel, .ferry, .sand, .ice, .residential, .industrial,
-            .wood, .grass, .farmland, .wetland, .aeroway, .aerowayLine, .protectedArea
+            .land, .water, .waterTunnel, .sand, .ice, .residential, .industrial,
+            .wood, .grass, .farmland, .wetland, .aeroway, .protectedArea
         ]
         for vegetation in Vegetation.allCases {
             for step in vegetationBlendAmounts.indices {
@@ -316,82 +311,73 @@ enum ProtomapsBasemapColor: Hashable, Sendable {
         return ImmersiveMapPalette(colors)
     }
 
-    /// The colour of the place in a theme.
+    /// The colour of the place in a theme, with the stops the theme gives
+    /// it.
     func paletteColor(theme: ProtomapsBasemapTheme) -> ImmersiveMapPaletteColor {
         let layers = theme.layers
-        let globe = theme.globeLayers
-        /// A pick from the palette: the plane's from `layers`, the globe's
-        /// from `globeLayers` where the theme has one.
-        func pick(_ tone: (ProtomapsBasemapTheme.LayerStyles) -> SIMD4<Float>) -> ImmersiveMapPaletteColor {
-            ImmersiveMapPaletteColor(tone(layers), globeColor: globe.map { Self.rgb(tone($0)) })
+        func plain(_ color: ImmersiveMapRGBACurve) -> ImmersiveMapPaletteColor {
+            ImmersiveMapPaletteColor(color)
+        }
+        func opaque(_ color: ImmersiveMapRGBCurve) -> ImmersiveMapPaletteColor {
+            ImmersiveMapPaletteColor(color.map { SIMD4<Float>($0, 1) })
+        }
+        func blended(_ color: ImmersiveMapRGBACurve, _ amount: Float) -> ImmersiveMapPaletteColor {
+            ImmersiveMapPaletteColor(color, blend: .init(toward: layers.grass, amount: amount))
         }
         switch self {
-        case .land: return pick(\.land)
-        case .water: return pick(\.water)
-        case .waterTunnel: return pick { Self.tunnelTone($0.water) }
-        case .ferry: return ImmersiveMapPaletteColor(layers.water)
-        case .sand: return pick(\.sand)
-        case .ice: return pick(\.ice)
-        case .residential: return pick(\.residential)
-        case .industrial: return pick(\.industrial)
-        case .wood: return pick(\.wood)
-        case .grass: return pick(\.grass)
-        case .farmland: return pick(\.farmland)
-        case .wetland: return pick(\.wetland)
-        case .aeroway: return pick(\.aeroway)
-        case .aerowayLine: return ImmersiveMapPaletteColor(layers.aeroway)
-        case .protectedArea: return pick { Self.blend($0.land, toward: $0.grass, amount: 0.25) }
+        case .land: return plain(layers.land)
+        case .water: return plain(layers.water)
+        case .waterTunnel: return plain(layers.water.map(Self.tunnelTone))
+        case .sand: return plain(layers.sand)
+        case .ice: return plain(layers.ice)
+        case .residential: return plain(layers.residential)
+        case .industrial: return plain(layers.industrial)
+        case .wood: return plain(layers.wood)
+        case .grass: return plain(layers.grass)
+        case .farmland: return plain(layers.farmland)
+        case .wetland: return plain(layers.wetland)
+        case .aeroway: return plain(layers.aeroway)
+        case .protectedArea: return blended(layers.land, 0.25)
         case .vegetation(let vegetation, let step):
             let amount = Self.vegetationBlendAmounts[min(max(step, 0), Self.vegetationBlendAmounts.count - 1)]
             switch vegetation {
-            case .grassland: return pick { Self.blend($0.land, toward: $0.grass, amount: amount) }
-            case .farmland: return pick { Self.blend($0.farmland, toward: $0.grass, amount: amount) }
-            case .forest: return pick { Self.blend($0.wood, toward: $0.grass, amount: amount * 0.75) }
+            case .grassland: return blended(layers.land, amount)
+            case .farmland: return blended(layers.farmland, amount)
+            case .forest: return blended(layers.wood, amount * 0.75)
             }
         case .biome(let biome):
-            return pick { biome.color(in: $0.biomes) }
+            return plain(biome.color(in: layers.biomes))
         case .overviewNetwork(let major):
-            var color = pick { major ? $0.overviewRoads.major : $0.overviewRoads.minor }
-            color.globeAlpha = theme.roadMetrics.globeOpacity
-            return color
+            return plain(major ? layers.overviewRoads.major : layers.overviewRoads.minor)
         case .boundary(let boundary):
             let softening = boundary.softening
-            return pick { Self.softenedBoundaryColor($0.boundary, towardWhite: softening.towardWhite, alpha: softening.alpha) }
+            return plain(layers.boundary.map {
+                Self.softenedBoundaryColor($0, towardWhite: softening.towardWhite, alpha: softening.alpha)
+            })
         case .building:
-            return ImmersiveMapPaletteColor(theme.features.buildingFillColor)
+            return plain(theme.features.buildingFillColor)
         case .overviewRoad(let roadClass, let tunnel):
-            let asphalt = Self.overviewRoadColor(roadClass, roads: layers.roads)
-            // The highway tones of the globe's palette, where the theme
-            // has one, as the overview's own network wears them.
-            let network = (globe ?? layers).overviewRoads
-            let globeTone = roadClass == .motorway || roadClass == .trunk ? network.major : network.minor
-            return ImmersiveMapPaletteColor(tunnel ? Self.tunnelTone(asphalt) : asphalt,
-                                            globeColor: Self.rgb(globeTone),
-                                            globeAlpha: theme.roadMetrics.globeOpacity,
-                                            globeLookUntilZoom: ProtomapsBasemapDefaultMapStyle.roadLookSwitchZoom)
+            let color = Self.roadColor(roadClass, roads: layers.roads)
+            return plain(tunnel ? color.map(Self.tunnelTone) : color)
         case .road(let roadClass):
-            return ImmersiveMapPaletteColor(Self.streetRoadColor(roadClass, roads: layers.roads))
+            return plain(Self.pathRoadColor(roadClass, roads: layers.roads))
         case .roadTunnel(let roadClass):
-            return ImmersiveMapPaletteColor(Self.tunnelTone(Self.streetRoadColor(roadClass, roads: layers.roads)))
+            return plain(Self.pathRoadColor(roadClass, roads: layers.roads).map(Self.tunnelTone))
         case .roadCasing(let roadClass):
-            return ImmersiveMapPaletteColor(Self.roadCasingColor(from: Self.streetRoadColor(roadClass, roads: layers.roads)))
+            return plain(Self.pathRoadColor(roadClass, roads: layers.roads).map(Self.roadCasingColor))
         case .roadMarking:
-            return ImmersiveMapPaletteColor(layers.roads.marking)
+            return plain(layers.roads.marking)
         case .rail:
-            return ImmersiveMapPaletteColor(layers.roads.rail)
+            return plain(layers.roads.rail)
         case .railTunnel:
-            return ImmersiveMapPaletteColor(Self.tunnelTone(layers.roads.rail))
+            return plain(layers.roads.rail.map(Self.tunnelTone))
         case .label(let slot, let part):
-            func tone(_ labels: ProtomapsBasemapTheme.LabelStyles) -> SIMD3<Float> {
-                let appearance = labels[keyPath: slot.keyPath]
-                return part == .fill ? appearance.fillColor : appearance.strokeColor
-            }
-            return ImmersiveMapPaletteColor(SIMD4<Float>(tone(theme.labels), 1),
-                                            globeColor: theme.globeLabels.map(tone))
+            let appearance = theme.labels[keyPath: slot.keyPath]
+            return opaque(part == .fill ? appearance.fillColor : appearance.strokeColor)
         case .address:
-            return ImmersiveMapPaletteColor(SIMD4<Float>(theme.labels.addressFillColor, 1))
+            return opaque(theme.labels.addressFillColor)
         case .poiPlate(let plate):
-            return ImmersiveMapPaletteColor(SIMD4<Float>(plate.color(in: theme.labels.poiCategories), 1))
+            return opaque(plate.color(in: theme.labels.poiCategories))
         case .shield(let slot, let part):
             let shields = theme.routeShields
             let look = slot < shields.rules.count ? shields.rules[slot].appearance : shields.fallback
@@ -399,30 +385,20 @@ enum ProtomapsBasemapColor: Hashable, Sendable {
             guard let look else {
                 return ImmersiveMapPaletteColor(SIMD4<Float>(1, 1, 1, 1))
             }
-            let tone: SIMD3<Float>
             switch part {
-            case .fill: tone = look.fillColor
-            case .text: tone = look.textColor
-            case .border: tone = look.borderColor
-            case .header: tone = look.headerColor ?? look.fillColor
+            case .fill: return opaque(look.fillColor)
+            case .text: return opaque(look.textColor)
+            case .border: return opaque(look.borderColor)
+            case .header: return opaque(look.headerColor ?? look.fillColor)
             }
-            return ImmersiveMapPaletteColor(SIMD4<Float>(tone, 1))
         }
     }
 
     // MARK: - The tones the palette derives
 
-    static func rgb(_ color: SIMD4<Float>) -> SIMD3<Float> {
-        SIMD3<Float>(color.x, color.y, color.z)
-    }
-
-    static func blend(_ base: SIMD4<Float>, toward target: SIMD4<Float>, amount: Float) -> SIMD4<Float> {
-        base + (target - base) * amount
-    }
-
-    /// `color` with the tunnel opacity in place of its own alpha.
+    /// `color` at the tunnel opacity, under its own alpha.
     static func tunnelTone(_ color: SIMD4<Float>) -> SIMD4<Float> {
-        SIMD4<Float>(color.x, color.y, color.z, ProtomapsBasemapDefaultMapStyle.tunnelFillOpacity)
+        SIMD4<Float>(color.x, color.y, color.z, color.w * ProtomapsBasemapDefaultMapStyle.tunnelFillOpacity)
     }
 
     /// The border tone softened toward white by `amount`, at `alpha` of
@@ -445,9 +421,9 @@ enum ProtomapsBasemapColor: Hashable, Sendable {
                      1.0)
     }
 
-    /// The asphalt of a road class on the street map.
-    static func streetRoadColor(_ roadClass: ProtomapsBasemapTheme.RoadClass,
-                                roads: ProtomapsBasemapTheme.RoadLayerStyles) -> SIMD4<Float> {
+    /// The colour of a road class.
+    static func roadColor(_ roadClass: ProtomapsBasemapTheme.RoadClass,
+                          roads: ProtomapsBasemapTheme.RoadLayerStyles) -> ImmersiveMapRGBACurve {
         switch roadClass {
         case .motorway: return roads.motorway
         case .trunk: return roads.trunk
@@ -460,17 +436,14 @@ enum ProtomapsBasemapColor: Hashable, Sendable {
         }
     }
 
-    /// The class grey a road of the overview era draws in: the same asphalt
-    /// as the street era, so no colour blends or steps on the way down.
-    static func overviewRoadColor(_ roadClass: ProtomapsBasemapTheme.RoadClass,
-                                  roads: ProtomapsBasemapTheme.RoadLayerStyles) -> SIMD4<Float> {
-        switch roadClass {
-        case .motorway: return roads.motorway
-        case .trunk: return roads.trunk
-        case .primary: return roads.primary
-        case .secondary: return roads.secondary
-        default: return roads.tertiary
-        }
+    /// A road's colour as the road path reads it, from the first zoom its
+    /// tiles draw at. The stops below it are the country view's
+    /// (`overviewRoad`): a veil there does not make the streets translucent,
+    /// which would cost them the pass that shades a pixel once.
+    static func pathRoadColor(_ roadClass: ProtomapsBasemapTheme.RoadClass,
+                              roads: ProtomapsBasemapTheme.RoadLayerStyles) -> ImmersiveMapRGBACurve {
+        roadColor(roadClass, roads: roads)
+            .from(zoom: Double(ProtomapsBasemapDefaultMapStyle.roadPathMinimumTileZoom))
     }
 }
 

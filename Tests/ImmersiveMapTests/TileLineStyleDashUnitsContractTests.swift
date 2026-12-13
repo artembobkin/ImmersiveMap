@@ -39,7 +39,7 @@ final class TileLineStyleDashUnitsContractTests: XCTestCase {
         // The zoom ramp follows, four floats in the mirror's order.
         XCTAssertEqual(MemoryLayout<TileLineStyle>.offset(of: \.rampStartWidthPoints), 32)
         XCTAssertEqual(MemoryLayout<TileLineStyle>.offset(of: \.rampStartAlpha), 44)
-        // The ramp closes the struct: the globe's look of a stroke is the
+        // The ramp closes the struct: the colour of a stroke is the
         // palette's (`ImmersiveMapPaletteColor`), not the line style's.
         var cursor = worldLock.upperBound
         for field in ["float rampStartWidthPoints;", "float rampStartZoom;", "float rampEndZoom;",

@@ -141,15 +141,15 @@ extension ProtomapsBasemapTheme {
 
 extension ProtomapsBasemapTheme {
     /// A route sign as the theme states it: the outline and its colours,
-    /// RGB in `0...1`. The style puts the colours in its palette, each
+    /// RGB in `0...1`, each a curve of the camera zoom. The style puts the colours in its palette, each
     /// sign of a rule in four places of its own, and the sign a road
     /// carries names them (`RouteShieldAppearance`), so a recolour of the
     /// signs draws from the tiles already prepared.
     public struct RouteShieldLook: Equatable, Sendable {
         public var shape: RouteShieldAppearance.Shape
-        public var fillColor: SIMD3<Float>
-        public var textColor: SIMD3<Float>
-        public var borderColor: SIMD3<Float>
+        public var fillColor: ImmersiveMapRGBCurve
+        public var textColor: ImmersiveMapRGBCurve
+        public var borderColor: ImmersiveMapRGBCurve
         /// See `RouteShieldAppearance.borderEm`.
         public var borderEm: Float
         /// See `RouteShieldAppearance.cornerRadiusEm`.
@@ -158,18 +158,18 @@ extension ProtomapsBasemapTheme {
         public var paddingEm: Float
         /// The band across the top, nil for a sign in one colour. See
         /// `RouteShieldAppearance.headerColor`.
-        public var headerColor: SIMD3<Float>?
+        public var headerColor: ImmersiveMapRGBCurve?
         /// See `RouteShieldAppearance.headerFraction`.
         public var headerFraction: Float
 
         public init(shape: RouteShieldAppearance.Shape,
-                    fillColor: SIMD3<Float>,
-                    textColor: SIMD3<Float>,
-                    borderColor: SIMD3<Float>?,
+                    fillColor: ImmersiveMapRGBCurve,
+                    textColor: ImmersiveMapRGBCurve,
+                    borderColor: ImmersiveMapRGBCurve?,
                     borderEm: Float,
                     cornerRadiusEm: Float,
                     paddingEm: Float,
-                    headerColor: SIMD3<Float>?,
+                    headerColor: ImmersiveMapRGBCurve?,
                     headerFraction: Float) {
             self.shape = shape
             self.fillColor = fillColor

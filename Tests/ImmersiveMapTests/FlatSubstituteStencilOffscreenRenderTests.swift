@@ -91,8 +91,8 @@ final class FlatSubstituteStencilOffscreenRenderTests: XCTestCase {
     private func makeHarness() throws -> OffscreenFrameHarness {
         let configuration = ProtomapsBasemapTheme.day
             .layers { layers in
-                layers.water = Self.fixtureWater
-                layers.ice = Self.fixtureSnow
+                layers.water = ImmersiveMapRGBACurve(Self.fixtureWater)
+                layers.ice = ImmersiveMapRGBACurve(Self.fixtureSnow)
             }
         var settings = ImmersiveMapSettings.day
             .mapStyle(ProtomapsBasemapMapStyle(theme: configuration))

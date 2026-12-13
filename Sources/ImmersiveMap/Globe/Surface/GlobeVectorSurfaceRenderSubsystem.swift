@@ -49,8 +49,7 @@ final class GlobeVectorSurfaceRenderSubsystem: RenderSubsystem {
         let globeFrame = GlobeFrameConstantsUniform.make(globe: globe, cameraMatrix: frameContext.cameraUniform.matrix)
         let isWireframeEnabled = debugOverlayControls.snapshot().wireframeEnabled
         encoder.setDepthStencilState(depthDisabledState)
-        // The colours of the frame, the globe's look of each handed over
-        // to the plane's on the CPU (`TilePaletteFrame`).
+        // The colours of the frame (`TilePaletteFrame`).
         frameContext.state[TilePaletteFrame.self].bind(encoder: encoder)
         GlobeVectorSurfaceDrawer.draw(renderEncoder: encoder,
                                       cameraUniform: frameContext.cameraUniform,

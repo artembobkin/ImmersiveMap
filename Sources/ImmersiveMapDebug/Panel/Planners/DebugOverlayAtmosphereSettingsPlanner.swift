@@ -23,7 +23,7 @@ enum DebugOverlayAtmosphereSettingsPlanner {
     }
     /// The thickness at the camera's zoom, which the graph marks with a line.
     static func thicknessTitle(_ thickness: ImmersiveMapZoomCurve, cameraZoom: Double) -> String {
-        thicknessText(Double(thickness.value(atZoom: cameraZoom, interpolation: thicknessAxes.interpolation)))
+        thicknessText(Double(thickness.value(atZoom: cameraZoom)))
     }
     static func thicknessText(_ thickness: Double) -> String {
         String(format: "Thickness %.2fx", thickness)

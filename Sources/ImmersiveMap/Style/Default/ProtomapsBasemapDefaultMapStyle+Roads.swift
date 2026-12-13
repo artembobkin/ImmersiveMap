@@ -54,7 +54,7 @@ extension ProtomapsBasemapDefaultMapStyle {
             // stroke in the water's colour, stated in points and held there
             // at every zoom. It crosses the river under the bridges' decks.
             return FeatureStyle.pointLockedLine(key: 33,
-                                                color: color(.ferry),
+                                                color: color(.water),
                                                 widthPoints: Self.ferryWidthPoints,
                                                 dashLengthPoints: Self.ferryDashPoints,
                                                 dashGapPoints: Self.ferryGapPoints)
@@ -62,9 +62,9 @@ extension ProtomapsBasemapDefaultMapStyle {
             // One key per width: the width is part of the baked style.
             switch kindDetail {
             case "runway":
-                return line(key: 38, color: .aerowayLine, width: 8)
+                return line(key: 38, color: .aeroway, width: 8)
             default:
-                return line(key: 37, color: .aerowayLine, width: 3)
+                return line(key: 37, color: .aeroway, width: 3)
             }
         case "rail":
             return railStyle(tunnel: isTunnel)
@@ -336,14 +336,9 @@ extension ProtomapsBasemapDefaultMapStyle {
     /// through the point-locked line factory the borders use (see
     /// `FeatureStyle.pointLockedLine`) but with round joins and caps, so a
     /// corridor the tiles ship in pieces reads as one continuous line.
-    /// Tunnels are the same stroke at the tunnel opacity. On the globe the
-    /// stroke wears the theme's veil (`RoadMetrics.globeOpacity`) and the
-    /// highway tones of the overview's road network
-    /// (`OverviewRoadStyles`, the main tone for the motorways and the
-    /// trunks, the minor one below), so the globe's view is one yellow net
-    /// through the unroll. The yellow under the veil holds until the land
-    /// cover starts to fade, and switches to asphalt there with no blend
-    /// (`roadLookSwitchZoom`).
+    /// Tunnels are the same stroke at the tunnel opacity. What the stroke
+    /// wears over a country view and where it turns to asphalt are the stops
+    /// of the class's colour (`RoadLayerStyles`).
     func overviewRoadStyle(_ stroke: OverviewRoadStroke,
                            roadClass: RoadClass,
                            name: String,
@@ -360,15 +355,18 @@ extension ProtomapsBasemapDefaultMapStyle {
             lineCapRound: true,
             lineJoinRound: true
         )
-        // The colour is the palette's overview road
-        // (`ProtomapsBasemapColor.overviewRoad`): the class's asphalt on
-        // the plane, the overview network's tone under the veil on the
-        // globe. The yellow and the veil hold past the globe's air, and
-        // switch to the road's own at once as the land cover starts to
-        // fade (`roadLookSwitchZoom`).
+        // On the road path the class's colour leaves out the stops of the
+        // country view, so a road opaque from there on draws as one.
+        let onRoadPath = tileZoom >= Self.roadPathMinimumTileZoom
+        let strokeColor: ProtomapsBasemapColor
+        switch (onRoadPath, tunnel) {
+        case (false, _): strokeColor = .overviewRoad(roadClass, tunnel: tunnel)
+        case (true, false): strokeColor = .road(roadClass)
+        case (true, true): strokeColor = .roadTunnel(roadClass)
+        }
         let fill = LinePass(
             key: fillKey,
-            color: color(.overviewRoad(roadClass, tunnel: tunnel)),
+            color: color(strokeColor),
             // The class shows from the first tile that ships it.
             zoomFade: Self.roadZoomFade,
             lineWidthPoints: widthPoints,
@@ -379,7 +377,7 @@ extension ProtomapsBasemapDefaultMapStyle {
         // A ground line at the coarse zooms, a road from
         // `roadPathMinimumTileZoom`: the same stroke either way, and the
         // case is what tells the engine which path draws it.
-        guard tileZoom >= Self.roadPathMinimumTileZoom else {
+        guard onRoadPath else {
             return .line(LineStyle(pass: fill, fillsAreas: false))
         }
         // The name rides the stroke on the road path, as it does from the

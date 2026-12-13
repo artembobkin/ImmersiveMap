@@ -8,7 +8,7 @@ final class PreparedTileDiskCodecTests: XCTestCase {
     private static let testBlobURL = URL(fileURLWithPath: "/nonexistent/test.ptgeo")
 
     func testPreparedTileCacheFormatVersionIncludesArenaImageRevision() {
-        XCTAssertEqual(PreparedTileDiskCaching.preparedFormatVersion, 170)
+        XCTAssertEqual(PreparedTileDiskCaching.preparedFormatVersion, 171)
     }
 
     /// Each building's place in the extruded indices travels with the
@@ -661,8 +661,8 @@ final class PreparedTileDiskCodecTests: XCTestCase {
         // Ground line styles: one TileLineStyle for the plain polygon, all
         // zero but the ramp's start alpha, which is one without a ramp
         // (the twelfth and last Float32, 1.0 little-endian
-        // [0x00, 0x00, 0x80, 0x3F]). The globe's look is the palette's, so
-        // a line style holds nothing of it.
+        // [0x00, 0x00, 0x80, 0x3F]). The colour is the palette's, so a
+        // line style holds nothing of it.
         XCTAssertEqual(spans[4], TileArenaSpan(byteOffset: 1024, byteCount: 48, elementCount: 1, indexWidth: nil))
         XCTAssertEqual(blob[1024..<1068], Data(count: 44))
         XCTAssertEqual(blob[1068..<1072], Data([0x00, 0x00, 0x80, 0x3F]))

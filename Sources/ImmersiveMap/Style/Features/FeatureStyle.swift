@@ -53,9 +53,7 @@ public struct LabelTextStyle: Sendable {
     /// builds its `FeatureStyle` by hand sets it itself.
     public var key: Int
     /// The colour of the letters, a colour of the style's palette
-    /// (`ImmersiveMapPalette`): its RGB on the plane, and on the globe its
-    /// globe look (`ImmersiveMapPaletteColor.globeColor`), handed over with
-    /// the globe's air. The colour's alpha is not read: `opacity` is the
+    /// (`ImmersiveMapPalette`): its RGB at the camera's zoom. The colour's alpha is not read: `opacity` is the
     /// label's. The frame reads the colour, so a recolour shows at once.
     public var fillColor: ImmersiveMapColorID
     /// The colour of the halo, as `fillColor`.

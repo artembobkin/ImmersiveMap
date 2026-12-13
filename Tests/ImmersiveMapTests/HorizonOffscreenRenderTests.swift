@@ -156,10 +156,10 @@ final class HorizonOffscreenRenderTests: XCTestCase {
         let fixtureBuilding = SIMD4<Float>(1, 1, 0, 1)
         let configuration = ProtomapsBasemapTheme.day
             .layers { layers in
-                layers.water = Self.fixtureWater
+                layers.water = ImmersiveMapRGBACurve(Self.fixtureWater)
             }
             .features { features in
-                features.buildingFillColor = fixtureBuilding
+                features.buildingFillColor = ImmersiveMapRGBACurve(fixtureBuilding)
             }
         var settings = ImmersiveMapSettings.day
             .mapStyle(ProtomapsBasemapMapStyle(theme: configuration))
@@ -351,10 +351,10 @@ final class HorizonOffscreenRenderTests: XCTestCase {
                                    groundFog: ImmersiveMapSettings.GroundFogSettings) async throws -> RenderedFrame {
         let configuration = ProtomapsBasemapTheme.day
             .layers { layers in
-                layers.water = Self.fixtureWater
+                layers.water = ImmersiveMapRGBACurve(Self.fixtureWater)
                 // The clear colour is the theme's land.
-                layers.land = SIMD4<Float>(Float(clearColor.x), Float(clearColor.y),
-                                           Float(clearColor.z), Float(clearColor.w))
+                layers.land = ImmersiveMapRGBACurve(SIMD4<Float>(Float(clearColor.x), Float(clearColor.y),
+                                                                 Float(clearColor.z), Float(clearColor.w)))
             }
         var settings = ImmersiveMapSettings.day
             .mapStyle(ProtomapsBasemapMapStyle(theme: configuration))

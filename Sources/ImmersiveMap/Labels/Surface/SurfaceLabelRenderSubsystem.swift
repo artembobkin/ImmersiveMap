@@ -147,8 +147,7 @@ final class SurfaceLabelRenderSubsystem: RenderSubsystem {
         /// The frame's factor over the labels' own opacity
         /// (`FrameContextServices.labelOpacity`).
         let labelOpacity: LabelOpacityFrame
-        /// The frame's colours (`TilePaletteFrame`), a name's look on the
-        /// globe handed over to the plane's already.
+        /// The frame's colours (`TilePaletteFrame`).
         let palette: TilePaletteFrame
     }
 
@@ -194,8 +193,7 @@ final class SurfaceLabelRenderSubsystem: RenderSubsystem {
         // The label's own opacity under the frame's factor for its kind
         // (`FrameContextServices.labelOpacity`).
         let opacity = screen.labelOpacity.opacity(of: style)
-        // The colours are the frame's: the globe's look of the name handed
-        // over to the plane's with the air.
+        // The colours are the frame's, the style's at the planning zoom.
         var drawUniform = SurfaceLabelDrawUniform(fillColor: SIMD4<Float>(screen.palette.rgb(style.fillColor), opacity),
                                                   strokeColor: SIMD4<Float>(screen.palette.rgb(style.strokeColor), opacity),
                                                   haloAtlasTexels: haloAtlasTexels,

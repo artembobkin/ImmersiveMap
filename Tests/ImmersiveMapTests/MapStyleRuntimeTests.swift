@@ -17,7 +17,7 @@ final class MapStyleRuntimeTests: XCTestCase {
 
         XCTAssertEqual(context.style.cacheFingerprint, 42)
         XCTAssertEqual(context.styleID, "runtime-context-style")
-        XCTAssertEqual(settings.mapStyle.baseColors.map, SIMD4<Float>(0.1, 0.2, 0.3, 1.0),
+        XCTAssertEqual(settings.mapStyle.baseColors.map, [0.1, 0.2, 0.3, 1.0],
                        "the frame reads the base colours from the settings' style")
     }
 
@@ -70,9 +70,9 @@ private struct RuntimeContextTestStyle: ImmersiveMapVectorTileStyle {
     }
 
     var baseColors: ImmersiveMapBaseColors {
-        ImmersiveMapBaseColors(map: SIMD4<Float>(0.1, 0.2, 0.3, 1.0),
-                               northCap: SIMD4<Float>(0.0, 0.0, 1.0, 1.0),
-                               southCap: SIMD4<Float>(1.0, 1.0, 1.0, 1.0))
+        ImmersiveMapBaseColors(map: [0.1, 0.2, 0.3, 1.0],
+                               northCap: [0.0, 0.0, 1.0, 1.0],
+                               southCap: [1.0, 1.0, 1.0, 1.0])
     }
 
     func makeStyle(for feature: ImmersiveMapFeatureStyleContext) -> FeatureStyle {

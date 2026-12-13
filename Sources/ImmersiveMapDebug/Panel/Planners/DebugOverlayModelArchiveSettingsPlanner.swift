@@ -16,7 +16,7 @@ enum DebugOverlayModelArchiveSettingsPlanner {
         valueRange: 0...Double(ImmersiveMapSettings.ModelArchiveSettings.maximumDepthBias))
 
     static func depthBiasTitle(_ depthBias: ImmersiveMapZoomCurve, cameraZoom: Double) -> String {
-        depthBiasText(Double(depthBias.value(atZoom: cameraZoom, interpolation: depthBiasAxes.interpolation)))
+        depthBiasText(Double(depthBias.value(atZoom: cameraZoom)))
     }
 
     static func depthBiasText(_ depthBias: Double) -> String {

@@ -113,7 +113,7 @@ struct StyleFileDecoder {
             return items.enumerated().flatMap { index, item in
                 namedAssets(schema.message(of: field), item, path: "\(path)[\(index)]")
             }
-        case .tuple, .numberRecord, .stringRecord:
+        case .tuple, .curve, .numberRecord, .stringRecord:
             return []
         }
     }
@@ -273,12 +273,13 @@ struct StyleFileDecoder {
         switch message.shape {
         case .tuple:
             return .array(message.fields.map { .number(raw.last($0.number)?.double ?? 0) })
+        case .curve:
+            return try readCurve(message, raw, path: path, problems: &problems)
         case .numberRecord:
             let records = message.fields[0]
             let entry = schema.message(of: records)
             let keyField = entry.fields[0]
             let valueField = entry.fields[1]
-            let isCurve = message.name == "ZoomCurve"
             var out: [String: StyleFileValue] = [:]
             for item in raw.all(records.number) {
                 guard case .bytes(let itemBytes) = item else { continue }
@@ -287,8 +288,8 @@ struct StyleFileDecoder {
                 let value = stop.last(valueField.number)?.double ?? 0
                 let name = StyleFileValue.numberKey(key)
                 if out[name] != nil {
-                    problems.append(ImmersiveMapStyleFileProblem(path: isCurve ? "\(path)[zoom \(name)]" : "\(path)[\(name)]",
-                                                                 message: "a second stop at this zoom"))
+                    problems.append(ImmersiveMapStyleFileProblem(path: "\(path)[\(name)]",
+                                                                 message: "a second entry of this number"))
                 }
                 out[name] = .number(value)
             }
@@ -360,6 +361,42 @@ struct StyleFileDecoder {
         }
     }
 
+    /// A curve in the engines' shape: its stops by zoom and its
+    /// interpolation where it is not `smooth`, a colour the same at every
+    /// zoom as the bare colour.
+    private func readCurve(_ message: StyleFileSchema.Message,
+                           _ raw: Raw,
+                           path: String,
+                           problems: inout [ImmersiveMapStyleFileProblem]) throws -> StyleFileValue {
+        let stopsField = message.byKey["stops"]!
+        let interpolationField = message.byKey[StyleFileValue.interpolationKey]!
+        let entry = schema.message(of: stopsField)
+        let zoomField = entry.byKey["zoom"]!
+        let valueField = entry.byKey["value"]!
+        var out: [String: StyleFileValue] = [:]
+        for item in raw.all(stopsField.number) {
+            guard case .bytes(let itemBytes) = item else { continue }
+            let stop = try readRaw(entry, itemBytes)
+            let name = StyleFileValue.numberKey(stop.last(zoomField.number)?.double ?? 0)
+            let here = "\(path)[zoom \(name)]"
+            if out[name] != nil {
+                problems.append(ImmersiveMapStyleFileProblem(path: here, message: "a second stop at this zoom"))
+            }
+            let absent: RawValue = valueField.type == "message" ? .bytes([]) : .double(0)
+            out[name] = try readScalar(valueField, stop.last(valueField.number) ?? absent, path: here, problems: &problems)
+        }
+        let interpolation = try readScalar(interpolationField,
+                                           raw.last(interpolationField.number) ?? .varint(0),
+                                           path: ImmersiveMapStyleFileProblem.join(path, interpolationField.key),
+                                           problems: &problems)
+        if let interpolation, interpolation != .string(StyleFileValue.smoothInterpolation) {
+            out[interpolationField.key] = interpolation
+        } else if valueField.type == "message", out.count == 1, let constant = out["0"] {
+            return constant
+        }
+        return .object(out)
+    }
+
     // MARK: - Checking
 
     private func checkNumber(_ value: StyleFileValue?,
@@ -402,20 +439,18 @@ struct StyleFileDecoder {
                 checkNumber(number, minimum: field.minimum, maximum: field.maximum,
                             path: "\(path).\(field.name)", problems: &problems)
             }
+        case .curve:
+            checkCurve(message, value, path: path, valuesRange: valuesRange, problems: &problems)
         case .numberRecord:
             guard let object = value.object else {
                 problems.append(ImmersiveMapStyleFileProblem(path: path, message: "an object was expected"))
                 return
             }
-            let isCurve = message.name == "ZoomCurve"
             let keyField = schema.message(of: message.fields[0]).fields[0]
-            if isCurve, object.isEmpty {
-                problems.append(ImmersiveMapStyleFileProblem(path: path, message: "a curve needs at least one stop"))
-            }
             let entries = object.compactMap { key, value in Double(key).map { ($0, value) } }.sorted { $0.0 < $1.0 }
             for (key, entry) in entries {
                 let name = StyleFileValue.numberKey(key)
-                let here = isCurve ? "\(path)[zoom \(name)]" : "\(path)[\(name)]"
+                let here = "\(path)[\(name)]"
                 checkNumber(.number(key), minimum: keyField.minimum, maximum: keyField.maximum, path: here, problems: &problems)
                 checkNumber(entry, minimum: valuesRange?.minimum, maximum: valuesRange?.maximum, path: here, problems: &problems)
             }
@@ -459,6 +494,42 @@ struct StyleFileDecoder {
                 if entry == .null, field.nullNumber != nil { continue }
                 checkValue(field, entry, path: here, problems: &problems)
             }
+        }
+    }
+
+    private func checkCurve(_ message: StyleFileSchema.Message,
+                            _ value: StyleFileValue,
+                            path: String,
+                            valuesRange: StyleFileSchema.Field?,
+                            problems: inout [ImmersiveMapStyleFileProblem]) {
+        let entry = schema.message(of: message.byKey["stops"]!)
+        let zoomField = entry.byKey["zoom"]!
+        let valueField = entry.byKey["value"]!
+        let isColor = valueField.type == "message"
+        if isColor, case .array = value {
+            checkMessage(schema.message(of: valueField), value, path: path, valuesRange: nil, problems: &problems)
+            return
+        }
+        guard let object = value.object else {
+            problems.append(ImmersiveMapStyleFileProblem(path: path, message: "an object was expected"))
+            return
+        }
+        let stops = object.compactMap { key, value in Double(key).map { ($0, value) } }.sorted { $0.0 < $1.0 }
+        if stops.isEmpty {
+            problems.append(ImmersiveMapStyleFileProblem(path: path, message: "a curve needs at least one stop"))
+        }
+        for (zoom, stop) in stops {
+            let here = "\(path)[zoom \(StyleFileValue.numberKey(zoom))]"
+            checkNumber(.number(zoom), minimum: zoomField.minimum, maximum: zoomField.maximum, path: here, problems: &problems)
+            if isColor {
+                checkMessage(schema.message(of: valueField), stop, path: here, valuesRange: nil, problems: &problems)
+            } else {
+                checkNumber(stop, minimum: valuesRange?.minimum, maximum: valuesRange?.maximum, path: here, problems: &problems)
+            }
+        }
+        if isColor, object[StyleFileValue.interpolationKey] == .string(StyleFileValue.geometricInterpolation) {
+            problems.append(ImmersiveMapStyleFileProblem(path: ImmersiveMapStyleFileProblem.join(path, StyleFileValue.interpolationKey),
+                                                         message: "a colour does not run geometrically"))
         }
     }
 

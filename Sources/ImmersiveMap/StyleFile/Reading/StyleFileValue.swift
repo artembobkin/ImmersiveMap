@@ -3,8 +3,9 @@
 
 /// A setting of a style file in the engines' shared shape, which every
 /// port reads a file into (the core's `to_engine_json`): a group an object of
-/// its settings by name, a colour `[r, g, b]`, a curve `{ "15": 0.2 }`, a
-/// union `{ "kind": "elastic", … }`, a list an array, and `null` where a
+/// its settings by name, a colour `[r, g, b]`, a curve `{ "15": 0.2 }`
+/// with its `interpolation` where it is not `smooth`, a colour's curve the
+/// same or the bare colour where it is one at every zoom, a union `{ "kind": "elastic", … }`, a list an array, and `null` where a
 /// setting is set to none.
 indirect enum StyleFileValue: Equatable, Sendable {
     case null
@@ -28,6 +29,13 @@ indirect enum StyleFileValue: Equatable, Sendable {
         if case .string(let string) = self { return string }
         return nil
     }
+
+    /// The key of a curve's interpolation among its stops.
+    static let interpolationKey = "interpolation"
+    /// The interpolation of a curve that states none.
+    static let smoothInterpolation = ImmersiveMapCurveInterpolation.smooth.rawValue
+    /// The interpolation no colour runs by.
+    static let geometricInterpolation = ImmersiveMapCurveInterpolation.geometric.rawValue
 
     /// A number as the engine writes a stop's zoom and a map's key: a whole
     /// one without a point (`"15"`, `"15.5"`).

@@ -23,8 +23,7 @@ final class RendererLabelDrawer {
         var routeShieldStyle: RouteShieldStyleUniform?
     }
 
-    /// `palette` is the frame's colours (`TilePaletteFrame`), a label's
-    /// look on the globe handed over to the plane's already.
+    /// `palette` is the frame's colours (`TilePaletteFrame`).
     /// `labelOpacity` is the frame's factor over every label's own
     /// opacity (`FrameContextServices.labelOpacity`), the POIs' for a POI's
     /// plate and name.
@@ -229,8 +228,8 @@ final class RendererLabelDrawer {
 
                 let style = run.style
                 let texture = textAtlas.texture(for: style.weight)
-                // The colours are the frame's, the globe's look of the
-                // label handed over to the plane's with the air.
+                // The colours are the frame's, the style's at the planning
+                // zoom.
                 var textStyle = TextStyleUniform(textColor: palette.rgb(style.fillColor),
                                                  strokeColor: palette.rgb(style.strokeColor),
                                                  strokeWidthPx: style.haloWidthPixels(screenScale: screenScale),

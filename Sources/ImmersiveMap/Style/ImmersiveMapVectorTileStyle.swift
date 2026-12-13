@@ -153,7 +153,8 @@ public struct BasicVectorTileStyle: ImmersiveMapVectorTileStyle {
     }
 
     public var baseColors: ImmersiveMapBaseColors {
-        ImmersiveMapBaseColors(map: fallbackColor, northCap: fallbackColor, southCap: fallbackColor)
+        let color = ImmersiveMapRGBACurve(fallbackColor)
+        return ImmersiveMapBaseColors(map: color, northCap: color, southCap: color)
     }
 
     public var hillshade: ImmersiveMapHillshade { .none }

@@ -24,7 +24,7 @@ final class GroundReliefStandInOffscreenTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: terrain) }
         var settings = ImmersiveMapSettings.day
             .mapStyle(ProtomapsBasemapMapStyle.day.apply { theme in
-                theme.layers.roads.primary = Self.roadColour
+                theme.layers.roads.primary = ImmersiveMapRGBACurve(Self.roadColour)
                 theme.hillshade = .none
             })
         settings.camera.maximumZoom = 22

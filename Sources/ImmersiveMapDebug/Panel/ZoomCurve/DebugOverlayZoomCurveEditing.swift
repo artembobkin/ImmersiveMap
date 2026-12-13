@@ -22,9 +22,6 @@ struct DebugOverlayZoomCurveAxes: Equatable {
     /// matters by its ratio (a height from a film to a wall). The range's
     /// lower bound must then be above zero.
     var isLogarithmic: Bool = false
-    /// How the curve runs between its stops, as the setting it edits reads
-    /// it, so the graph draws the curve the map follows.
-    var interpolation: ImmersiveMapZoomCurve.Interpolation = .smooth
 
     /// The zoom grid a stop is placed on.
     static let zoomStep: Double = 0.5
@@ -89,7 +86,6 @@ struct DebugOverlayZoomCurveAxes: Equatable {
     }
 }
 
-/// The edits a pointer makes to a curve on the graph.
 /// How a graph's value reads in a title or on a stop's label, shared by
 /// the planners whose curves are lengths.
 enum DebugOverlayValueText {
@@ -104,6 +100,8 @@ enum DebugOverlayValueText {
     }
 }
 
+/// The edits a pointer makes to a curve on the graph. An edited curve runs
+/// between its stops as it did.
 enum DebugOverlayZoomCurveEditing {
     /// The stop under a point, if one lies within `radius` of it: the
     /// nearest, so two close stops are still told apart.
@@ -129,7 +127,8 @@ enum DebugOverlayZoomCurveEditing {
                             zoom: Double,
                             value: Double) -> (curve: ImmersiveMapZoomCurve, index: Int) {
         let others = curve.stops.filter { $0.zoom != zoom }
-        let edited = ImmersiveMapZoomCurve(stops: others + [ImmersiveMapZoomCurve.Stop(zoom: zoom, value: Float(value))])
+        let edited = ImmersiveMapZoomCurve(stops: others + [ImmersiveMapZoomCurve.Stop(zoom: zoom, value: Float(value))],
+                                           interpolation: curve.interpolation)
         let index = edited.stops.firstIndex { $0.zoom == zoom } ?? 0
         return (edited, index)
     }
@@ -149,7 +148,7 @@ enum DebugOverlayZoomCurveEditing {
         let newZoom = taken ? own.zoom : zoom
         var stops = curve.stops
         stops[index] = ImmersiveMapZoomCurve.Stop(zoom: newZoom, value: Float(value))
-        let edited = ImmersiveMapZoomCurve(stops: stops)
+        let edited = ImmersiveMapZoomCurve(stops: stops, interpolation: curve.interpolation)
         let newIndex = edited.stops.firstIndex { $0.zoom == newZoom } ?? index
         return (edited, newIndex)
     }
@@ -162,6 +161,6 @@ enum DebugOverlayZoomCurveEditing {
         }
         var stops = curve.stops
         stops.remove(at: index)
-        return ImmersiveMapZoomCurve(stops: stops)
+        return ImmersiveMapZoomCurve(stops: stops, interpolation: curve.interpolation)
     }
 }

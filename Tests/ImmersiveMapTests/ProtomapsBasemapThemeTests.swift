@@ -16,16 +16,16 @@ final class ProtomapsBasemapThemeTests: XCTestCase {
             labels.town.haloEm += 0.05
         }
         let relayered = base.layers { layers in
-            layers.water = SIMD4<Float>(0.12, 0.34, 0.56, 1)
+            layers.water = [0.12, 0.34, 0.56, 1]
         }
         let refeatured = base.features { features in
-            features.buildingFillColor = SIMD4<Float>(0.18, 0.19, 0.23, 1)
+            features.buildingFillColor = [0.18, 0.19, 0.23, 1]
         }
 
         XCTAssertNotEqual(base.cacheFingerprint, relabeled.cacheFingerprint)
 
         let redistricted = base.labels { labels in
-            labels.district.fillColor = SIMD3<Float>(0.6, 0.6, 0.6)
+            labels.district.fillColor = [0.6, 0.6, 0.6]
         }
         let basePalette = ProtomapsBasemapDefaultMapStyle(theme: base).palette
         for recoloured in [relayered, refeatured, redistricted] {
@@ -36,7 +36,7 @@ final class ProtomapsBasemapThemeTests: XCTestCase {
         // The biomes of the overview are baked into the overview zooms'
         // tiles, and the zoom they stop at decides which tiles carry them.
         let repainted = base.layers { layers in
-            layers.biomes.desert = SIMD4<Float>(0.9, 0.8, 0.6, 1)
+            layers.biomes.desert = [0.9, 0.8, 0.6, 1]
         }
         XCTAssertEqual(base.cacheFingerprint, repainted.cacheFingerprint)
         let shorter = base.layers { layers in
@@ -44,7 +44,7 @@ final class ProtomapsBasemapThemeTests: XCTestCase {
         }
         XCTAssertNotEqual(base.cacheFingerprint, shorter.cacheFingerprint)
         let recovered = base.layers { layers in
-            layers.biomes.forestCover = SIMD4<Float>(0.5, 0.7, 0.4, 1)
+            layers.biomes.forestCover = [0.5, 0.7, 0.4, 1]
         }
         XCTAssertEqual(base.cacheFingerprint, recovered.cacheFingerprint)
         let later = base.layers { layers in
@@ -59,7 +59,7 @@ final class ProtomapsBasemapThemeTests: XCTestCase {
     @MainActor
     func testApplyMakesAChangedCopy() {
         let base = ProtomapsBasemapTheme.day
-        let water = SIMD4<Float>(0.2, 0.4, 0.8, 1)
+        let water: ImmersiveMapRGBACurve = [0.2, 0.4, 0.8, 1]
 
         let recoloured = base.apply { theme in
             theme.layers.water = water

@@ -1077,7 +1077,12 @@ final class PreparedTileDiskCaching {
     // the palette (`LabelTextStyle.fillColor`, `RouteShieldRunStyle`), and
     // a text style carries no globe colours: the frame resolves them
     // (`TilePaletteFrame.colors`). A v169 tile holds the colours.
-    static let preparedFormatVersion: UInt32 = 170
+    // 171: a colour follows the zoom alone and has no look on the globe:
+    // a style table's entry carries no globe flag
+    // (`TilePolygonStyle.flags`), and a ribbons run carries
+    // `GroundStyleRun.sphereVeiledFlag` where its colour is translucent at
+    // some zoom. A v170 run has the flag only where the globe veiled it.
+    static let preparedFormatVersion: UInt32 = 171
 
     private let cacheDirectory: URL
     private let cacheIdentity: PreparedTileCacheIdentity

@@ -110,10 +110,9 @@ package struct GroundReliefHillshade: Equatable {
               unitsPerMetre.isFinite, unitsPerMetre > 0 else {
             return .none
         }
-        // The fade in metres at this zoom, geometric between the stops as
-        // a length on the ground runs, then in the world.
-        let startMetres = max(0, style.fadeStartMeters.value(atZoom: zoom, interpolation: .geometric))
-        let endMetres = max(startMetres, style.fadeEndMeters.value(atZoom: zoom, interpolation: .geometric))
+        // The fade in metres at this zoom, then in the world.
+        let startMetres = max(0, style.fadeStartMeters.value(atZoom: zoom))
+        let endMetres = max(startMetres, style.fadeEndMeters.value(atZoom: zoom))
         let startWorld = startMetres * unitsPerMetre
         let spanWorld = max((endMetres - startMetres) * unitsPerMetre, max(startWorld, unitsPerMetre) * 1e-3)
         return GroundReliefHillshade(light: SIMD4<Float>(light, amount),

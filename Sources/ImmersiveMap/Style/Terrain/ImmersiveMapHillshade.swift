@@ -29,7 +29,7 @@ public struct ImmersiveMapHillshade: Equatable, Sendable {
     /// camera zoom (`ImmersiveMapZoomCurve`, read at the zoom the relief
     /// stands by): 60 km at zoom 10, 4 km at 14 and 250 m at 18 in
     /// the engine's style files, halving with every zoom between the stops as the map's
-    /// scale does (the curve runs geometrically), which keeps the fade at
+    /// scale does (the files' curve runs `geometric`), which keeps the fade at
     /// about the same place on screen. The shading is for the ground near
     /// the camera. Far off, a pixel spans many of the terrain's heights
     /// and the slopes it falls on change from frame to frame, so the

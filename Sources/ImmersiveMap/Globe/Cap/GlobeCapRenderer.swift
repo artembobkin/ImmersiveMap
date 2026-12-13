@@ -110,7 +110,7 @@ final class GlobeCapRenderer {
     /// Constant cap colours from the style (`ImmersiveMapBaseColors`), each
     /// made opaque: the caps are the planet past the last tile row, with
     /// nothing under them to blend over.
-    static func makePalette(baseColors: ImmersiveMapBaseColors) -> GlobeCapPalette {
+    static func makePalette(baseColors: FrameBaseColors) -> GlobeCapPalette {
         GlobeCapPalette(north: GlobeCapParams(color: opaque(baseColors.northCap)),
                         south: GlobeCapParams(color: opaque(baseColors.southCap)))
     }

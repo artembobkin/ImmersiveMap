@@ -26,8 +26,7 @@ struct Style {
 };
 
 /// Mirror of the Swift `TilePaletteColor`: one colour of the frame's
-/// palette, final for the frame (the globe's look handed over, the veil
-/// applied).
+/// palette, final for the frame: the style's at the frame's zoom.
 struct TilePaletteColor {
     float4 color;
 };

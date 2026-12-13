@@ -115,13 +115,15 @@ enum DebugOverlaySettingsExport {
         return arguments
     }
 
-    /// A curve as the literal that writes it: one value, or its stops.
+    /// A curve as the literal that writes it: one value, or its stops, with
+    /// the way to run between them where it is not the default.
     static func curve(_ curve: ImmersiveMapZoomCurve) -> String {
         if let value = curve.constantValue {
             return number(value)
         }
         let stops = curve.stops.map { "\(zoom($0.zoom)): \(number($0.value))" }
-        return "[\(stops.joined(separator: ", "))]"
+        let literal = "[\(stops.joined(separator: ", "))]"
+        return curve.interpolation == .smooth ? literal : ".init(\(literal), interpolation: .\(curve.interpolation.rawValue))"
     }
 
     static func zoomFade(_ fade: ImmersiveMapZoomFade) -> String {

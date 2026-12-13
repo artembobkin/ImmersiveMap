@@ -28,70 +28,56 @@ public struct ImmersiveMapColorID: Hashable, Sendable {
     static let debugBorder = ImmersiveMapColorID(index: 1)
 }
 
-/// One colour of a palette, with the look it wears on the globe.
+/// One colour of a palette: a curve of the camera zoom, the same at every
+/// zoom for a curve of one stop. The zoom is all it follows: whether the map
+/// is a globe or a plane at a zoom is nothing it knows.
 public struct ImmersiveMapPaletteColor: Equatable, Sendable {
-    /// The colour on the plane, RGBA in 0...1.
-    public var color: SIMD4<Float>
-    /// The colour on the globe, nil for `color`'s: the day's ocean under a
-    /// night palette, so the planet keeps its daylight while the plane is
-    /// dark. It holds through the globe's view, the unroll into the plane
-    /// included, and is handed over to `color` with the globe's air at the
-    /// end of the unroll (`PresentationSettings.airHandoverStart` to
-    /// `airHandoverEnd`). The alpha stays `color`'s.
-    public var globeColor: SIMD3<Float>?
-    /// The share of the alpha the colour keeps on the globe, in `0...1`:
-    /// one, as in the engine's style files, is the same colour on both surfaces, and less is
-    /// a veil the globe's view lays over what is drawn in it, so the
-    /// ground stays the picture of a continent and the roads a net over
-    /// it. Handed over to the plane's whole alpha with `globeColor`.
-    public var globeAlpha: Float
-    /// The camera zoom the colour keeps its globe look up to, on the plane
-    /// as well as on the globe: `globeColor` and `globeAlpha` below it,
-    /// `color` from it, switched at once with no blend, so the change lands
-    /// where the style wants it rather than with the globe's air. Nil, as in
-    /// the engine's style files, hands the look over with the air and draws the plane in
-    /// `color`.
-    public var globeLookUntilZoom: Float?
+    /// The colour by the camera zoom, RGBA in 0...1.
+    public var color: ImmersiveMapRGBACurve
+    /// A second colour the first is moved toward, nil for none: for a
+    /// colour a style works out of two that each have stops of their own.
+    public var blend: Blend?
 
-    public init(_ color: SIMD4<Float>,
-                globeColor: SIMD3<Float>? = nil,
-                globeAlpha: Float = 1,
-                globeLookUntilZoom: Float? = nil) {
-        self.color = color
-        self.globeColor = globeColor
-        self.globeAlpha = globeAlpha
-        self.globeLookUntilZoom = globeLookUntilZoom
-    }
+    /// What a colour is moved toward, and how far.
+    public struct Blend: Equatable, Sendable {
+        public var toward: ImmersiveMapRGBACurve
+        /// 0 the colour itself, 1 `toward`.
+        public var amount: Float
 
-    /// Whether the colour is opaque on the plane. The prepared tiles draw
-    /// an opaque colour in the passes that write no blend, so a palette
-    /// changed across it prepares the tiles again.
-    var isOpaque: Bool {
-        color.w >= 1
-    }
-
-    /// Whether the colour keeps less than its whole alpha on the globe.
-    /// The sphere draws the strokes of such a colour in the two phases
-    /// that blend a stroke once, so it is part of the prepared tiles too.
-    var isGlobeVeiled: Bool {
-        globeAlpha < 1
-    }
-
-    /// The colour a frame draws: on the surface the air has handed over
-    /// to by `handover` (0 the globe's look, 1 the plane's, always 1 on the
-    /// plane), at the camera zoom a look switched by the zoom
-    /// (`globeLookUntilZoom`) reads.
-    func resolved(handover: Float, cameraZoom: Float) -> SIMD4<Float> {
-        let globeRGB = globeColor ?? SIMD3<Float>(color.x, color.y, color.z)
-        let planeRGB = SIMD3<Float>(color.x, color.y, color.z)
-        if let untilZoom = globeLookUntilZoom, untilZoom > 0 {
-            return cameraZoom < untilZoom
-                ? SIMD4<Float>(globeRGB, color.w * globeAlpha)
-                : color
+        public init(toward: ImmersiveMapRGBACurve, amount: Float) {
+            self.toward = toward
+            self.amount = amount
         }
-        let rgb = globeRGB + (planeRGB - globeRGB) * handover
-        let alphaShare = globeAlpha + (1 - globeAlpha) * handover
-        return SIMD4<Float>(rgb, color.w * alphaShare)
+    }
+
+    public init(_ color: ImmersiveMapRGBACurve, blend: Blend? = nil) {
+        self.color = color
+        self.blend = blend
+    }
+
+    /// The same colour at every zoom. A literal colour is read as a curve's
+    /// (`init(_:blend:)`).
+    @_disfavoredOverload
+    public init(_ color: SIMD4<Float>) {
+        self.init(ImmersiveMapRGBACurve(color))
+    }
+
+    /// Whether the colour is opaque at every zoom. The prepared tiles draw
+    /// an opaque colour in the passes that write no blend, and the sphere
+    /// draws the strokes of any other in the two phases that blend a stroke
+    /// once, so a palette changed across it prepares the tiles again.
+    var isOpaque: Bool {
+        func isOpaque(_ curve: ImmersiveMapRGBACurve) -> Bool {
+            curve.stops.allSatisfy { $0.value.w >= 1 }
+        }
+        return isOpaque(color) && (blend.map { isOpaque($0.toward) } ?? true)
+    }
+
+    /// The colour a frame draws at a camera zoom.
+    func resolved(atZoom zoom: Double) -> SIMD4<Float> {
+        let own = color.value(atZoom: zoom)
+        guard let blend else { return own }
+        return own + (blend.toward.value(atZoom: zoom) - own) * blend.amount
     }
 }
 
@@ -101,8 +87,8 @@ public struct ImmersiveMapPaletteColor: Equatable, Sendable {
 /// CPU into one buffer every tile draws by, so a change of colours is a
 /// change of the palette alone: the map recolours in the next frame, with
 /// no tile prepared again. A change that makes a colour opaque or not, or
-/// veils it on the globe or not, or adds or removes a colour, prepares the
-/// tiles again, since the tiles are drawn in other passes by it.
+/// adds or removes a colour, prepares the tiles again, since the tiles are
+/// drawn in other passes by it.
 ///
 /// ```swift
 /// var palette = ImmersiveMapPalette()
@@ -169,8 +155,8 @@ public struct ImmersiveMapPalette: Equatable, Sendable {
     }
 
     /// What of the palette the prepared tiles are drawn by: how many
-    /// colours there are, and which are opaque and which veiled on the
-    /// globe. The colours themselves are not part of it.
+    /// colours there are, and which are opaque. The colours themselves are
+    /// not part of it.
     var layoutFingerprint: UInt32 {
         var hash: UInt64 = 1_469_598_103_934_665_603
         func mix(_ value: UInt64) {
@@ -179,7 +165,7 @@ public struct ImmersiveMapPalette: Equatable, Sendable {
         }
         mix(UInt64(colors.count))
         for color in colors {
-            mix((color.isOpaque ? 1 : 0) | (color.isGlobeVeiled ? 2 : 0))
+            mix(color.isOpaque ? 1 : 0)
         }
         let folded = UInt32(truncatingIfNeeded: hash) ^ UInt32(truncatingIfNeeded: hash >> 32)
         return folded == 0 ? 1 : folded

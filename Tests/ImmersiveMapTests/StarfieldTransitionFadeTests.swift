@@ -15,7 +15,7 @@ final class StarfieldTransitionFadeTests: XCTestCase {
         let settings = ImmersiveMapSettings.day
         let presentation = settings.presentation
         let space = settings.scene.space.clearColor
-        let mapColor = ProtomapsBasemapTheme.day.baseColors.map
+        let mapColor = ProtomapsBasemapTheme.day.baseColors.map.country
         let map = SIMD4<Double>(Double(mapColor.x), Double(mapColor.y), Double(mapColor.z), Double(mapColor.w))
 
         for transition in [Float(0), 0.5, presentation.airHandoverStart] {

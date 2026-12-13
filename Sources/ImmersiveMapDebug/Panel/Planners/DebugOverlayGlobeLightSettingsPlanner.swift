@@ -19,7 +19,7 @@ enum DebugOverlayGlobeLightSettingsPlanner {
     static let subsolarLongitudeRange: ClosedRange<Double> = -180...180
 
     static func strengthTitle(_ strength: ImmersiveMapZoomCurve, cameraZoom: Double) -> String {
-        strengthText(Double(strength.value(atZoom: cameraZoom, interpolation: strengthAxes.interpolation)))
+        strengthText(Double(strength.value(atZoom: cameraZoom)))
     }
 
     static func strengthText(_ strength: Double) -> String {

@@ -151,8 +151,8 @@ final class GroundReliefOffscreenRenderTests: XCTestCase {
                             counting: (RenderedFrame.Pixel) -> Bool = GroundReliefOffscreenRenderTests.isPark) async throws -> Int {
         var settings = ImmersiveMapSettings.day
             .mapStyle(ProtomapsBasemapMapStyle.day.apply { theme in
-                theme.layers.roads.primary = Self.roadColour
-                theme.features.buildingFillColor = Self.buildingColour
+                theme.layers.roads.primary = ImmersiveMapRGBACurve(Self.roadColour)
+                theme.features.buildingFillColor = ImmersiveMapRGBACurve(Self.buildingColour)
                 // The geometry alone: the slopes' shading would tint the
                 // park's colour the pixels are told by.
                 theme.hillshade = .none

@@ -370,10 +370,6 @@ final class RenderFrameEngine {
         let diagnostics = FrameDiagnostics(frameIndex: frameTick.index, frameDeltaTime: frameTick.deltaTime)
         diagnostics.setMeasurement(.gpuFrameDurationMs,
                                    value: lastCompletedGPUFrameDuration.withLock { $0 } * 1000.0)
-        var services = FrameContextServices(diagnostics: diagnostics,
-                                            settings: settings,
-                                            baseColors: settings.mapStyle.baseColors,
-                                            now: clock.currentDate())
         let groundRelief = persistentContext.groundRelief
 
         // The presentation depends on the semantic camera state alone, and
@@ -387,6 +383,12 @@ final class RenderFrameEngine {
             currentDiagnostics = diagnostics
             return nil
         }
+
+        var services = FrameContextServices(diagnostics: diagnostics,
+                                            settings: settings,
+                                            baseColors: FrameBaseColors(settings.mapStyle.baseColors,
+                                                                        atZoom: cameraFrameState.planningZoom),
+                                            now: clock.currentDate())
 
         // The animated zoom: the camera's followed over a few frames, or
         // snapped to a camera set outright.

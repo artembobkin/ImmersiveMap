@@ -89,10 +89,17 @@ final class StyleFileTests: XCTestCase {
         }
     }
 
+    /// A file of the layout before this one is refused, not half read.
+    func testAnEarlierLayoutIsRefused() {
+        XCTAssertThrowsError(try ImmersiveMapStyleFile(data: Data(StyleFileDecoder.magic + [0x08, 0x01]))) { error in
+            XCTAssertEqual((error as? ImmersiveMapStyleFileError)?.reason, .unsupportedFormatVersion(1))
+        }
+    }
+
     func testALaterLayoutIsRefused() {
-        // format_version = 2
-        XCTAssertThrowsError(try ImmersiveMapStyleFile(data: Data(StyleFileDecoder.magic + [0x08, 0x02]))) { error in
-            XCTAssertEqual((error as? ImmersiveMapStyleFileError)?.reason, .unsupportedFormatVersion(2))
+        // format_version = 3
+        XCTAssertThrowsError(try ImmersiveMapStyleFile(data: Data(StyleFileDecoder.magic + [0x08, 0x03]))) { error in
+            XCTAssertEqual((error as? ImmersiveMapStyleFileError)?.reason, .unsupportedFormatVersion(3))
         }
     }
 
@@ -103,7 +110,7 @@ final class StyleFileTests: XCTestCase {
         // renderLoop.interactionFramesPerSecond = -1
         let renderLoop: [UInt8] = [0x11, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xF0, 0xBF]
         let settings: [UInt8] = [0x0A, UInt8(renderLoop.count)] + renderLoop
-        let file = StyleFileDecoder.magic + [0x08, 0x01, 0x1A, UInt8(settings.count)] + settings
+        let file = StyleFileDecoder.magic + [0x08, 0x02, 0x1A, UInt8(settings.count)] + settings
         XCTAssertThrowsError(try ImmersiveMapStyleFile(data: Data(file))) { error in
             let error = error as? ImmersiveMapStyleFileError
             XCTAssertEqual(error?.reason, .invalidValues)
@@ -151,8 +158,29 @@ final class StyleFileTests: XCTestCase {
         var values = try Self.day()
         Self.set("mapStyle.theme.layers.water", .array([.number(0.1), .number(0.2), .number(0.3), .number(1)]), in: &values)
         let recoloured = try XCTUnwrap(try Self.build(values).settings)
-        XCTAssertEqual(recoloured.mapStyle.basemapTheme?.layers.water, SIMD4<Float>(0.1, 0.2, 0.3, 1))
+        XCTAssertEqual(recoloured.mapStyle.basemapTheme?.layers.water, [0.1, 0.2, 0.3, 1])
         XCTAssertEqual(ImmersiveMapSettingsApplicationPlanner.makePlan(from: .day, to: recoloured).actions, [.liveApply])
+    }
+
+    /// A curve of the file reaches the settings with its stops and the way
+    /// it runs between them, a number's and a colour's alike.
+    func testACurveReachesTheSettingsWithItsInterpolation() throws {
+        var values = try Self.day()
+        Self.set("mapStyle.theme.labels.city.fillColor",
+                 .object(["0": .array([.number(0), .number(0), .number(0)]),
+                          "5": .array([.number(1), .number(1), .number(1)]),
+                          "interpolation": .string("step")]),
+                 in: &values)
+        Self.set("scene.groundFog.maximumOpacity",
+                 .object(["10": .number(0), "14": .number(1), "interpolation": .string("linear")]),
+                 in: &values)
+        let settings = try XCTUnwrap(try Self.build(values).settings)
+        XCTAssertEqual(settings.mapStyle.basemapTheme?.labels.city.fillColor,
+                       .init([0: [0, 0, 0], 5: [1, 1, 1]], interpolation: .step))
+        XCTAssertEqual(settings.scene.groundFog.maximumOpacity, .init([10: 0, 14: 1], interpolation: .linear))
+
+        Self.set("scene.groundFog.maximumOpacity", .object(["10": .number(0), "interpolation": .string("bouncy")]), in: &values)
+        XCTAssertEqual(try Self.build(values).problems.map(\.path), ["scene.groundFog.maximumOpacity"])
     }
 
     /// The baked glyphs live in a product of their own: a file that names

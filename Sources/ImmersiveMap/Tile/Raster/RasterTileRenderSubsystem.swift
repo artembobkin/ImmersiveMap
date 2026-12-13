@@ -252,8 +252,8 @@ final class RasterTileRenderSubsystem: RenderSubsystem {
     /// What a tile's texture is drawn from at a zoom: its fill runs' fades,
     /// each in `fadeSteps` steps, the one thing of the draw that moves with
     /// the camera, and the colours of the frame (`TilePaletteFrame.revision`),
-    /// which move with a palette changed on an open map and with the
-    /// globe's look handed over to the plane's. Equal signatures of one
+    /// which move with a palette changed on an open map and with the zoom
+    /// between the stops of a colour. Equal signatures of one
     /// tile draw one texture.
     private static func bakeSignature(of ground: TileBuffers.GeometryLayer,
                                       fade: inout TileOverviewFadeUniform,

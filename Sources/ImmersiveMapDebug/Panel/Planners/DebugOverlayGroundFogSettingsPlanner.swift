@@ -12,8 +12,7 @@ import Foundation
 /// on a graph of its own (`DebugOverlayZoomCurveView`): the zoom across,
 /// the value up. A title carries the value at the camera's zoom, which the
 /// graph marks with a line. The lengths and the density are drawn in
-/// decades and run geometrically between their stops, as the fog reads
-/// them, so 50 m and 20 km are both on one axis.
+/// decades, so 50 m and 20 km are both on one axis.
 enum DebugOverlayGroundFogSettingsPlanner {
     /// The zooms every graph spans: the whole range a camera reaches, so a
     /// value the same at every zoom (one stop at zoom 0) is on it too.
@@ -21,40 +20,40 @@ enum DebugOverlayGroundFogSettingsPlanner {
 
     /// Per kilometer at the ground: a veil at the bottom, a wall at the top.
     static let densityAxes = DebugOverlayZoomCurveAxes(zoomRange: zoomRange, valueRange: 0.001...100,
-                                                       isLogarithmic: true, interpolation: .geometric)
+                                                       isLogarithmic: true)
     /// Meters: a layer at the feet of the buildings to a haze that fills
     /// the view of a camera pulled back to the plane's lowest zoom.
     static let heightAxes = DebugOverlayZoomCurveAxes(zoomRange: zoomRange, valueRange: 1...500_000,
-                                                      isLogarithmic: true, interpolation: .geometric)
+                                                      isLogarithmic: true)
     /// Meters from the eye, from the street to the plane's lowest zoom.
     static let startDistanceAxes = DebugOverlayZoomCurveAxes(zoomRange: zoomRange, valueRange: 10...2_000_000,
-                                                             isLogarithmic: true, interpolation: .geometric)
+                                                             isLogarithmic: true)
     /// Meters past the start.
     static let startSoftnessAxes = DebugOverlayZoomCurveAxes(zoomRange: zoomRange, valueRange: 10...10_000_000,
-                                                             isLogarithmic: true, interpolation: .geometric)
+                                                             isLogarithmic: true)
     static let maximumOpacityAxes = DebugOverlayZoomCurveAxes(zoomRange: zoomRange, valueRange: 0...1)
     /// The altitude the density is stated at, meters: sea level to the
     /// high valleys.
     static let baseAltitudeRange: ClosedRange<Double> = 0...5000
 
     static func densityTitle(_ density: ImmersiveMapZoomCurve, cameraZoom: Double) -> String {
-        "Density \(densityText(value(density, densityAxes, cameraZoom)))"
+        "Density \(densityText(Double(density.value(atZoom: cameraZoom))))"
     }
 
     static func heightTitle(_ height: ImmersiveMapZoomCurve, cameraZoom: Double) -> String {
-        "Height \(metersText(value(height, heightAxes, cameraZoom)))"
+        "Height \(metersText(Double(height.value(atZoom: cameraZoom))))"
     }
 
     static func startDistanceTitle(_ distance: ImmersiveMapZoomCurve, cameraZoom: Double) -> String {
-        "From \(metersText(value(distance, startDistanceAxes, cameraZoom)))"
+        "From \(metersText(Double(distance.value(atZoom: cameraZoom))))"
     }
 
     static func startSoftnessTitle(_ softness: ImmersiveMapZoomCurve, cameraZoom: Double) -> String {
-        "Soft start \(metersText(value(softness, startSoftnessAxes, cameraZoom)))"
+        "Soft start \(metersText(Double(softness.value(atZoom: cameraZoom))))"
     }
 
     static func maximumOpacityTitle(_ opacity: ImmersiveMapZoomCurve, cameraZoom: Double) -> String {
-        "Max opacity \(String(format: "%.2f", value(opacity, maximumOpacityAxes, cameraZoom)))"
+        "Max opacity \(String(format: "%.2f", Double(opacity.value(atZoom: cameraZoom))))"
     }
 
     /// A starting point for the air over mountains, to drag from, made of
@@ -99,11 +98,5 @@ enum DebugOverlayGroundFogSettingsPlanner {
 
     static func densityText(_ density: Double) -> String {
         "\(String(format: "%g", (density * 100).rounded() / 100))/km"
-    }
-
-    private static func value(_ curve: ImmersiveMapZoomCurve,
-                              _ axes: DebugOverlayZoomCurveAxes,
-                              _ cameraZoom: Double) -> Double {
-        Double(curve.value(atZoom: cameraZoom, interpolation: axes.interpolation))
     }
 }

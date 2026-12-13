@@ -70,13 +70,12 @@ final class GroundFogTests: XCTestCase {
         XCTAssertEqual(fogged.startSoftness.x, 700)
     }
 
-    /// Every value is read off its curve at the frame's camera zoom: the
-    /// lengths and the density geometrically, the same ratio per zoom, the
-    /// opacity on a smoothstep.
+    /// Every value is read off its curve at the frame's camera zoom, each
+    /// running between its stops as it states.
     func testTheValuesFollowTheZoom() {
-        let settings = FixtureTiles.tilelessSettings().groundFog(densityPerKilometer: [12: 0.1, 16: 1.6],
-                                                                 heightMeters: [12: 2000, 16: 125],
-                                                                 startDistanceMeters: [12: 3200, 16: 200],
+        let settings = FixtureTiles.tilelessSettings().groundFog(densityPerKilometer: .init([12: 0.1, 16: 1.6], interpolation: .geometric),
+                                                                 heightMeters: .init([12: 2000, 16: 125], interpolation: .geometric),
+                                                                 startDistanceMeters: .init([12: 3200, 16: 200], interpolation: .geometric),
                                                                  maximumOpacity: [12: 0.5, 16: 1])
         let low = uniform(settings, zoom: 10)
         XCTAssertEqual(low.colorAndDensity.w, 0.0001, accuracy: 1e-9)
@@ -228,11 +227,49 @@ final class ImmersiveMapZoomCurveTests: XCTestCase {
     /// zoom, the way the map's scale does, and a stop not above zero falls
     /// back to the smoothstep.
     func testGeometricStopsKeepARatioPerZoom() {
-        let curve: ImmersiveMapZoomCurve = [12: 3200, 16: 200]
-        XCTAssertEqual(curve.value(atZoom: 13, interpolation: .geometric), 1600, accuracy: 0.01)
-        XCTAssertEqual(curve.value(atZoom: 14, interpolation: .geometric), 800, accuracy: 0.01)
-        XCTAssertEqual(curve.value(atZoom: 15, interpolation: .geometric), 400, accuracy: 0.01)
-        let withZero: ImmersiveMapZoomCurve = [12: 0, 16: 1]
-        XCTAssertEqual(withZero.value(atZoom: 14, interpolation: .geometric), 0.5, accuracy: 1e-6)
+        let curve = ImmersiveMapZoomCurve([12: 3200, 16: 200], interpolation: .geometric)
+        XCTAssertEqual(curve.value(atZoom: 13), 1600, accuracy: 0.01)
+        XCTAssertEqual(curve.value(atZoom: 14), 800, accuracy: 0.01)
+        XCTAssertEqual(curve.value(atZoom: 15), 400, accuracy: 0.01)
+        let withZero = ImmersiveMapZoomCurve([12: 0, 16: 1], interpolation: .geometric)
+        XCTAssertEqual(withZero.value(atZoom: 14), 0.5, accuracy: 1e-6)
+    }
+
+    /// A linear curve runs evenly, a curve in steps holds a stop's value up
+    /// to the next stop and changes there at once.
+    func testLinearAndStepRuns() {
+        let linear = ImmersiveMapZoomCurve([10: 0, 14: 1], interpolation: .linear)
+        XCTAssertEqual(linear.value(atZoom: 11), 0.25, accuracy: 1e-6)
+        let step = ImmersiveMapZoomCurve([0: 1, 5: 2, 7: 3], interpolation: .step)
+        XCTAssertEqual(step.value(atZoom: -1), 1)
+        XCTAssertEqual(step.value(atZoom: 4.999), 1)
+        XCTAssertEqual(step.value(atZoom: 5), 2)
+        XCTAssertEqual(step.value(atZoom: 6.9), 2)
+        XCTAssertEqual(step.value(atZoom: 22), 3)
+    }
+
+    /// A colour is a curve as a number is, written as itself or by its
+    /// stops, and runs component by component.
+    func testAColourFollowsTheZoom() {
+        let constant: ImmersiveMapRGBACurve = [0.1, 0.2, 0.3, 1]
+        XCTAssertEqual(constant.value(atZoom: 9), SIMD4<Float>(0.1, 0.2, 0.3, 1))
+        XCTAssertEqual(constant, ImmersiveMapRGBACurve(SIMD4<Float>(0.1, 0.2, 0.3, 1)))
+        let names = ImmersiveMapRGBCurve([0: [0, 0, 0], 5: [1, 1, 1], 7: [0.5, 0, 0.5]], interpolation: .step)
+        XCTAssertEqual(names.value(atZoom: 4), SIMD3<Float>(0, 0, 0))
+        XCTAssertEqual(names.value(atZoom: 6), SIMD3<Float>(1, 1, 1))
+        XCTAssertEqual(names.value(atZoom: 12), SIMD3<Float>(0.5, 0, 0.5))
+        let dusk: ImmersiveMapRGBCurve = [6: [0, 0.2, 1], 8: [1, 0.4, 0]]
+        XCTAssertEqual(dusk.value(atZoom: 7).x, 0.5, accuracy: 1e-6)
+        XCTAssertEqual(dusk.value(atZoom: 7).y, 0.3, accuracy: 1e-6)
+    }
+
+    /// Read from a zoom on, a curve keeps its values there and leaves out
+    /// the stops below that no zoom reaches.
+    func testACurveReadFromAZoom() {
+        let curve = ImmersiveMapZoomCurve([0: 1, 7: 2, 10: 3], interpolation: .step)
+        XCTAssertEqual(curve.from(zoom: 8).stops.map(\.zoom), [7, 10])
+        XCTAssertEqual(curve.from(zoom: 8).value(atZoom: 8), 2)
+        XCTAssertEqual(curve.from(zoom: 12).constantValue, 3)
+        XCTAssertEqual((ImmersiveMapZoomCurve([9: 1, 10: 2], interpolation: .linear)).from(zoom: 8).stops.count, 2)
     }
 }

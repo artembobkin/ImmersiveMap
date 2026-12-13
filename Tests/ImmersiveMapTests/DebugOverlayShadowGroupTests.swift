@@ -114,8 +114,7 @@ final class DebugOverlayShadowGroupTests: XCTestCase {
     }
 
     /// The coverage graphs span the resolver's whole clamp in metres, in
-    /// decades and geometric between the stops as the resolver reads the
-    /// curves, and every stop of the shipping curves is on them. The
+    /// decades, the shipping curves run geometrically, and every stop of the shipping curves is on them. The
     /// floor is the resolver's, which is what makes winding the window
     /// right down possible from the panel.
     func testTheCoverageGraphsSpanTheResolversClampAndTheDefaults() {
@@ -124,8 +123,9 @@ final class DebugOverlayShadowGroupTests: XCTestCase {
         XCTAssertEqual(axes.valueRange.lowerBound, Double(range.lowerBound))
         XCTAssertEqual(axes.valueRange.upperBound, Double(range.upperBound))
         XCTAssertTrue(axes.isLogarithmic)
-        XCTAssertEqual(axes.interpolation, .geometric)
         let shadows = ImmersiveMapSettings.day.scene.shadows
+        XCTAssertEqual(shadows.nearCoverageMeters.interpolation, .geometric)
+        XCTAssertEqual(shadows.farCoverageMeters.interpolation, .geometric)
         for stop in shadows.nearCoverageMeters.stops + shadows.farCoverageMeters.stops {
             XCTAssertTrue(axes.valueRange.contains(Double(stop.value)), "\(stop.value) m")
             XCTAssertTrue(axes.zoomRange.contains(stop.zoom), "zoom \(stop.zoom)")
@@ -352,8 +352,8 @@ final class DebugOverlayGroundFogGroupTests: XCTestCase {
     func testTitlesCarryTheValueAtTheCameraZoom() {
         XCTAssertEqual(Planner.densityTitle(0.45, cameraZoom: 12), "Density 0.45/km")
         XCTAssertEqual(Planner.startDistanceTitle(400, cameraZoom: 12), "From 400 m")
-        XCTAssertEqual(Planner.startDistanceTitle([12: 3200, 16: 200], cameraZoom: 13), "From 1.6 km",
-                       "Geometric between the stops, as the fog reads it")
+        XCTAssertEqual(Planner.startDistanceTitle(.init([12: 3200, 16: 200], interpolation: .geometric), cameraZoom: 13),
+                       "From 1.6 km", "Between the stops as the curve runs")
         XCTAssertEqual(Planner.heightTitle([13: 4000, 15: 150], cameraZoom: 16), "Height 150 m")
         XCTAssertEqual(Planner.startSoftnessTitle(25_000, cameraZoom: 12), "Soft start 25 km")
         XCTAssertEqual(Planner.maximumOpacityTitle([18: 1, 19: 0], cameraZoom: 15), "Max opacity 1.00")
@@ -365,8 +365,8 @@ final class DebugOverlayGroundFogGroupTests: XCTestCase {
     func testTheMountainAirPresetKeepsTheStreetZooms() {
         let fog = ImmersiveMapSettings.day.scene.groundFog
         let preset = Planner.mountainAirPreset(from: fog)
-        XCTAssertEqual(preset.densityPerKilometer, [7: 0.02, 12: 0.02, 16: 1.4, 22: 6])
-        XCTAssertEqual(preset.startDistanceMeters, [7: 10, 12: 10, 16: 400, 22: 250])
+        XCTAssertEqual(preset.densityPerKilometer, .init([7: 0.02, 12: 0.02, 16: 1.4, 22: 6], interpolation: .geometric))
+        XCTAssertEqual(preset.startDistanceMeters, .init([7: 10, 12: 10, 16: 400, 22: 250], interpolation: .geometric))
         XCTAssertEqual(preset.heightMeters.value(atZoom: 10), 2500)
         XCTAssertEqual(preset.baseAltitudeMeters, 1500)
         XCTAssertTrue(preset.heightsFromSeaLevel)
@@ -417,6 +417,9 @@ final class DebugOverlayZoomCurveEditingTests: XCTestCase {
         XCTAssertEqual(added.index, 1)
         let replaced = DebugOverlayZoomCurveEditing.settingStop(curve, zoom: 13, value: 0.3)
         XCTAssertEqual(replaced.curve, [11: 0.5, 13: 0.3])
+        let steps = ImmersiveMapZoomCurve([11: 0.5, 13: 1], interpolation: .step)
+        XCTAssertEqual(DebugOverlayZoomCurveEditing.settingStop(steps, zoom: 12, value: 0.2).curve.interpolation, .step,
+                       "An edited curve runs as it did")
     }
 
     /// A dragged stop moves, its index following it. Dropped onto another
@@ -463,6 +466,8 @@ final class DebugOverlaySettingsExportTests: XCTestCase {
         XCTAssertEqual(DebugOverlaySettingsExport.curve(1.7), "1.7")
         XCTAssertEqual(DebugOverlaySettingsExport.curve([8: 0, 12: 3]), "[8: 0, 12: 3]")
         XCTAssertEqual(DebugOverlaySettingsExport.curve([12: 5, 16.5: 0.03]), "[12: 5, 16.5: 0.03]")
+        XCTAssertEqual(DebugOverlaySettingsExport.curve(.init([7: 20, 12: 5], interpolation: .geometric)),
+                       ".init([7: 20, 12: 5], interpolation: .geometric)")
     }
 
     func testAZoomFadeIsWrittenAsItsFactory() {

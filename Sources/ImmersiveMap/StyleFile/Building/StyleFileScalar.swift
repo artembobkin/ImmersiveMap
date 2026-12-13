@@ -123,16 +123,29 @@ extension SIMD4: StyleFileScalar where Scalar: BinaryFloatingPoint {
     static var styleFileExpectation: String { "4 numbers" }
 }
 
-extension ImmersiveMapZoomCurve: StyleFileScalar {
-    /// A curve `{ zoom: value }`, at least one stop.
+extension ImmersiveMapCurve: StyleFileScalar where Value: StyleFileScalar {
+    /// A curve `{ zoom: value }` of at least one stop, with its
+    /// `interpolation` where it is not `smooth`, or the bare value of a
+    /// colour the same at every zoom.
     init?(styleFile value: StyleFileValue) {
-        guard let object = value.object, !object.isEmpty else { return nil }
-        var stops: [Stop] = []
-        for (key, entry) in object {
-            guard let zoom = Double(key), let value = entry.number else { return nil }
-            stops.append(Stop(zoom: zoom, value: Float(value)))
+        guard let object = value.object else {
+            guard case .array = value, let constant = Value(styleFile: value) else { return nil }
+            self.init(constant)
+            return
         }
-        self.init(stops: stops)
+        var stops: [Stop] = []
+        var interpolation = Interpolation.smooth
+        for (key, entry) in object {
+            if key == StyleFileValue.interpolationKey {
+                guard let known = entry.string.flatMap(Interpolation.init(rawValue:)) else { return nil }
+                interpolation = known
+                continue
+            }
+            guard let zoom = Double(key), let value = Value(styleFile: entry) else { return nil }
+            stops.append(Stop(zoom: zoom, value: value))
+        }
+        guard stops.isEmpty == false else { return nil }
+        self.init(stops: stops, interpolation: interpolation)
     }
 
     static var styleFileExpectation: String { "a curve of at least one stop" }

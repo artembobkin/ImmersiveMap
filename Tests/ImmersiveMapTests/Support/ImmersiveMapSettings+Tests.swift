@@ -155,3 +155,10 @@ extension PresentationStateResolver {
                 renderSurfaceMode: renderSurfaceMode)
     }
 }
+
+extension ImmersiveMapCurve {
+    /// The value over a street, past every stop of the engine's colours.
+    var streets: Value { value(atZoom: 14) }
+    /// The value over a country, before the first of them.
+    var country: Value { value(atZoom: 3) }
+}

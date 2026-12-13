@@ -1511,7 +1511,7 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         /// the ground around the point the camera looks at, by the camera
         /// zoom: 24 km at zoom 12, 6 km at 14, 1.5 km at 16 and 500 m at
         /// 18 in the engine's style files, halving with every zoom between the stops as the
-        /// map's scale does (the curve runs geometrically). One slice of
+        /// map's scale does (the files' curve runs `geometric`). One slice of
         /// the map is stretched over the radius, so raising it coarsens
         /// every shadow in the window in proportion, and `mapResolution` is
         /// what buys the density back. The window is fitted to the visible
@@ -1639,15 +1639,14 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
             min(max(strength.value(atZoom: zoom), 0), 1)
         }
 
-        /// The near window's coverage at a camera zoom, in metres: the
-        /// curve runs geometrically, as a length on the ground does.
+        /// The near window's coverage at a camera zoom, in metres.
         func nearCoverageMeters(atZoom zoom: Double) -> Float {
-            nearCoverageMeters.value(atZoom: zoom, interpolation: .geometric)
+            nearCoverageMeters.value(atZoom: zoom)
         }
 
         /// The far window's coverage at a camera zoom, in metres.
         func farCoverageMeters(atZoom zoom: Double) -> Float {
-            farCoverageMeters.value(atZoom: zoom, interpolation: .geometric)
+            farCoverageMeters.value(atZoom: zoom)
         }
     }
 
@@ -1814,8 +1813,8 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
     ///
     /// Every value but the colour follows the camera zoom
     /// (`ImmersiveMapZoomCurve`), so the fog changes as the camera zooms
-    /// rather than at a step. The lengths and the density run between their
-    /// stops geometrically, the same ratio for every step of zoom, the way
+    /// rather than at a step. The files' lengths and density run between
+    /// their stops `geometric`, the same ratio for every step of zoom, the way
     /// the map's own scale changes, so two stops a few zooms apart follow
     /// the map in between. A curve holds its first stop's value below it,
     /// so a fog meant to keep its look while the camera pulls away needs a
@@ -1853,7 +1852,8 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         package static func replacingOverviewStops(of curve: ImmersiveMapZoomCurve, with value: Float) -> ImmersiveMapZoomCurve {
             let kept = curve.stops.filter { overviewStopZooms.contains($0.zoom) == false }
             return ImmersiveMapZoomCurve(stops: kept + [ImmersiveMapZoomCurve.Stop(zoom: 7, value: value),
-                                                        ImmersiveMapZoomCurve.Stop(zoom: 12, value: value)])
+                                                        ImmersiveMapZoomCurve.Stop(zoom: 12, value: value)],
+                                         interpolation: curve.interpolation)
         }
 
         public var isEnabled: Bool
@@ -2434,9 +2434,7 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         }
 
         private static func clampedDepthBias(_ curve: ImmersiveMapZoomCurve) -> ImmersiveMapZoomCurve {
-            ImmersiveMapZoomCurve(stops: curve.stops.map {
-                ImmersiveMapZoomCurve.Stop(zoom: $0.zoom, value: clampedDepthBias($0.value))
-            })
+            curve.map { clampedDepthBias($0) }
         }
 
         /// The settings drawing as `other` does: its bias and its zooms,

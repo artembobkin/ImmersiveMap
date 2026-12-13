@@ -44,6 +44,10 @@ final class StyleFileSettingsCoverageTests: XCTestCase {
             switch message.shape {
             case .tuple:
                 return .array(message.fields.map { number(for: $0) })
+            case .curve:
+                // A colour's: a number's takes its field's range below.
+                let stop = schema.message(of: message.byKey["stops"]!)
+                return .object(["10": value(of: stop.byKey["value"]!), "interpolation": .string("step")])
             case .numberRecord:
                 return .object(["10": .number(1)])
             case .stringRecord:
@@ -81,9 +85,9 @@ final class StyleFileSettingsCoverageTests: XCTestCase {
                 return .object(["X-Test": .string("1")])
             default:
                 let inner = schema.message(of: field)
-                // A curve's values keep to the field's range.
+                // A number's curve keeps its values to the field's range.
                 if inner.name == "ZoomCurve" {
-                    return .object(["10": number(for: field)])
+                    return .object(["10": number(for: field), "12": number(for: field), "interpolation": .string("linear")])
                 }
                 // A list of strings is named by its field (a pin's paths).
                 if inner.shape == .list, inner.byKey["items"]?.type == "string" {

@@ -18,19 +18,30 @@ import simd
 ///     }
 /// ```
 ///
-/// Colours are RGBA in 0...1. Every colour is the style's palette
-/// (`ImmersiveMapPalette`), which the frame reads: the fills, the lines and
-/// the buildings (`layers`, `globeLayers`, `FeatureStyles.buildingFillColor`),
-/// the labels (`labels`, `globeLabels`) and the route signs
-/// (`routeShields`). A change of them recolours an open map at once, with
+/// Colours are RGBA in 0...1, each a curve of the camera zoom
+/// (`ImmersiveMapRGBACurve`): one colour at every zoom, or stops it runs
+/// between. They follow the zoom alone and know nothing of the globe, so a
+/// theme that should look another way on the globe's zooms gives its
+/// colours stops there:
+///
+/// ```swift
+/// theme.layers.water = [6.7: [0.6, 0.78, 0.95, 1], 6.9: [0.07, 0.13, 0.2, 1]]
+/// theme.labels.city.fillColor = .init([0: [0, 0, 0], 5: [1, 1, 1], 7: [0.5, 0, 0.5]],
+///                                     interpolation: .step)
+/// ```
+///
+/// Every colour is the style's palette (`ImmersiveMapPalette`), which the
+/// frame reads: the fills, the lines and the buildings (`layers`,
+/// `FeatureStyles.buildingFillColor`), the labels (`labels`) and the route
+/// signs (`routeShields`). A change of them recolours an open map at once, with
 /// no tile prepared again, unless it makes a colour opaque or translucent.
 /// The hillshade, the terrain's occlusion, the trees' colours and the
 /// labels' opacity are read by the frame as well. Every other value feeds
 /// the cache fingerprint, so a change rebakes the prepared tiles by itself.
 public struct ProtomapsBasemapTheme: Equatable, Sendable {
     public struct LabelAppearance: Equatable, Sendable {
-        public var fillColor: SIMD3<Float>
-        public var strokeColor: SIMD3<Float>
+        public var fillColor: ImmersiveMapRGBCurve
+        public var strokeColor: ImmersiveMapRGBCurve
         /// Halo width as a fraction of the em, so it tracks the text size.
         public var haloEm: Float
         /// Em size in layout points, not device pixels: the engine multiplies by
@@ -56,8 +67,8 @@ public struct ProtomapsBasemapTheme: Equatable, Sendable {
         /// halo solid to its edge.
         public var haloSoftness: Float
 
-        public init(fillColor: SIMD3<Float>,
-                    strokeColor: SIMD3<Float>,
+        public init(fillColor: ImmersiveMapRGBCurve,
+                    strokeColor: ImmersiveMapRGBCurve,
                     haloEm: Float,
                     sizePoints: Float,
                     weight: LabelFontWeight,
@@ -102,7 +113,7 @@ public struct ProtomapsBasemapTheme: Equatable, Sendable {
         /// The fill of a house number: `poi`'s appearance otherwise, two
         /// points smaller and thin, in this grey, so a number reads as a
         /// detail of the street and not as a place.
-        public var addressFillColor: SIMD3<Float>
+        public var addressFillColor: ImmersiveMapRGBCurve
 
         public init(city: LabelAppearance,
                     town: LabelAppearance,
@@ -113,7 +124,7 @@ public struct ProtomapsBasemapTheme: Equatable, Sendable {
                     water: LabelAppearance,
                     road: LabelAppearance,
                     poiCategories: PoiCategoryColors,
-                    addressFillColor: SIMD3<Float>) {
+                    addressFillColor: ImmersiveMapRGBCurve) {
             self.city = city
             self.town = town
             self.district = district
@@ -134,42 +145,42 @@ public struct ProtomapsBasemapTheme: Equatable, Sendable {
     /// (`ProtomapsBasemapDefaultMapStyle.poiCategoryColor`).
     public struct PoiCategoryColors: Equatable, Sendable {
         /// Restaurants and fast food.
-        public var food: SIMD3<Float>
+        public var food: ImmersiveMapRGBCurve
         /// Cafés and bakeries.
-        public var coffee: SIMD3<Float>
+        public var coffee: ImmersiveMapRGBCurve
         /// Bars, pubs and clubs.
-        public var bar: SIMD3<Float>
+        public var bar: ImmersiveMapRGBCurve
         /// Shops and markets.
-        public var shop: SIMD3<Float>
+        public var shop: ImmersiveMapRGBCurve
         /// Hotels and hostels.
-        public var hotel: SIMD3<Float>
+        public var hotel: ImmersiveMapRGBCurve
         /// Hospitals, pharmacies and clinics.
-        public var health: SIMD3<Float>
+        public var health: ImmersiveMapRGBCurve
         /// Schools, universities and libraries.
-        public var education: SIMD3<Float>
+        public var education: ImmersiveMapRGBCurve
         /// Museums, theatres and attractions.
-        public var culture: SIMD3<Float>
+        public var culture: ImmersiveMapRGBCurve
         /// Parks, gardens and sports grounds.
-        public var leisure: SIMD3<Float>
+        public var leisure: ImmersiveMapRGBCurve
         /// Stations, stops, fuel and parking.
-        public var transport: SIMD3<Float>
+        public var transport: ImmersiveMapRGBCurve
         /// Offices and public services.
-        public var civic: SIMD3<Float>
+        public var civic: ImmersiveMapRGBCurve
         /// Places of worship.
-        public var worship: SIMD3<Float>
+        public var worship: ImmersiveMapRGBCurve
 
-        public init(food: SIMD3<Float>,
-                    coffee: SIMD3<Float>,
-                    bar: SIMD3<Float>,
-                    shop: SIMD3<Float>,
-                    hotel: SIMD3<Float>,
-                    health: SIMD3<Float>,
-                    education: SIMD3<Float>,
-                    culture: SIMD3<Float>,
-                    leisure: SIMD3<Float>,
-                    transport: SIMD3<Float>,
-                    civic: SIMD3<Float>,
-                    worship: SIMD3<Float>) {
+        public init(food: ImmersiveMapRGBCurve,
+                    coffee: ImmersiveMapRGBCurve,
+                    bar: ImmersiveMapRGBCurve,
+                    shop: ImmersiveMapRGBCurve,
+                    hotel: ImmersiveMapRGBCurve,
+                    health: ImmersiveMapRGBCurve,
+                    education: ImmersiveMapRGBCurve,
+                    culture: ImmersiveMapRGBCurve,
+                    leisure: ImmersiveMapRGBCurve,
+                    transport: ImmersiveMapRGBCurve,
+                    civic: ImmersiveMapRGBCurve,
+                    worship: ImmersiveMapRGBCurve) {
             self.food = food
             self.coffee = coffee
             self.bar = bar
@@ -185,13 +196,13 @@ public struct ProtomapsBasemapTheme: Equatable, Sendable {
         }
 
         /// Every plate, in the order declared.
-        public var colors: [SIMD3<Float>] {
+        public var colors: [ImmersiveMapRGBCurve] {
             [food, coffee, bar, shop, hotel, health, education, culture, leisure, transport, civic, worship]
         }
 
         /// The plates with `change` applied to each, the way a theme
         /// sinks them into a night.
-        public func map(_ change: (SIMD3<Float>) -> SIMD3<Float>) -> PoiCategoryColors {
+        public func map(_ change: (ImmersiveMapRGBCurve) -> ImmersiveMapRGBCurve) -> PoiCategoryColors {
             PoiCategoryColors(food: change(food), coffee: change(coffee), bar: change(bar), shop: change(shop),
                               hotel: change(hotel), health: change(health), education: change(education),
                               culture: change(culture), leisure: change(leisure), transport: change(transport),
@@ -353,30 +364,30 @@ public struct ProtomapsBasemapTheme: Equatable, Sendable {
     /// One colour per road class, plus the rail, the casing and the paint
     /// on the asphalt.
     public struct RoadLayerStyles: Equatable, Sendable {
-        public var motorway: SIMD4<Float>
-        public var trunk: SIMD4<Float>
-        public var primary: SIMD4<Float>
-        public var secondary: SIMD4<Float>
-        public var tertiary: SIMD4<Float>
-        public var minor: SIMD4<Float>
-        public var service: SIMD4<Float>
-        public var path: SIMD4<Float>
-        public var rail: SIMD4<Float>
+        public var motorway: ImmersiveMapRGBACurve
+        public var trunk: ImmersiveMapRGBACurve
+        public var primary: ImmersiveMapRGBACurve
+        public var secondary: ImmersiveMapRGBACurve
+        public var tertiary: ImmersiveMapRGBACurve
+        public var minor: ImmersiveMapRGBACurve
+        public var service: ImmersiveMapRGBACurve
+        public var path: ImmersiveMapRGBACurve
+        public var rail: ImmersiveMapRGBACurve
         /// The paint on the asphalt: the arrows of a one-way street. Fully
         /// opaque, since two overlapping quads of a translucent colour
         /// composite twice and stamp a denser patch.
-        public var marking: SIMD4<Float>
+        public var marking: ImmersiveMapRGBACurve
 
-        public init(motorway: SIMD4<Float>,
-                    trunk: SIMD4<Float>,
-                    primary: SIMD4<Float>,
-                    secondary: SIMD4<Float>,
-                    tertiary: SIMD4<Float>,
-                    minor: SIMD4<Float>,
-                    service: SIMD4<Float>,
-                    path: SIMD4<Float>,
-                    rail: SIMD4<Float>,
-                    marking: SIMD4<Float>) {
+        public init(motorway: ImmersiveMapRGBACurve,
+                    trunk: ImmersiveMapRGBACurve,
+                    primary: ImmersiveMapRGBACurve,
+                    secondary: ImmersiveMapRGBACurve,
+                    tertiary: ImmersiveMapRGBACurve,
+                    minor: ImmersiveMapRGBACurve,
+                    service: ImmersiveMapRGBACurve,
+                    path: ImmersiveMapRGBACurve,
+                    rail: ImmersiveMapRGBACurve,
+                    marking: ImmersiveMapRGBACurve) {
             self.motorway = motorway
             self.trunk = trunk
             self.primary = primary
@@ -472,18 +483,6 @@ public struct ProtomapsBasemapTheme: Equatable, Sendable {
         /// view, and the roads blend until `symbolZoom`.
         public var overviewOpacity: Float
 
-        /// The opacity of the overview stroke on the globe, `0...1`: a veil
-        /// the globe's view lays over the roads, so the painted ground
-        /// stays the picture of a continent and the roads a net over it.
-        /// 0.6 in the engine's style files. One is the same stroke as on the plane. It holds
-        /// through the globe's view and its unroll into the plane, is handed
-        /// over with the globe's air at the end of the unroll
-        /// (`PresentationSettings.airHandoverStart` to `airHandoverEnd`),
-        /// and the plane never has it, whatever `overviewOpacity` says
-        /// there. The engine blends each stroke once on the globe, so
-        /// the veil never darkens where two strokes cross.
-        public var globeOpacity: Float
-
         /// The camera zoom from which a road's width is fixed on the ground
         /// instead of on screen. Up to it a road is a symbol of
         /// `symbolWidthPoints`. Past it the road keeps the ground width the
@@ -513,7 +512,6 @@ public struct ProtomapsBasemapTheme: Equatable, Sendable {
                     overviewZoom: Float,
                     symbolZoom: Float,
                     overviewOpacity: Float,
-                    globeOpacity: Float,
                     worldLockZoom: Float,
                     drawsCasing: Bool,
                     minimumTileZoom: RoadClassValues<Int>) {
@@ -522,7 +520,6 @@ public struct ProtomapsBasemapTheme: Equatable, Sendable {
             self.overviewZoom = overviewZoom
             self.symbolZoom = symbolZoom
             self.overviewOpacity = overviewOpacity
-            self.globeOpacity = globeOpacity
             self.worldLockZoom = worldLockZoom
             self.drawsCasing = drawsCasing
             self.minimumTileZoom = minimumTileZoom
@@ -543,37 +540,37 @@ public struct ProtomapsBasemapTheme: Equatable, Sendable {
     /// prepared tiles, so a change of them re-parses them.
     public struct BiomeStyles: Equatable, Sendable {
         /// `tropical_moist_forest`: the Amazon, the Congo, Southeast Asia.
-        public var tropicalMoistForest: SIMD4<Float>
+        public var tropicalMoistForest: ImmersiveMapRGBACurve
         /// `tropical_dry_forest`: the deciduous forests of India, Mexico, the Chaco.
-        public var tropicalDryForest: SIMD4<Float>
+        public var tropicalDryForest: ImmersiveMapRGBACurve
         /// `tropical_conifer_forest`: the pine forests of Mexico and the Caribbean.
-        public var tropicalConiferForest: SIMD4<Float>
+        public var tropicalConiferForest: ImmersiveMapRGBACurve
         /// `temperate_broadleaf_forest`: Europe, the eastern United States, East Asia.
-        public var temperateBroadleafForest: SIMD4<Float>
+        public var temperateBroadleafForest: ImmersiveMapRGBACurve
         /// `temperate_conifer_forest`: the Rockies, the Cascades, the Alps, Siberia's south.
-        public var temperateConiferForest: SIMD4<Float>
+        public var temperateConiferForest: ImmersiveMapRGBACurve
         /// `boreal_forest`: the taiga of Canada, Scandinavia and Siberia.
-        public var borealForest: SIMD4<Float>
+        public var borealForest: ImmersiveMapRGBACurve
         /// `tropical_grassland`: the savannas of Africa, the Cerrado, northern Australia.
-        public var tropicalGrassland: SIMD4<Float>
+        public var tropicalGrassland: ImmersiveMapRGBACurve
         /// `temperate_grassland`: the prairies, the pampas, the steppes.
-        public var temperateGrassland: SIMD4<Float>
+        public var temperateGrassland: ImmersiveMapRGBACurve
         /// `flooded_grassland`: the Pantanal, the Sudd, the Okavango.
-        public var floodedGrassland: SIMD4<Float>
+        public var floodedGrassland: ImmersiveMapRGBACurve
         /// `montane_grassland`: the Tibetan plateau, the Andean puna, the Ethiopian highlands.
-        public var montaneGrassland: SIMD4<Float>
+        public var montaneGrassland: ImmersiveMapRGBACurve
         /// `tundra`: the Arctic coasts, the Antarctic shore, the high north.
-        public var tundra: SIMD4<Float>
+        public var tundra: ImmersiveMapRGBACurve
         /// `mediterranean_scrub`: the Mediterranean, California, the Cape, southwest Australia.
-        public var mediterraneanScrub: SIMD4<Float>
+        public var mediterraneanScrub: ImmersiveMapRGBACurve
         /// `desert`: the Sahara, Arabia, Central Asia, the Australian outback.
-        public var desert: SIMD4<Float>
+        public var desert: ImmersiveMapRGBACurve
         /// `mangrove`: the tropical tidal forests.
-        public var mangrove: SIMD4<Float>
+        public var mangrove: ImmersiveMapRGBACurve
         /// The forests of the tiles' own land cover and land use drawn over
         /// the biomes, from `coverMinimumTileZoom`: a step darker than the
         /// forest biomes, so a wood reads on them.
-        public var forestCover: SIMD4<Float>
+        public var forestCover: ImmersiveMapRGBACurve
         /// The fields drawn over the biomes: the hue of the temperate
         /// forest biomes they mostly lie on, a shade lighter (the same hue
         /// and chroma, the lightness up by a twentieth), so a plain reads
@@ -582,10 +579,10 @@ public struct ProtomapsBasemapTheme: Equatable, Sendable {
         /// wheat, which stood in one row with the deserts and made France
         /// read as the Sahara, and not a yellower green, which cut the
         /// fields out of the map instead of laying them on it.
-        public var farmlandCover: SIMD4<Float>
+        public var farmlandCover: ImmersiveMapRGBACurve
         /// The bare ground (the basemap's `barren`, the sand and the rock
         /// of the land use) drawn over the biomes: the sand.
-        public var barrenCover: SIMD4<Float>
+        public var barrenCover: ImmersiveMapRGBACurve
         /// The deepest tile zoom the biomes draw at, 7 in the engine's style files, the last
         /// zoom the basemap ships its land cover for. Through it the biomes
         /// paint the land in place of the tiles' own land cover and land
@@ -614,23 +611,23 @@ public struct ProtomapsBasemapTheme: Equatable, Sendable {
         /// within it.
         public var coverFadeInZooms: Float
 
-        public init(tropicalMoistForest: SIMD4<Float>,
-                    tropicalDryForest: SIMD4<Float>,
-                    tropicalConiferForest: SIMD4<Float>,
-                    temperateBroadleafForest: SIMD4<Float>,
-                    temperateConiferForest: SIMD4<Float>,
-                    borealForest: SIMD4<Float>,
-                    tropicalGrassland: SIMD4<Float>,
-                    temperateGrassland: SIMD4<Float>,
-                    floodedGrassland: SIMD4<Float>,
-                    montaneGrassland: SIMD4<Float>,
-                    tundra: SIMD4<Float>,
-                    mediterraneanScrub: SIMD4<Float>,
-                    desert: SIMD4<Float>,
-                    mangrove: SIMD4<Float>,
-                    forestCover: SIMD4<Float>,
-                    farmlandCover: SIMD4<Float>,
-                    barrenCover: SIMD4<Float>,
+        public init(tropicalMoistForest: ImmersiveMapRGBACurve,
+                    tropicalDryForest: ImmersiveMapRGBACurve,
+                    tropicalConiferForest: ImmersiveMapRGBACurve,
+                    temperateBroadleafForest: ImmersiveMapRGBACurve,
+                    temperateConiferForest: ImmersiveMapRGBACurve,
+                    borealForest: ImmersiveMapRGBACurve,
+                    tropicalGrassland: ImmersiveMapRGBACurve,
+                    temperateGrassland: ImmersiveMapRGBACurve,
+                    floodedGrassland: ImmersiveMapRGBACurve,
+                    montaneGrassland: ImmersiveMapRGBACurve,
+                    tundra: ImmersiveMapRGBACurve,
+                    mediterraneanScrub: ImmersiveMapRGBACurve,
+                    desert: ImmersiveMapRGBACurve,
+                    mangrove: ImmersiveMapRGBACurve,
+                    forestCover: ImmersiveMapRGBACurve,
+                    farmlandCover: ImmersiveMapRGBACurve,
+                    barrenCover: ImmersiveMapRGBACurve,
                     maximumTileZoom: Int,
                     coverMinimumTileZoom: Int,
                     coverFadeInZooms: Float) {
@@ -657,7 +654,7 @@ public struct ProtomapsBasemapTheme: Equatable, Sendable {
         }
 
         /// The colours in a fixed order, for the fingerprint.
-        var colors: [SIMD4<Float>] {
+        var colors: [ImmersiveMapRGBACurve] {
             [tropicalMoistForest, tropicalDryForest, tropicalConiferForest, temperateBroadleafForest,
              temperateConiferForest, borealForest, tropicalGrassland, temperateGrassland,
              floodedGrassland, montaneGrassland, tundra, mediterraneanScrub, desert, mangrove,
@@ -682,9 +679,9 @@ public struct ProtomapsBasemapTheme: Equatable, Sendable {
     public struct OverviewRoadStyles: Equatable, Sendable {
         /// The main roads, rank up to `majorMaximumRank`: the yellow of an
         /// atlas's highways over the painted land.
-        public var major: SIMD4<Float>
+        public var major: ImmersiveMapRGBACurve
         /// The rest of the network, thinner and paler.
-        public var minor: SIMD4<Float>
+        public var minor: ImmersiveMapRGBACurve
         public var majorWidthPoints: Float
         public var minorWidthPoints: Float
         /// The last rank that draws as a main road, 4 in the engine's style files: the
@@ -695,8 +692,8 @@ public struct ProtomapsBasemapTheme: Equatable, Sendable {
         /// roads through tile zoom 5, so a higher value shows nothing more.
         public var maximumTileZoom: Int
 
-        public init(major: SIMD4<Float>,
-                    minor: SIMD4<Float>,
+        public init(major: ImmersiveMapRGBACurve,
+                    minor: ImmersiveMapRGBACurve,
                     majorWidthPoints: Float,
                     minorWidthPoints: Float,
                     majorMaximumRank: Int,
@@ -755,18 +752,18 @@ public struct ProtomapsBasemapTheme: Equatable, Sendable {
     }
 
     public struct LayerStyles: Equatable, Sendable {
-        public var land: SIMD4<Float>
-        public var water: SIMD4<Float>
-        public var wood: SIMD4<Float>
-        public var grass: SIMD4<Float>
-        public var farmland: SIMD4<Float>
-        public var ice: SIMD4<Float>
-        public var sand: SIMD4<Float>
-        public var wetland: SIMD4<Float>
-        public var residential: SIMD4<Float>
-        public var industrial: SIMD4<Float>
-        public var boundary: SIMD4<Float>
-        public var aeroway: SIMD4<Float>
+        public var land: ImmersiveMapRGBACurve
+        public var water: ImmersiveMapRGBACurve
+        public var wood: ImmersiveMapRGBACurve
+        public var grass: ImmersiveMapRGBACurve
+        public var farmland: ImmersiveMapRGBACurve
+        public var ice: ImmersiveMapRGBACurve
+        public var sand: ImmersiveMapRGBACurve
+        public var wetland: ImmersiveMapRGBACurve
+        public var residential: ImmersiveMapRGBACurve
+        public var industrial: ImmersiveMapRGBACurve
+        public var boundary: ImmersiveMapRGBACurve
+        public var aeroway: ImmersiveMapRGBACurve
         public var roads: RoadLayerStyles
         /// The biomes of the globe's overview, over the land of the
         /// overview zooms in place of the land cover (`BiomeStyles`).
@@ -776,18 +773,18 @@ public struct ProtomapsBasemapTheme: Equatable, Sendable {
         /// The trees of the street zooms' woods and parks (`TreeStyles`).
         public var trees: TreeStyles
 
-        public init(land: SIMD4<Float>,
-                    water: SIMD4<Float>,
-                    wood: SIMD4<Float>,
-                    grass: SIMD4<Float>,
-                    farmland: SIMD4<Float>,
-                    ice: SIMD4<Float>,
-                    sand: SIMD4<Float>,
-                    wetland: SIMD4<Float>,
-                    residential: SIMD4<Float>,
-                    industrial: SIMD4<Float>,
-                    boundary: SIMD4<Float>,
-                    aeroway: SIMD4<Float>,
+        public init(land: ImmersiveMapRGBACurve,
+                    water: ImmersiveMapRGBACurve,
+                    wood: ImmersiveMapRGBACurve,
+                    grass: ImmersiveMapRGBACurve,
+                    farmland: ImmersiveMapRGBACurve,
+                    ice: ImmersiveMapRGBACurve,
+                    sand: ImmersiveMapRGBACurve,
+                    wetland: ImmersiveMapRGBACurve,
+                    residential: ImmersiveMapRGBACurve,
+                    industrial: ImmersiveMapRGBACurve,
+                    boundary: ImmersiveMapRGBACurve,
+                    aeroway: ImmersiveMapRGBACurve,
                     roads: RoadLayerStyles,
                     biomes: BiomeStyles,
                     overviewRoads: OverviewRoadStyles,
@@ -813,7 +810,7 @@ public struct ProtomapsBasemapTheme: Equatable, Sendable {
 
     public struct FeatureStyles: Equatable, Sendable {
         /// The buildings' colour, the palette's, read by the frame.
-        public var buildingFillColor: SIMD4<Float>
+        public var buildingFillColor: ImmersiveMapRGBACurve
         /// Whether buildings rise out of their footprints on the flat map.
         /// Off, every footprint stays a flat fill in the building colour,
         /// the way buildings draw on the globe. Baked into the prepared
@@ -835,7 +832,7 @@ public struct ProtomapsBasemapTheme: Equatable, Sendable {
         /// tiles, so a change re-parses them.
         public var buildingEdgeRadius: Float
 
-        public init(buildingFillColor: SIMD4<Float>,
+        public init(buildingFillColor: ImmersiveMapRGBACurve,
                     buildingExtrusion: Bool,
                     labelsStandOnRoofs: Bool,
                     buildingEdgeRadius: Float) {
@@ -847,26 +844,8 @@ public struct ProtomapsBasemapTheme: Equatable, Sendable {
     }
 
     public var labels: LabelStyles
-    /// The labels the globe wears, nil for `labels`: the fill and the halo
-    /// of a name on the globe's view, the unroll into the plane included,
-    /// come from here and the plane's from `labels`, handed over with the
-    /// globe's air at the end of the unroll
-    /// (`ImmersiveMapPaletteColor.globeColor`). The size, the weight, the
-    /// halo's width and the opacity are always those of `labels`. The night
-    /// palette sets the day's here, with `globeLayers`. Its colours are the
-    /// palette's, read by the frame, so a change of them shows at once.
-    public var globeLabels: LabelStyles?
     public var labelVisibility: LabelVisibility
     public var layers: LayerStyles
-    /// The palette the globe wears, nil for `layers`: the ground of the
-    /// globe's view, the unroll into the plane included, takes its colours
-    /// from here and the plane from `layers`, handed over with the globe's
-    /// air at the end of the unroll (`ImmersiveMapPaletteColor.globeColor`).
-    /// The night palette sets the day's here, so the planet keeps its
-    /// daylight and its sun while the map in it is dark. The caps past the
-    /// poles follow it. Its colours are the palette's, read by the frame,
-    /// so a change of them shows at once.
-    public var globeLayers: LayerStyles?
     public var features: FeatureStyles
     public var roadMetrics: RoadMetrics
     public var routeShields: RouteShields
@@ -887,10 +866,8 @@ public struct ProtomapsBasemapTheme: Equatable, Sendable {
     }
 
     public init(labels: LabelStyles,
-                globeLabels: LabelStyles?,
                 labelVisibility: LabelVisibility,
                 layers: LayerStyles,
-                globeLayers: LayerStyles?,
                 features: FeatureStyles,
                 roadMetrics: RoadMetrics,
                 routeShields: RouteShields,
@@ -898,10 +875,8 @@ public struct ProtomapsBasemapTheme: Equatable, Sendable {
                 terrainOcclusion: ImmersiveMapTerrainOcclusion,
                 labelOpacity: ImmersiveMapLabelOpacity) {
         self.labels = labels
-        self.globeLabels = globeLabels
         self.labelVisibility = labelVisibility
         self.layers = layers
-        self.globeLayers = globeLayers
         self.features = features
         self.roadMetrics = roadMetrics
         self.routeShields = routeShields
@@ -912,11 +887,9 @@ public struct ProtomapsBasemapTheme: Equatable, Sendable {
 
     /// What no tile paints, from the same palette: the land where no tile
     /// has arrived, the water past the northern rim, the ice past the
-    /// southern one. The caps are the globe's, so they wear the globe's
-    /// palette where the theme has one.
+    /// southern one.
     public var baseColors: ImmersiveMapBaseColors {
-        let globe = globeLayers ?? layers
-        return ImmersiveMapBaseColors(map: layers.land, northCap: globe.water, southCap: globe.ice)
+        ImmersiveMapBaseColors(map: layers.land, northCap: layers.water, southCap: layers.ice)
     }
 
     /// A copy with the changes the closure makes: the way to state a theme
@@ -943,26 +916,6 @@ public struct ProtomapsBasemapTheme: Equatable, Sendable {
     public func layers(_ update: (inout LayerStyles) -> Void) -> ProtomapsBasemapTheme {
         var copy = self
         update(&copy.layers)
-        return copy
-    }
-
-    /// A copy whose globe wears its own palette, the changes made to the
-    /// globe's palette so far or, where the theme has none, to `layers`.
-    public func globeLayers(_ update: (inout LayerStyles) -> Void) -> ProtomapsBasemapTheme {
-        var copy = self
-        var globe = globeLayers ?? layers
-        update(&globe)
-        copy.globeLayers = globe
-        return copy
-    }
-
-    /// A copy whose globe wears its own labels, the changes made to the
-    /// globe's labels so far or, where the theme has none, to `labels`.
-    public func globeLabels(_ update: (inout LabelStyles) -> Void) -> ProtomapsBasemapTheme {
-        var copy = self
-        var globe = globeLabels ?? labels
-        update(&globe)
-        copy.globeLabels = globe
         return copy
     }
 
@@ -1027,8 +980,8 @@ public struct ProtomapsBasemapTheme: Equatable, Sendable {
         out.append(features.buildingEdgeRadius)
         add(labels.city); add(labels.town); add(labels.district); add(labels.country); add(labels.region)
         add(labels.poi); add(labels.water); add(labels.road)
-        // The labels' colours, the POIs' plates, the house numbers' and the
-        // globe's labels are the palette's, read by the frame.
+        // The labels' colours, the POIs' plates and the house numbers' are
+        // the palette's, read by the frame.
         // Not palette values, but they change which labels are drawn, so they
         // must participate in the disk-cache identity.
         out.append(Float(labelVisibility.poiIconlessMinimumZoom))

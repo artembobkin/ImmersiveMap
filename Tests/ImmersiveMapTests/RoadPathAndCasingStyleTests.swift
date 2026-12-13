@@ -33,7 +33,10 @@ final class RoadPathAndCasingStyleTests: XCTestCase {
         if case .road = from {} else { XCTFail("A z8 motorway is a road") }
         XCTAssertEqual(below.resolvedLineRenderPasses[0].lineWidthPoints,
                        from.resolvedLineRenderPasses[0].lineWidthPoints)
-        XCTAssertEqual(below.resolvedLineRenderPasses[0].color, from.resolvedLineRenderPasses[0].color)
+        // At the boundary both wear one colour. The entries differ: the road
+        // path's leaves out the stops of the country view.
+        XCTAssertEqual(style.palette[below.resolvedLineRenderPasses[0].color].resolved(atZoom: 8),
+                       style.palette[from.resolvedLineRenderPasses[0].color].resolved(atZoom: 8))
     }
 
     /// The casing eases in from the style's casing zoom, as the pass's own

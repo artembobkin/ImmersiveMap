@@ -419,8 +419,7 @@ extension ProtomapsBasemapDefaultMapStyle {
     }
 
     /// The palette's colours a label is drawn in: its letters and its
-    /// halo. A slot of the theme's labels wears the slot's own, with the
-    /// globe's labels' as their look on the globe.
+    /// halo. A slot of the theme's labels wears the slot's own.
     struct LabelColors {
         let fill: ProtomapsBasemapColor
         let stroke: ProtomapsBasemapColor

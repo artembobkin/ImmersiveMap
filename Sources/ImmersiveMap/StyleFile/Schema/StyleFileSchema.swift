@@ -15,7 +15,11 @@ struct StyleFileSchema: Sendable {
     enum Shape: Sendable {
         /// `[r, g, b]`, `[x, y, z]`, `[first, second]`: the fields in order.
         case tuple
-        /// `{ zoom: value }`: `ZoomCurve`'s stops, `NumberMap`'s entries.
+        /// `{ zoom: value }` with its `interpolation` where it is not
+        /// `smooth`: the stops of `ZoomCurve`, `RgbCurve` and `RgbaCurve`. A
+        /// colour the same at every zoom is the bare colour.
+        case curve
+        /// `{ number: value }`: `NumberMap`'s entries.
         case numberRecord
         /// `{ name: value }`: `StringMap`.
         case stringRecord
@@ -176,7 +180,9 @@ extension StyleFileSchema {
         switch name {
         case "Rgb", "Rgba", "Vector3", "Pair":
             return .tuple
-        case "ZoomCurve", "NumberMap":
+        case "ZoomCurve", "RgbCurve", "RgbaCurve":
+            return .curve
+        case "NumberMap":
             return .numberRecord
         case "StringMap":
             return .stringRecord

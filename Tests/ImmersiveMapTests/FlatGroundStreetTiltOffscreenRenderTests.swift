@@ -75,7 +75,7 @@ final class FlatGroundStreetTiltOffscreenRenderTests: XCTestCase {
     private func makeHarness() throws -> OffscreenFrameHarness {
         let configuration = ProtomapsBasemapTheme.day
             .layers { layers in
-                layers.land = Self.fixtureMap
+                layers.land = ImmersiveMapRGBACurve(Self.fixtureMap)
             }
         var settings = ImmersiveMapSettings.day
             .mapStyle(ProtomapsBasemapMapStyle(theme: configuration))

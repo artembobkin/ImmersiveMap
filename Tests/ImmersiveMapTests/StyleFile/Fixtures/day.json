@@ -299,7 +299,6 @@
           0.47
         ]
       },
-      "globeLabels": null,
       "labelVisibility": {
         "poiRequiresIcon": false,
         "poiIconlessMinimumZoom": 17,
@@ -392,36 +391,81 @@
           1
         ],
         "roads": {
-          "motorway": [
-            0.757,
-            0.769,
-            0.784,
-            1
-          ],
-          "trunk": [
-            0.757,
-            0.769,
-            0.784,
-            1
-          ],
-          "primary": [
-            0.757,
-            0.769,
-            0.784,
-            1
-          ],
-          "secondary": [
-            0.757,
-            0.769,
-            0.784,
-            1
-          ],
-          "tertiary": [
-            0.757,
-            0.769,
-            0.784,
-            1
-          ],
+          "motorway": {
+            "0": [
+              0.961,
+              0.78,
+              0.302,
+              0.6
+            ],
+            "7": [
+              0.757,
+              0.769,
+              0.784,
+              1
+            ],
+            "interpolation": "step"
+          },
+          "trunk": {
+            "0": [
+              0.961,
+              0.78,
+              0.302,
+              0.6
+            ],
+            "7": [
+              0.757,
+              0.769,
+              0.784,
+              1
+            ],
+            "interpolation": "step"
+          },
+          "primary": {
+            "0": [
+              0.945,
+              0.863,
+              0.6,
+              0.6
+            ],
+            "7": [
+              0.757,
+              0.769,
+              0.784,
+              1
+            ],
+            "interpolation": "step"
+          },
+          "secondary": {
+            "0": [
+              0.945,
+              0.863,
+              0.6,
+              0.6
+            ],
+            "7": [
+              0.757,
+              0.769,
+              0.784,
+              1
+            ],
+            "interpolation": "step"
+          },
+          "tertiary": {
+            "0": [
+              0.945,
+              0.863,
+              0.6,
+              0.6
+            ],
+            "7": [
+              0.757,
+              0.769,
+              0.784,
+              1
+            ],
+            "interpolation": "step"
+          },
           "minor": [
             0.757,
             0.769,
@@ -565,13 +609,13 @@
             0.961,
             0.78,
             0.302,
-            1
+            0.6
           ],
           "minor": [
             0.945,
             0.863,
             0.6,
-            1
+            0.6
           ],
           "majorWidthPoints": 1.6,
           "minorWidthPoints": 1,
@@ -615,7 +659,6 @@
           }
         }
       },
-      "globeLayers": null,
       "features": {
         "buildingFillColor": [
           0.906,
@@ -653,7 +696,6 @@
         "overviewZoom": 6,
         "symbolZoom": 14,
         "overviewOpacity": 1,
-        "globeOpacity": 0.6,
         "worldLockZoom": 15,
         "drawsCasing": false,
         "minimumTileZoom": {
@@ -1323,12 +1365,14 @@
         "fadeStartMeters": {
           "10": 60000,
           "14": 4000,
-          "18": 250
+          "18": 250,
+          "interpolation": "geometric"
         },
         "fadeEndMeters": {
           "10": 120000,
           "14": 8000,
-          "18": 500
+          "18": 500,
+          "interpolation": "geometric"
         }
       },
       "terrainOcclusion": {
@@ -1485,13 +1529,15 @@
         "12": 24000,
         "14": 6000,
         "16": 1500,
-        "18": 500
+        "18": 500,
+        "interpolation": "geometric"
       },
       "farCoverageMeters": {
         "12": 96000,
         "14": 24000,
         "16": 6000,
-        "18": 1500
+        "18": 1500,
+        "interpolation": "geometric"
       },
       "maxCasterHeightMeters": 500,
       "normalOffsetTexels": 2.5,
@@ -1550,25 +1596,29 @@
         "7": 0.0019,
         "12": 0.06,
         "16": 1.4,
-        "22": 6
+        "22": 6,
+        "interpolation": "geometric"
       },
       "heightMeters": {
         "7": 256000,
         "12": 8000,
         "16": 150,
-        "22": 60
+        "22": 60,
+        "interpolation": "geometric"
       },
       "startDistanceMeters": {
         "7": 1280000,
         "12": 40000,
         "16": 400,
-        "22": 250
+        "22": 250,
+        "interpolation": "geometric"
       },
       "startSoftnessMeters": {
         "7": 4800000,
         "12": 150000,
         "16": 800,
-        "22": 950
+        "22": 950,
+        "interpolation": "geometric"
       },
       "color": null,
       "maximumOpacity": {
@@ -1586,25 +1636,29 @@
         "7": 0.02,
         "12": 0.02,
         "16": 1.4,
-        "22": 6
+        "22": 6,
+        "interpolation": "geometric"
       },
       "heightMeters": {
         "7": 2500,
         "12": 2500,
         "16": 150,
-        "22": 60
+        "22": 60,
+        "interpolation": "geometric"
       },
       "startDistanceMeters": {
         "7": 10,
         "12": 10,
         "16": 400,
-        "22": 250
+        "22": 250,
+        "interpolation": "geometric"
       },
       "startSoftnessMeters": {
         "7": 3000,
         "12": 3000,
         "16": 800,
-        "22": 950
+        "22": 950,
+        "interpolation": "geometric"
       },
       "color": null,
       "maximumOpacity": {

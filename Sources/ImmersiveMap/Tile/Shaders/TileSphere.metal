@@ -140,8 +140,7 @@ static inline float2 tileSphereWorldUv(float2 localPosition,
 }
 
 /// Writes the class's outputs. The fills class resolves its colour here,
-/// the palette's for the frame (the globe's look of the colour, handed
-/// over to the plane's with the air on the CPU, TilePaletteRenderSubsystem).
+/// the palette's for the frame (TilePaletteRenderSubsystem).
 /// The ribbons class exports the style index and the raw line fields, and
 /// its fragment resolves the style (tileLineFragmentColor). Shared by both
 /// vertex stages.
@@ -295,8 +294,7 @@ fragment half4 tileSphereFragmentShader(SphereFragmentIn in [[stage_in]],
             }
         }
         // No deferred ribbons on the sphere: every rim is baked. The
-        // globe's look of the stroke, its colour and its veil, is the
-        // palette's for the frame.
+        // stroke's colour is the palette's for the frame.
         color = tileLineFragmentColor(in.styleIndex, in.lineDistance, in.lineParameterRaw,
                                       styles, palette, styleZoomFades, lineStyles,
                                       overviewFade, lineDash, 0.0);

@@ -74,8 +74,7 @@ extension ProtomapsBasemapDefaultMapStyle {
     /// The overview's `road` layer: the Natural Earth network, one stroke
     /// per road in points, the main roads by rank in the theme's highway
     /// yellow and the rest thinner and paler, round-joined like the
-    /// basemap's overview strokes and under the same veil on the globe
-    /// (`RoadMetrics.globeOpacity`). A ground line among the ground lines,
+    /// basemap's overview strokes. A ground line among the ground lines,
     /// the main roads over the minor ones, both under the borders.
     func overviewRoadNetworkStyle(rank: Int?, tileZoom: Int) -> FeatureStyle {
         guard overviewRoadNetworkDraws(tileZoom: tileZoom) else {
@@ -84,8 +83,6 @@ extension ProtomapsBasemapDefaultMapStyle {
         let network = theme.layers.overviewRoads
         let isMajor = (rank ?? Int.max) <= network.majorMaximumRank
         let widthPoints = isMajor ? network.majorWidthPoints : network.minorWidthPoints
-        // The veil on the globe (`RoadMetrics.globeOpacity`) is the
-        // palette colour's (`ProtomapsBasemapColor.overviewNetwork`).
         let pass = LinePass(key: isMajor ? 45 : 44,
                             color: color(.overviewNetwork(major: isMajor)),
                             zoomFade: Self.roadZoomFade,

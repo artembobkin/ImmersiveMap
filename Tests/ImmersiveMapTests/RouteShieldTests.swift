@@ -18,7 +18,7 @@ final class RouteShieldTests: XCTestCase {
         XCTAssertEqual(shields.map(\.text), ["М-9", "E22"])
         // A sign names its rule's colours in the palette.
         let palette = ProtomapsBasemapDefaultMapStyle(theme: .day).palette
-        XCTAssertEqual(shields.map { palette[$0.appearance.fillColor].color.x }, [0.827, 0.0],
+        XCTAssertEqual(shields.map { palette[$0.appearance.fillColor].resolved(atZoom: 14).x }, [0.827, 0.0],
                        "red for Russia, green for the E-road")
     }
 
@@ -71,7 +71,7 @@ final class RouteShieldTests: XCTestCase {
     func testAResizedSignChangesTheCacheFingerprintAndARecolouredOneThePalette() {
         let base = ProtomapsBasemapTheme.day
         let resized = base.routeShields { $0.sizePoints += 1 }
-        let recoloured = base.routeShields { $0.rules[0].appearance?.fillColor = SIMD3<Float>(0, 0, 1) }
+        let recoloured = base.routeShields { $0.rules[0].appearance?.fillColor = [0, 0, 1] }
         XCTAssertNotEqual(base.cacheFingerprint, resized.cacheFingerprint)
         XCTAssertEqual(base.cacheFingerprint, recoloured.cacheFingerprint)
         let basePalette = ProtomapsBasemapDefaultMapStyle(theme: base).palette

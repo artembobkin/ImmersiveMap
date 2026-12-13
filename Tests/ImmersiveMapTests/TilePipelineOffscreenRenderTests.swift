@@ -141,7 +141,7 @@ final class TilePipelineOffscreenRenderTests: XCTestCase {
     @MainActor
     private func makeHarness() throws -> OffscreenFrameHarness {
         let configuration = ProtomapsBasemapTheme.day
-            .layers { $0.water = Self.fixtureWater }
+            .layers { $0.water = ImmersiveMapRGBACurve(Self.fixtureWater) }
         let settings = ImmersiveMapSettings.day
             .mapStyle(ProtomapsBasemapMapStyle(theme: configuration))
         return try OffscreenFrameHarness.makeOrSkip(settings: settings)

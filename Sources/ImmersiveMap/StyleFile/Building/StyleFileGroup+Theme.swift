@@ -97,7 +97,6 @@ extension StyleFileGroup {
                                           overviewZoom: try value("overviewZoom"),
                                           symbolZoom: try value("symbolZoom"),
                                           overviewOpacity: try value("overviewOpacity"),
-                                          globeOpacity: try value("globeOpacity"),
                                           worldLockZoom: try value("worldLockZoom"),
                                           drawsCasing: try value("drawsCasing"),
                                           minimumTileZoom: try group("minimumTileZoom") { try $0.themeRoadClassValues() })
@@ -170,10 +169,8 @@ extension StyleFileGroup {
 
     func theme() throws -> ProtomapsBasemapTheme {
         ProtomapsBasemapTheme(labels: try group("labels") { try $0.themeLabelStyles() },
-                              globeLabels: try optionalGroup("globeLabels") { try $0.themeLabelStyles() },
                               labelVisibility: try group("labelVisibility") { try $0.themeLabelVisibility() },
                               layers: try group("layers") { try $0.themeLayerStyles() },
-                              globeLayers: try optionalGroup("globeLayers") { try $0.themeLayerStyles() },
                               features: try group("features") { try $0.themeFeatureStyles() },
                               roadMetrics: try group("roadMetrics") { try $0.themeRoadMetrics() },
                               routeShields: try group("routeShields") { try $0.themeRouteShields() },

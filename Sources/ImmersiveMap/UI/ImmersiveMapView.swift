@@ -1743,14 +1743,16 @@ public extension ImmersiveMapView {
     ///
     /// Every value but the colour is a value or a curve over the camera
     /// zoom (`ImmersiveMapZoomCurve`), so the fog never changes at a step.
-    /// The lengths and the density run geometrically between their stops,
-    /// the way the map's scale changes. An omitted value is left as
+    /// A curve runs between its stops as it states
+    /// (`ImmersiveMapCurveInterpolation`): `geometric`, as the lengths and
+    /// the density of the engine's style files do, the way the map's scale
+    /// changes. An omitted value is left as
     /// configured:
     ///
     ///     ImmersiveMapView()
     ///         .groundFog(heightMeters: 120,
-    ///                    startDistanceMeters: [12: 3000, 16: 400],
-    ///                    startSoftnessMeters: [12: 20_000, 16: 800],
+    ///                    startDistanceMeters: .init([12: 3000, 16: 400], interpolation: .geometric),
+    ///                    startSoftnessMeters: .init([12: 20_000, 16: 800], interpolation: .geometric),
     ///                    maximumOpacity: [18: 1, 19: 0])
     ///
     /// See `ImmersiveMapSettings.GroundFogSettings`. Applies live.
@@ -1789,8 +1791,8 @@ public extension ImmersiveMapView {
     /// plain's, and an omitted value is left as it is:
     ///
     ///     ImmersiveMapView()
-    ///         .mountainGroundFog(densityPerKilometer: [7: 0.02, 12: 0.02, 16: 1.4, 22: 6],
-    ///                            heightMeters: [7: 2500, 12: 2500, 16: 150, 22: 60],
+    ///         .mountainGroundFog(densityPerKilometer: .init([7: 0.02, 12: 0.02, 16: 1.4, 22: 6], interpolation: .geometric),
+    ///                            heightMeters: .init([7: 2500, 12: 2500, 16: 150, 22: 60], interpolation: .geometric),
     ///                            baseAltitudeMeters: 1500)
     ///
     /// Without it the air is one everywhere. The debug panel's Air tab
@@ -1865,7 +1867,7 @@ public extension ImmersiveMapView {
     /// resets the others:
     ///
     ///     ImmersiveMapView()
-    ///         .shadows(nearCoverageMeters: [14: 4000, 18: 300])
+    ///         .shadows(nearCoverageMeters: .init([14: 4000, 18: 300], interpolation: .geometric))
     ///
     /// The values are `ImmersiveMapSettings.ShadowSettings`'s, where each is
     /// described. `strength`, `nearCoverageMeters` and `farCoverageMeters`
