@@ -65,7 +65,7 @@ final class AttributionBadgeViewTests: XCTestCase {
 
     func testEmptyAttributionHidesBadge() {
         let view = AttributionBadgeView(attribution: .none,
-                                        settings: ImmersiveMapSettings.AttributionSettings())
+                                        settings: ImmersiveMapSettings.day.attribution)
 
         XCTAssertTrue(view.isHidden)
         XCTAssertFalse(view.isUserInteractionEnabled)
@@ -75,7 +75,7 @@ final class AttributionBadgeViewTests: XCTestCase {
     /// a credit coming back shows it again.
     func testTheBadgeHidesWhenNoCreditShowsAtTheZoom() {
         let view = AttributionBadgeView(attribution: ImmersiveMapAttribution(credits: [.init("© Low", zoomRange: 0..<5)]),
-                                        settings: ImmersiveMapSettings.AttributionSettings())
+                                        settings: ImmersiveMapSettings.day.attribution)
 
         view.apply(zoom: 9)
         XCTAssertTrue(view.isHidden)
@@ -89,11 +89,11 @@ final class AttributionBadgeViewTests: XCTestCase {
     func testASecondCreditWidensTheLine() {
         let one = AttributionBadgeView(
             attribution: ImmersiveMapAttribution("© Data"),
-            settings: ImmersiveMapSettings.AttributionSettings()
+            settings: ImmersiveMapSettings.day.attribution
         )
         let two = AttributionBadgeView(
             attribution: ImmersiveMapAttribution(credits: [.init("© Data"), .init("© More data")]),
-            settings: ImmersiveMapSettings.AttributionSettings()
+            settings: ImmersiveMapSettings.day.attribution
         )
 
         let oneSize = one.sizeThatFits(boundingSize)
@@ -112,7 +112,7 @@ final class AttributionBadgeViewTests: XCTestCase {
             let settings = ImmersiveMapSettings.day
             let view = AttributionBadgeView(
                 attribution: settings.resolvedAttribution,
-                settings: ImmersiveMapSettings.AttributionSettings(size: size)
+                settings: changed(ImmersiveMapSettings.day.attribution) { $0.size = size }
             )
             return view.sizeThatFits(CGSize(width: 1600, height: 400))
         }
