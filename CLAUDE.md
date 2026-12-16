@@ -19,7 +19,7 @@ xcodebuild test -workspace .swiftpm/xcode/package.xcworkspace -scheme ImmersiveM
   -destination 'platform=iOS Simulator,name=iPhone 17 Pro'   # full suite, iOS (runs UIKit-gated tests)
 ```
 
-CI (`.github/workflows/ci.yml`) runs on the `macos-26` image, whose default Xcode is the one the code is developed with (Xcode 26.6, Swift 6.3). Keep the two the same: strict concurrency diagnostics differ between Swift versions, and a mismatch shows up as a CI build that fails on code the local build accepts. When the local Xcode moves, move the image (or select the Xcode with `DEVELOPER_DIR`) in the same change.
+CI (`.github/workflows/ci.yml`) runs on the `xcode-27` image with its Xcode chosen by `DEVELOPER_DIR`, the one the code is developed with or the nearest the image has: Xcode 27.3 (Swift 6.4.4) is in use, and the image's newest is 27.2, so CI takes 27.2 until the image has 27.3. Xcode 27 ships the Metal compiler as a component of its own: install it once per Xcode with `xcodebuild -downloadComponent MetalToolchain`, or every build stops at the shaders. The CI image comes with it, so the workflow installs nothing. Keep the two the same: strict concurrency diagnostics differ between Swift versions, and a mismatch shows up as a CI build that fails on code the local build accepts. When the local Xcode moves, move the image (or select the Xcode with `DEVELOPER_DIR`) in the same change.
 
 `.githooks/pre-push` runs `swift test` before every push and refuses the push when it fails. It is installed once per clone with `git config core.hooksPath .githooks`, and `git push --no-verify` skips it when that is wanted.
 

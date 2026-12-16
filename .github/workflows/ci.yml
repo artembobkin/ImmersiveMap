@@ -14,10 +14,15 @@ concurrency:
 permissions:
   contents: read
 
+# The Xcode the code is developed with, or the nearest the image has (see
+# CLAUDE.md). The image's default Xcode is older than the one in use.
+env:
+  DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+
 jobs:
   test:
     name: Build & Test (SPM)
-    runs-on: macos-26
+    runs-on: xcode-27
 
     steps:
       - name: Checkout
@@ -43,7 +48,7 @@ jobs:
   # hand only, with IMMERSIVE_MAP_RUN_PICTURE_TESTS=1. Do not set that here.
   gpu-test:
     name: Test with shaders (Xcode, macOS)
-    runs-on: macos-26
+    runs-on: xcode-27
 
     env:
       # Turns "this machine cannot render" from a silent skip into a failure.
@@ -80,7 +85,7 @@ jobs:
   # only compiles and runs on iOS, so the macOS jobs above never touch it.
   ios-test:
     name: Test (Xcode, iOS Simulator)
-    runs-on: macos-26
+    runs-on: xcode-27
 
     env:
       IMMERSIVE_MAP_REQUIRE_METAL: "1"
