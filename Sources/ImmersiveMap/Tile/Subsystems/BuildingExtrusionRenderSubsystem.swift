@@ -19,7 +19,8 @@ import Metal
 /// over them (`ModelTileFrameState.isPending(over:)`), so the ones a
 /// model stands in for are left out from their first frame. Each tile's
 /// buildings grow out of the flat map from the frame they first draw in
-/// (`ExtrusionRise`), their shadows with them: all of them when the camera
+/// (`ExtrusionRise`), their shadows with them in steps
+/// (`ShadowMapReuseController.riseSteps`): all of them when the camera
 /// reaches the zoom, and a tile on ground no buildings stood on. A tile
 /// taking over from the tiles that drew there keeps their height. Leaving
 /// the zoom, they are gone at once. The coverage is planned from the
@@ -46,6 +47,12 @@ final class BuildingExtrusionRenderSubsystem: RenderSubsystem {
     /// How far each of the frame's building placements has risen,
     /// index-aligned with them, 0 for one not drawn.
     private var heightScales: [Float] = []
+    /// The height each of the frame's building placements casts its
+    /// shadows at, index-aligned with them: its rise floored to a step
+    /// (`ShadowMapReuseController.riseStep`), 0 below the first step and
+    /// for one not drawn. The shadow map holds the casters at the heights
+    /// it is keyed by, so it is drawn again only when a tile rises a step.
+    private var shadowHeightScales: [Float] = []
     /// The ground relief the buildings stand on, nil while it is off.
     /// Each of the frame's placements' lifts over the relief, index-aligned
     /// with them: one float per volume of the tile, in the terrain's own
@@ -101,16 +108,22 @@ final class BuildingExtrusionRenderSubsystem: RenderSubsystem {
                      overlaps: Self.overlap)
 
         heightScales.removeAll(keepingCapacity: true)
+        shadowHeightScales.removeAll(keepingCapacity: true)
         var drawnPlacements: [PlaceTile] = []
+        var drawnRiseSteps: [Float] = []
         var riseCoverage = BuildingRiseCoverage()
         var signature: Float = 0
         for (placement, key) in zip(placements, drawnKeys) {
             guard let key, placement.metalTile.tileBuffers.extruded.indicesCount > 0 else {
                 heightScales.append(0)
+                shadowHeightScales.append(0)
                 continue
             }
             drawnPlacements.append(placement)
             let scale = rise.heightScale(of: key, time: time)
+            let riseStep = ShadowMapReuseController.riseStep(scale)
+            drawnRiseSteps.append(riseStep)
+            shadowHeightScales.append(riseStep)
             // Kept off zero while the tile draws: the roofs' normals come
             // out of the scaled matrix and are normalized in the shader.
             let drawn = max(scale, 0.001)
@@ -121,6 +134,7 @@ final class BuildingExtrusionRenderSubsystem: RenderSubsystem {
         drawsAny = drawnPlacements.isEmpty == false
         updateLiftBuffers(placements: placements, drawnKeys: drawnKeys, frameContext: frameContext)
         frameContext.state[BuildingFrameState.self].drawnPlacements = drawnPlacements
+        frameContext.state[BuildingFrameState.self].drawnRiseSteps = drawnRiseSteps
         frameContext.state[BuildingFrameState.self].rise = riseCoverage
         frameContext.state[BuildingFrameState.self].riseSignature = signature
         frameContext.state[ExtrusionRiseFrameState.self].isRising = frameContext.state[ExtrusionRiseFrameState.self].isRising || rise.isAnimating
@@ -170,7 +184,7 @@ final class BuildingExtrusionRenderSubsystem: RenderSubsystem {
                 placeTilesContext: frameContext.state[TilePlacementState.self].buildingPlaceTilesContext,
                 indexBuffers: hiddenBuildingIndexBuffers,
                 flatRenderState: frameContext.resolvedPresentation.flatRenderState,
-                heightScales: heightScales,
+                heightScales: shadowHeightScales,
                 liftBuffers: liftBuffers,
                 liftDatumMetres: lift.datumMetres,
                 liftStrength: lift.strength,

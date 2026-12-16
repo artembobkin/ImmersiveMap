@@ -266,11 +266,12 @@ final class RenderPassGraph {
             // casters); otherwise the receivers keep sampling the slice
             // rendered some frames ago through matrices re-materialized for
             // this frame. The near window follows the camera and refits
-            // often, the far one seldom, and each runs on its own.
-            for slot in shadowState.slots
-            where frameContext.shadowMapReuse.planShadowRender(frameContext: frameContext,
-                                                               texture: shadowMapTexture,
-                                                               slot: slot) {
+            // often, the far one seldom, and each runs on its own. A change
+            // of the casters alone (a tile landing, a rise step) is drawn
+            // by the two windows by turns, one of them a frame late.
+            for slot in frameContext.shadowMapReuse.planShadowRenders(frameContext: frameContext,
+                                                                      texture: shadowMapTexture,
+                                                                      slots: shadowState.slots) {
                 nodes.append(RenderPassNode(name: slot.passName,
                                             descriptorProvider: ShadowMapDescriptorProvider(slot: slot),
                                             layers: [slot.casterLayer]))

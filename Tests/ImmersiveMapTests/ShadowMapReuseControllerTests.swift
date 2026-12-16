@@ -335,6 +335,174 @@ final class ShadowMapReuseControllerTests: XCTestCase {
                       "A recreated (blank) atlas texture must be rendered before use")
     }
 
+    /// A rise is cast in sixths: floored, 0 below the first and 1 only at
+    /// full height.
+    func testTheRiseIsCastInSteps() {
+        XCTAssertEqual(ShadowMapReuseController.riseStep(0), 0)
+        XCTAssertEqual(ShadowMapReuseController.riseStep(0.16), 0)
+        XCTAssertEqual(ShadowMapReuseController.riseStep(0.5), 0.5)
+        XCTAssertEqual(ShadowMapReuseController.riseStep(0.999), 5.0 / 6.0, accuracy: 1e-6)
+        XCTAssertEqual(ShadowMapReuseController.riseStep(1), 1)
+    }
+
+    /// A tile rising out of the ground draws the map again only when its
+    /// rise reaches the next step, not on every frame of it.
+    func testARisingTileRendersOnlyWhenItsRiseCrossesAStep() throws {
+        let controller = ShadowMapReuseController()
+        let texture = try makeTexture()
+        let tile = DummyCaster()
+        let modelTile = DummyCaster()
+        func keys(_ rise: Float) -> Set<ShadowMapReuseController.CasterKey> {
+            [ShadowMapReuseController.CasterKey(tile: ObjectIdentifier(tile),
+                                                placeIn: Tile(x: 0, y: 0, z: 14),
+                                                worldWrap: 0,
+                                                riseStep: ShadowMapReuseController.riseStep(rise))]
+        }
+        func models(_ rise: Float) -> Set<StaticModelCasterKey> {
+            [StaticModelCasterKey(tile: ObjectIdentifier(modelTile),
+                                  worldWrap: 0,
+                                  riseStep: ShadowMapReuseController.riseStep(rise))]
+        }
+        let frames: [(rise: Float, renders: Bool)] = [
+            (0.05, true), (0.12, false), (0.17, true), (0.25, false), (0.32, false),
+            (0.34, true), (0.9, true), (0.97, false), (1, true), (1, false),
+        ]
+        for (index, frame) in frames.enumerated() {
+            XCTAssertNotNil(resolve(controller))
+            XCTAssertEqual(controller.planShadowRender(casterKeys: keys(frame.rise),
+                                                       hasModelCasters: false,
+                                                       staticModelCasters: models(frame.rise),
+                                                       texture: texture),
+                           frame.renders,
+                           "Frame \(index) at rise \(frame.rise)")
+        }
+    }
+
+    /// While the casters alone change every frame (a city rising), the two
+    /// windows take turns: one renders and the other waits a frame, the
+    /// waiting one alternates, and neither waits two frames running.
+    func testACasterOnlyChangeIsDrawnByTheWindowsInTurn() throws {
+        let controller = ShadowMapReuseController()
+        let texture = try makeTexture()
+        let (eye, scene) = twoWindowCamera()
+        var casters: [AnyObject] = [DummyCaster()]
+
+        let state = try XCTUnwrap(resolve(controller, eye: eye, scene: scene))
+        XCTAssertEqual(state.slots, [.near, .far])
+        var deferrable = controller.deferrableSlot(slots: state.slots)
+        for slot in state.slots {
+            XCTAssertTrue(controller.planShadowRender(casterKeys: makeKeys(casters), hasModelCasters: false,
+                                                      texture: texture, slot: slot,
+                                                      mayDeferCasterChange: slot == deferrable),
+                          "A window never drawn cannot wait")
+        }
+
+        var lastWaiting: ShadowCascadeSlot?
+        for frame in 1...6 {
+            casters.append(DummyCaster())
+            XCTAssertNotNil(resolve(controller, eye: eye, scene: scene))
+            deferrable = controller.deferrableSlot(slots: state.slots)
+            let rendering = state.slots.filter { slot in
+                controller.planShadowRender(casterKeys: makeKeys(casters), hasModelCasters: false,
+                                            texture: texture, slot: slot,
+                                            mayDeferCasterChange: slot == deferrable)
+            }
+            XCTAssertEqual(rendering.count, 1, "Frame \(frame): one caster pass, not two")
+            let waiting = try XCTUnwrap(state.slots.first { rendering.contains($0) == false })
+            XCTAssertEqual(waiting, deferrable)
+            XCTAssertNotEqual(waiting, lastWaiting, "Frame \(frame): the same window waited twice running")
+            lastWaiting = waiting
+        }
+    }
+
+    /// A window that waited renders on the next frame even when asked to
+    /// wait again, and a window whose casters came back as they were
+    /// renders nothing.
+    func testAWindowNeverWaitsTwiceRunning() throws {
+        let controller = ShadowMapReuseController()
+        let texture = try makeTexture()
+        let staying = DummyCaster()
+        let landed = DummyCaster()
+        XCTAssertNotNil(resolve(controller))
+        XCTAssertTrue(controller.planShadowRender(casterKeys: makeKeys([staying]), hasModelCasters: false, texture: texture))
+
+        XCTAssertNotNil(resolve(controller))
+        XCTAssertFalse(controller.planShadowRender(casterKeys: makeKeys([staying, landed]), hasModelCasters: false,
+                                                   texture: texture, mayDeferCasterChange: true),
+                       "A change of the casters alone may wait a frame")
+        XCTAssertNotNil(resolve(controller))
+        XCTAssertTrue(controller.planShadowRender(casterKeys: makeKeys([staying, landed]), hasModelCasters: false,
+                                                  texture: texture, mayDeferCasterChange: true),
+                      "A window that waited renders on the next frame")
+
+        XCTAssertNotNil(resolve(controller))
+        let arriving = DummyCaster()
+        XCTAssertFalse(controller.planShadowRender(casterKeys: makeKeys([staying, landed, arriving]), hasModelCasters: false,
+                                                   texture: texture, mayDeferCasterChange: true))
+        XCTAssertNotNil(resolve(controller))
+        XCTAssertFalse(controller.planShadowRender(casterKeys: makeKeys([staying, landed]), hasModelCasters: false,
+                                                   texture: texture, mayDeferCasterChange: true),
+                       "The casters are back as the slice holds them")
+    }
+
+    /// Only a change of the casters waits: a refit, a recreated texture, a
+    /// change of the mountains and the moving models render on their frame.
+    func testOnlyACasterChangeWaits() throws {
+        let controller = ShadowMapReuseController()
+        let texture = try makeTexture()
+        let (eye, scene) = twoWindowCamera()
+        let staying = DummyCaster()
+        XCTAssertNotNil(resolve(controller, eye: eye, scene: scene))
+        XCTAssertTrue(controller.planShadowRender(casterKeys: makeKeys([staying]), hasModelCasters: false,
+                                                  texture: texture, slot: .near))
+
+        // The near window refits for sharpness while a caster arrives.
+        var tighter = scene
+        tighter.shadows.nearCoverageMeters = Self.coverage(cameraDistances: 0.25)
+        XCTAssertNotNil(resolve(controller, eye: eye, scene: tighter))
+        XCTAssertTrue(controller.planShadowRender(casterKeys: makeKeys([staying, DummyCaster()]), hasModelCasters: false,
+                                                  texture: texture, slot: .near, mayDeferCasterChange: true),
+                      "A change of fit never waits")
+
+        XCTAssertNotNil(resolve(controller, eye: eye, scene: tighter))
+        let replacement = try makeTexture()
+        XCTAssertTrue(controller.planShadowRender(casterKeys: makeKeys([staying]), hasModelCasters: false,
+                                                  texture: replacement, slot: .near, mayDeferCasterChange: true),
+                      "A recreated (blank) texture never waits")
+
+        XCTAssertNotNil(resolve(controller, eye: eye, scene: tighter))
+        let terrain = GroundReliefFrame.ShadowSignature(version: 1, strength: 1, worldUnitsPerMetre: 0.5, datumMetres: 1200)
+        XCTAssertTrue(controller.planShadowRender(casterKeys: makeKeys([staying]), hasModelCasters: false, terrain: terrain,
+                                                  texture: replacement, slot: .near, mayDeferCasterChange: true),
+                      "A change of the mountains never waits")
+
+        XCTAssertNotNil(resolve(controller, eye: eye, scene: tighter))
+        XCTAssertTrue(controller.planShadowRender(casterKeys: makeKeys([staying]), hasModelCasters: true, terrain: terrain,
+                                                  texture: replacement, slot: .near, mayDeferCasterChange: true),
+                      "Moving models render every frame")
+    }
+
+    /// The near window alone never waits: there is no other window to
+    /// take the turn.
+    func testTheNearWindowAloneNeverWaits() {
+        let controller = ShadowMapReuseController()
+        for _ in 0..<4 {
+            XCTAssertNil(controller.deferrableSlot(slots: [.near]))
+        }
+        let turns = (0..<4).map { _ in controller.deferrableSlot(slots: [.near, .far]) }
+        XCTAssertEqual(Set(turns.compactMap { $0 }), [.near, .far])
+        XCTAssertTrue(zip(turns, turns.dropFirst()).allSatisfy { $0 != $1 }, "The turns alternate")
+    }
+
+    /// A camera pitched well down the ground with the near window half a
+    /// camera distance and the far one four: the frame has both windows.
+    private func twoWindowCamera() -> (eye: SIMD3<Float>, scene: ImmersiveMapSettings.SceneSettings) {
+        var scene = Self.scene
+        scene.shadows.nearCoverageMeters = Self.coverage(cameraDistances: 0.5)
+        scene.shadows.farCoverageMeters = Self.coverage(cameraDistances: 4)
+        return (SIMD3<Float>(0, -0.7, 0.4), scene)
+    }
+
     private func projectUV(_ matrix: matrix_float4x4, _ point: SIMD3<Float>) -> SIMD2<Float> {
         let projected = matrix * SIMD4<Float>(point.x, point.y, point.z, 1)
         return SIMD2<Float>(projected.x / projected.w, projected.y / projected.w)

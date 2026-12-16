@@ -14,7 +14,12 @@ struct BuildingFrameState: FrameState {
     /// less the ones off the buildings' zoom or waiting for their model
     /// tile. What casts shadows this frame.
     var drawnPlacements: [PlaceTile] = []
-    /// What changes while the buildings rise: the shadow map is drawn
-    /// again while it does.
+    /// The step of its rise each drawn placement casts its shadows at
+    /// (`ShadowMapReuseController.riseStep`), index-aligned with
+    /// `drawnPlacements`: the shadow map is drawn again when one of them
+    /// rises a step.
+    var drawnRiseSteps: [Float] = []
+    /// What changes while the buildings rise: the labels on the roofs are
+    /// placed again while it does.
     var riseSignature: Float = 0
 }

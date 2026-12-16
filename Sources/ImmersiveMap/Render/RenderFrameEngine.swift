@@ -338,7 +338,9 @@ final class RenderFrameEngine {
         eventSink.applyActivityState(RenderActivityState(labelFadeRenderingActive: hasActiveLabelFadeAnimations,
                                                          pinAnimationRenderingActive: hasActivePinAnimations,
                                                          sceneModelAnimationRenderingActive: hasActiveSceneModelAnimations,
-                                                         extrusionRiseRenderingActive: frameContext.state[ExtrusionRiseFrameState.self].isRising,
+                                                         // A shadow window put off a frame is drawn on the next.
+                                                         extrusionRiseRenderingActive: frameContext.state[ExtrusionRiseFrameState.self].isRising
+                                                             || frameContext.state[ShadowRenderFrameState.self].isRenderDeferred,
                                                          animatedZoomRenderingActive: animatedZoom.isSettling
                                                              || (persistentContext.groundRelief?.isTransitioning ?? false)))
         // Independent of `didSchedule`: the animation advanced in `update`
