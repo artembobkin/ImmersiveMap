@@ -220,77 +220,156 @@ final class ModelTileSourceTests: XCTestCase {
 
     // MARK: - Tiles by address
 
-    /// The archive of a scripted host for its directory, and a closure for
-    /// the tiles' addresses.
-    private func makeSource(host: ScriptedHost,
-                            addresses: @escaping TileURLClient.Fetcher) -> ModelTileSource {
-        ModelTileSource(archive: host.client(),
-                        addresses: TileURLClient(template: "https://tiles.example.com/models/{z}/{x}/{y}.tile?v={version}",
-                                                 fetch: addresses),
+    /// A host of tiles by address: the tile at its address, with an ETag,
+    /// and every request it was asked, with the ETag it was asked with.
+    private final class AddressedHost: @unchecked Sendable {
+        /// The tile's bytes and ETag, nil for a tile with no models.
+        let tile = Locked<(data: Data, etag: String)?>(nil)
+        let isReachable = Locked(true)
+        let asked = Locked<[(url: String, ifNoneMatch: String?)]>([])
+
+        var fetcher: TileURLClient.Fetcher {
+            { [self] url, headers in
+                asked.withLock { $0.append((url.absoluteString, headers["If-None-Match"])) }
+                guard isReachable.withLock({ $0 }) else {
+                    throw PMTilesArchiveClient.Failure.network("unreachable")
+                }
+                guard let tile = tile.withLock({ $0 }) else {
+                    return .init(statusCode: 204)
+                }
+                if headers["If-None-Match"] == tile.etag {
+                    return .init(statusCode: 304, headers: ["ETag": tile.etag])
+                }
+                return .init(statusCode: 200, headers: ["ETag": tile.etag], body: tile.data)
+            }
+        }
+    }
+
+    /// A source of tiles by address, whose archive no test may read.
+    private func makeSource(addressed host: AddressedHost) -> ModelTileSource {
+        ModelTileSource(archive: PMTilesArchiveClient(archiveURL: URL(string: "https://tiles.example.com/models.pmtiles")!,
+                                                      requestHeaders: [:],
+                                                      tileType: .unknown) { _, _ in
+                            XCTFail("the archive of tiles by address is not read")
+                            throw PMTilesArchiveClient.Failure.network("not read")
+                        },
+                        addresses: TileURLClient(template: "https://tiles.example.com/models/{z}/{x}/{y}.tile",
+                                                 fetch: host.fetcher),
                         diskCacheSizeInBytes: 1 << 20,
                         clearsDiskCache: false,
                         baseCachesDirectory: directory.appendingPathComponent("Caches"))
     }
 
-    /// The directory says which tiles there are, the address gives the
-    /// tile, in the version the directory is of, and the disk keeps it.
-    func testATileTheDirectoryListsComesFromItsAddress() async throws {
-        let host = ScriptedHost()
+    /// A tile is asked of its address with nothing read before it, kept on
+    /// disk, and not asked again in the session.
+    func testATileComesFromItsAddressAlone() async throws {
+        let host = AddressedHost()
         let bake = archive(holding: "bake")
-        host.upload.withLock { $0 = (bake.archive, "\"20261205T1653Z\"") }
-        let asked = Locked<[String]>([])
-        let source = makeSource(host: host) { url in
-            asked.withLock { $0.append(url.absoluteString) }
-            return .init(statusCode: 200, body: bake.tileData)
-        }
+        host.tile.withLock { $0 = (bake.tileData, "\"t1\"") }
+        let source = makeSource(addressed: host)
 
-        let listed = try await source.tileBytes(Self.tile)
-        XCTAssertEqual(listed, .tile(bake.tileData, fileURL: nil))
-        let neighbour = try await source.tileBytes(Tile(x: 9905, y: 5121, z: 14))
-        XCTAssertEqual(neighbour, .missing)
-        let otherZoom = try await source.tileBytes(Tile(x: 4952, y: 2560, z: 13))
-        XCTAssertEqual(otherZoom, .zoomMissing)
+        let first = try await source.tileBytes(Self.tile)
+        XCTAssertEqual(first, .tile(bake.tileData, fileURL: nil))
         let again = try await source.tileBytes(Self.tile)
         XCTAssertEqual(again, .tile(bake.tileData, fileURL: source.cacheFileURL(for: Self.tile)))
-        XCTAssertEqual(asked.withLock { $0 }, ["https://tiles.example.com/models/14/9904/5121.tile?v=20261205T1653Z"],
-                       "One request: none for a tile that is not listed, none for one on disk")
+        XCTAssertEqual(host.asked.withLock { $0.map(\.url) }, ["https://tiles.example.com/models/14/9904/5121.tile"])
+        XCTAssertNil(host.asked.withLock { $0[0].ifNoneMatch }, "nothing on disk yet")
     }
 
-    /// An archive published while the map is open: the address no longer
-    /// has the version the directory is of, so the directory is read again.
-    func testAnArchivePublishedSinceItsDirectoryWasReadIsReadAgain() async throws {
-        let host = ScriptedHost()
+    /// The models are baked at zooms 14, 15 and 16: another zoom is asked
+    /// of no one.
+    func testOnlyTheZoomsOfTheModelsAreAsked() async throws {
+        let host = AddressedHost()
+        let source = makeSource(addressed: host)
+
+        let coarser = try await source.tileBytes(Tile(x: 4952, y: 2560, z: 13))
+        XCTAssertEqual(coarser, .zoomMissing)
+        let finer = try await source.tileBytes(Tile(x: 79232, y: 40968, z: 17))
+        XCTAssertEqual(finer, .zoomMissing)
+        XCTAssertTrue(host.asked.withLock { $0.isEmpty })
+    }
+
+    /// HTTP 204 is a tile with no models.
+    func testATileWithNoContentHasNoModels() async throws {
+        let host = AddressedHost()
+        let source = makeSource(addressed: host)
+
+        let outcome = try await source.tileBytes(Tile(x: 19808, y: 10242, z: 15))
+        XCTAssertEqual(outcome, .missing)
+    }
+
+    /// In a later session the tile is asked with its ETag, and HTTP 304
+    /// serves the copy on disk.
+    func testATileUnchangedSinceItWasKeptComesFromTheDisk() async throws {
+        let host = AddressedHost()
+        let bake = archive(holding: "bake")
+        host.tile.withLock { $0 = (bake.tileData, "\"t1\"") }
+        _ = try await makeSource(addressed: host).tileBytes(Self.tile)
+
+        let later = makeSource(addressed: host)
+        let outcome = try await later.tileBytes(Self.tile)
+        XCTAssertEqual(outcome, .tile(bake.tileData, fileURL: later.cacheFileURL(for: Self.tile)))
+        XCTAssertEqual(host.asked.withLock { $0.last?.ifNoneMatch }, "\"t1\"")
+    }
+
+    /// A tile baked again since it was kept comes anew, with its new ETag.
+    func testATileChangedSinceItWasKeptComesAnew() async throws {
+        let host = AddressedHost()
         let first = archive(holding: "first-bake")
-        let second = archive(holding: "second-bake")
-        host.upload.withLock { $0 = (first.archive, "\"v1\"") }
-        let source = makeSource(host: host) { url in
-            guard url.absoluteString.hasSuffix("?v=v2") else {
-                // The publish lands between the directory and the tile.
-                host.upload.withLock { $0 = (second.archive, "\"v2\"") }
-                return .init(statusCode: 404)
-            }
-            return .init(statusCode: 200, body: second.tileData)
-        }
+        host.tile.withLock { $0 = (first.tileData, "\"t1\"") }
+        _ = try await makeSource(addressed: host).tileBytes(Self.tile)
 
-        let outcome = try await source.tileBytes(Self.tile)
+        let second = archive(holding: "second-bake")
+        host.tile.withLock { $0 = (second.tileData, "\"t2\"") }
+        let outcome = try await makeSource(addressed: host).tileBytes(Self.tile)
         XCTAssertEqual(outcome, .tile(second.tileData, fileURL: nil))
-        XCTAssertEqual(source.cacheFileURL(for: Self.tile).deletingLastPathComponent().lastPathComponent,
-                       ModelTileSource.versionName(of: "\"v2\""), "Kept as the new version's")
+
+        let third = makeSource(addressed: host)
+        _ = try await third.tileBytes(Self.tile)
+        XCTAssertEqual(host.asked.withLock { $0.last?.ifNoneMatch }, "\"t2\"", "the new ETag is kept")
     }
 
-    /// A listed tile its address goes on lacking is a failure to try again
-    /// later, not a place with no models.
-    func testAListedTileItsAddressLacksIsAFailure() async throws {
-        let host = ScriptedHost()
-        host.upload.withLock { $0 = (self.archive(holding: "bake").archive, "\"v1\"") }
-        let source = makeSource(host: host) { _ in .init(statusCode: 404) }
+    /// A tile whose models are gone since it was kept is no longer drawn.
+    func testATileEmptiedSinceItWasKeptIsDropped() async throws {
+        let host = AddressedHost()
+        host.tile.withLock { $0 = (self.archive(holding: "bake").tileData, "\"t1\"") }
+        let first = makeSource(addressed: host)
+        _ = try await first.tileBytes(Self.tile)
 
+        host.tile.withLock { $0 = nil }
+        let outcome = try await makeSource(addressed: host).tileBytes(Self.tile)
+        XCTAssertEqual(outcome, .missing)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: first.cacheFileURL(for: Self.tile).path))
+    }
+
+    /// With no network the copy on disk serves, and a tile not on disk is
+    /// a failure to try again later.
+    func testWithoutANetworkTheTilesOnDiskServe() async throws {
+        let host = AddressedHost()
+        let bake = archive(holding: "bake")
+        host.tile.withLock { $0 = (bake.tileData, "\"t1\"") }
+        _ = try await makeSource(addressed: host).tileBytes(Self.tile)
+
+        host.isReachable.withLock { $0 = false }
+        let offline = makeSource(addressed: host)
+        let outcome = try await offline.tileBytes(Self.tile)
+        XCTAssertEqual(outcome, .tile(bake.tileData, fileURL: offline.cacheFileURL(for: Self.tile)))
         do {
-            let outcome = try await source.tileBytes(Self.tile)
-            XCTFail("expected a failure, got \(outcome)")
-        } catch let failure as PMTilesArchiveClient.Failure {
-            XCTAssertEqual(failure, .http(statusCode: 404, body: Data(), retryAfter: nil))
-        }
+            _ = try await offline.tileBytes(Tile(x: 9905, y: 5121, z: 14))
+            XCTFail("a tile that is not on disk needs the network")
+        } catch {}
+    }
+
+    /// The tiles kept by the archive's uploads before are left behind.
+    func testTheUploadsOfTheArchiveReadBeforeAreRemoved() async throws {
+        let host = AddressedHost()
+        let source = makeSource(addressed: host)
+        let archiveDirectory = source.cacheFileURL(for: Self.tile).deletingLastPathComponent().deletingLastPathComponent()
+        let old = archiveDirectory.appendingPathComponent(ModelTileSource.versionName(of: "\"etag-1\""))
+        try FileManager.default.createDirectory(at: old, withIntermediateDirectories: true)
+
+        _ = makeSource(addressed: host)
+        try await waitUntil { FileManager.default.fileExists(atPath: old.path) == false }
     }
 
     /// The hosted models alone have addresses: another archive's tiles are

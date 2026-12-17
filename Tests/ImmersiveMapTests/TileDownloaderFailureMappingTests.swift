@@ -132,7 +132,7 @@ final class TileDownloaderFailureMappingTests: XCTestCase {
                                           headers: [String: String] = [:],
                                           body: Data = Data(),
                                           asked: Locked<[URL]> = Locked([])) -> TileDownloader {
-        TileDownloader(addresses: TileURLClient(template: "https://tiles.example.com/20260922/{z}/{x}/{y}.mvt") { url in
+        TileDownloader(addresses: TileURLClient(template: "https://tiles.example.com/20260922/{z}/{x}/{y}.mvt") { url, _ in
             asked.withLock { $0.append(url) }
             return .init(statusCode: code, headers: headers, body: body)
         }, maximumZoom: 10)
