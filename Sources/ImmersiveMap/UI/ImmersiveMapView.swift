@@ -944,8 +944,13 @@ public extension ImmersiveMapView {
     ///
     ///     ImmersiveMapView()
     ///         .mapTheme { theme in
-    ///             theme.layers.water = SIMD4<Float>(0.60, 0.78, 0.92, 1)
+    ///             theme.layers.water = [0.60, 0.78, 0.92, 1]
     ///         }
+    ///
+    /// A colour is a curve of the camera zoom (`ImmersiveMapRGBACurve`):
+    /// an array literal is one colour at every zoom, and a dictionary by
+    /// zoom gives the stops it runs between,
+    /// `[6.7: [0.6, 0.78, 0.95, 1], 6.9: [0.07, 0.13, 0.2, 1]]`.
     func mapTheme(_ change: (inout ProtomapsBasemapTheme) -> Void) -> ImmersiveMapView {
         var view = self
         view.settings = view.settings?.mapTheme(change)
