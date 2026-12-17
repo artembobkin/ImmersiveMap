@@ -4,14 +4,20 @@
 @testable import ImmersiveMap
 import XCTest
 
-/// The corner control zones drive the camera with one thumb, and they are on by
-/// default: a map on a phone is driven with one hand out of the box. These
-/// tests guard the settings that gate them: the runtime creates the zones
-/// straight from here.
+/// The corner control zones drive the camera with one thumb, and they are off
+/// by default: an app turns them on. These tests guard the settings that gate
+/// them: the runtime creates the zones straight from here.
 @MainActor
 final class CameraControlZoneSettingsTests: XCTestCase {
-    func testControlZonesAreOnByDefault() {
+    func testControlZonesAreOffByDefault() {
         let controlZones = ImmersiveMapSettings.day.camera.controlZones
+
+        XCTAssertFalse(controlZones.isPitchZoneEnabled)
+        XCTAssertFalse(controlZones.isZoomZoneEnabled)
+    }
+
+    func testModifierTurnsBothZonesOn() {
+        let controlZones = ImmersiveMapView().cameraControlZones().settings!.camera.controlZones
 
         XCTAssertTrue(controlZones.isPitchZoneEnabled)
         XCTAssertTrue(controlZones.isZoomZoneEnabled)

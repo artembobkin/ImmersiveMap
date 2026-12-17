@@ -197,11 +197,11 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
     public struct CameraSettings: Equatable, Sendable {
         /// The invisible drag zones in the bottom corners that let one thumb drive
         /// the camera: pitch in the bottom leading corner, zoom in the bottom
-        /// trailing one. Both are on in the engine's style files, so a map on a phone is driven
-        /// with one hand out of the box. A zone captures the drags that would
-        /// otherwise pan the map there, and nothing on screen announces it:
-        /// turn a zone off (`cameraControlZones(pitch:zoom:)`) where the
-        /// corner belongs to the app's own controls.
+        /// trailing one. Both are off in the engine's style files: a zone
+        /// captures the drags that would otherwise pan the map there, and
+        /// nothing on screen announces it. Turn a zone on
+        /// (`cameraControlZones(pitch:zoom:)`) to drive a map on a phone with
+        /// one hand.
         /// Touch platforms only; ignored on macOS.
         public struct ControlZoneSettings: Equatable, Sendable {
             public var isPitchZoneEnabled: Bool
@@ -369,7 +369,7 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         /// The globe's zoom-dependent rotation window, `nil` (as in the engine's style files)
         /// for none: the globe then turns as freely as the flat map.
         public var globeBearingLimit: GlobeBearingLimit?
-        /// The pull that keeps a zoomed-out globe upright, on in the engine's style files.
+        /// The pull that keeps a zoomed-out globe upright, off (nil) in the engine's style files.
         /// `nil` turns it off: the globe then keeps any bearing and pitch at
         /// every zoom.
         public var globeUprightPull: GlobeUprightPull?

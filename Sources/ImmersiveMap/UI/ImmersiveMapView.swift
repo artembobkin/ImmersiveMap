@@ -637,14 +637,14 @@ public extension ImmersiveMapView {
 
     /// The invisible one-thumb camera drag zones in the bottom corners:
     /// dragging in the bottom leading corner tilts the camera, dragging in the
-    /// bottom trailing one zooms. Both are on in the engine's style files. A zone captures the
-    /// drags that would otherwise pan the map there and nothing on screen
-    /// announces it, so turn one off where the corner holds the app's own
-    /// controls.
+    /// bottom trailing one zooms. Both are off in the engine's style files: a
+    /// zone captures the drags that would otherwise pan the map there and
+    /// nothing on screen announces it, so turn one on only where the corner
+    /// holds none of the app's own controls.
     ///
     ///     ImmersiveMapView()
+    ///         .cameraControlZones(pitch: true, zoom: true) // both
     ///         .cameraControlZones(pitch: false)            // zoom only
-    ///         .cameraControlZones(pitch: false, zoom: false) // neither
     ///
     /// Touch platforms only; the modifier is accepted and ignored on macOS.
     /// Pointer scroll zoom (trackpad, mouse wheel) is independent of these zones.

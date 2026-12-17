@@ -11,13 +11,7 @@
     "maximumZoom": 20,
     "maximumAbsoluteBearing": null,
     "globeBearingLimit": null,
-    "globeUprightPull": {
-      "zoomRange": {
-        "lowerBound": 3,
-        "upperBound": 6
-      },
-      "halfLife": 0.2
-    },
+    "globeUprightPull": null,
     "bounds": null,
     "highZoomPitchExtension": 0,
     "highZoomPitchExtensionStartZoom": 15,
@@ -50,8 +44,8 @@
     "bearingFollowHalfLife": 0.06,
     "animatedZoomHalfLife": 0.15,
     "controlZones": {
-      "isPitchZoneEnabled": true,
-      "isZoomZoneEnabled": true
+      "isPitchZoneEnabled": false,
+      "isZoomZoneEnabled": false
     },
     "padding": {
       "top": 0,
