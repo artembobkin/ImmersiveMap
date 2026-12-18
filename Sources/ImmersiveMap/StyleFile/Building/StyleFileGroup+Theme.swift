@@ -138,7 +138,11 @@ extension StyleFileGroup {
         ProtomapsBasemapTheme.TreeStyles(wood: try optionalGroup("wood") { try $0.treeFill() },
                                          park: try optionalGroup("park") { try $0.treeFill() },
                                          mapped: try optionalGroup("mapped") { try $0.treePoint() },
-                                         palette: try group("palette") { try $0.treePalette() })
+                                         palette: try group("palette") { try $0.treePalette() },
+                                         palmPalette: try group("palmPalette") { try $0.treePalette() },
+                                         coniferPalette: try group("coniferPalette") { try $0.treePalette() },
+                                         umbrellaPinePalette: try group("umbrellaPinePalette") { try $0.treePalette() },
+                                         acaciaPalette: try group("acaciaPalette") { try $0.treePalette() })
     }
 
     func themeLayerStyles() throws -> ProtomapsBasemapTheme.LayerStyles {

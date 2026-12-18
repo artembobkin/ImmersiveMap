@@ -681,6 +681,74 @@
               0.36,
               0.25
             ]
+          },
+          "palmPalette": {
+            "crownColor": [
+              0.6,
+              0.7,
+              0.42
+            ],
+            "crownShadeColor": [
+              0.36,
+              0.47,
+              0.3
+            ],
+            "trunkColor": [
+              0.6,
+              0.48,
+              0.34
+            ]
+          },
+          "coniferPalette": {
+            "crownColor": [
+              0.42,
+              0.6,
+              0.42
+            ],
+            "crownShadeColor": [
+              0.22,
+              0.38,
+              0.3
+            ],
+            "trunkColor": [
+              0.42,
+              0.32,
+              0.24
+            ]
+          },
+          "umbrellaPinePalette": {
+            "crownColor": [
+              0.52,
+              0.68,
+              0.38
+            ],
+            "crownShadeColor": [
+              0.28,
+              0.42,
+              0.26
+            ],
+            "trunkColor": [
+              0.56,
+              0.4,
+              0.29
+            ]
+          },
+          "acaciaPalette": {
+            "crownColor": [
+              0.66,
+              0.7,
+              0.38
+            ],
+            "crownShadeColor": [
+              0.42,
+              0.48,
+              0.26
+            ],
+            "trunkColor": [
+              0.45,
+              0.36,
+              0.27
+            ]
           }
         }
       },

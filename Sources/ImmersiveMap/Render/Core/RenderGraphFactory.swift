@@ -148,7 +148,6 @@ enum RenderGraphFactory {
         let treeSubsystem = TreeRenderSubsystem(modelStore: context.treeModelStore,
                                                 pipeline: shared.get(TreePipeline.self),
                                                 stencilTestState: tileDepth.extrudedSurfaceMask,
-                                                groundDepthState: depth.ground,
                                                 depthDisabledState: depth.disabled,
                                                 settings: settings.scene.trees,
                                                 riseSeconds: settings.scene.extrusion.riseSeconds)
@@ -223,8 +222,8 @@ enum RenderGraphFactory {
             flatMapSurfaceSubsystem,
             rasterTileSubsystem,
             // The trees draw in the buildings' layer, off the buildings'
-            // ground, and their shadow discs in the roads' layer after
-            // the ground's subsystems have drawn the roads.
+            // ground, and their shadows into the ground shadow mask, after
+            // the mask's own subsystem has filled it.
             treeSubsystem,
             // The mountains into the shadow map, beside the buildings.
             reliefShadowCasterSubsystem,

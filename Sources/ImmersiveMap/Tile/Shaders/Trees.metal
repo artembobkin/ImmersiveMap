@@ -6,7 +6,7 @@ using namespace metal;
 #include "../../Render/Shaders/Shared/RenderUniforms.h"
 #include "../../Render/Shaders/Shared/GroundFog.h"
 
-// The trees of the flat map: the tree model (TreeModelContents) drawn once
+// The trees of the flat map: a tree model (TreeModelContents) drawn once
 // per tree of a tile, each tree a TreeInstance of the tile's arena. A tree
 // is turned about its trunk, scaled so the model's height spans the
 // tree's height in tile units, and stood at its point, all in the tile's
@@ -14,12 +14,11 @@ using namespace metal;
 // are. The trees stand on the plane: they draw at the street zooms, where
 // the ground relief is not.
 //
-// Their shadows are a soft disc each, on the ground under the crown: the
-// crown's shadow as a sphere's would fall, its centre moved away from the
-// sun by the crown's height and stretched along the sun's azimuth by the
-// sun's lowness, multiplied into the ground after the roads with the
-// darkening and the tint the shadow map gives every other shadow
-// (shadowColorMultiplier). No map lookup, no caster pass.
+// Their shadows are the models themselves laid flat on the ground along the
+// sun's rays, trunk and crown, and written into the ground shadow mask
+// (GroundShadowMask.metal) that every ground layer reads. The darker of two
+// shadows stands where they cross, a tree's over another's or a building's,
+// so nothing darkens twice. No caster pass of the shadow map.
 
 // Mirror of TreeInstance.swift (vertex buffer 4), 16 bytes.
 struct TreeInstance {
@@ -34,19 +33,20 @@ struct TreeTile {
     /// What a unit of the model's height is in the model's own metres,
     /// times the tile's rise out of the ground.
     float heightScale;
-    float3 padding;
+    /// Which of the tile's trees the draw takes: 0 all of them, else 1 plus
+    /// the half it takes (TreeShare).
+    uint share;
+    float2 padding;
 };
 
 // Mirror of TreeFrameUniform in TreeDrawer.swift (vertex and fragment
-// buffer 7): the direction towards the light, unit length, the palette
-// the model is coloured in (ImmersiveMapTreePalette), and the crown's
-// radius and the height of its centre in the model's metres.
+// buffer 7): the direction towards the light, unit length, and the palette
+// the model is coloured in (ImmersiveMapTreePalette).
 struct TreeFrame {
     float4 lightDirection;
     float4 crownColor;
     float4 crownShadeColor;
     float4 trunkColor;
-    float4 crown;
 };
 
 // The model's vertex (TreeModelContents): `shading.x` is how far up the
@@ -65,6 +65,13 @@ struct TreeVertexOut {
     half3 worldNormal;
     half4 color;
 };
+
+// Whether the draw leaves a tree to the other kind its tile stands. Which
+// half a tree is of is the top bit of its packed word times 0x9E3779B1
+// (TreeShare.side).
+static inline bool isOfOtherKind(uint packed, constant TreeTile& tile) {
+    return tile.share != 0u && ((packed * 0x9E3779B1u) >> 31) != tile.share - 1u;
+}
 
 static inline float2 turned(float2 point, float sinTurn, float cosTurn) {
     return float2(point.x * cosTurn - point.y * sinTurn,
@@ -93,7 +100,8 @@ vertex TreeVertexOut treeVertexShader(TreeVertexIn vertexIn [[stage_in]],
     float3x3 normalMatrix = float3x3(tile.modelMatrix[0].xyz, tile.modelMatrix[1].xyz, tile.modelMatrix[2].xyz);
 
     TreeVertexOut out;
-    out.position = camera.matrix * worldPosition;
+    // Every vertex at one point: nothing is rasterised.
+    out.position = isOfOtherKind(instance.packed, tile) ? float4(0.0, 0.0, 0.0, 1.0) : camera.matrix * worldPosition;
     out.worldPosition = worldPosition.xyz;
     out.worldNormal = half3(normalize(normalMatrix * turnedNormal));
     // The palette's colours by the point's part and depth in the crown.
@@ -109,7 +117,7 @@ vertex TreeVertexOut treeVertexShader(TreeVertexIn vertexIn [[stage_in]],
 // A soft directional light over the palette's colours: most of the colour
 // stands whatever the light, the sun side a little brighter, so the crown
 // reads as a volume and its underside keeps its green. No shadow map: the
-// trees are not in it, and shade the ground with their discs instead.
+// trees are not in it, and shade the ground through its mask instead.
 fragment half4 treeFragmentShader(TreeVertexOut in [[stage_in]],
                                   constant TreeFrame& frame [[buffer(7)]],
                                   constant GroundFog& groundFog [[buffer(kGroundFogBufferIndex)]]) {
@@ -121,70 +129,39 @@ fragment half4 treeFragmentShader(TreeVertexOut in [[stage_in]],
     return color;
 }
 
-// The shadow disc: one quad per instance, two triangles from the vertex
-// index, in the tile's space on the ground. The quad is the crown's
-// shadow ellipse: the crown's radius across the sun's azimuth, and along
-// it the radius over the sun's height (a sphere's shadow under parallel
-// light), its centre where the crown's centre falls.
+// A tree's shadow on the ground (z = 0): each point of the model slides down
+// the sun's ray to the plane, in the tile's space.
 struct TreeShadowVertexOut {
     float4 position [[position]];
-    float3 worldPosition;
-    /// The disc's own coordinates, the rim at length one.
-    float2 disc;
+    float2 worldPoint;
 };
 
-constant float2 kTreeShadowCorners[6] = {
-    float2(-1.0, -1.0), float2(1.0, -1.0), float2(1.0, 1.0),
-    float2(-1.0, -1.0), float2(1.0, 1.0), float2(-1.0, 1.0)
-};
-
-vertex TreeShadowVertexOut treeShadowVertexShader(uint vertexID [[vertex_id]],
+vertex TreeShadowVertexOut treeShadowVertexShader(TreeVertexIn vertexIn [[stage_in]],
                                                   uint instanceID [[instance_id]],
                                                   constant Camera& camera [[buffer(1)]],
                                                   constant TreeTile& tile [[buffer(3)]],
                                                   constant TreeInstance* instances [[buffer(4)]],
                                                   constant TreeFrame& frame [[buffer(7)]]) {
     TreeInstance instance = instances[instanceID];
-    float unitsPerMetre = instance.height * tile.heightScale;
-    float radius = frame.crown.x * unitsPerMetre;
-    float centreHeight = frame.crown.y * unitsPerMetre;
-
+    float turn = float(instance.packed & 0xFFFFu) / 65535.0 * 2.0 * M_PI_F;
+    float3 local = vertexIn.position * (instance.height * tile.heightScale);
     float3 light = frame.lightDirection.xyz;
-    // The sun never below a fifth of the sky, so the ellipse and the
-    // offset stay in bounds whatever the settings say.
-    float lightZ = max(light.z, 0.2);
-    float2 horizontal = light.xy;
-    float horizontalLength = length(horizontal);
-    float2 along = horizontalLength > 1.0e-4 ? horizontal / horizontalLength : float2(1.0, 0.0);
-    float2 across = float2(-along.y, along.x);
-
-    float2 disc = kTreeShadowCorners[vertexID % 6u];
-    float2 centre = instance.position - along * (horizontalLength / lightZ) * centreHeight;
-    float2 point = centre + along * (disc.x * radius / lightZ) + across * (disc.y * radius);
+    // The sun never below a fifth of the sky, so a shadow stays in bounds
+    // whatever the settings say.
+    float2 slide = light.xy / max(light.z, 0.2) * local.z;
+    float2 point = turned(local.xy, sin(turn), cos(turn)) + instance.position - slide;
     float4 worldPosition = tile.modelMatrix * float4(point, 0.0, 1.0);
 
     TreeShadowVertexOut out;
-    out.position = camera.matrix * worldPosition;
-    out.worldPosition = worldPosition.xyz;
-    out.disc = disc;
+    out.position = isOfOtherKind(instance.packed, tile) ? float4(0.0, 0.0, 0.0, 1.0) : camera.matrix * worldPosition;
+    out.worldPoint = worldPosition.xy;
     return out;
 }
 
-// The darkening of the ground under the disc: full inside, feathered to
-// nothing at the rim, faded with the distance as the shadow map's shadows
-// are (`shadowCascadeBlend`), so the trees' shadows end where the
-// buildings' do, and gone into the fog as the ground is. The colour
-// written is the multiplier the ground takes (the pipeline multiplies it
-// in), the shadow map's own for a shadow of that depth: the coverage is
-// scaled by the strength as a cast shadow's is (`sampleShadowFactor`), so
-// the disc darkens all the way from its centre to its rim.
-fragment half4 treeShadowFragmentShader(TreeShadowVertexOut in [[stage_in]],
-                                        constant Shadow& shadow [[buffer(5)]],
-                                        constant GroundFog& groundFog [[buffer(kGroundFogBufferIndex)]]) {
-    float distance = length(in.disc);
-    float coverage = 1.0 - smoothstep(0.55, 1.0, distance);
-    coverage *= shadowCascadeBlend(shadow, in.worldPosition.xy).fade;
-    coverage *= 1.0 - groundFogAmount(in.worldPosition, groundFog);
-    float3 multiplier = shadowColorMultiplier(shadow, 1.0 - coverage * shadow.strength);
-    return half4(half3(multiplier), 1.0h);
+// The factor the mask holds in shadow, faded with the distance as the shadow
+// map's shadows are, so the trees' shadows end where the buildings' do. The
+// pipeline keeps the smaller of it and what the mask has.
+fragment half treeShadowFragmentShader(TreeShadowVertexOut in [[stage_in]],
+                                       constant Shadow& shadow [[buffer(5)]]) {
+    return half(1.0 - shadow.strength * shadowCascadeBlend(shadow, in.worldPoint).fade);
 }

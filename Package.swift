@@ -130,9 +130,15 @@ let package = Package(
                 // The overview of the globe laid into the tiles of zooms 0 to 5
                 // (`OverviewTileSource`): copied whole, a PMTiles archive.
                 .copy("Tile/Overview/Resources/overview.pmtiles"),
-                // The tree model the woods and the parks stand
-                // (`TreeModelContents`): copied whole, as the GPU reads it.
+                // The tree models the woods and the parks stand
+                // (`TreeModelContents`): copied whole, as the GPU reads them.
+                // And where each stands (`TreeZones`).
                 .copy("Tile/Trees/Resources/tree_broadleaf.immtree"),
+                .copy("Tile/Trees/Resources/tree_palm.immtree"),
+                .copy("Tile/Trees/Resources/tree_conifer.immtree"),
+                .copy("Tile/Trees/Resources/tree_umbrella_pine.immtree"),
+                .copy("Tile/Trees/Resources/tree_acacia.immtree"),
+                .copy("Tile/Trees/Resources/tree_zones.imtz"),
                 // The .imstyle schema's table, ImmersiveMapCore's
                 // (`StyleFileSchema`), written by Tools/StyleFile.
                 .copy("StyleFile/Resources/style_file_schema.json"),

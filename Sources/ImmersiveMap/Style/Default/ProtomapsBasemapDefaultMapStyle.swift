@@ -59,7 +59,11 @@ public struct ProtomapsBasemapDefaultMapStyle: ImmersiveMapVectorTileStyle {
 
     /// The theme's colours of the trees.
     public var treePalette: ImmersiveMapTreePalette {
-        theme.treePalette
+        theme.treePalette(of: .broadleaf)
+    }
+
+    public func treePalette(of kind: ImmersiveMapTreeKind) -> ImmersiveMapTreePalette {
+        theme.treePalette(of: kind)
     }
 
     public init(theme: ProtomapsBasemapTheme) {

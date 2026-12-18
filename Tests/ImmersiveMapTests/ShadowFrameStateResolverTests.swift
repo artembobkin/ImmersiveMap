@@ -699,7 +699,7 @@ final class ShadowFrameStateResolverTests: XCTestCase {
     /// zoom leaves one window there.
     func testTheCoveragesFollowTheZoom() throws {
         var scene = Self.makeScene()
-        // Shadows at every zoom read here: the default strength is off at 14.
+        // Shadows at every zoom read here: the day's is off up to 12.5.
         scene.shadows.strength = 0.22
         scene.shadows.nearCoverageMeters = .init([14: 6000, 18: 500], interpolation: .geometric)
         scene.shadows.farCoverageMeters = .init([14: 24_000, 18: 600], interpolation: .geometric)

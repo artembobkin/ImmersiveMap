@@ -9,6 +9,7 @@ import XCTest
 /// of them a model stands in for, and what the map's own tiles keep of
 /// their buildings beside it.
 final class BuildingTileParserTests: XCTestCase {
+    private static let coarsest = Tile(x: 4954, y: 2570, z: 13)
     private static let merged = Tile(x: 9908, y: 5140, z: 14)
     private static let apart = Tile(x: 19816, y: 10280, z: 15)
 
@@ -35,14 +36,14 @@ final class BuildingTileParserTests: XCTestCase {
     }
 
     /// An outline and its parts name one model, and leave the tile together.
-    /// At both zooms, and their neighbour stays.
-    func testAModelTakesItsOutlineAndItsPartsAtBothZooms() throws {
+    /// At every zoom of the buildings, and their neighbour stays.
+    func testAModelTakesItsOutlineAndItsPartsAtEveryZoom() throws {
         let features = [
             BuildingTileFixture.building(id: 1, x: 400, y: 400, size: 800, height: 20, model: "tower"),
             BuildingTileFixture.building(id: 2, x: 600, y: 600, size: 200, kind: "building_part", height: 300, minHeight: 10, model: "tower"),
             BuildingTileFixture.building(id: 3, x: 1400, y: 400, size: 200, height: 30)
         ]
-        for tile in [Self.merged, Self.apart] {
+        for tile in [Self.coarsest, Self.merged, Self.apart] {
             let parsed = try XCTUnwrap(parse(features, tile: tile))
             XCTAssertEqual(Set(parsed.mesh.modelRanges.keys), ["tower"], "zoom \(tile.z)")
             let hidden = parsed.mesh.modelRanges["tower"]!.reduce(0) { $0 + $1.count }
@@ -91,8 +92,7 @@ final class BuildingTileParserTests: XCTestCase {
             return (parsed.drawingPolygon.indices.count, parsed.textLabels.map(\.text))
         }
         let building = BuildingTileFixture.building(id: 1)
-        let coarsest = Tile(x: 4954, y: 2570, z: 13)
-        for tile in [coarsest, Self.merged, Self.apart] {
+        for tile in [Self.coarsest, Self.merged, Self.apart] {
             XCTAssertEqual(try ground(tile, [building, number]).indices, try ground(tile, [number]).indices,
                            "No footprint at zoom \(tile.z)")
         }

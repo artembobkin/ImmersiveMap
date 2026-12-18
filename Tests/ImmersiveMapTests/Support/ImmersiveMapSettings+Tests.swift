@@ -69,7 +69,7 @@ extension ImmersiveMapVectorTileStyle {
     var baseColors: ImmersiveMapBaseColors { ProtomapsBasemapTheme.day.baseColors }
     var hillshade: ImmersiveMapHillshade { ProtomapsBasemapTheme.day.hillshade }
     var terrainOcclusion: ImmersiveMapTerrainOcclusion { ProtomapsBasemapTheme.day.terrainOcclusion }
-    var treePalette: ImmersiveMapTreePalette { ProtomapsBasemapTheme.day.treePalette }
+    var treePalette: ImmersiveMapTreePalette { ProtomapsBasemapTheme.day.treePalette(of: .broadleaf) }
     var labelOpacity: ImmersiveMapLabelOpacity { ProtomapsBasemapTheme.day.labelOpacity }
 }
 

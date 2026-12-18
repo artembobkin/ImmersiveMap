@@ -77,14 +77,15 @@ struct MapStyleFrameLook: Equatable, Sendable {
     let baseColors: ImmersiveMapBaseColors
     let hillshade: ImmersiveMapHillshade
     let terrainOcclusion: ImmersiveMapTerrainOcclusion
-    let treePalette: ImmersiveMapTreePalette
+    /// By the raw value of the kind (`ImmersiveMapTreeKind`).
+    let treePalettes: [ImmersiveMapTreePalette]
     let labelOpacity: ImmersiveMapLabelOpacity
 
     init(style: any ImmersiveMapVectorTileStyle) {
         baseColors = style.baseColors
         hillshade = style.hillshade
         terrainOcclusion = style.terrainOcclusion
-        treePalette = style.treePalette
+        treePalettes = ImmersiveMapTreeKind.allCases.map(style.treePalette(of:))
         labelOpacity = style.labelOpacity
     }
 }

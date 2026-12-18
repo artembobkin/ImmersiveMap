@@ -87,6 +87,9 @@ public protocol ImmersiveMapVectorTileStyle: Sendable {
     /// The colours of the trees on the woods and the parks. Drawn at frame
     /// time, not part of the cache fingerprint.
     var treePalette: ImmersiveMapTreePalette { get }
+    /// The colours of one kind of tree. A style that does not state it draws
+    /// every kind in `treePalette`.
+    func treePalette(of kind: ImmersiveMapTreeKind) -> ImmersiveMapTreePalette
     /// How opaque the names and the POIs are by the zoom, over each
     /// label's own opacity. Drawn at frame time, not part of the cache
     /// fingerprint. `.solid` leaves every label as its own style has it.
@@ -171,4 +174,8 @@ public struct BasicVectorTileStyle: ImmersiveMapVectorTileStyle {
     public func makeStyle(for feature: ImmersiveMapFeatureStyleContext) -> FeatureStyle {
         .polygon(key: 2, color: ImmersiveMapPalette.id(ofStyleColorAt: 0))
     }
+}
+
+extension ImmersiveMapVectorTileStyle {
+    public func treePalette(of kind: ImmersiveMapTreeKind) -> ImmersiveMapTreePalette { treePalette }
 }

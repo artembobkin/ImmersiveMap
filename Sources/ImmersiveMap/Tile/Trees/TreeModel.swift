@@ -11,8 +11,8 @@ enum TreeModelError: Error, Equatable {
     case allocationFailed
 }
 
-/// The tree model the woods and the parks stand
-/// (`Resources/tree_broadleaf.immtree`), in the form the GPU reads it, so
+/// A tree model the woods and the parks stand (one file of `Resources` a
+/// kind, `ImmersiveMapTreeKind.resourceName`), in the form the GPU reads it, so
 /// the file is loaded into one buffer as it is and drawn from there
 /// (`TreeModelMesh`). This comment is the format's reference.
 ///
@@ -113,7 +113,7 @@ struct TreeModelContents: Sendable, Equatable {
     }
 }
 
-/// The tree model on the GPU: the file in one buffer, drawn by the levels'
+/// A tree model on the GPU: the file in one buffer, drawn by the levels'
 /// offsets into it. Immutable after creation (`@unchecked Sendable`: Metal
 /// objects are safe to use from any thread, and nothing here changes).
 final class TreeModelMesh: @unchecked Sendable {
@@ -167,16 +167,15 @@ final class TreeModelMesh: @unchecked Sendable {
     }
 }
 
-/// Holds the engine's tree model for the frames: loaded once, off the main
-/// thread, from the package's resources, and asked for every frame. The
-/// frames before it lands draw no trees, and its landing asks for a frame
+/// Holds the engine's tree models for the frames: loaded once, off the main
+/// thread, from the package's resources, and asked for every frame. A kind
+/// whose model has not landed is not drawn, and each landing asks for a frame
 /// through `eventSink`, as a map tile does.
 final class TreeModelStore: @unchecked Sendable {
-    static let resourceName = "tree_broadleaf"
     static let resourceExtension = "immtree"
 
     private let lock = NSLock()
-    private var loadedMesh: TreeModelMesh?
+    private var loadedMeshes: [ImmersiveMapTreeKind: TreeModelMesh] = [:]
     private weak var sink: RenderFrameEventSink?
 
     weak var eventSink: RenderFrameEventSink? {
@@ -184,31 +183,33 @@ final class TreeModelStore: @unchecked Sendable {
         set { lock.withLock { sink = newValue } }
     }
 
-    /// The model, nil until it has landed.
-    var mesh: TreeModelMesh? {
-        lock.withLock { loadedMesh }
+    /// The models that have landed.
+    var meshes: [ImmersiveMapTreeKind: TreeModelMesh] {
+        lock.withLock { loadedMeshes }
     }
 
     init(device: MTLDevice) {
         Task.detached(priority: .utility) { [self] in
-            await load(device: device)
+            for kind in ImmersiveMapTreeKind.allCases {
+                await load(kind, device: device)
+            }
         }
     }
 
-    private func load(device: MTLDevice) async {
-        guard let url = (try? ImmersiveMapResourceBundle.bundle())?.url(forResource: Self.resourceName,
+    private func load(_ kind: ImmersiveMapTreeKind, device: MTLDevice) async {
+        guard let url = (try? ImmersiveMapResourceBundle.bundle())?.url(forResource: kind.resourceName,
                                                                          withExtension: Self.resourceExtension) else {
-            assertionFailure("The tree model is missing from the package resources")
+            assertionFailure("The tree model \(kind.resourceName) is missing from the package resources")
             return
         }
         do {
             let data = try Data(contentsOf: url)
             let contents = try TreeModelContents.read(data)
             let mesh = try await TreeModelMesh.make(contents: contents, data: data, fileURL: url, device: device)
-            lock.withLock { loadedMesh = mesh }
+            lock.withLock { loadedMeshes[kind] = mesh }
             eventSink?.invalidate(.sceneModelAssetLoaded)
         } catch {
-            assertionFailure("The tree model could not be loaded: \(error)")
+            assertionFailure("The tree model \(kind.resourceName) could not be loaded: \(error)")
         }
     }
 }

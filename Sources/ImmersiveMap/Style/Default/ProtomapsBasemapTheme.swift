@@ -723,22 +723,42 @@ public struct ProtomapsBasemapTheme: Equatable, Sendable {
         /// basemap's `pois` of kind `tree`, OpenStreetMap's `natural=tree`):
         /// the street trees, the trees of a square. Nil plants none.
         public var mapped: TreePointStyle?
-        /// The colours of every tree (`ImmersiveMapTreePalette`), drawn at
-        /// frame time: a change needs no re-parse.
+        /// The colours of the broadleaf tree (`ImmersiveMapTreePalette`), the
+        /// tree of the temperate lands. Drawn at frame time, as the other
+        /// trees' are: a change needs no re-parse.
         public var palette: ImmersiveMapTreePalette
+        /// The colours of the palm, the tree of the deserts and, among
+        /// broadleaf trees, of the tropics.
+        public var palmPalette: ImmersiveMapTreePalette
+        /// The colours of the conifer, the tree of the northern and the
+        /// mountain forests.
+        public var coniferPalette: ImmersiveMapTreePalette
+        /// The colours of the umbrella pine, the tree of the Mediterranean
+        /// lands.
+        public var umbrellaPinePalette: ImmersiveMapTreePalette
+        /// The colours of the acacia, the tree of the savannas.
+        public var acaciaPalette: ImmersiveMapTreePalette
 
         public init(wood: TreeFillStyle?,
                     park: TreeFillStyle?,
                     mapped: TreePointStyle?,
-                    palette: ImmersiveMapTreePalette) {
+                    palette: ImmersiveMapTreePalette,
+                    palmPalette: ImmersiveMapTreePalette,
+                    coniferPalette: ImmersiveMapTreePalette,
+                    umbrellaPinePalette: ImmersiveMapTreePalette,
+                    acaciaPalette: ImmersiveMapTreePalette) {
             self.wood = wood
             self.park = park
             self.mapped = mapped
             self.palette = palette
+            self.palmPalette = palmPalette
+            self.coniferPalette = coniferPalette
+            self.umbrellaPinePalette = umbrellaPinePalette
+            self.acaciaPalette = acaciaPalette
         }
 
         /// Every baked value in a fixed order, for the fingerprint: a
-        /// kind that grows none contributes zeros. The palette is not
+        /// kind that grows none contributes zeros. The palettes are not
         /// among them.
         var fingerprintComponents: [Float] {
             let fills = [wood, park].flatMap { style -> [Float] in
@@ -860,9 +880,15 @@ public struct ProtomapsBasemapTheme: Equatable, Sendable {
     /// time, so a change re-parses nothing.
     public var labelOpacity: ImmersiveMapLabelOpacity
 
-    /// The colours of the trees (`TreeStyles.palette`).
-    public var treePalette: ImmersiveMapTreePalette {
-        layers.trees.palette
+    /// The colours of a kind of tree (`TreeStyles`).
+    public func treePalette(of kind: ImmersiveMapTreeKind) -> ImmersiveMapTreePalette {
+        switch kind {
+        case .broadleaf: return layers.trees.palette
+        case .palm: return layers.trees.palmPalette
+        case .conifer: return layers.trees.coniferPalette
+        case .umbrellaPine: return layers.trees.umbrellaPinePalette
+        case .acacia: return layers.trees.acaciaPalette
+        }
     }
 
     public init(labels: LabelStyles,

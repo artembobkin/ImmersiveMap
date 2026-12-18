@@ -1492,9 +1492,9 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
     public struct ShadowSettings: Equatable, Sendable {
         public var isEnabled: Bool
         /// How dark the shadows are, 0 to 1, by the camera zoom: nothing
-        /// up to zoom 14, one past the buildings' first
-        /// (`ExtrusionSettings.buildingsMinimumZoom`), and 0.22 from zoom
-        /// 15 on in the engine's style files, rising smoothly between the two stops so the
+        /// up to zoom 12.5, and 0.22 from zoom 13 on in the engine's style
+        /// files, the buildings' first zoom
+        /// (`ExtrusionSettings.buildingsMinimumZoom`), rising smoothly between the two stops so the
         /// shadows never appear at one frame. Where the curve is zero no shadow pass
         /// runs. From an overview the shadows of the mountains and the
         /// buildings read as stains on the map, and the hillshade carries
@@ -1736,8 +1736,8 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         /// none sooner. 13 in the engine's style files.
         public var buildingsMinimumZoom: Double
         /// How long a layer takes to rise out of the ground when the
-        /// camera reaches its zoom. Zero stands it up at once. Leaving the
-        /// zoom, the layer is gone at once. The extruded buildings grow
+        /// camera reaches its zoom. Zero stands it up at once, as the
+        /// engine's style files do. Leaving the zoom, the layer is gone at once. The extruded buildings grow
         /// from the ground to their height, the models of a model archive
         /// come up out of it whole, from `ModelArchiveSettings.minimumZoom`.
         public var riseSeconds: TimeInterval
@@ -1755,9 +1755,9 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
     /// and how many. The trees come with the map's own tiles, stand on no
     /// ground a drawn building covers, and rise out of the ground as the
     /// buildings do (`ExtrusionSettings.riseSeconds`). They stand on the plane, since
-    /// at their zooms the ground relief is not drawn. Each lays a soft
-    /// disc of shadow on the ground under its crown, away from the sun,
-    /// with the darkening of `ShadowSettings` and none while the shadows
+    /// at their zooms the ground relief is not drawn. Each throws the
+    /// shadow of its own shape on the ground, trunk and crown, with the
+    /// darkening of `ShadowSettings` and none while the shadows
     /// are off. On in the engine's style files.
     public struct TreeSettings: Equatable, Sendable {
         public var isEnabled: Bool

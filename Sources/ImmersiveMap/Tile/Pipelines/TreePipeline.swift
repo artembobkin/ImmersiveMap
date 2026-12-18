@@ -5,13 +5,12 @@ import MetalKit
 
 /// The trees of the flat map (Trees.metal): the tree model drawn once per
 /// instance of a tile, opaque, straight into the world pass as the
-/// buildings are, and their shadows, a soft disc under each on the
-/// ground, blended over it after the roads.
+/// buildings are, and their shadows, the same model laid on the ground along
+/// the sun's rays, written into the ground shadow mask.
 final class TreePipeline {
     let pipelineState: MTLRenderPipelineState
-    /// The shadow discs: a quad per instance from the vertex index, no
-    /// vertex buffer, multiplied into the ground (the colour it writes is
-    /// the darkening, `shadowColorMultiplier`).
+    /// The shadows, into the ground shadow mask's pass: the darker of the
+    /// tree's shadow and what the mask has (a minimum blend).
     let shadowPipelineState: MTLRenderPipelineState
 
     init(metalDevice: MTLDevice,
@@ -47,17 +46,13 @@ final class TreePipeline {
         let shadowDescriptor = MTLRenderPipelineDescriptor()
         shadowDescriptor.vertexFunction = library.makeFunction(name: "treeShadowVertexShader")
         shadowDescriptor.fragmentFunction = library.makeFunction(name: "treeShadowFragmentShader")
-        shadowDescriptor.rasterSampleCount = sampleCount
-        shadowDescriptor.colorAttachments[0].pixelFormat = pixelFormat
+        shadowDescriptor.vertexDescriptor = vertexDescriptor
+        shadowDescriptor.rasterSampleCount = 1
+        shadowDescriptor.colorAttachments[0].pixelFormat = GroundShadowMaskPipeline.pixelFormat
         shadowDescriptor.colorAttachments[0].isBlendingEnabled = true
-        shadowDescriptor.colorAttachments[0].rgbBlendOperation = .add
-        shadowDescriptor.colorAttachments[0].sourceRGBBlendFactor = .destinationColor
-        shadowDescriptor.colorAttachments[0].destinationRGBBlendFactor = .zero
-        shadowDescriptor.colorAttachments[0].alphaBlendOperation = .add
-        shadowDescriptor.colorAttachments[0].sourceAlphaBlendFactor = .zero
-        shadowDescriptor.colorAttachments[0].destinationAlphaBlendFactor = .one
-        shadowDescriptor.depthAttachmentPixelFormat = .mapDepthStencil
-        shadowDescriptor.stencilAttachmentPixelFormat = .mapDepthStencil
+        shadowDescriptor.colorAttachments[0].rgbBlendOperation = .min
+        shadowDescriptor.colorAttachments[0].sourceRGBBlendFactor = .one
+        shadowDescriptor.colorAttachments[0].destinationRGBBlendFactor = .one
         self.shadowPipelineState = try! metalDevice.makeRenderPipelineState(descriptor: shadowDescriptor)
     }
 }
