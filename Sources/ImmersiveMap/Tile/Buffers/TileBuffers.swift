@@ -96,40 +96,6 @@ struct TileBuffers {
         }
     }
 
-    struct Extruded {
-        let vertices: TileBufferView?
-        let indices: TileBufferView?
-        let styles: TileBufferView?
-        /// Element width of `indices`; see `GeometryLayer.indexType`.
-        let indexType: MTLIndexType
-        /// Each building's place in `indices`, sorted by feature id, see
-        /// `TileBuildingRange`.
-        var buildingRanges: [TileBuildingRange] = []
-        /// Each volume's anchor by its ordinal
-        /// (`DrawingExtrudedBytes.buildingAnchors`), where the relief
-        /// lifts it from.
-        var buildingAnchors: [SIMD2<Float>] = []
-        /// Where each quarter's volumes start in `indices`, and their
-        /// count last, five values for a tile that keeps its buildings by
-        /// quarters (`TileQuarters`), empty for a tile kept whole.
-        var quarterIndexStarts: [Int] = []
-
-        var indicesCount: Int {
-            indices?.count ?? 0
-        }
-
-        var verticesCount: Int {
-            vertices?.count ?? 0
-        }
-
-        /// The runs of `indices` to draw when the buildings in
-        /// `hiddenFeatureIDs` are left out, in ascending order, nil when
-        /// the tile has none of them and draws whole.
-        func indexRuns(hiding hiddenFeatureIDs: Set<UInt64>) -> [Range<Int>]? {
-            TileBuildingRange.indexRuns(of: buildingRanges, indexCount: indicesCount, hiding: hiddenFeatureIDs)
-        }
-    }
-
     struct TextLabelSet {
         let placementInputs: [TextLabelPlacementInput]
         let labelsByStyleRuns: [LabelsByStyleRun]
@@ -181,7 +147,6 @@ struct TileBuffers {
     let ground: GeometryLayer
     let roads: RoadStructureBuckets<RoadGeometryPhases<GeometryLayer>>
     let bridgeOverlay: GeometryLayer
-    let extruded: Extruded
     let textLabels: TextLabelSet
     let roadLabels: RoadLabels
     var surfaceLabels: SurfaceLabels = .empty

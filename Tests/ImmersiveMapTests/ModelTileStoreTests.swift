@@ -65,34 +65,27 @@ final class ModelTileStoreTests: XCTestCase {
     func testAWantedTileLoadsAndIsAnsweredOnALaterFrame() async throws {
         let device = try makeDevice()
         let sink = CountingEventSink()
-        let schema = ImmersiveMapSettings.day.mapStyle.schema
         var fixture = ModelTileFixture()
         fixture.models = [ModelTileFixture.Model(id: "bolshoi", replaced: [(2, 84_653_688, 14), (3, 3_334_755, 15), (2, 84_653_688, 15)]),
                           ModelTileFixture.Model(id: "okhotny-ryad", replaced: [(3, 6_233_742, 15)])]
         let data = fixture.serialized()
         let store = ModelTileStore(device: device,
-                                   schema: schema,
                                    costLimitBytes: 1 << 20,
                                    loadTile: { _ in .tile(data, fileURL: nil) })
         store.eventSink = sink
 
-        let first = store.meshes(for: [Self.tileA])
+        let first = store.contents(for: [Self.tileA])
         XCTAssertTrue(first.ready.isEmpty)
         XCTAssertEqual(first.pending.count, 1)
 
         try await waitForInvalidations(1, sink: sink)
-        let second = store.meshes(for: [Self.tileA])
+        let second = store.contents(for: [Self.tileA])
         XCTAssertEqual(second.pending.count, 0)
         let mesh = try XCTUnwrap(second.ready.first)
         XCTAssertEqual(mesh.tile, Self.tileA)
         XCTAssertEqual(mesh.indexCount, 6, "one draw takes every index of both models")
         XCTAssertEqual(mesh.boundsMaximum, SIMD3(10, 20, 0))
-        XCTAssertEqual(mesh.replacedBuildingIDs,
-                       [14: Set([schema.tileFeatureID(of: .way(84_653_688))].compactMap { $0 }),
-                        15: Set([schema.tileFeatureID(of: .relation(3_334_755)),
-                                 schema.tileFeatureID(of: .way(84_653_688)),
-                                 schema.tileFeatureID(of: .relation(6_233_742))].compactMap { $0 })],
-                       "the tile hides every building its models list, in the map tiles of the zoom listed")
+        XCTAssertEqual(mesh.modelIDs, ["bolshoi", "okhotny-ryad"], "The buildings naming either are left out")
         XCTAssertEqual(mesh.texture.textureType, .type2DArray)
         XCTAssertEqual(mesh.texture.pixelFormat, .astc_8x8_ldr)
         XCTAssertEqual(mesh.texture.mipmapLevelCount, 5)
@@ -106,7 +99,6 @@ final class ModelTileStoreTests: XCTestCase {
         let sink = CountingEventSink()
         let loads = Locked(0)
         let store = ModelTileStore(device: device,
-                                   schema: ImmersiveMapSettings.day.mapStyle.schema,
                                    costLimitBytes: 1 << 20,
                                    loadTile: { _ in
                                        loads.withLock { $0 += 1 }
@@ -114,10 +106,10 @@ final class ModelTileStoreTests: XCTestCase {
                                    })
         store.eventSink = sink
 
-        XCTAssertEqual(store.meshes(for: [Self.tileA]).pending.count, 1)
+        XCTAssertEqual(store.contents(for: [Self.tileA]).pending.count, 1)
         try await waitForInvalidations(1, sink: sink)
         for _ in 0..<3 {
-            let answer = store.meshes(for: [Self.tileA])
+            let answer = store.contents(for: [Self.tileA])
             XCTAssertTrue(answer.ready.isEmpty)
             XCTAssertEqual(answer.pending.count, 0)
         }
@@ -130,17 +122,16 @@ final class ModelTileStoreTests: XCTestCase {
         let device = try makeDevice()
         let sink = CountingEventSink()
         let store = ModelTileStore(device: device,
-                                   schema: ImmersiveMapSettings.day.mapStyle.schema,
                                    costLimitBytes: 1 << 20,
                                    loadTile: { tile in tile.z == 14 ? .missing : .zoomMissing })
         store.eventSink = sink
         let coarse = Tile(x: 2476, y: 1280, z: 12)
 
-        _ = store.meshes(for: [Self.tileA, coarse])
+        _ = store.contents(for: [Self.tileA, coarse])
         try await waitForInvalidations(2, sink: sink)
 
         XCTAssertEqual(store.missingZooms, [12], "A tile the archive lacks says nothing of its zoom")
-        XCTAssertEqual(store.meshes(for: [coarse]).pending.count, 0, "And the tile is not asked for again")
+        XCTAssertEqual(store.contents(for: [coarse]).pending.count, 0, "And the tile is not asked for again")
     }
 
     /// A tile of another level of detail is answered if it is loaded,
@@ -149,22 +140,21 @@ final class ModelTileStoreTests: XCTestCase {
         let device = try makeDevice()
         let sink = CountingEventSink()
         let store = ModelTileStore(device: device,
-                                   schema: ImmersiveMapSettings.day.mapStyle.schema,
                                    costLimitBytes: 1,
                                    loadTile: { tile in .tile(Self.tileData(tile), fileURL: nil) })
         store.eventSink = sink
 
-        XCTAssertNil(store.heldMesh(of: Self.tileA))
-        XCTAssertTrue(store.meshes(for: [Self.tileB]).pending == [Self.tileB], "Nothing was loaded for the asking")
+        XCTAssertNil(store.heldContents(of: Self.tileA))
+        XCTAssertTrue(store.contents(for: [Self.tileB]).pending == [Self.tileB], "Nothing was loaded for the asking")
 
-        _ = store.meshes(for: [Self.tileA, Self.tileB])
+        _ = store.contents(for: [Self.tileA, Self.tileB])
         try await waitForInvalidations(2, sink: sink)
-        _ = store.meshes(for: [Self.tileB])
-        XCTAssertEqual(store.heldMesh(of: Self.tileA)?.tile, Self.tileA)
+        _ = store.contents(for: [Self.tileB])
+        XCTAssertEqual(store.heldContents(of: Self.tileA)?.tile, Self.tileA)
         store.evict()
         XCTAssertEqual(store.residentTiles, [Self.tileA, Self.tileB], "Held past the budget for the frame")
 
-        _ = store.meshes(for: [Self.tileB])
+        _ = store.contents(for: [Self.tileB])
         store.evict()
         XCTAssertEqual(store.residentTiles, [Self.tileB], "Released once no frame holds it")
     }
@@ -175,34 +165,32 @@ final class ModelTileStoreTests: XCTestCase {
         let device = try makeDevice()
         let sink = CountingEventSink()
         let store = ModelTileStore(device: device,
-                                   schema: ImmersiveMapSettings.day.mapStyle.schema,
                                    costLimitBytes: 1,
                                    loadTile: { tile in .tile(Self.tileData(tile), fileURL: nil) })
         store.eventSink = sink
 
-        _ = store.meshes(for: [Self.tileA, Self.tileB])
+        _ = store.contents(for: [Self.tileA, Self.tileB])
         try await waitForInvalidations(2, sink: sink)
-        XCTAssertEqual(store.meshes(for: [Self.tileA, Self.tileB]).ready.count, 2,
+        XCTAssertEqual(store.contents(for: [Self.tileA, Self.tileB]).ready.count, 2,
                        "both are wanted, so both stay over the budget")
 
-        _ = store.meshes(for: [Self.tileB])
+        _ = store.contents(for: [Self.tileB])
         store.evict()
         XCTAssertEqual(store.residentTiles, [Self.tileB])
-        XCTAssertEqual(store.meshes(for: [Self.tileB]).ready.count, 1)
+        XCTAssertEqual(store.contents(for: [Self.tileB]).ready.count, 1)
     }
 
     func testAMemoryWarningReleasesWhatTheLastFrameDidNotWant() async throws {
         let device = try makeDevice()
         let sink = CountingEventSink()
         let store = ModelTileStore(device: device,
-                                   schema: ImmersiveMapSettings.day.mapStyle.schema,
                                    costLimitBytes: 1 << 30,
                                    loadTile: { tile in .tile(Self.tileData(tile), fileURL: nil) })
         store.eventSink = sink
 
-        _ = store.meshes(for: [Self.tileA, Self.tileB])
+        _ = store.contents(for: [Self.tileA, Self.tileB])
         try await waitForInvalidations(2, sink: sink)
-        _ = store.meshes(for: [Self.tileA])
+        _ = store.contents(for: [Self.tileA])
         store.evict()
         XCTAssertEqual(store.residentTiles, [Self.tileA, Self.tileB], "inside the budget nothing goes")
 
@@ -219,7 +207,6 @@ final class ModelTileStoreTests: XCTestCase {
         let loads = Locked(0)
         let availability = NetworkAvailability(monitorsSystemPath: false)
         let store = ModelTileStore(device: device,
-                                   schema: ImmersiveMapSettings.day.mapStyle.schema,
                                    costLimitBytes: 1 << 20,
                                    loadTile: { tile in
                                        let attempt = loads.withLock { count -> Int in
@@ -237,15 +224,15 @@ final class ModelTileStoreTests: XCTestCase {
         store.eventSink = sink
 
         availability.pathChanged(isSatisfied: false)
-        _ = store.meshes(for: [Self.tileA])
+        _ = store.contents(for: [Self.tileA])
         try await waitForInvalidations(1, sink: sink)
-        XCTAssertEqual(store.meshes(for: [Self.tileA]).pending.count, 0, "a tile waiting out its pause is not on its way")
+        XCTAssertEqual(store.contents(for: [Self.tileA]).pending.count, 0, "a tile waiting out its pause is not on its way")
 
         availability.pathChanged(isSatisfied: true)
         XCTAssertEqual(sink.invalidationCount, 2, "the return asks for the frame that asks for the tile")
-        XCTAssertEqual(store.meshes(for: [Self.tileA]).pending.count, 1)
+        XCTAssertEqual(store.contents(for: [Self.tileA]).pending.count, 1)
         try await waitForInvalidations(3, sink: sink)
-        XCTAssertEqual(store.meshes(for: [Self.tileA]).ready.count, 1)
+        XCTAssertEqual(store.contents(for: [Self.tileA]).ready.count, 1)
         XCTAssertEqual(loads.withLock { $0 }, 2)
 
         // With nothing waiting a return asks for no frame.
@@ -261,7 +248,6 @@ final class ModelTileStoreTests: XCTestCase {
         let loads = Locked(0)
         let clock = Locked<TimeInterval>(1_000)
         let store = ModelTileStore(device: device,
-                                   schema: ImmersiveMapSettings.day.mapStyle.schema,
                                    costLimitBytes: 1 << 20,
                                    loadTile: { tile in
                                        let attempt = loads.withLock { count -> Int in
@@ -276,17 +262,17 @@ final class ModelTileStoreTests: XCTestCase {
                                    now: { clock.withLock { $0 } })
         store.eventSink = sink
 
-        _ = store.meshes(for: [Self.tileA])
+        _ = store.contents(for: [Self.tileA])
         try await waitForInvalidations(1, sink: sink)
-        let duringPause = store.meshes(for: [Self.tileA])
+        let duringPause = store.contents(for: [Self.tileA])
         XCTAssertTrue(duringPause.ready.isEmpty)
         XCTAssertEqual(duringPause.pending.count, 0, "a tile waiting out its pause is not on its way")
         XCTAssertEqual(loads.withLock { $0 }, 1)
 
         clock.withLock { $0 += ModelTileStore.retryBaseDelay + 1 }
-        XCTAssertEqual(store.meshes(for: [Self.tileA]).pending.count, 1)
+        XCTAssertEqual(store.contents(for: [Self.tileA]).pending.count, 1)
         try await waitForInvalidations(2, sink: sink)
-        XCTAssertEqual(store.meshes(for: [Self.tileA]).ready.count, 1)
+        XCTAssertEqual(store.contents(for: [Self.tileA]).ready.count, 1)
         XCTAssertEqual(loads.withLock { $0 }, 2)
     }
 
@@ -298,7 +284,6 @@ final class ModelTileStoreTests: XCTestCase {
         let loads = Locked(0)
         let discarded = Locked<[Tile]>([])
         let store = ModelTileStore(device: device,
-                                   schema: ImmersiveMapSettings.day.mapStyle.schema,
                                    costLimitBytes: 1 << 20,
                                    loadTile: { _ in
                                        loads.withLock { $0 += 1 }
@@ -307,9 +292,9 @@ final class ModelTileStoreTests: XCTestCase {
                                    discardCachedTile: { tile in discarded.withLock { $0.append(tile) } })
         store.eventSink = sink
 
-        _ = store.meshes(for: [Self.tileA])
+        _ = store.contents(for: [Self.tileA])
         try await waitForInvalidations(1, sink: sink)
-        let answer = store.meshes(for: [Self.tileA])
+        let answer = store.contents(for: [Self.tileA])
         XCTAssertTrue(answer.ready.isEmpty)
         XCTAssertEqual(answer.pending.count, 0)
         XCTAssertEqual(loads.withLock { $0 }, 1)
@@ -322,14 +307,13 @@ final class ModelTileStoreTests: XCTestCase {
         let device = try makeDevice()
         let sink = CountingEventSink()
         let store = ModelTileStore(device: device,
-                                   schema: ImmersiveMapSettings.day.mapStyle.schema,
                                    costLimitBytes: 1 << 20,
                                    loadTile: { _ in .tile(Self.tileData(Self.tileB), fileURL: nil) })
         store.eventSink = sink
 
-        _ = store.meshes(for: [Self.tileA])
+        _ = store.contents(for: [Self.tileA])
         try await waitForInvalidations(1, sink: sink)
-        XCTAssertTrue(store.meshes(for: [Self.tileA]).ready.isEmpty)
+        XCTAssertTrue(store.contents(for: [Self.tileA]).ready.isEmpty)
         XCTAssertTrue(store.residentTiles.isEmpty)
     }
 
@@ -340,7 +324,6 @@ final class ModelTileStoreTests: XCTestCase {
         let started = Locked<[Tile]>([])
         let gateIsOpen = Locked(false)
         let store = ModelTileStore(device: device,
-                                   schema: ImmersiveMapSettings.day.mapStyle.schema,
                                    costLimitBytes: 1 << 20,
                                    loadTile: { tile in
                                        started.withLock { $0.append(tile) }
@@ -352,8 +335,8 @@ final class ModelTileStoreTests: XCTestCase {
         store.eventSink = sink
         let wanted = (0..<6).map { Tile(x: 9900 + $0, y: 5121, z: 14) }
 
-        XCTAssertEqual(store.meshes(for: wanted).pending.count, 6)
-        XCTAssertEqual(store.meshes(for: wanted).pending.count, 6, "asking again starts nothing more")
+        XCTAssertEqual(store.contents(for: wanted).pending.count, 6)
+        XCTAssertEqual(store.contents(for: wanted).pending.count, 6, "asking again starts nothing more")
         let deadline = Date().addingTimeInterval(10)
         while started.withLock({ $0.count }) < ModelTileStore.maximumConcurrentLoads, Date() < deadline {
             try await Task.sleep(nanoseconds: 2_000_000)
@@ -362,9 +345,9 @@ final class ModelTileStoreTests: XCTestCase {
 
         gateIsOpen.withLock { $0 = true }
         try await waitForInvalidations(ModelTileStore.maximumConcurrentLoads, sink: sink)
-        XCTAssertEqual(store.meshes(for: wanted).pending.count, 2, "the two that waited start now")
+        XCTAssertEqual(store.contents(for: wanted).pending.count, 2, "the two that waited start now")
         try await waitForInvalidations(6, sink: sink)
-        XCTAssertEqual(store.meshes(for: wanted).pending.count, 0)
+        XCTAssertEqual(store.contents(for: wanted).pending.count, 0)
         XCTAssertEqual(Set(started.withLock { $0 }), Set(wanted))
     }
 
@@ -404,8 +387,7 @@ final class ModelTileStoreTests: XCTestCase {
         let mesh = try await ModelTileMesh.make(contents: file.contents,
                                                 data: file.hollow,
                                                 fileURL: file.fileURL,
-                                                device: device,
-                                                schema: ProtomapsBasemapSchema())
+                                                device: device)
 
         XCTAssertEqual(Data(bytes: mesh.vertexBuffer.contents(), count: file.contents.vertexRange.count),
                        tile.subdata(in: file.contents.vertexRange))
@@ -445,16 +427,15 @@ final class ModelTileStoreTests: XCTestCase {
         let sink = CountingEventSink()
         let discarded = Locked([Tile]())
         let store = ModelTileStore(device: device,
-                                   schema: ProtomapsBasemapSchema(),
                                    costLimitBytes: 1 << 20,
                                    loadTile: { _ in .tile(tile, fileURL: file.fileURL) },
                                    discardCachedTile: { tile in discarded.withLock { $0.append(tile) } })
         store.eventSink = sink
 
-        _ = store.meshes(for: [Self.tileA])
+        _ = store.contents(for: [Self.tileA])
         try await waitForInvalidations(1, sink: sink)
 
-        XCTAssertTrue(store.meshes(for: [Self.tileA]).ready.isEmpty, "a tile that cannot be read draws nothing")
+        XCTAssertTrue(store.contents(for: [Self.tileA]).ready.isEmpty, "a tile that cannot be read draws nothing")
         XCTAssertEqual(discarded.withLock { $0 }, [Self.tileA])
     }
 }

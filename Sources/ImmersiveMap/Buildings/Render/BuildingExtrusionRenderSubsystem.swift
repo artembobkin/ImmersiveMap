@@ -1,0 +1,202 @@
+// Copyright (c) 2025-2026 Artem Bobkin.
+// SPDX-License-Identifier: MIT
+
+import Foundation
+import Metal
+
+/// Draws the map's buildings from zoom 14 on: opaque geometry straight into
+/// the world pass, before the ground, which then fails its depth test under
+/// them. Always solid, there is no translucent path. Each frame it names the
+/// building tiles in view, takes the ones the store has on the GPU and what
+/// stands in for the rest (`BuildingCoveragePlanner`). A map without a
+/// source of buildings draws none.
+///
+/// The buildings a drawn model stands in for
+/// (`SceneModelFrameState.drawnModelIDs`) are left out of both the world
+/// pass and the shadow casters of the same frame, and their tile still draws
+/// in one call, from a working index buffer without them
+/// (`HiddenBuildingIndexBuffers`). Until its model draws a building stands
+/// as any other, so there is never a frame with neither and none with both.
+///
+/// The buildings stand from a camera zoom on
+/// (`ExtrusionSettings.buildingsMinimumZoom`). Each tile's grow out of the
+/// flat map from the frame they first stand in (`ExtrusionRise`), their
+/// shadows with them in steps (`ShadowMapReuseController.riseSteps`): all of
+/// them when the camera reaches the zoom, and a tile on ground no buildings
+/// stood on. A tile taking over from the tiles that drew there keeps their
+/// height. Short of that zoom, in tiles coarser than the ones that rise, and
+/// under a style that raises no building, they lie flat on the ground and
+/// cast nothing.
+///
+/// Runs before the model tiles, whose models take the height of the
+/// buildings they come in over (`BuildingFrameState.standing`), and before
+/// the labels and the trees, which read the roofs. Its passes are encoded
+/// after every update, so what they leave out is the frame's own.
+final class BuildingExtrusionRenderSubsystem: RenderSubsystem {
+    let name: String = "BuildingExtrusion"
+
+    /// The source's store, asked for every frame: another source set on the
+    /// open map is another store (`RenderPersistentContext`).
+    private let storeProvider: () -> BuildingTileStore?
+    private let extrudedTilePipeline: ExtrudedTilePipeline
+    /// Depth-only state of the shadow-caster pass (no stencil attachment there).
+    private let extrudedDepthState: MTLDepthStencilState
+    /// World-pass buildings: scene depth plus the surface mask bit.
+    private let extrudedStencilTestState: MTLDepthStencilState
+    private let depthDisabledState: MTLDepthStencilState
+    private let shadowMapTextureProvider: () -> MTLTexture?
+    private let shadowFallbackTexture: MTLTexture
+    /// The index buffers the tiles draw from while the frame's models
+    /// stand in for some of their buildings, shared by the world pass and
+    /// the casters.
+    private let hiddenBuildingIndexBuffers = HiddenBuildingIndexBuffers()
+    private let reliefLifts = BuildingReliefLifts()
+    private var rise = ExtrusionRise<VisibleTile>()
+    private var items: [BuildingExtrusionDrawer.Item] = []
+
+    /// `store` is nil for a map without a source of buildings.
+    init(store: @escaping @autoclosure () -> BuildingTileStore?,
+         extrudedTilePipeline: ExtrudedTilePipeline,
+         extrudedDepthState: MTLDepthStencilState,
+         extrudedStencilTestState: MTLDepthStencilState,
+         depthDisabledState: MTLDepthStencilState,
+         shadowMapTextureProvider: @escaping () -> MTLTexture?,
+         shadowFallbackTexture: MTLTexture) {
+        self.storeProvider = store
+        self.extrudedTilePipeline = extrudedTilePipeline
+        self.extrudedDepthState = extrudedDepthState
+        self.extrudedStencilTestState = extrudedStencilTestState
+        self.depthDisabledState = depthDisabledState
+        self.shadowMapTextureProvider = shadowMapTextureProvider
+        self.shadowFallbackTexture = shadowFallbackTexture
+    }
+
+    func update(frameContext: FrameContext) {
+        let placements = planPlacements(frameContext: frameContext)
+        // The frame's settings: a change applies to the open map.
+        let extrusion = frameContext.services.settings.scene.extrusion
+        let cameraRaises = frameContext.planningZoom >= extrusion.buildingsMinimumZoom
+        let coarsestRaisedZoom = BuildingCoveragePlanner.coarsestRaisedZoom(minimumZoom: extrusion.buildingsMinimumZoom)
+        let stands = placements.map { placement in
+            cameraRaises && placement.placeIn.z >= coarsestRaisedZoom && placement.buildingTile.isFlat == false
+        }
+        let time = frameContext.time
+        // A tile taking over the ground of standing buildings (a coarser
+        // tile's children, or the other way) keeps their height.
+        rise.advance(keys: zip(placements, stands).lazy.filter(\.1).map(\.0.placeIn),
+                     time: time,
+                     seconds: extrusion.riseSeconds,
+                     overlaps: { $0.worldWrap == $1.worldWrap && $0.tile.sharesGround(with: $1.tile) })
+        let liftBuffers = reliefLifts.update(
+            placements: placements,
+            groundPlacements: frameContext.state[TilePlacementState.self].placeTilesContext.tilePlacements,
+            relief: frameContext.services.groundRelief,
+            device: extrudedTilePipeline.pipelineState.device)
+
+        items.removeAll(keepingCapacity: true)
+        var state = BuildingFrameState()
+        var signature = Hasher()
+        for (index, placement) in placements.enumerated() {
+            // 0 for a tile lying flat.
+            let scale = stands[index] ? rise.heightScale(of: placement.placeIn, time: time) : 0
+            let riseStep = ShadowMapReuseController.riseStep(scale)
+            items.append(BuildingExtrusionDrawer.Item(placement: placement,
+                                                      heightScale: max(scale, BuildingExtrusionDrawer.flatHeightScale),
+                                                      shadowHeightScale: riseStep,
+                                                      isFlat: stands[index] == false,
+                                                      liftBuffer: liftBuffers[index]))
+            state.roofs.add(placement, rise: scale)
+            signature.combine(ObjectIdentifier(placement.buildingTile))
+            signature.combine(placement.quarters)
+            signature.combine(scale)
+            if stands[index], let since = rise.startTime(of: placement.placeIn) {
+                state.standingPlacements.append(placement)
+                state.standingRiseSteps.append(riseStep)
+                state.standing.append(BuildingFrameState.Standing(square: placement.placeIn, since: since))
+            }
+        }
+        state.roofsSignature = signature.finalize()
+        frameContext.state[BuildingFrameState.self] = state
+        frameContext.state[ExtrusionRiseFrameState.self].isRising = frameContext.state[ExtrusionRiseFrameState.self].isRising || rise.isAnimating
+    }
+
+    /// The frame's building tiles: asks the store for the ones in view,
+    /// nearest first, and places what is in.
+    private func planPlacements(frameContext: FrameContext) -> [BuildingPlacement] {
+        var tiles: [Tile] = []
+        var pending: [Tile] = []
+        defer {
+            frameContext.services.diagnostics.setCounter(.buildingTiles, value: tiles.count)
+            frameContext.services.diagnostics.setCounter(.pendingBuildingTiles, value: pending.count)
+        }
+        guard let store = storeProvider() else { return [] }
+        let visibleContent = frameContext.visibleContent
+        let wanted = TileDemandPriorityMath.sortedByCameraProximity(
+            BuildingCoveragePlanner.wanted(targets: visibleContent.visibleTiles,
+                                           onFlatMap: frameContext.renderSurfaceMode == .flat),
+            centerWorldMercator: visibleContent.centerWorldMercator,
+            renderSurfaceMode: frameContext.renderSurfaceMode)
+        var seen = Set<Tile>()
+        tiles = wanted.map(\.tile).filter { seen.insert($0).inserted }
+        let contents = store.contents(for: tiles)
+        pending = contents.pending
+        let readyByTile = Dictionary(contents.ready.map { ($0.tile, $0) }, uniquingKeysWith: { first, _ in first })
+        return BuildingCoveragePlanner.placements(
+            wanted: wanted,
+            state: { tile in
+                if let ready = readyByTile[tile] { return .ready(ready) }
+                return store.isKnownEmpty(tile) ? .empty : .absent
+            },
+            held: { store.heldContents(of: $0) })
+    }
+
+    private static func lift(_ frameContext: FrameContext) -> BuildingExtrusionDrawer.ReliefLift {
+        guard let relief = frameContext.services.groundRelief else { return .plane }
+        return BuildingExtrusionDrawer.ReliefLift(unitsPerMetre: relief.worldUnitsPerMetre,
+                                                  datumMetres: relief.datumMetres,
+                                                  strength: relief.strength)
+    }
+
+    func encode(layer: RenderLayer, encoder: MTLRenderCommandEncoder, frameContext: FrameContext) {
+        guard items.isEmpty == false else { return }
+        let flatRenderState = frameContext.resolvedPresentation.flatRenderState
+        if let slot = ShadowCascadeSlot(casterLayer: layer) {
+            guard let lightProjectionView = frameContext.shadowFrameState?.lightProjectionView(for: slot) else { return }
+            // The casters are the building coverage, the same partition the
+            // world pass draws, so a building casts exactly once a window.
+            hiddenBuildingIndexBuffers.update(hidingModels: frameContext.state[SceneModelFrameState.self].drawnModelIDs)
+            BuildingExtrusionDrawer.drawShadowCasters(renderEncoder: encoder,
+                                                      lightProjectionView: lightProjectionView,
+                                                      items: items,
+                                                      indexBuffers: hiddenBuildingIndexBuffers,
+                                                      flatRenderState: flatRenderState,
+                                                      lift: Self.lift(frameContext),
+                                                      extrudedTilePipeline: extrudedTilePipeline,
+                                                      extrudedDepthState: extrudedDepthState)
+            return
+        }
+
+        guard layer == .buildingExtrusion else { return }
+        let shadowBinding = ShadowReceiverBinding.resolve(frameContext: frameContext,
+                                                          shadowMapTexture: shadowMapTextureProvider(),
+                                                          fallbackTexture: shadowFallbackTexture)
+        hiddenBuildingIndexBuffers.update(hidingModels: frameContext.state[SceneModelFrameState.self].drawnModelIDs)
+        GroundFogUniform.bind(GroundFogUniform.resolveForBuildings(frameContext: frameContext), encoder: encoder)
+        // The buildings' colours are the frame's palette's (`TilePaletteFrame`).
+        frameContext.state[TilePaletteFrame.self].bind(encoder: encoder)
+        BuildingExtrusionDrawer.drawBuildings(renderEncoder: encoder,
+                                              cameraUniform: frameContext.cameraUniform,
+                                              shadowBinding: shadowBinding,
+                                              items: items,
+                                              indexBuffers: hiddenBuildingIndexBuffers,
+                                              flatRenderState: flatRenderState,
+                                              lift: Self.lift(frameContext),
+                                              extrudedTilePipeline: extrudedTilePipeline,
+                                              extrudedStencilTestState: extrudedStencilTestState,
+                                              depthDisabledState: depthDisabledState)
+    }
+
+    func handleMemoryWarning() {
+        storeProvider()?.handleMemoryWarning()
+    }
+}

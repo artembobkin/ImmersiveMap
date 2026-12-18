@@ -74,11 +74,10 @@ struct PlaceTile: Hashable {
     /// What stands on the ground (the labels, the buildings) stands at
     /// this terrain's heights, the ground's as drawn.
     let displacement: Tile?
-    /// The quarters of the tile its buildings and trees draw in
-    /// (`TileQuarters`), a bit per quarter, every one for a tile drawn
-    /// whole. Only the building coverage leaves some out
-    /// (`BuildingCoveragePlanner`), and only of a tile that keeps its
-    /// buildings by quarters.
+    /// The quarters of the tile its trees draw in (`TileQuarters`), a bit
+    /// per quarter, every one for a tile drawn whole. Only the tree
+    /// coverage leaves some out (`TreeCoveragePlanner`), and only of a tile
+    /// that keeps its trees by quarters.
     let quarters: UInt8
 
     init(metalTile: MetalTile,

@@ -28,6 +28,8 @@ struct BuildingExtrusionCandidate {
     /// The quarter of its tile the footprint was cut to (`TileQuarters`),
     /// nil for a tile kept whole.
     var quarter: Int? = nil
+    /// The model that stands in for the building, nil for none.
+    var modelID: String? = nil
 }
 
 /// A building's vertical extent in tile units at the tile's zoom, and the

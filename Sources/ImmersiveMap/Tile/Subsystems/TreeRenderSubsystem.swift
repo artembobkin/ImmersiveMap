@@ -6,9 +6,9 @@ import Metal
 /// Draws the trees of the flat map's woods and parks: the engine's tree
 /// model (`TreeModelStore`), instanced over each tile's trees
 /// (`TreeInstance`, placed by the parser), opaque into the world pass
-/// with the buildings. The trees draw from the tiles the buildings draw
-/// from (`TreeCoveragePlanner`, `BuildingCoveragePlanner`), from the
-/// camera zoom the settings name (`TreeSettings.minimumZoom`), and rise
+/// with the buildings. The trees draw from the map's tiles
+/// (`TreeCoveragePlanner`), off the ground the frame's buildings stand on
+/// (`TreeBuildingClearance`), from the camera zoom the settings name (`TreeSettings.minimumZoom`), and rise
 /// out of the ground with the buildings (`ExtrusionRise`). Below
 /// `TreeSettings.fullDensityZoom` a tile draws a prefix of its trees,
 /// which are sorted by priority, so the trees thin evenly with the
@@ -38,6 +38,7 @@ final class TreeRenderSubsystem: RenderSubsystem {
     private var rise = ExtrusionRise<VisibleTile>()
     private var items: [TreeDrawer.Item] = []
     private var level = 0
+    private let buildingClearance = TreeBuildingClearance()
 
     init(modelStore: TreeModelStore,
          pipeline: TreePipeline,
@@ -63,7 +64,7 @@ final class TreeRenderSubsystem: RenderSubsystem {
         let isRaised = settings.isEnabled
             && frameContext.renderSurfaceMode == .flat
             && zoom >= settings.minimumZoom
-        let placements = frameContext.state[TilePlacementState.self].buildingPlaceTilesContext.tilePlacements
+        let placements = frameContext.state[TilePlacementState.self].treePlaceTilesContext.tilePlacements
         let drawnKeys: [VisibleTile?] = placements.map { placement in
             guard isRaised, placement.metalTile.tileBuffers.treesCount > 0 else { return nil }
             return placement.placeIn
@@ -78,17 +79,18 @@ final class TreeRenderSubsystem: RenderSubsystem {
         let share = Float(min(1, pow(2.0, zoom - settings.fullDensityZoom)))
         level = zoom >= settings.nearDetailZoom ? 0 : 1
 
+        let roofs = frameContext.state[BuildingFrameState.self].roofs
         items.removeAll(keepingCapacity: true)
         for (index, placement) in placements.enumerated() {
             guard let key = drawnKeys[index] else { continue }
             let scale = rise.heightScale(of: key, time: time)
             guard scale > 0 else { continue }
-            let buffers = placement.metalTile.tileBuffers
-            let ranges = TreeDrawer.Item.instanceRanges(count: buffers.treesCount,
-                                                        starts: buffers.treeQuarterStarts,
+            guard let trees = buildingClearance.trees(of: placement.metalTile, off: roofs) else { continue }
+            let ranges = TreeDrawer.Item.instanceRanges(count: trees.instances.count,
+                                                        starts: trees.quarterStarts,
                                                         quarters: placement.quarters,
                                                         share: share)
-            items.append(TreeDrawer.Item(placement: placement, instanceRanges: ranges, riseScale: scale))
+            items.append(TreeDrawer.Item(placement: placement, instances: trees.instances, instanceRanges: ranges, riseScale: scale))
         }
         frameContext.state[ExtrusionRiseFrameState.self].isRising = frameContext.state[ExtrusionRiseFrameState.self].isRising || rise.isAnimating
     }

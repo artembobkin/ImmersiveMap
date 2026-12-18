@@ -45,7 +45,7 @@ final class ShadowPassGateResolverTests: XCTestCase {
     /// (off the buildings' zoom, or every tile waiting for its model tile)
     /// runs no shadow pass for them, whatever the coverage planned.
     func testNoDrawnBuildingsHaveNoBuildingCasters() {
-        XCTAssertTrue(ShadowMapReuseController.casterKeys(drawnPlacements: []).isEmpty)
+        XCTAssertTrue(ShadowMapReuseController.casterKeys(standingPlacements: []).isEmpty)
         XCTAssertNil(ShadowPassGateResolver.resolve(shadowFrameState: Self.state,
                                                     hasBuildingCasters: false,
                                                     hasModelCasters: false))

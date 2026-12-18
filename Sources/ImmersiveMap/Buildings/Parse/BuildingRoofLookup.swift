@@ -68,8 +68,8 @@ struct BuildingRoofLookup {
     /// The roof height over a point given in tile space (y down, as the
     /// labels carry their anchors): the top of the tallest volume holding
     /// it, zero where no volume does.
-    func roofHeight(atTilePoint tilePoint: SIMD2<Int16>) -> Float {
-        let point = TileCoordinateSpace.renderPoint(SIMD2<Float>(Float(tilePoint.x), Float(tilePoint.y)))
+    func roofHeight(atTilePoint tilePoint: SIMD2<Float>) -> Float {
+        let point = TileCoordinateSpace.renderPoint(tilePoint)
         let cell = Self.cell(of: point)
         guard let indices = cells[Self.key(column: cell.x, row: cell.y)] else {
             return 0

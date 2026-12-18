@@ -5,7 +5,7 @@ import Metal
 import simd
 
 /// The buildings' lifts over the ground relief: for each drawn building
-/// placement, the terrain's height under each volume's anchor, in the
+/// tile, the terrain's height under each volume's anchor, in the
 /// terrain's metres, as a buffer the extruded vertex stage reads by the
 /// volume's ordinal (TileExtruded.metal, `ExtrudedVertexIn.buildingOrdinal`).
 /// Buildings on a slope stand level at the height of their anchor, which
@@ -23,11 +23,12 @@ final class BuildingReliefLifts {
     private var buffersByTile: [ObjectIdentifier: (tile: Tile, terrain: ObjectIdentifier, revision: UInt64, buffer: MTLBuffer)] = [:]
 
     /// The lifts of each placement, index-aligned with `placements`: nil
-    /// for one not drawn (`drawnKeys` nil), with no buildings, or whose
-    /// terrain is not in. With no relief, every entry is nil and the cache
-    /// is let go.
-    func update(placements: [PlaceTile],
-                drawnKeys: [VisibleTile?],
+    /// for one whose terrain is not in. With no relief, every entry is nil
+    /// and the cache is let go. `groundPlacements` are the map tiles the
+    /// frame draws: the buildings stand at the heights the ground under them
+    /// is drawn at.
+    func update(placements: [BuildingPlacement],
+                groundPlacements: [PlaceTile],
                 relief frame: GroundReliefFrame?,
                 device: MTLDevice) -> [MTLBuffer?] {
         guard let frame else {
@@ -37,22 +38,22 @@ final class BuildingReliefLifts {
         var lifts: [MTLBuffer?] = []
         lifts.reserveCapacity(placements.count)
         var kept: [ObjectIdentifier: (tile: Tile, terrain: ObjectIdentifier, revision: UInt64, buffer: MTLBuffer)] = [:]
-        for (placement, key) in zip(placements, drawnKeys) {
-            let metalTile = placement.metalTile
-            let anchors = metalTile.tileBuffers.extruded.buildingAnchors
-            guard key != nil, anchors.isEmpty == false, let displacement = placement.displacement,
-                  let relief = frame.relief(for: metalTile.tile, terrain: displacement) else {
+        for placement in placements {
+            let buildingTile = placement.buildingTile
+            let anchors = buildingTile.buildingAnchors
+            guard let displacement = Self.displacement(under: buildingTile.tile, groundPlacements: groundPlacements),
+                  let relief = frame.relief(for: buildingTile.tile, terrain: displacement) else {
                 lifts.append(nil)
                 continue
             }
-            let tileIdentity = ObjectIdentifier(metalTile)
+            let tileIdentity = ObjectIdentifier(buildingTile)
             let terrainIdentity = ObjectIdentifier(relief.terrain)
             // A weld of the terrain's edges (`GroundReliefTile.revision`)
             // moves the buildings by the edges with it.
             if let cached = buffersByTile[tileIdentity],
                cached.terrain == terrainIdentity,
                cached.revision == relief.terrain.revision,
-               cached.tile == metalTile.tile,
+               cached.tile == buildingTile.tile,
                cached.buffer.length == anchors.count * MemoryLayout<Float>.stride {
                 kept[tileIdentity] = cached
                 lifts.append(cached.buffer)
@@ -71,10 +72,22 @@ final class BuildingReliefLifts {
                 lifts.append(nil)
                 continue
             }
-            kept[tileIdentity] = (metalTile.tile, terrainIdentity, relief.terrain.revision, buffer)
+            kept[tileIdentity] = (buildingTile.tile, terrainIdentity, relief.terrain.revision, buffer)
             lifts.append(buffer)
         }
         buffersByTile = kept
         return lifts
+    }
+
+    /// The terrain tile the ground under a building tile rises by
+    /// (`PlaceTile.displacement`): the finest over the whole tile among the
+    /// map tiles drawn there, which may be of another zoom. Nil where the
+    /// ground lies on the plane.
+    static func displacement(under tile: Tile, groundPlacements: [PlaceTile]) -> Tile? {
+        groundPlacements.lazy
+            .filter { $0.metalTile.tile.sharesGround(with: tile) }
+            .compactMap(\.displacement)
+            .filter { tile.findParentTile(atZoom: $0.z) == $0 }
+            .max { $0.z < $1.z }
     }
 }

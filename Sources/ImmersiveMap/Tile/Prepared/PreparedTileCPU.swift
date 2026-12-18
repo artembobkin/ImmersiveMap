@@ -52,36 +52,6 @@ struct PreparedTileCPU: Sendable {
         }
     }
 
-    struct Extruded {
-        let vertices: [ExtrudedVertexIn]
-        let indices: [UInt32]
-        let styles: [TilePolygonStyle]
-        /// Each building's place in `indices`, sorted by feature id, see
-        /// `TileBuildingRange`.
-        let buildingRanges: [TileBuildingRange]
-        /// Each volume's anchor by its ordinal
-        /// (`DrawingExtrudedBytes.buildingAnchors`).
-        let buildingAnchors: [SIMD2<Float>]
-        /// Where each quarter's volumes start in `indices`
-        /// (`DrawingExtrudedBytes.quarterIndexStarts`), empty for a tile
-        /// kept whole.
-        let quarterIndexStarts: [UInt32]
-
-        init(vertices: [ExtrudedVertexIn],
-             indices: [UInt32],
-             styles: [TilePolygonStyle],
-             buildingRanges: [TileBuildingRange] = [],
-             buildingAnchors: [SIMD2<Float>] = [],
-             quarterIndexStarts: [UInt32] = []) {
-            self.vertices = vertices
-            self.indices = indices
-            self.styles = styles
-            self.buildingRanges = buildingRanges
-            self.buildingAnchors = buildingAnchors
-            self.quarterIndexStarts = quarterIndexStarts
-        }
-    }
-
     struct TextGlyphRun {
         let style: LabelTextStyle
         let localGlyphVertices: [LabelVertex]
@@ -146,7 +116,6 @@ struct PreparedTileCPU: Sendable {
     let ground: GeometryLayer
     let roads: RoadStructureBuckets<RoadGeometryPhases<GeometryLayer>>
     let bridgeOverlay: GeometryLayer
-    let extruded: Extruded
     /// Every base label of the tile, one set: the frame draws them all and
     /// the collision pass decides what shows.
     let textLabels: TextLabelSet

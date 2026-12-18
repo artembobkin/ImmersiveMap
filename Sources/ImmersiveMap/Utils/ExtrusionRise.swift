@@ -30,11 +30,15 @@ struct ExtrusionRise<Key: Hashable> {
     /// of: the new part goes on from the furthest risen of them, so a
     /// part handed over to another (the buildings of a coarser tile to
     /// those of its children when the zoom changes) stays standing, and
-    /// only a part on ground nothing stood on rises.
+    /// only a part on ground nothing stood on rises. `standingSince` says
+    /// since when something of another layer stands where a new part comes
+    /// in, nil for open ground: the part takes its height, as it takes a
+    /// part's of its own.
     mutating func advance<Keys: Sequence>(keys: Keys,
                                           time: TimeInterval,
                                           seconds: TimeInterval,
-                                          overlaps: ((Key, Key) -> Bool)? = nil) where Keys.Element == Key {
+                                          overlaps: ((Key, Key) -> Bool)? = nil,
+                                          standingSince: ((Key) -> TimeInterval?)? = nil) where Keys.Element == Key {
         let isFirstFrame = lastTime == nil
         lastTime = time
         self.seconds = seconds
@@ -44,15 +48,21 @@ struct ExtrusionRise<Key: Hashable> {
                 drawn[key] = start
             } else if isFirstFrame {
                 drawn[key] = -.infinity
-            } else if let overlaps,
-                      let inherited = startTimes.lazy.filter({ overlaps(key, $0.key) }).map(\.value).min() {
-                drawn[key] = inherited
             } else {
-                drawn[key] = time
+                let taken = overlaps.flatMap { overlaps in
+                    startTimes.lazy.filter { overlaps(key, $0.key) }.map(\.value).min()
+                }
+                drawn[key] = min(taken ?? time, standingSince?(key) ?? time)
             }
         }
         startTimes = drawn
         isAnimating = seconds > 0 && drawn.values.contains { time - $0 < seconds }
+    }
+
+    /// When a part began to rise, in the past of any time for one that stood
+    /// up at once. Nil for a part the frame does not draw.
+    func startTime(of key: Key) -> TimeInterval? {
+        startTimes[key]
     }
 
     /// 0 to 1, linear in time. 0 for a part the frame does not draw.

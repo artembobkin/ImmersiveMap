@@ -8,37 +8,7 @@ final class PreparedTileDiskCodecTests: XCTestCase {
     private static let testBlobURL = URL(fileURLWithPath: "/nonexistent/test.ptgeo")
 
     func testPreparedTileCacheFormatVersionIncludesArenaImageRevision() {
-        XCTAssertEqual(PreparedTileDiskCaching.preparedFormatVersion, 171)
-    }
-
-    /// Each building's place in the extruded indices travels with the
-    /// entry: the frame leaves a building out by it without a parse.
-    func testPreparedTileCodecRoundTripsBuildingRanges() throws {
-        let tile = Tile(x: 9904, y: 5121, z: 14)
-        let cacheIdentity = makeCacheIdentity(labelLanguage: .english)
-        let base = PreparedTileCPUTestFixtures.empty(tile: tile)
-        let ranges = [TileBuildingRange(featureID: 3 << 44 | 3_334_755, indexStart: 0, indexCount: 36),
-                      TileBuildingRange(featureID: 3 << 44 | 3_334_755, indexStart: 90, indexCount: 12),
-                      TileBuildingRange(featureID: UInt64.max, indexStart: 36, indexCount: 54)]
-        let preparedTile = PreparedTileCPU(tile: tile,
-                                           ground: base.ground,
-                                           roads: base.roads,
-                                           bridgeOverlay: base.bridgeOverlay,
-                                           extruded: PreparedTileCPU.Extruded(vertices: [],
-                                                                              indices: [],
-                                                                              styles: [],
-                                                                              buildingRanges: ranges),
-                                           textLabels: base.textLabels,
-                                           roadLabels: base.roadLabels)
-
-        let encoded = try PreparedTileDiskCodec.encode(preparedTile: preparedTile,
-                                                       cacheIdentity: cacheIdentity).metadata
-        let decoded = try PreparedTileDiskCodec.decode(data: encoded,
-                                                       expectedTile: tile,
-                                                       cacheIdentity: cacheIdentity,
-                                                       blobFileURL: Self.testBlobURL)
-
-        XCTAssertEqual(decoded.image.buildingRanges, ranges)
+        XCTAssertEqual(PreparedTileDiskCaching.preparedFormatVersion, 172)
     }
 
     /// The faces a tile's label glyphs name travel with the entry, beside
@@ -615,9 +585,9 @@ final class PreparedTileDiskCodecTests: XCTestCase {
 
         // Slot sequence: 5 ground + 20 road phases x 5 (four structures:
         // tunnel, ground, automobile ground, bridge) + 5 bridge overlay
-        // + 3 extruded + 1 trees + 0 label runs (all sets empty) + 1 road
+        // + 1 trees + 0 label runs (all sets empty) + 1 road
         // glyphs + 1 surface label glyphs.
-        XCTAssertEqual(spans.count, 116)
+        XCTAssertEqual(spans.count, 113)
 
         // Ground vertices: 3 elements at offset 0, 48 bytes. The three
         // vertices are (0,0), (4096,0), (0,4096) as float2 with styleIndex
@@ -839,7 +809,6 @@ final class PreparedTileDiskCodecTests: XCTestCase {
                                ground: base.ground,
                                roads: base.roads,
                                bridgeOverlay: base.bridgeOverlay,
-                               extruded: base.extruded,
                                textLabels: textLabels,
                                roadLabels: base.roadLabels)
     }

@@ -16,11 +16,10 @@ final class GroundReliefBuildingParseTests: XCTestCase {
         // Two square buildings, tile space (y down): the first at
         // 512...1024 in x and 1024...1536 in y, the second lower right.
         let data = VectorTileFixture.layerTile(layerName: "buildings", features: [
-            .building(id: 1, ring: [(512, 1024), (1024, 1024), (1024, 1536), (512, 1536)], height: "30"),
-            .building(id: 2, ring: [(2048, 2560), (3072, 2560), (3072, 3584), (2048, 3584)], height: "12")
+            BuildingTileFixture.building(id: 1, x: 512, y: 1024, size: 512, height: 30),
+            BuildingTileFixture.building(id: 2, x: 2048, y: 2560, size: 1024, height: 12)
         ])
-        let parsed = try TileMvtParser.forTests(settings: .day).parse(tile: Self.tile, mvtData: data)
-        let extruded = parsed.drawingExtruded
+        let extruded = try XCTUnwrap(BuildingTileParser.forTests(settings: .day).parse(tile: Self.tile, mvtData: data)).mesh
         XCTAssertEqual(extruded.buildingAnchors.count, 2)
         // Render space is y up: the anchors' y is the extent less the tile y.
         let extent = TileCoordinateSpace.tileExtent

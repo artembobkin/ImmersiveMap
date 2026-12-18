@@ -10,9 +10,6 @@ enum TileArenaSlot: Equatable, Sendable {
     case geometryStyles(TileArenaGeometryLayerID)
     case geometryStyleZoomFades(TileArenaGeometryLayerID)
     case geometryLineStyles(TileArenaGeometryLayerID)
-    case extrudedVertices
-    case extrudedIndices
-    case extrudedStyles
     /// The tile's trees (`TreeInstance`), sorted by priority.
     case treeInstances
     case glyphRunVertices(run: Int)
@@ -56,7 +53,7 @@ struct TileArenaTextRunCounts: Equatable, Sendable {
 /// `PreparedTileDiskCaching.preparedFormatVersion`.
 enum TileArenaSchema {
     /// The canonical slot sequence: ground, road buckets x phases (in their
-    /// draw orders), bridge overlay, extruded, the trees, the text label
+    /// draw orders), bridge overlay, the trees, the text label
     /// set (glyph runs, then POI icon runs, then route sign plates), road
     /// label glyphs, the glyphs of the labels painted on the map.
     static func slots(text: TileArenaTextRunCounts) -> [TileArenaSlot] {
@@ -69,9 +66,6 @@ enum TileArenaSchema {
         }
         appendGeometryLayer(.bridgeOverlay, to: &slots)
 
-        slots.append(.extrudedVertices)
-        slots.append(.extrudedIndices)
-        slots.append(.extrudedStyles)
         slots.append(.treeInstances)
 
         for run in 0..<text.glyphRunCount {
@@ -115,9 +109,7 @@ enum TileArenaSchema {
         switch slot {
         case .geometryVertices:
             return MemoryLayout<TileVertexIn>.stride
-        case .extrudedVertices:
-            return MemoryLayout<ExtrudedVertexIn>.stride
-        case .geometryStyles, .extrudedStyles:
+        case .geometryStyles:
             return MemoryLayout<TilePolygonStyle>.stride
         case .geometryStyleZoomFades:
             return MemoryLayout<SIMD2<Float>>.stride
@@ -128,7 +120,7 @@ enum TileArenaSchema {
         case .glyphRunVertices, .poiIconRunVertices, .routeShieldRunVertices,
              .roadLabelGlyphVertices, .surfaceLabelVertices:
             return MemoryLayout<LabelVertex>.stride
-        case .geometryIndices, .extrudedIndices:
+        case .geometryIndices:
             return nil
         }
     }

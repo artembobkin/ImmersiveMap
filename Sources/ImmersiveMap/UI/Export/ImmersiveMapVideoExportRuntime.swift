@@ -323,10 +323,18 @@ final class ImmersiveMapVideoExportRuntime {
     /// yet. The buildings they stand in for are drawn until then, so a
     /// frame written early shows the plain buildings and the models jump
     /// in a few frames later. A tile whose load failed waits out its retry
-    /// uncounted (`ModelTileStore.meshes(for:)`), so an archive that cannot
+    /// uncounted (`VersionedTileStore.contents(for:)`), so an archive that cannot
     /// be reached does not hold every frame to the timeout.
     private var pendingModelTileCount: Int {
         engine.currentDiagnostics?.counterValue(.pendingModelTiles) ?? 0
+    }
+
+    /// Building tiles the frame wants that are not loaded yet. They load
+    /// apart from the map's tiles, so a frame written early would stand
+    /// without some of its buildings. One waiting out its retry after a
+    /// failure is not counted.
+    private var pendingBuildingTileCount: Int {
+        engine.currentDiagnostics?.counterValue(.pendingBuildingTiles) ?? 0
     }
 
     /// Terrain tiles the frame wants that have not arrived. On the relief
@@ -340,10 +348,11 @@ final class ImmersiveMapVideoExportRuntime {
     }
 
     /// Whether the frame still waits for a tile, of the map, of the
-    /// terrain or of the model archive: what a frame is held for before it
+    /// terrain, of the buildings or of the model archive: what a frame is held for before it
     /// is written.
     private var hasOutstandingTiles: Bool {
         requestedTilesCount > 0 || pendingTerrainTileCount > 0 || pendingModelTileCount > 0
+            || pendingBuildingTileCount > 0
     }
 
     private func advanceSceneTime() {

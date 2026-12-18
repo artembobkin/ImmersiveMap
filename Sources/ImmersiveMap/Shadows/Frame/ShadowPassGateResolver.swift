@@ -60,14 +60,14 @@ struct GroundShadowMaskBinding {
 /// (the same trick as `RenderLayerPlanner`). Both call after
 /// subsystem updates, when the frame's states (`FrameStateBoard`) are final.
 enum ShadowPassGateResolver {
-    /// The buildings cast only where they draw
-    /// (`BuildingFrameState.drawnPlacements`): planned but off
-    /// the buildings' zoom, or waiting for a model tile, they cast nothing.
+    /// The buildings cast only where they stand
+    /// (`BuildingFrameState.standingPlacements`): lying flat they cast
+    /// nothing.
     /// The mountains cast wherever the relief stands
     /// (`GroundReliefFrame.castsShadows`), with no building in sight.
     static func resolve(frameContext: FrameContext) -> ShadowFrameState? {
         resolve(shadowFrameState: frameContext.shadowFrameState,
-                hasBuildingCasters: frameContext.state[BuildingFrameState.self].drawnPlacements.isEmpty == false,
+                hasBuildingCasters: frameContext.state[BuildingFrameState.self].standingPlacements.isEmpty == false,
                 hasModelCasters: frameContext.state[SceneModelFrameState.self].hasShadowCasters,
                 hasTerrainCasters: frameContext.services.groundRelief?.castsShadows ?? false)
     }

@@ -2,12 +2,13 @@
 // SPDX-License-Identifier: MIT
 
 /// The four quarters of a tile: the squares of its four children, one zoom
-/// finer. A tile coarser than the tileset's deepest zoom keeps its
-/// buildings and its trees quarter by quarter (`ParsePolygon.ClipSquare`,
-/// `TileBuffers.Extruded.quarterIndexStarts`, `TileBuffers.treeQuarterStarts`),
-/// each piece cut at the quarter's edges as a child cuts its own at its
-/// tile's, so the frame draws a quarter where its child is not there to
-/// draw it (`BuildingCoveragePlanner`). A quarter is numbered by where it
+/// finer. A tile coarser than its tileset's deepest zoom keeps what stands
+/// on it quarter by quarter: a building tile its buildings
+/// (`BuildingTile.quarterIndexStarts`, `ParsePolygon.ClipSquare`), a map
+/// tile its trees (`TileBuffers.treeQuarterStarts`). Each piece is cut at
+/// the quarter's edges as a child cuts its own at its tile's, so the frame
+/// draws a quarter where its child is not there to draw it
+/// (`BuildingCoveragePlanner`, `TreeCoveragePlanner`). A quarter is numbered by where it
 /// lies in tile space, x east and y south: 0 the north-west, 1 the
 /// north-east, 2 the south-west, 3 the south-east, the order a quarter's
 /// pieces are laid out in.

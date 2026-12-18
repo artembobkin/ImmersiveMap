@@ -124,7 +124,6 @@ final class PreparedTileDiskCachingCoordinatorTests: XCTestCase {
                                                           automobileGround: emptyRoadPhases,
                                                           bridge: emptyRoadPhases),
                                bridgeOverlay: emptyGeometry,
-                               extruded: PreparedTileCPU.Extruded(vertices: [], indices: [], styles: []),
                                textLabels: emptyTextLabels,
                                roadLabels: PreparedTileCPU.RoadLabels(pathInputs: [],
                                                                       pathRanges: [],

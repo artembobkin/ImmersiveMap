@@ -148,7 +148,7 @@ static inline half4 shadeExtrudedFragment(VertexOut in,
 
     // The meters conversion stays float: metersToWorldZ can be tiny and the
     // guard ratio overflows half, which the saturating ramp then absorbs.
-    float heightMeters = in.worldPosition.z / max(metersToWorldZ, 1e-9);
+    float heightMeters = in.worldPosition.z / max(metersToWorldZ, 1e-20);
     half depthCueShade = extrudedDepthCueShade(in.worldNormal,
                                                half(min(heightMeters, 1.0e4)),
                                                half3(shadow.lightDirection));

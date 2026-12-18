@@ -63,9 +63,9 @@ final class SceneModelRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPr
         frameContext.state[SceneModelFrameState.self].hasShadowCasters = false
         frameContext.state[SceneModelFrameState.self].hasMovingShadowCasters = false
         frameContext.state[SceneModelFrameState.self].staticShadowCasters = []
-        // The frame's replaced buildings start empty: the model tiles add
+        // The frame's drawn archive models start empty: the model tiles add
         // theirs (`ModelTileRenderSubsystem`).
-        frameContext.state[SceneModelFrameState.self].replacedBuildings = .none
+        frameContext.state[SceneModelFrameState.self].drawnModelIDs = []
         frameContext.state[SceneModelFrameState.self].hasDrawnModels = false
         frameContext.state[SceneModelFrameState.self].pathAnimationResults =
             presentationStateStore.consumePathAnimationResults()

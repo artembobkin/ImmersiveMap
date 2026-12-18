@@ -45,10 +45,6 @@ enum ModelTilePlanner {
         /// wanted ones that are loaded, and the tiles of other levels
         /// drawn in place of the ones that are not.
         var drawn: [WantedTile] = []
-        /// The wanted tiles still on their way with nothing drawn in
-        /// their place: the map's buildings under them wait
-        /// (`ModelTileFrameState.pendingTiles`).
-        var waiting: Set<Tile> = []
     }
 
     /// The level of detail at a camera zoom. `current` is the level the
@@ -86,7 +82,7 @@ enum ModelTilePlanner {
     /// The frame's draws. `wanted` are the tiles the frame asked the store
     /// for, all of one level's zoom, and `state` the store's answer for
     /// each. `holdIfLoaded` says whether a tile of another level is on the
-    /// GPU, and holds it for the frame if so (`ModelTileStore.heldMesh`):
+    /// GPU, and holds it for the frame if so (`VersionedTileStore.heldContents(of:)`):
     /// nothing is loaded for a stand-in. `shown` is what the last frame
     /// drew (`Plan.drawn`): a coarser tile does not take the place of the
     /// finer ones on screen.
@@ -110,23 +106,20 @@ enum ModelTilePlanner {
         }
 
         /// The loaded tiles of the finer levels inside a tile that is not
-        /// loaded, the nearest level first. False when there are none.
-        func drawFiner(under node: WantedTile) -> Bool {
-            guard node.tile.z < finestZoom else { return false }
-            var drewAny = false
+        /// loaded, the nearest level first.
+        func drawFiner(under node: WantedTile) {
+            guard node.tile.z < finestZoom else { return }
             for dy in 0...1 {
                 for dx in 0...1 {
                     let child = WantedTile(tile: Tile(x: node.tile.x * 2 + dx, y: node.tile.y * 2 + dy, z: node.tile.z + 1),
                                            worldWrap: node.worldWrap)
                     if holdIfLoaded(child.tile) {
                         plan.drawn.append(child)
-                        drewAny = true
-                    } else if drawFiner(under: child) {
-                        drewAny = true
+                    } else {
+                        drawFiner(under: child)
                     }
                 }
             }
-            return drewAny
         }
 
         /// The draws over the ground of `node`, a tile of the wanted zoom
@@ -137,9 +130,7 @@ enum ModelTilePlanner {
                 case .ready:
                     plan.drawn.append(node)
                 case .pending:
-                    if drawFiner(under: node) == false {
-                        plan.waiting.insert(node.tile)
-                    }
+                    drawFiner(under: node)
                 case .absent:
                     break
                 }

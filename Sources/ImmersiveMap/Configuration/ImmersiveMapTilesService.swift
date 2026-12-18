@@ -4,16 +4,16 @@
 import Foundation
 
 /// The hosted ImmersiveMap tiles: vector tiles built from OpenStreetMap
-/// data, under ODbL, and the tiles of building models, each at an address of
-/// its own. Both are PMTiles archives too, readable over HTTP range
-/// requests. The style files the engine ships name both, so a bare
-/// `ImmersiveMapView()` renders with both, and `.modelArchive(nil)` leaves
-/// the models out. These are the service's addresses for an app to name
+/// data, under ODbL, the tiles of the buildings from zoom 14 on, and the
+/// tiles of building models, each at an address of its own. The style files
+/// the engine ships name all three, so a bare `ImmersiveMapView()` renders
+/// with them, `.modelArchive(nil)` leaves the models out and
+/// `.buildingTiles(nil)` the buildings. These are the service's addresses for an app to name
 /// and for the engine to know the hosted tiles by (their credit, their
 /// cache revision): a map reads only the addresses its style file holds.
 /// Pointing the map elsewhere is one
-/// `.tileURLTemplate(_:maximumZoom:headers:)`, `.tileArchive(_:headers:)` or
-/// `.modelArchive(_:headers:)` call.
+/// `.tileURLTemplate(_:maximumZoom:headers:)`, `.tileArchive(_:headers:)`,
+/// `.buildingTiles(_:headers:)` or `.modelArchive(_:headers:)` call.
 public enum ImmersiveMapTilesService {
     /// The hosted vector tiles by address, which the style files the engine
     /// ships name. The planet's date is in it, so a
@@ -44,6 +44,13 @@ public enum ImmersiveMapTilesService {
     /// HTTP 204 is a tile with no models, and each tile carries an ETag of
     /// its own that a later request sends back (`ModelTileSource`).
     static let modelTileURLTemplate = "https://tiles.immersivemap.dev/models/{z}/{x}/{y}.tile"
+
+    /// The hosted buildings by address, zooms 14 and 15, with the models
+    /// that stand in for some of them named
+    /// (`ImmersiveMapBuildingTileSource`). The `1` is the format's version.
+    /// HTTP 204 is a tile with no buildings, and each tile carries an ETag
+    /// of its own.
+    public static let buildingTileURLTemplate = "https://tiles.immersivemap.dev/buildings/1/{z}/{x}/{y}.mvt"
 
     /// Manual "invalidate every cached tile" lever: bump to force all clients
     /// to re-fetch and re-parse. A new planet at a new URL does not need a

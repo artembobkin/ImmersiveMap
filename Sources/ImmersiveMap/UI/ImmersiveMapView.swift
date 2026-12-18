@@ -1163,9 +1163,10 @@ public extension ImmersiveMapView {
     /// and the budget is passed. `headers` are added to every request, and a
     /// file URL reads the archive from disk.
     ///
-    /// A model stands in for the map's own building: the building is drawn
-    /// until its model is loaded, and left out from that frame on, so the
-    /// map is never missing either. The models show on the flat map, one
+    /// A model stands in for the building that names it
+    /// (``buildingTiles(_:headers:)``): the building is drawn until its
+    /// model is loaded, and left out from that frame on, so the map is
+    /// never missing either. The models show on the flat map, one
     /// level of detail at a time by the camera zoom, wherever the map draws
     /// tiles of that level's zoom or deeper.
     ///
@@ -1200,10 +1201,9 @@ public extension ImmersiveMapView {
     /// hold and `diskCacheSizeInBytes` the quota of those kept on disk.
     /// `depthBias` draws the models nearer in depth than they stand, by a
     /// share of their distance from the camera, by the camera zoom, so a
-    /// model covers the map's own building it stands in for where the map
-    /// could not leave it out, and a building well in front of it still
-    /// covers the model: in the engine's style files 0.05 at zoom 14 and 0.01 from zoom
-    /// 15.5, and it applies live.
+    /// model covers a building that names no model and reaches a little
+    /// into it, and a building well in front of it still covers the model.
+    /// It is zero in the engine's style files, and it applies live.
     ///
     /// The zooms say which level of detail the camera sees, and apply
     /// live:
@@ -1235,6 +1235,57 @@ public extension ImmersiveMapView {
                                                            mediumDetailZoom: mediumDetailZoom,
                                                            highDetailZoom: highDetailZoom,
                                                            detailSwitchMargin: detailSwitchMargin)
+        return view
+    }
+
+    /// Takes the map's buildings from tiles at `source`, by address or out
+    /// of one PMTiles archive:
+    ///
+    ///     ImmersiveMapView()
+    ///         .buildingTiles(.tileURLTemplate("https://tiles.example.com/buildings/{z}/{x}/{y}.mvt"))
+    ///
+    /// An archive may be a file on the device, for a map with no network:
+    ///
+    ///     ImmersiveMapView()
+    ///         .tileArchive(Bundle.main.url(forResource: "city", withExtension: "pmtiles")!)
+    ///         .buildingTiles(.archive(Bundle.main.url(forResource: "buildings", withExtension: "pmtiles")!))
+    ///
+    /// The buildings of the map's own tiles are never drawn from zoom 14
+    /// on, so `buildingTiles(nil)` is a map without buildings there. The
+    /// tiles load apart from the map's and from the models', none waiting
+    /// for another. Each is kept on disk with its ETag, and a session asks
+    /// the host once whether it has changed. `headers` are added to every
+    /// request.
+    ///
+    /// A building may name the model of the model archive that stands in
+    /// for it: the building is drawn until the model is, and not drawn
+    /// while the model is. See ``ImmersiveMapBuildingTileSource`` for what
+    /// a tile holds.
+    func buildingTiles(_ source: ImmersiveMapBuildingTileSource?,
+                       headers: [String: String] = [:]) -> ImmersiveMapView {
+        var view = self
+        view.settings = view.settings?.buildingTiles(source, headers: headers)
+        return view
+    }
+
+    /// The building tiles and how they load, in full. See
+    /// ``ImmersiveMapSettings/BuildingTilesSettings``.
+    func buildingTilesSettings(_ buildingTiles: ImmersiveMapSettings.BuildingTilesSettings) -> ImmersiveMapView {
+        var view = self
+        view.settings = view.settings?.buildingTilesSettings(buildingTiles)
+        return view
+    }
+
+    /// How the building tiles load. An omitted value is left as
+    /// configured. `memoryBudgetInBytes` is the GPU memory the loaded
+    /// tiles may hold: lower it on a device short of memory.
+    /// `diskCacheSizeInBytes` is the quota of those kept on disk: raise it
+    /// for an app whose user comes back to many places without a network.
+    func buildingTilesSettings(memoryBudgetInBytes: Int? = nil,
+                               diskCacheSizeInBytes: Int? = nil) -> ImmersiveMapView {
+        var view = self
+        view.settings = view.settings?.buildingTilesSettings(memoryBudgetInBytes: memoryBudgetInBytes,
+                                                            diskCacheSizeInBytes: diskCacheSizeInBytes)
         return view
     }
 

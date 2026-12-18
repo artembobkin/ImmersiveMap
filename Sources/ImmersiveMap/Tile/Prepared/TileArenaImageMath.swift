@@ -45,7 +45,6 @@ struct TileArenaSpan: Equatable, Sendable {
 struct TileArenaImagePlan: Sendable {
     enum Payload: Sendable {
         case tileVertices([TileVertexIn])
-        case extrudedVertices([ExtrudedVertexIn])
         case indicesUInt16([UInt16])
         case indicesUInt32([UInt32])
         case styles([TilePolygonStyle])
@@ -98,13 +97,6 @@ enum TileArenaImageMath {
                 builder.append(.styleZoomFades(geometryLayer(layerID, of: preparedTile).styleZoomFades))
             case .geometryLineStyles(let layerID):
                 builder.append(.lineStyles(geometryLayer(layerID, of: preparedTile).lineStyles))
-            case .extrudedVertices:
-                builder.append(.extrudedVertices(preparedTile.extruded.vertices))
-            case .extrudedIndices:
-                builder.appendIndices(preparedTile.extruded.indices,
-                                      vertexCount: preparedTile.extruded.vertices.count)
-            case .extrudedStyles:
-                builder.append(.styles(preparedTile.extruded.styles))
             case .treeInstances:
                 builder.append(.treeInstances(preparedTile.trees))
             case .glyphRunVertices(let run):
@@ -148,8 +140,6 @@ enum TileArenaImageMath {
                                          _ body: (UnsafeRawBufferPointer) -> Void) {
         switch payload {
         case .tileVertices(let values):
-            values.withUnsafeBytes(body)
-        case .extrudedVertices(let values):
             values.withUnsafeBytes(body)
         case .indicesUInt16(let values):
             values.withUnsafeBytes(body)
@@ -225,8 +215,6 @@ enum TileArenaImageMath {
             switch payload {
             case .tileVertices(let values):
                 return (values.count * MemoryLayout<TileVertexIn>.stride, values.count)
-            case .extrudedVertices(let values):
-                return (values.count * MemoryLayout<ExtrudedVertexIn>.stride, values.count)
             case .indicesUInt16(let values):
                 return (values.count * MemoryLayout<UInt16>.stride, values.count)
             case .indicesUInt32(let values):

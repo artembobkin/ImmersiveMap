@@ -55,7 +55,7 @@ struct TilePointScreenProjector {
     /// The same projection written into the caller's arrays, which are
     /// resized to the snapshot only when they do not fit: a frame with a
     /// stable label set projects without allocating. On the flat map a
-    /// point with a roof (`TilePointInput.roofHeight`) is lifted onto it.
+    /// point with a roof (`TilePointInput.buildingFeatureID`) is lifted onto it.
     ///
     /// `perspectiveScales` receives each point's shrink for its distance:
     /// the camera's depth of its focus (the world origin the camera looks
@@ -230,10 +230,9 @@ struct TilePointScreenProjector {
         let count = snapshot.pointInputs.count
         let halfViewport = viewport * 0.5
         // The roofs stand as high as the buildings drawn under the label
-        // have risen, by the tile and the quarter that draw them
-        // (`BuildingFrameState.rise`): on the ground where
-        // no buildings draw.
-        let buildingRise = frameContext.state[BuildingFrameState.self].rise
+        // have risen (`BuildingFrameState.roofs`): on the ground where no
+        // buildings draw.
+        let roofs = frameContext.state[BuildingFrameState.self].roofs
         // The ground relief under each label, by its tile: the relief and
         // the world units a metre of it rises by, looked up once per tile
         // of the projection, nil for a tile whose terrain is not in.
@@ -290,18 +289,16 @@ struct TilePointScreenProjector {
                 let local = SIMD2<Float>(input.uv.x * originData.size,
                                          (1.0 - input.uv.y) * originData.size)
                 let worldPosition = originData.panRelativeOrigin + local
-                // The roof is in the tile's 4096 units, the extrusion mesh's
-                // scale, so the same tile size that places the point raises it
-                // to the roof the building draws.
-                let roofZ = input.roofHeight > 0 ? input.roofHeight * originData.size / 4096.0 : 0.0
-                // The label naming the building draws on its roof, one of the
-                // things inside it on the ground.
-                let drawsOnRoof = input.liftsToRoof != 0
                 let tile = Tile(x: Int(input.tile.x), y: Int(input.tile.y), z: Int(input.tile.z))
                 // The relief under the label lifts it, roof or ground.
                 var drawnZ: Float = lift(tile: tile, uv: input.uv)
-                if drawsOnRoof {
-                    drawnZ += roofZ * buildingRise.rise(tile: tile, uv: input.uv)
+                // The label naming the building draws on its roof, one of
+                // the things inside it on the ground. The roof is in the
+                // tile's units, as the point is, so the size that places
+                // the point raises it.
+                if input.buildingFeatureID != 0 {
+                    drawnZ += roofs.roof(ofLabelNaming: input.buildingFeatureID, tile: tile, uv: input.uv)
+                        * originData.size / TileCoordinateSpace.tileExtent
                 }
                 let clip = cameraMatrix * SIMD4<Float>(worldPosition.x, worldPosition.y, drawnZ, 1.0)
                 // `screenPointFromClip` written out: this loop runs over

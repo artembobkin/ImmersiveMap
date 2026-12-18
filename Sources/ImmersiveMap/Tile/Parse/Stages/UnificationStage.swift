@@ -8,7 +8,7 @@ import simd
 /// tile's streams, one `DrawingGeometryLayer` per bucket, with the style
 /// tables the vertices index into. The ground layer is class-split (fills,
 /// then ribbons), the roads are bucketed by
-/// structure and pass role and sorted, the buildings are one mesh.
+/// structure and pass role and sorted.
 enum TileUnificationStage {
     /// Bulk-appends one tessellated polygon into the unified vertex/index
     /// streams. The buffers were sized exactly by the caller, so the writes
@@ -307,7 +307,6 @@ enum TileUnificationStage {
         let polygonByStyle = readingStageResult.polygonByStyle
         let roadPolygonByStyle = readingStageResult.roadPolygonByStyle
         let bridgePolygonByStyle = readingStageResult.bridgePolygonByStyle
-        let extrudedByStyle = readingStageResult.extrudedByStyle
 
         let groundLayer = unifyPolygonLayer(polygonByStyle: polygonByStyle,
                                             stylesByKey: readingStageResult.styles,
@@ -382,110 +381,11 @@ enum TileUnificationStage {
         }
         let bridgeLayer = unifyPolygonLayer(polygonByStyle: bridgePolygonByStyle,
                                             stylesByKey: readingStageResult.bridgeStyles)
-        var unifiedExtrudedVertices: [ExtrudedVertexIn] = []
-        var unifiedExtrudedIndices: [UInt32] = []
-        var buildingRanges: [TileBuildingRange] = []
-        var buildingAnchors: [SIMD2<Float>] = []
-        var extrudedVertexMerger = ExtrudedVertexMerger()
-        let totalExtrudedIndexCount = extrudedByStyle.values.reduce(0) { partial, meshes in
-            partial + meshes.reduce(0) { meshPartial, mesh in
-                meshPartial + mesh.indices.count
-            }
-        }
 
-        // No room is kept for the vertices ahead: the merge leaves about a
-        // third of what the meshes hold, and room for all of them would
-        // stay with the tile.
-        unifiedExtrudedIndices.reserveCapacity(totalExtrudedIndexCount)
-
-        let styleKeys = extrudedByStyle.keys
-            .filter { extrudedByStyle[$0]?.isEmpty == false }
-            .sorted()
-        var styleIndexByKey: [UInt8: UInt8] = [:]
-        var extrudedStyles: [TilePolygonStyle] = []
-        styleIndexByKey.reserveCapacity(styleKeys.count)
-        extrudedStyles.reserveCapacity(styleKeys.count)
-        for (index, styleKey) in styleKeys.enumerated() {
-            if index > Int(UInt8.max) {
-                assertionFailure("Too many styles for tile pipeline.")
-                continue
-            }
-            styleIndexByKey[styleKey] = UInt8(index)
-            if let style = readingStageResult.styles[styleKey] {
-                extrudedStyles.append(style.tableEntry)
-            }
-        }
-
-        // A tile kept by quarters lays its volumes out one quarter after
-        // another, so a quarter is one run of the indices, and keeps where
-        // each run starts.
-        let quarterPasses: [Int?] = readingStageResult.keepsQuarters ? Array(0..<TileQuarters.count) : [nil]
-        var quarterIndexStarts: [UInt32] = []
-        for quarterPass in quarterPasses {
-            if quarterPass != nil {
-                // A quarter starts at an even index, so its byte offset in
-                // a buffer of 16-bit indices is a multiple of four, as
-                // Metal wants an index offset: an odd count takes one
-                // degenerate triangle, which draws nothing.
-                if unifiedExtrudedIndices.count % 2 == 1 {
-                    unifiedExtrudedIndices.append(contentsOf: [0, 0, 0])
-                }
-                quarterIndexStarts.append(UInt32(unifiedExtrudedIndices.count))
-            }
-            for styleKey in styleKeys {
-                let styleBufferIndex = styleIndexByKey[styleKey] ?? 0
-                if let extrudedMeshes = extrudedByStyle[styleKey] {
-                    for extrudedMesh in extrudedMeshes where extrudedMesh.quarter == quarterPass {
-                        // The volume's ordinal and anchor: the centre of its
-                        // vertices' bounds. Past 65535 volumes the rest share
-                        // the last anchor.
-                        let ordinal = UInt16(clamping: buildingAnchors.count)
-                        if buildingAnchors.count <= Int(UInt16.max), extrudedMesh.vertices.isEmpty == false {
-                            var minimum = SIMD2<Float>(extrudedMesh.vertices[0].position.x, extrudedMesh.vertices[0].position.y)
-                            var maximum = minimum
-                            for vertex in extrudedMesh.vertices {
-                                let position = SIMD2<Float>(vertex.position.x, vertex.position.y)
-                                minimum = simd_min(minimum, position)
-                                maximum = simd_max(maximum, position)
-                            }
-                            buildingAnchors.append((minimum + maximum) * 0.5)
-                        }
-                        // A mesh is one building's volume and its indices go
-                        // in as one run: the run is that building's place.
-                        // Its vertices go in once each (`ExtrudedVertexMerger`).
-                        let indexStart = UInt32(unifiedExtrudedIndices.count)
-                        extrudedVertexMerger.append(extrudedMesh,
-                                                    styleIndex: styleBufferIndex,
-                                                    buildingOrdinal: ordinal,
-                                                    vertices: &unifiedExtrudedVertices,
-                                                    indices: &unifiedExtrudedIndices)
-                        if extrudedMesh.buildingID != 0, extrudedMesh.indices.isEmpty == false {
-                            buildingRanges.append(TileBuildingRange(featureID: extrudedMesh.buildingID,
-                                                                    indexStart: indexStart,
-                                                                    indexCount: UInt32(extrudedMesh.indices.count)))
-                        }
-                    }
-                }
-            }
-        }
-        if readingStageResult.keepsQuarters {
-            quarterIndexStarts.append(UInt32(unifiedExtrudedIndices.count))
-        }
-        
         return UnificationStageResult(
             drawingPolygon: groundLayer.drawing,
             drawingRoadPhases: roadPhases,
             drawingBridgePolygon: bridgeLayer.drawing,
-            drawingExtruded: DrawingExtrudedBytes(
-                vertices: unifiedExtrudedVertices,
-                indices: unifiedExtrudedIndices,
-                styles: extrudedStyles,
-                buildingRanges: buildingRanges.sorted { lhs, rhs in
-                    lhs.featureID != rhs.featureID ? lhs.featureID < rhs.featureID : lhs.indexStart < rhs.indexStart
-                },
-                buildingAnchors: buildingAnchors,
-                quarterIndexStarts: quarterIndexStarts
-            ),
             styles: groundLayer.styles,
             styleZoomFades: groundLayer.styleZoomFades,
             lineStyles: groundLayer.lineStyles,

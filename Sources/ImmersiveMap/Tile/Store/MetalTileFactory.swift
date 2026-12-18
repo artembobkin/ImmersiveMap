@@ -106,9 +106,6 @@ final class MetalTileFactory: @unchecked Sendable {
             backingBuffer: backingBuffer,
             groundStyleRuns: GroundStyleRunScanner.scan(ground: preparedTile.ground),
             roadEdgeLineIndexStarts: preparedTile.roadEdgeLineIndexStarts,
-            buildingRanges: preparedTile.extruded.buildingRanges,
-            buildingAnchors: preparedTile.extruded.buildingAnchors,
-            buildingQuarterIndexStarts: preparedTile.extruded.quarterIndexStarts,
             treeQuarterStarts: preparedTile.treeQuarterStarts,
             textLabels: Self.textLabelSetMeta(from: preparedTile.textLabels),
             roadLabels: Self.roadLabelsMeta(from: preparedTile.roadLabels),
@@ -210,9 +207,6 @@ final class MetalTileFactory: @unchecked Sendable {
                                                       backingBuffer: backingBuffer,
                                                       groundStyleRuns: image.groundStyleRuns,
                                                       roadEdgeLineIndexStarts: image.roadEdgeLineIndexStarts,
-                                                      buildingRanges: image.buildingRanges,
-                                                      buildingAnchors: image.buildingAnchors,
-                                                      buildingQuarterIndexStarts: image.buildingQuarterIndexStarts,
                                                       treeQuarterStarts: image.treeQuarterStarts,
                                                       textLabels: image.textLabels,
                                                       roadLabels: image.roadLabels,
@@ -319,9 +313,6 @@ final class MetalTileFactory: @unchecked Sendable {
                                          backingBuffer: MTLBuffer?,
                                          groundStyleRuns: [GroundStyleRun],
                                          roadEdgeLineIndexStarts: [UInt32],
-                                         buildingRanges: [TileBuildingRange],
-                                         buildingAnchors: [SIMD2<Float>],
-                                         buildingQuarterIndexStarts: [UInt32] = [],
                                          treeQuarterStarts: [UInt32] = [],
                                          textLabels: PreparedTileArenaImage.TextLabelSetMeta,
                                          roadLabels: PreparedTileArenaImage.RoadLabelsMeta,
@@ -350,28 +341,9 @@ final class MetalTileFactory: @unchecked Sendable {
         )
         let bridgeOverlay = takeGeometryLayer(.bridgeOverlay, cursor: &cursor)
 
-        let extrudedVertices = cursor.takeView(.extrudedVertices)
-        let extrudedIndices = cursor.takeIndexView(.extrudedIndices)
-        // A range past the indices would have the drawer skip or draw what
-        // is not there: the ranges of a cached image are untrusted input.
-        let extrudedIndexCount = extrudedIndices.view?.count ?? 0
-        guard buildingRanges.allSatisfy({ range in
-            Int(range.indexStart) + Int(range.indexCount) <= extrudedIndexCount
-        }) else {
-            return nil
-        }
-        // So are the quarter starts: none, or five running up to the count.
-        guard let quarterIndexStarts = Self.quarterStarts(buildingQuarterIndexStarts, count: extrudedIndexCount) else {
-            return nil
-        }
-        let extruded = TileBuffers.Extruded(vertices: extrudedVertices,
-                                            indices: extrudedIndices.view,
-                                            styles: cursor.takeView(.extrudedStyles),
-                                            indexType: extrudedIndices.indexType,
-                                            buildingRanges: buildingRanges,
-                                            buildingAnchors: buildingAnchors,
-                                            quarterIndexStarts: quarterIndexStarts)
         let trees = cursor.takeView(.treeInstances)
+        // The quarter starts of a cached image are untrusted input: none,
+        // or five running up to the count.
         guard let treeQuarterStarts = Self.quarterStarts(treeQuarterStarts, count: trees?.count ?? 0) else {
             return nil
         }
@@ -406,7 +378,6 @@ final class MetalTileFactory: @unchecked Sendable {
                            ground: ground,
                            roads: roads,
                            bridgeOverlay: bridgeOverlay,
-                           extruded: extruded,
                            textLabels: textLabelBuffers,
                            roadLabels: roadLabelBuffers,
                            surfaceLabels: SurfaceLabels(labels: surfaceLabels,

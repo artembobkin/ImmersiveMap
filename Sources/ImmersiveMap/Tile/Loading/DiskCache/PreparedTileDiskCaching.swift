@@ -27,15 +27,9 @@ struct PreparedTileCacheIdentity {
     /// Whether the roads and the lines of a flattened tile take a vertex at
     /// every grid crossing, for the ground relief (`TileParseOptions`).
     var groundReliefEnabled: Bool = false
-    /// The coarsest tile zoom whose buildings are extruded
-    /// (`TileParseOptions.buildingMinimumSourceZoom`): a tile prepared
-    /// without its buildings' walls must not answer a map that draws them,
-    /// and vice versa.
-    var buildingMinimumSourceZoom: Int = BuildingCoveragePlanner.minimumSourceZoom
-    /// The zoom below which the buildings ship merged
-    /// (`TileParseOptions.buildingDeepestSourceZoom`): the parts rules
-    /// read them otherwise there.
-    var buildingDeepestSourceZoom: Int?
+    /// The tileset's deepest zoom (`TileParseOptions.deepestSourceZoom`):
+    /// the coarser tiles keep their trees by quarters.
+    var deepestSourceZoom: Int?
     /// Whether the overview of the globe is laid into the tiles of the
     /// zooms it covers (`OverviewTileSource`,
     /// `TileSettings.OverviewSettings`): a tile prepared with its biomes
@@ -53,7 +47,7 @@ struct PreparedTileCacheIdentity {
     var treeMinimumSourceZoom: Int?
     var treeMaximumPerTile: Int = 0
     var namespaceComponent: String {
-        return "s\(styleRevision)-u\(String(tileSourceRevision, radix: 16))-t\(textRevision)-l\(labelLanguage.preparedTileCacheNamespaceKey)-f\(labelFallbackPolicy.rawValue)-b\(addTestBorders ? 1 : 0)-n\(labelsEnabled ? 1 : 0)-g\(groundFlatteningFromTileZoom ?? -1)x\(groundFlatteningGrid)\(groundFlatteningGridByTileZoomKey.isEmpty ? "" : "[" + groundFlatteningGridByTileZoomKey + "]")\(groundReliefEnabled ? "r" : "")-e\(buildingMinimumSourceZoom)\(buildingDeepestSourceZoom.map { "m\($0)" } ?? "")-o\(overviewTilesEnabled ? 1 : 0)\(overviewTilesEnabled && overviewSourceRevision != 0 ? "a" + String(overviewSourceRevision, radix: 16) : "")-w\(treeMinimumSourceZoom ?? -1)x\(treeMaximumPerTile)"
+        return "s\(styleRevision)-u\(String(tileSourceRevision, radix: 16))-t\(textRevision)-l\(labelLanguage.preparedTileCacheNamespaceKey)-f\(labelFallbackPolicy.rawValue)-b\(addTestBorders ? 1 : 0)-n\(labelsEnabled ? 1 : 0)-g\(groundFlatteningFromTileZoom ?? -1)x\(groundFlatteningGrid)\(groundFlatteningGridByTileZoomKey.isEmpty ? "" : "[" + groundFlatteningGridByTileZoomKey + "]")\(groundReliefEnabled ? "r" : "")-d\(deepestSourceZoom ?? -1)-o\(overviewTilesEnabled ? 1 : 0)\(overviewTilesEnabled && overviewSourceRevision != 0 ? "a" + String(overviewSourceRevision, radix: 16) : "")-w\(treeMinimumSourceZoom ?? -1)x\(treeMaximumPerTile)"
     }
 
     static func tileSourceRevision(for network: ImmersiveMapSettings.TileSettings.NetworkSettings) -> UInt64 {
@@ -1082,7 +1076,13 @@ final class PreparedTileDiskCaching {
     // (`TilePolygonStyle.flags`), and a ribbons run carries
     // `GroundStyleRun.sphereVeiledFlag` where its colour is translucent at
     // some zoom. A v170 run has the flag only where the globe veiled it.
-    static let preparedFormatVersion: UInt32 = 171
+    // 172: no buildings: they come in tiles of their own (`BuildingTile`),
+    // so a tile has no extruded mesh, no footprint fills from zoom 14 on,
+    // and a label on a roof names its building
+    // (`TilePointInput.buildingFeatureID`) where it carried the roof's
+    // height. Its quarters are the trees' alone. A v171 tile draws the
+    // buildings a second time, flat.
+    static let preparedFormatVersion: UInt32 = 172
 
     private let cacheDirectory: URL
     private let cacheIdentity: PreparedTileCacheIdentity

@@ -152,6 +152,7 @@ final class FixtureTileServiceTests: XCTestCase {
             // default settings point at.
             XCTAssertTrue(settings.tiles.groundRelief.source.tileURLTemplate.hasPrefix("http://127.0.0.1:"), "\(label) terrain")
             XCTAssertEqual(settings.modelArchive.archiveURL?.host, "127.0.0.1", "\(label) model archive")
+            XCTAssertNil(settings.buildingTiles.source, "\(label) building tiles")
             // A run must leave nothing behind in the user's caches, and must
             // not be able to read what an earlier run wrote.
             XCTAssertFalse(settings.tiles.cache.preparedTileCacheEnabled, "\(label) prepared tile cache")

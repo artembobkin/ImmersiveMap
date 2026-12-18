@@ -1781,13 +1781,19 @@
     "memoryBudgetInBytes": 134217728,
     "diskCacheSizeInBytes": 536870912,
     "depthBias": {
-      "14": 0.05,
-      "15.5": 0.01
+      "0": 0
     },
     "minimumZoom": 14,
     "mediumDetailZoom": 15,
     "highDetailZoom": 16,
     "detailSwitchMargin": 0.15
+  },
+  "buildingTiles": {
+    "tileURLTemplate": "https://tiles.immersivemap.dev/buildings/1/{z}/{x}/{y}.mvt",
+    "archiveURL": null,
+    "requestHeaders": {},
+    "memoryBudgetInBytes": 67108864,
+    "diskCacheSizeInBytes": 134217728
   },
   "tileGrid": {
     "zoomRange": [

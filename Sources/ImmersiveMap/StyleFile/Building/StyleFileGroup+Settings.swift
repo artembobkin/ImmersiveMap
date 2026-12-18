@@ -366,6 +366,18 @@ extension StyleFileGroup {
                                                   detailSwitchMargin: try value("detailSwitchMargin"))
     }
 
+    /// The schema states the source as two values (the address, and an
+    /// archive that takes its place), the engine as one
+    /// `ImmersiveMapBuildingTileSource`.
+    func buildingTilesSettings() throws -> ImmersiveMapSettings.BuildingTilesSettings {
+        let template: String? = try nullable("tileURLTemplate")
+        let archive: URL? = try nullable("archiveURL")
+        return ImmersiveMapSettings.BuildingTilesSettings(source: archive.map { .archive($0) } ?? template.map { .tileURLTemplate($0) },
+                                                          requestHeaders: try value("requestHeaders"),
+                                                          memoryBudgetInBytes: try value("memoryBudgetInBytes"),
+                                                          diskCacheSizeInBytes: try value("diskCacheSizeInBytes"))
+    }
+
     func tileGridSettings() throws -> ImmersiveMapSettings.TileGridSettings {
         ImmersiveMapSettings.TileGridSettings(zoomRange: try wholeZoomRange("zoomRange"),
                                               minimumTileScreenPoints: try value("minimumTileScreenPoints"),
@@ -402,7 +414,8 @@ extension StyleFileGroup {
                              debug: try group("debug") { try $0.debugSettings() },
                              controls: try group("controls") { try $0.controlsSettings() },
                              modelArchive: try group("modelArchive") { try $0.modelArchiveSettings() },
-                             tileGrid: try group("tileGrid") { try $0.tileGridSettings() })
+                             tileGrid: try group("tileGrid") { try $0.tileGridSettings() },
+                             buildingTiles: try group("buildingTiles") { try $0.buildingTilesSettings() })
     }
 
     // MARK: - What the engine holds in another form

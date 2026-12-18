@@ -19,7 +19,7 @@ final class TileArenaImageMaterializeTests: XCTestCase {
     }
 
     /// A tile exercising every span kind: ground geometry, one road phase,
-    /// extruded geometry, glyph and icon runs, road label glyphs.
+    /// glyph and icon runs, road label glyphs.
     private func makeRichPreparedTile(tile: Tile) -> PreparedTileCPU {
         let ground = PreparedTileCPU.GeometryLayer(
             vertices: (0..<7).map { TileVertexIn(position: SIMD2<Float>(Float($0), Float($0 * 2)), styleIndex: 0) },
@@ -67,11 +67,6 @@ final class TileArenaImageMaterializeTests: XCTestCase {
             ground: ground,
             roads: RoadStructureBuckets(tunnel: emptyPhases, ground: groundPhases, automobileGround: emptyPhases, bridge: emptyPhases),
             bridgeOverlay: emptyLayer,
-            extruded: PreparedTileCPU.Extruded(
-                vertices: [],
-                indices: [],
-                styles: []
-            ),
             textLabels: fullSet,
             roadLabels: PreparedTileCPU.RoadLabels(pathInputs: [],
                                                    pathRanges: [],
@@ -368,7 +363,6 @@ final class TileArenaImageMaterializeTests: XCTestCase {
             ),
             roads: replacementGround.roads,
             bridgeOverlay: replacementGround.bridgeOverlay,
-            extruded: replacementGround.extruded,
             textLabels: replacementGround.textLabels,
             roadLabels: replacementGround.roadLabels
         )

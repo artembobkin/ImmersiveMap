@@ -11,6 +11,9 @@ enum TreeDrawer {
     /// and how far the tile has risen out of the ground (`ExtrusionRise`).
     struct Item {
         let placement: PlaceTile
+        /// The trees that stand: the tile's own, or the ones off the
+        /// buildings (`TreeBuildingClearance`).
+        let instances: TileBufferView
         let instanceRanges: [Range<Int>]
         let riseScale: Float
 
@@ -137,7 +140,7 @@ enum TreeDrawer {
                                     _ draw: (Item, TileBufferView, Tile, Int) -> Void) {
         for item in items where item.instanceRanges.isEmpty == false {
             let metalTile = item.placement.metalTile
-            guard let trees = metalTile.tileBuffers.trees else { continue }
+            let trees = item.instances
             let tile = metalTile.tile
             let placeIn = item.placement.placeIn
             let originAndSize = ImmersiveMapProjection.flatTileOriginAndSize(x: tile.x,

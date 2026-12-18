@@ -105,7 +105,6 @@ struct ReadmeFrames {
             .buildingExtrusion(buildingsMinimumZoom: 14, riseSeconds: 0)
             .groundRelief(isEnabled: true)
             .modelArchive(modelArchive)
-            .modelArchiveSettings(depthBias: 0.05)
             .labelSettings(language: .english)
     }
 

@@ -10,7 +10,7 @@ import XCTest
 
 /// Wall-clock benchmark for the tile parse pipeline on a dense synthetic city
 /// tile. It never fails on timing: it prints numbers and asserts only that the
-/// synthetic tile actually exercises every parse path (polygons, extrusions,
+/// synthetic tile actually exercises every parse path (polygons,
 /// separate roads, point and road labels). Run optimized for real numbers
 /// (the `-DDEBUG` keeps the test-only hooks the suite compiles against):
 ///
@@ -26,7 +26,6 @@ final class TileMvtParserPerformanceTests: XCTestCase {
         // The benchmark is only meaningful if the tile drives every stage.
         let parsed = try parser.parse(tile: tile, mvtData: mvtData)
         XCTAssertGreaterThan(parsed.drawingPolygon.indices.count, 0, "ground polygons missing")
-        XCTAssertGreaterThan(parsed.drawingExtruded.indices.count, 0, "building extrusions missing")
         // The automobile network draws in its own tier above the pedestrian
         // one; a city tile has both.
         let roadIndexCount = parsed.drawingRoadPhases.automobileGround.casing.drawing.indices.count

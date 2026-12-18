@@ -28,7 +28,7 @@ enum TreeScatter {
     /// The tile zoom whose tile units the lattice is laid in.
     static let latticeZoom = 16
     /// The tile zoom whose tile's latitude sizes the lattice's cell and
-    /// the trees: the building coverage's grid, so a tile and every
+    /// the trees: the coarsest zoom that carries trees, so a tile and every
     /// descendant of its ancestor there read one latitude. The cell's
     /// size in lattice units follows the latitude, and the lattice is
     /// counted from the world's origin, hundreds of millions of units
@@ -36,7 +36,7 @@ enum TreeScatter {
     /// by hundreds of cells between a tile and its children, and the
     /// coverage, drawing the one or the others for the same ground,
     /// changed the wood with every move of the camera.
-    static let latitudeZoom = BuildingCoveragePlanner.minimumSourceZoom
+    static let latitudeZoom = BuildingTile.coarsestZoom
 
     /// A fill's polygons in tile space, and the trees it grows.
     struct Area {

@@ -5,6 +5,9 @@ package enum RenderInvalidationReason {
     case tileAvailable
     case tileRetryDue
     case sceneModelAssetLoaded
+    /// A building tile is ready on the GPU, or turned out empty
+    /// (`BuildingTileStore`).
+    case buildingTileLoaded
     /// A layer of the app's data is ready on the GPU (`LayerMeshStore`).
     case layerDataLoaded
     case externalStateChanged

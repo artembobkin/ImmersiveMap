@@ -50,16 +50,23 @@ public struct ImmersiveMapRenderedFrame: Equatable, Sendable {
     /// holds. `1 - pendingModelTileCount / modelTileCount` is the share of
     /// the models that are in.
     public let pendingModelTileCount: Int
+    /// Tiles of the buildings' own source the frame wants
+    /// (``ImmersiveMapView/buildingTiles(_:headers:)``). Zero on a map
+    /// without one, on the globe and below zoom 14.
+    public let buildingTileCount: Int
+    /// Those of `buildingTileCount` that are not loaded yet. Their ground
+    /// shows the buildings that stood there before, or none.
+    public let pendingBuildingTileCount: Int
     /// App layers whose mesh is not built yet.
     public let pendingLayerMeshCount: Int
 
     /// Whether anything the frame wants is still on its way: map tiles,
-    /// terrain, scene model meshes, model tiles or layer meshes. This is the still
-    /// recorder's settle condition without its animation flags.
+    /// terrain, scene model meshes, model tiles, building tiles or layer
+    /// meshes. This is the still recorder's settle condition without its animation flags.
     public var hasPendingWork: Bool {
         pendingTileCount > 0 || pendingTerrainTileCount > 0
             || pendingSceneModelMeshCount > 0 || pendingModelTileCount > 0
-            || pendingLayerMeshCount > 0
+            || pendingBuildingTileCount > 0 || pendingLayerMeshCount > 0
     }
 
     public init(frameIndex: UInt64,
@@ -71,6 +78,8 @@ public struct ImmersiveMapRenderedFrame: Equatable, Sendable {
                 pendingSceneModelMeshCount: Int = 0,
                 modelTileCount: Int = 0,
                 pendingModelTileCount: Int = 0,
+                buildingTileCount: Int = 0,
+                pendingBuildingTileCount: Int = 0,
                 pendingLayerMeshCount: Int = 0) {
         self.frameIndex = frameIndex
         self.cpuDuration = cpuDuration
@@ -81,6 +90,8 @@ public struct ImmersiveMapRenderedFrame: Equatable, Sendable {
         self.pendingSceneModelMeshCount = pendingSceneModelMeshCount
         self.modelTileCount = modelTileCount
         self.pendingModelTileCount = pendingModelTileCount
+        self.buildingTileCount = buildingTileCount
+        self.pendingBuildingTileCount = pendingBuildingTileCount
         self.pendingLayerMeshCount = pendingLayerMeshCount
     }
 }

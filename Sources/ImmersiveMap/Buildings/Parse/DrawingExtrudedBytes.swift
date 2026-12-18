@@ -8,8 +8,9 @@ struct DrawingExtrudedBytes {
     var vertices: [ExtrudedVertexIn]
     var indices: [UInt32]
     var styles: [TilePolygonStyle]
-    /// Each building's place in `indices`, sorted by feature id.
-    var buildingRanges: [TileBuildingRange] = []
+    /// Where the volumes a model stands in for lie in `indices`, by the
+    /// model's id, each model's runs in ascending order.
+    var modelRanges: [String: [Range<Int>]] = [:]
     /// Each volume's anchor, the centre of its footprint's bounds in tile
     /// units (render space), by the ordinal its vertices carry
     /// (`ExtrudedVertexIn.buildingOrdinal`): where the relief's height

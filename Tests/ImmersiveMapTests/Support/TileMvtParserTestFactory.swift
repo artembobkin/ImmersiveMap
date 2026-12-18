@@ -23,3 +23,12 @@ extension TileMvtParser {
                              options: TileParseOptions(settings: settings))
     }
 }
+
+extension BuildingTileParser {
+    /// The parser a map of `settings` reads its building tiles with, a
+    /// style of the test's own standing in for the settings'.
+    static func forTests(settings: ImmersiveMapSettings,
+                         mapStyle: (any ImmersiveMapVectorTileStyle)? = nil) -> BuildingTileParser {
+        BuildingTileParser(mapStyle: MapStyleRuntime(mapStyle: settings.mapStyle, settings: settings, style: mapStyle, schema: nil))
+    }
+}

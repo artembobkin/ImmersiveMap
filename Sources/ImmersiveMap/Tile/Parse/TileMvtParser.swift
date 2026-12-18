@@ -21,7 +21,7 @@ import Mvt
 /// `ParsedTile` and the types it is made of, plus the types the styles and
 /// the render side share with the parser, which they name directly and
 /// never through the parser's internals. One reader per geometry kind,
-/// each a struct with no state across tiles: `Ground/`, `Buildings/`,
+/// each a struct with no state across tiles: `Ground/`, `Trees/`,
 /// `Roads/` (with the per-layer pre-pass its line reader draws from) and
 /// `Labels/`, all appending into one `ReadingStageResult`. The
 /// folder knows no tile schema: it never reads an attribute by name and
@@ -36,7 +36,6 @@ final class TileMvtParser {
     private let mapStyle: MapStyleRuntime
     private let options: TileParseOptions
     private let labelReader: LabelFeatureReader
-    private let buildingReader: BuildingFeatureReader
     private let groundReader: GroundFeatureReader
     private let lineReader: LineFeatureReader
     private let treeReader: TreeFeatureReader
@@ -47,7 +46,6 @@ final class TileMvtParser {
          options: TileParseOptions) {
         self.mapStyle = mapStyle
         self.labelReader = LabelFeatureReader(labelDecisions: labelDecisions, mapStyle: mapStyle)
-        self.buildingReader = BuildingFeatureReader(options: options)
         self.groundReader = GroundFeatureReader(mapStyle: mapStyle)
         self.lineReader = LineFeatureReader(labelDecisions: labelDecisions, options: options, palette: mapStyle.palette)
         self.treeReader = TreeFeatureReader(options: options)
@@ -82,7 +80,6 @@ final class TileMvtParser {
             drawingPolygon: unificationResult.drawingPolygon,
             drawingRoadPhases: unificationResult.drawingRoadPhases,
             drawingBridgePolygon: unificationResult.drawingBridgePolygon,
-            drawingExtruded: unificationResult.drawingExtruded,
             styles: unificationResult.styles,
             styleZoomFades: unificationResult.styleZoomFades,
             lineStyles: unificationResult.lineStyles,
@@ -169,17 +166,13 @@ final class TileMvtParser {
     }
 
     /// One pass over the layers. Per layer: attributes, facts and style for
-    /// every feature, the building and road pre-passes over those, then
+    /// every feature, the road pre-pass over those, then
     /// every feature to its reader. After the layers: the synthesized
-    /// labels, the ground's background and subdivision, the building
-    /// meshes.
+    /// labels, the ground's background and subdivision, the trees.
     func readingStage(decodedTile: MvtDecodedTile, tile: Tile) -> ReadingStageResult {
         let mvtData = decodedTile.sourceData
         let tools = TileParseTools()
         var result = ReadingStageResult()
-        var buildingExtrusionCandidates: [BuildingExtrusionCandidate] = []
-        // The ids of the building outlines the tile carries, raised or not.
-        var buildingOutlineIDs = Set<UInt64>()
 
         for preparedLayer in prepareLayers(decodedTile: decodedTile, tile: tile) {
             let layerStart = DispatchTime.now().uptimeNanoseconds
@@ -187,8 +180,8 @@ final class TileMvtParser {
             let layerName = layer.name
             let layerGeometry = TileLayerGeometry(layer: layer, data: mvtData)
 
-            // Styles resolve exactly once per feature here; the building and
-            // road pre-passes below share them instead of asking again.
+            // Styles resolve exactly once per feature here; the road
+            // pre-pass below shares them instead of asking again.
             let featureAttributes = preparedLayer.attributes
             let featureFacts = preparedLayer.facts
             var featureStyles: [FeatureStyle] = []
@@ -203,7 +196,6 @@ final class TileMvtParser {
                 )))
             }
 
-            let buildingPartInfo = buildingReader.partInfo(geometry: layerGeometry, featureFacts: featureFacts)
             // The road path (stitching, structure and class order, the
             // decorations, drawn over the whole ground) is taken where the
             // style answered a road; a layer of plain lines stays on the
@@ -232,16 +224,17 @@ final class TileMvtParser {
                 }
 
                 if feature.type == .polygon {
+                    if facts.building != nil, tile.z >= BuildingTile.coarsestZoom {
+                        // From this zoom on the buildings are the building
+                        // tiles' (`Buildings/`), raised and flat alike.
+                        continue
+                    }
                     readPolygons(of: feature,
-                                 facts: facts,
                                  style: style,
                                  geometry: layerGeometry,
-                                 buildingPartInfo: buildingPartInfo,
                                  roads: roads,
                                  tile: tile,
                                  tools: tools,
-                                 extrusionCandidates: &buildingExtrusionCandidates,
-                                 buildingOutlineIDs: &buildingOutlineIDs,
                                  into: &result)
                 } else if feature.type == .linestring {
                     if case .road(let road) = style {
@@ -290,111 +283,27 @@ final class TileMvtParser {
         groundReader.finish(tile: tile, addTestBorders: options.addTestBorders, into: &result)
 
         result.keepsQuarters = options.keepsQuarters(tileZoom: tile.z)
-        // Only once every layer is read: an outline can come after its parts.
-        let extrudedVolumes = buildingReader.appendExtrudedMeshes(resolving: buildingExtrusionCandidates,
-                                                                  into: &result)
-        // Every building's own top by its id, before the resolver clamps
-        // or drops volumes: what a label naming that building rises to.
-        var buildingTops: [UInt64: Float] = [:]
-        for candidate in buildingExtrusionCandidates {
-            buildingTops[candidate.buildingId] = max(buildingTops[candidate.buildingId] ?? 0, candidate.topHeight)
-        }
-        liftLabelsOntoRoofs(of: extrudedVolumes,
-                            buildingTops: buildingTops,
-                            buildingOutlineIDs: buildingOutlineIDs,
-                            into: &result)
-        // The trees keep off the footprints the tile raises, the roads and
-        // the fills that stand none.
-        treeReader.finish(tile: tile,
-                          footprints: extrudedVolumes.map {
-                              TreeScatter.Footprint(exterior: $0.clippedExterior, interiors: $0.clippedInteriors)
-                          },
-                          into: &result)
+        // The trees keep off the roads and the fills that stand none, once
+        // every layer is read. The buildings they keep off are in tiles of
+        // their own, and the frame clears them (`TreeBuildingClearance`).
+        treeReader.finish(tile: tile, into: &result)
 
         result.removeEmptyBuckets()
         return result
     }
 
-    /// The labels whose style stands them in buildings take the height of
-    /// the roof over their anchor, from the volumes the tile draws. A label
-    /// on open ground keeps zero. Of the labels in a building, only the one
-    /// naming the building itself (the same OSM element as the building)
-    /// rises to the roof, and to that building's own roof: a part's label
-    /// to the part's top, not the outline's around it. The rest stay on the
-    /// ground and only carry the roof over them for their view test.
-    ///
-    /// A label naming an outline the tile does not raise itself (an outline
-    /// whose volume is its parts) names its building too: it rises to the
-    /// roof of the parts over its anchor. A model drawn in a building's
-    /// place changes none of this: the labels know nothing of the models,
-    /// and the tile's volumes say the height whether they are drawn or not.
-    private func liftLabelsOntoRoofs(of volumes: [BuildingExtrusionCandidate],
-                                     buildingTops: [UInt64: Float],
-                                     buildingOutlineIDs: Set<UInt64>,
-                                     into result: inout ReadingStageResult) {
-        guard volumes.isEmpty == false,
-              result.textLabels.contains(where: \.standsOnRoof) else {
-            return
-        }
-        // Built on the first label that needs the roof over its anchor:
-        // one naming an outline raised only by its parts.
-        var roofs: BuildingRoofLookup?
-        for index in result.textLabels.indices where result.textLabels[index].standsOnRoof {
-            let label = result.textLabels[index]
-            let roof = Self.labelRoof(featureId: label.featureId,
-                                      buildingTops: buildingTops,
-                                      buildingOutlineIDs: buildingOutlineIDs,
-                                      roofOverAnchor: {
-                                          let lookup = roofs ?? BuildingRoofLookup(candidates: volumes)
-                                          roofs = lookup
-                                          return lookup.roofHeight(atTilePoint: label.position)
-                                      }())
-            result.textLabels[index].roofHeight = roof.height
-            result.textLabels[index].liftsToRoof = roof.lifts
-        }
-    }
-
-    /// The roof a label in a building takes and whether it draws on it,
-    /// from the element it names. `roofOverAnchor` is the top of the
-    /// volumes over its anchor, zero on open ground, asked for only when
-    /// the label names an outline. A label of something inside a building
-    /// takes no roof: it draws on the ground.
-    static func labelRoof(featureId: UInt64?,
-                          buildingTops: [UInt64: Float],
-                          buildingOutlineIDs: Set<UInt64>,
-                          roofOverAnchor: @autoclosure () -> Float) -> (height: Float, lifts: Bool) {
-        if let featureId, let ownTop = buildingTops[featureId], ownTop > 0 {
-            // Names a volume the tile has: its own top, whatever stands
-            // over or around it.
-            return (ownTop, true)
-        }
-        if let featureId, buildingOutlineIDs.contains(featureId) {
-            let roofOverAnchor = roofOverAnchor()
-            // Names an outline raised only by its parts: the roof of the
-            // parts over the anchor. In a courtyard there is none, and the
-            // label stays on the ground.
-            return (roofOverAnchor, roofOverAnchor > 0)
-        }
-        // Something inside: on the ground.
-        return (0, false)
-    }
-
     /// A polygon feature by the case of its style: a fill (with the ocean
-    /// split), a building (the footprint as a fill, plus the extrusion), a
+    /// split), a building of the coarse zooms (its footprint as a fill), a
     /// road (a carriageway surface into the road phases on the separate
     /// path, otherwise its fill stroke as a ground fill), a line whose
     /// style fills areas. A label or a line that draws only lines leaves
     /// the polygon undrawn.
     private func readPolygons(of feature: MvtDecodedFeature,
-                              facts: ImmersiveMapFeatureFacts,
                               style: FeatureStyle,
                               geometry: TileLayerGeometry,
-                              buildingPartInfo: BuildingFeatureReader.PartInfo,
                               roads: RoadLayerContext,
                               tile: Tile,
                               tools: TileParseTools,
-                              extrusionCandidates: inout [BuildingExtrusionCandidate],
-                              buildingOutlineIDs: inout Set<UInt64>,
                               into result: inout ReadingStageResult) {
         let polygons = geometry.polygons(of: feature)
         switch style {
@@ -435,47 +344,9 @@ final class TileMvtParser {
             }
         case .extrusion(let extrusion):
             result.registerStyle(BakedStyle(extrusion: extrusion, palette: mapStyle.palette), key: extrusion.key, placement: .ground)
-            let extrusionInfo = buildingReader.extrusion(feature: feature,
-                                                         facts: facts,
-                                                         style: extrusion,
-                                                         polygons: polygons,
-                                                         partInfo: buildingPartInfo,
-                                                         tile: tile)
-            // Every outline, raised or not: a label can name an outline
-            // whose volume is its parts.
-            if tile.z >= options.buildingMinimumSourceZoom, facts.building?.isPart == false, feature.id != 0 {
-                buildingOutlineIDs.insert(feature.id)
-            }
-            // A tile kept by quarters cuts each volume at the quarters'
-            // edges, as its children cut theirs at their tiles'.
-            let keepsQuarters = options.keepsQuarters(tileZoom: tile.z)
             for polygon in polygons {
-                guard let parsedGeometry = tools.parsePolygon.parseGeometry(polygon: polygon,
-                                                                            tileExtent: tileExtent) else {
-                    continue
-                }
-                result.appendGround(parsedGeometry.parsedPolygon, key: extrusion.key, placement: .ground)
-                guard let extrusionInfo else { continue }
-                guard keepsQuarters else {
-                    if let candidate = buildingReader.candidate(polygon: polygon,
-                                                                parsedGeometry: parsedGeometry,
-                                                                styleKey: extrusion.key,
-                                                                extrusion: extrusionInfo) {
-                        extrusionCandidates.append(candidate)
-                    }
-                    continue
-                }
-                for quarter in 0..<TileQuarters.count {
-                    if let piece = tools.parsePolygon.parseGeometry(polygon: polygon,
-                                                                    tileExtent: tileExtent,
-                                                                    within: TileQuarters.square(of: quarter)),
-                       let candidate = buildingReader.candidate(polygon: polygon,
-                                                                parsedGeometry: piece,
-                                                                styleKey: extrusion.key,
-                                                                extrusion: extrusionInfo,
-                                                                quarter: quarter) {
-                        extrusionCandidates.append(candidate)
-                    }
+                if let footprint = tools.parsePolygon.parse(polygon: polygon, tileExtent: tileExtent) {
+                    result.appendGround(footprint, key: extrusion.key, placement: .ground)
                 }
             }
         case .road(let roadStyle):

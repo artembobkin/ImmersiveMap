@@ -701,8 +701,9 @@ final class BaseLabelPrepareSubsystem: RenderSubsystem {
         hasher.combine(globeUniform.radius.bitPattern)
         hasher.combine(globeUniform.panX.bitPattern)
         hasher.combine(globeUniform.panY.bitPattern)
-        // The labels on the roofs rise with the buildings.
-        hasher.combine(frameContext.state[BuildingFrameState.self].riseSignature.bitPattern)
+        // The labels on the roofs rise with the buildings, and come down or
+        // go up with another tile's.
+        hasher.combine(frameContext.state[BuildingFrameState.self].roofsSignature)
         // The labels on the relief are placed again when its terrain
         // arrives or leaves, and when the datum it is drawn from moves.
         hasher.combine(frameContext.services.groundRelief?.version ?? 0)

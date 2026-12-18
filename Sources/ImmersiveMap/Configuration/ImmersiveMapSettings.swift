@@ -1750,9 +1750,9 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
     /// The trees that stand on the woods and the parks of the flat map.
     /// Which fills grow them, how far apart and how tall is the style's
     /// (`TreeFillStyle`, `ProtomapsBasemapTheme.TreeStyles`): this is when
-    /// and how many. The trees draw from the tiles the buildings draw from
-    /// (`BuildingCoveragePlanner`) and rise out of the ground with them
-    /// (`ExtrusionSettings.riseSeconds`). They stand on the plane, since
+    /// and how many. The trees come with the map's own tiles, stand on no
+    /// ground a drawn building covers, and rise out of the ground as the
+    /// buildings do (`ExtrusionSettings.riseSeconds`). They stand on the plane, since
     /// at their zooms the ground relief is not drawn. Each lays a soft
     /// disc of shadow on the ground under its crown, away from the sun,
     /// with the darkening of `ShadowSettings` and none while the shadows
@@ -2315,8 +2315,8 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
     /// merged into one mesh ready for the GPU (the format is
     /// `ModelTileContents`), so a tile of models is one draw. It is requested on
     /// its own, apart from the map's tiles: the models of the tiles in view
-    /// are loaded, each stands in for the map's own building once it is
-    /// loaded, and the models of the tiles left behind are released when
+    /// are loaded, each stands in for the building that names it
+    /// (`BuildingTilesSettings`) once it is loaded, and the models of the tiles left behind are released when
     /// the memory budget is passed.
     ///
     /// The archive holds its models at up to three levels of detail, each
@@ -2363,19 +2363,15 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         /// away as if it were a hundred metres closer. Its place on the
         /// screen does not change, only what it covers and is covered by.
         ///
-        /// It puts a model over the map's own building it stands in for
-        /// where the map could not leave that building out, as in the map
-        /// tiles whose buildings are merged into groups: the building
-        /// reaches a little out of the model, by less than the bias takes
-        /// the model forward. A building standing well in front of the
-        /// model is nearer than that and still covers it. The cost of a
-        /// larger share is a model showing over a neighbour that stands
-        /// right before it, a tree in front of a wall among them. Zero
-        /// draws a model where it stands. The engine's style files have 0.05 at zoom 14,
-        /// the models' zoom, falling to 0.01 by zoom 15.5, where the tiles
-        /// carry every building apart and the map leaves the ones the
-        /// models stand in for out. Every stop is
-        /// kept within 0...`maximumDepthBias`. Applies live.
+        /// The building a model stands in for is not drawn while the model
+        /// is (`BuildingTilesSettings`), so the engine's style files have
+        /// zero: a model is drawn where it stands. A share above zero puts
+        /// a model over a building that names no model and reaches a little
+        /// into it. A building standing well in front of the model still
+        /// covers it. The cost of a larger share is a model showing over a
+        /// neighbour that stands right before it, a tree in front of a wall
+        /// among them. Every stop is kept within 0...`maximumDepthBias`.
+        /// Applies live.
         public var depthBias: ImmersiveMapZoomCurve {
             didSet { depthBias = Self.clampedDepthBias(depthBias) }
         }
@@ -2449,6 +2445,42 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
             settings.highDetailZoom = other.highDetailZoom
             settings.detailSwitchMargin = other.detailSwitchMargin
             return settings
+        }
+    }
+
+    /// Where the map's buildings come from: tiles of their own, zooms 14 and
+    /// 15, read apart from the map's tiles and from the models'
+    /// (`ModelArchiveSettings`). From zoom 14 on the buildings of the map's
+    /// own tiles are never drawn, so a map with no source here stands no
+    /// building there. Under zoom 14 the map's tiles still paint theirs
+    /// flat.
+    ///
+    /// A building may name the model that stands in for it. While that
+    /// model is drawn the building is not, and in every other case it is
+    /// drawn as any other.
+    public struct BuildingTilesSettings: Equatable, Sendable {
+        /// The tiles, nil for a map without buildings from zoom 14 on.
+        public var source: ImmersiveMapBuildingTileSource?
+        /// HTTP header fields added to every request, for credentials that
+        /// travel as headers.
+        public var requestHeaders: [String: String]
+        /// The GPU memory the loaded building tiles may hold. The tiles in
+        /// view stay whatever they cost. The ones left behind stay too,
+        /// for a quick return, until the total passes this budget, and
+        /// then the longest unused go first.
+        public var memoryBudgetInBytes: Int
+        /// The byte quota of the building tiles kept on disk, where a tile
+        /// seen before comes back from without the network.
+        public var diskCacheSizeInBytes: Int
+
+        public init(source: ImmersiveMapBuildingTileSource?,
+                    requestHeaders: [String: String],
+                    memoryBudgetInBytes: Int,
+                    diskCacheSizeInBytes: Int) {
+            self.source = source
+            self.requestHeaders = requestHeaders
+            self.memoryBudgetInBytes = memoryBudgetInBytes
+            self.diskCacheSizeInBytes = diskCacheSizeInBytes
         }
     }
 
@@ -2631,6 +2663,9 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
     /// `ImmersiveMapTileGridController` is attached. See
     /// `TileGridSettings`.
     public var tileGrid: TileGridSettings
+    /// The tiles the map's buildings come from at zoom 14 and deeper, and
+    /// how they load. See `BuildingTilesSettings`.
+    public var buildingTiles: BuildingTilesSettings
 
     public init(renderLoop: RenderLoopSettings,
                 camera: CameraSettings,
@@ -2646,7 +2681,8 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
                 debug: DebugSettings,
                 controls: ControlsSettings,
                 modelArchive: ModelArchiveSettings,
-                tileGrid: TileGridSettings) {
+                tileGrid: TileGridSettings,
+                buildingTiles: BuildingTilesSettings) {
         self.renderLoop = renderLoop
         self.camera = camera
         self.presentation = presentation
@@ -2662,6 +2698,7 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         self.controls = controls
         self.modelArchive = modelArchive
         self.tileGrid = tileGrid
+        self.buildingTiles = buildingTiles
     }
 }
 
@@ -2932,6 +2969,37 @@ public extension ImmersiveMapSettings {
         }
         if let detailSwitchMargin {
             settings.modelArchive.detailSwitchMargin = detailSwitchMargin
+        }
+        return settings
+    }
+
+    /// Points the map at the tiles its buildings come from, nil for no
+    /// buildings from zoom 14 on, keeping how they load as set. See
+    /// `BuildingTilesSettings`.
+    func buildingTiles(_ source: ImmersiveMapBuildingTileSource?,
+                       headers: [String: String] = [:]) -> ImmersiveMapSettings {
+        var settings = self
+        settings.buildingTiles.source = source
+        settings.buildingTiles.requestHeaders = headers
+        return settings
+    }
+
+    /// The building tiles in full.
+    func buildingTilesSettings(_ buildingTiles: BuildingTilesSettings) -> ImmersiveMapSettings {
+        var settings = self
+        settings.buildingTiles = buildingTiles
+        return settings
+    }
+
+    /// How the building tiles load, a nil leaving a value as configured.
+    func buildingTilesSettings(memoryBudgetInBytes: Int? = nil,
+                               diskCacheSizeInBytes: Int? = nil) -> ImmersiveMapSettings {
+        var settings = self
+        if let memoryBudgetInBytes {
+            settings.buildingTiles.memoryBudgetInBytes = memoryBudgetInBytes
+        }
+        if let diskCacheSizeInBytes {
+            settings.buildingTiles.diskCacheSizeInBytes = diskCacheSizeInBytes
         }
         return settings
     }

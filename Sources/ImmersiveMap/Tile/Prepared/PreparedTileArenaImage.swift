@@ -95,16 +95,7 @@ struct PreparedTileArenaImage: Sendable {
     /// arena's layer order (`PreparedTileCPU.roadEdgeLineIndexStarts`). A
     /// layer the list does not reach draws whole as bodies.
     var roadEdgeLineIndexStarts: [UInt32] = []
-    /// Each building's place in the extruded indices
-    /// (`PreparedTileCPU.Extruded.buildingRanges`).
-    var buildingRanges: [TileBuildingRange] = []
-    /// Each volume's anchor by its ordinal
-    /// (`PreparedTileCPU.Extruded.buildingAnchors`).
-    var buildingAnchors: [SIMD2<Float>] = []
-    /// Where each quarter's volumes and trees start
-    /// (`PreparedTileCPU.Extruded.quarterIndexStarts`,
-    /// `PreparedTileCPU.treeQuarterStarts`).
-    var buildingQuarterIndexStarts: [UInt32] = []
+    /// Where each quarter's trees start (`PreparedTileCPU.treeQuarterStarts`).
     var treeQuarterStarts: [UInt32] = []
     /// `PreparedTileCPU.glyphFaces`.
     var glyphFaces: [TileGlyphFace] = []

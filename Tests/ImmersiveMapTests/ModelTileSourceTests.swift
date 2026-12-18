@@ -41,11 +41,13 @@ final class ModelTileSourceTests: XCTestCase {
 
     private func makeSource(archiveURL: URL,
                             diskCacheSizeInBytes: Int = 1 << 20,
-                            clearsDiskCache: Bool = false) -> ModelTileSource {
-        ModelTileSource(archive: PMTilesArchiveClient(archiveURL: archiveURL,
+                            clearsDiskCache: Bool = false) -> VersionedTileSource {
+        VersionedTileSource(kind: .models,
+                            archive: PMTilesArchiveClient(archiveURL: archiveURL,
                                                       requestHeaders: [:],
                                                       session: URLSession(configuration: .ephemeral),
                                                       tileType: .unknown),
+                        cacheKey: archiveURL.absoluteString,
                         diskCacheSizeInBytes: diskCacheSizeInBytes,
                         clearsDiskCache: clearsDiskCache,
                         baseCachesDirectory: directory.appendingPathComponent("Caches"))
@@ -152,8 +154,10 @@ final class ModelTileSourceTests: XCTestCase {
         return (writer.serializedData(), tileData)
     }
 
-    private func makeSource(host: ScriptedHost) -> ModelTileSource {
-        ModelTileSource(archive: host.client(),
+    private func makeSource(host: ScriptedHost) -> VersionedTileSource {
+        VersionedTileSource(kind: .models,
+                            archive: host.client(),
+                        cacheKey: "https://tiles.example.com/models.pmtiles",
                         diskCacheSizeInBytes: 1 << 20,
                         clearsDiskCache: false,
                         baseCachesDirectory: directory.appendingPathComponent("Caches"))
@@ -204,7 +208,7 @@ final class ModelTileSourceTests: XCTestCase {
         _ = try await online.tileBytes(Self.tile)
         let remembered = online.cacheFileURL(for: Self.tile)
             .deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent(ModelTileSource.currentVersionFileName)
+            .appendingPathComponent(VersionedTileSource.currentVersionFileName)
         try await waitUntil { FileManager.default.fileExists(atPath: remembered.path) }
 
         host.isReachable.withLock { $0 = false }
@@ -246,8 +250,9 @@ final class ModelTileSourceTests: XCTestCase {
     }
 
     /// A source of tiles by address, whose archive no test may read.
-    private func makeSource(addressed host: AddressedHost) -> ModelTileSource {
-        ModelTileSource(archive: PMTilesArchiveClient(archiveURL: URL(string: "https://tiles.example.com/models.pmtiles")!,
+    private func makeSource(addressed host: AddressedHost) -> VersionedTileSource {
+        VersionedTileSource(kind: .models,
+                            archive: PMTilesArchiveClient(archiveURL: URL(string: "https://tiles.example.com/models.pmtiles")!,
                                                       requestHeaders: [:],
                                                       tileType: .unknown) { _, _ in
                             XCTFail("the archive of tiles by address is not read")
@@ -255,6 +260,7 @@ final class ModelTileSourceTests: XCTestCase {
                         },
                         addresses: TileURLClient(template: "https://tiles.example.com/models/{z}/{x}/{y}.tile",
                                                  fetch: host.fetcher),
+                        cacheKey: "https://tiles.example.com/models.pmtiles",
                         diskCacheSizeInBytes: 1 << 20,
                         clearsDiskCache: false,
                         baseCachesDirectory: directory.appendingPathComponent("Caches"))
@@ -365,7 +371,7 @@ final class ModelTileSourceTests: XCTestCase {
         let host = AddressedHost()
         let source = makeSource(addressed: host)
         let archiveDirectory = source.cacheFileURL(for: Self.tile).deletingLastPathComponent().deletingLastPathComponent()
-        let old = archiveDirectory.appendingPathComponent(ModelTileSource.versionName(of: "\"etag-1\""))
+        let old = archiveDirectory.appendingPathComponent(VersionedTileSource.versionName(of: "\"etag-1\""))
         try FileManager.default.createDirectory(at: old, withIntermediateDirectories: true)
 
         _ = makeSource(addressed: host)
@@ -382,10 +388,10 @@ final class ModelTileSourceTests: XCTestCase {
     }
 
     func testEachUploadHasADirectoryOfItsOwn() {
-        XCTAssertNotEqual(ModelTileSource.versionName(of: "\"etag-1\""), ModelTileSource.versionName(of: "\"etag-2\""))
-        XCTAssertEqual(ModelTileSource.versionName(of: "\"etag-1\""), ModelTileSource.versionName(of: "\"etag-1\""))
-        XCTAssertEqual(ModelTileSource.versionName(of: nil), ModelTileSource.unversionedName)
-        XCTAssertEqual(ModelTileSource.versionName(of: ""), ModelTileSource.unversionedName)
+        XCTAssertNotEqual(VersionedTileSource.versionName(of: "\"etag-1\""), VersionedTileSource.versionName(of: "\"etag-2\""))
+        XCTAssertEqual(VersionedTileSource.versionName(of: "\"etag-1\""), VersionedTileSource.versionName(of: "\"etag-1\""))
+        XCTAssertEqual(VersionedTileSource.versionName(of: nil), VersionedTileSource.unversionedName)
+        XCTAssertEqual(VersionedTileSource.versionName(of: ""), VersionedTileSource.unversionedName)
     }
 
     /// The map's own archive is not an archive of models: pointing the
@@ -414,11 +420,11 @@ final class ModelTileSourceTests: XCTestCase {
                                                   ofItemAtPath: url.path)
         }
 
-        ModelTileSource.trim(directory: cache, toByteCount: 2500)
+        VersionedTileSource.trim(directory: cache, toByteCount: 2500, pathExtension: "immt")
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: cache.path).sorted(),
                        ["middle.immt", "new.immt"])
 
-        ModelTileSource.trim(directory: cache, toByteCount: 2500)
+        VersionedTileSource.trim(directory: cache, toByteCount: 2500, pathExtension: "immt")
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: cache.path).count, 2,
                        "inside the quota nothing goes")
     }

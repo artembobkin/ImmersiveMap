@@ -20,12 +20,11 @@ using namespace metal;
 // buildings do. They draw on the flat map only, as the buildings do: at the
 // zooms that show them the map is flat.
 
-// A model is drawn a little nearer in depth than it stands (depthBias, a
-// share of its distance from the eye): every vertex moves toward the eye
+// A model may be drawn a little nearer in depth than it stands (depthBias, a
+// share of its distance from the eye, zero for none): every vertex moves toward the eye
 // along its own ray, which leaves it where it was on the screen and takes
-// only its depth forward. The map's own building a model stands in for,
-// where a tile did not leave it out, reaches a little out of the model, and
-// this is what puts the model over it. A building standing well in front
+// only its depth forward. That puts a model over a building that names no
+// model and reaches a little out of it. A building standing well in front
 // of the model is nearer than the share takes the model, and still covers
 // it. The shadow and the ground hole take a vertex where it stands.
 

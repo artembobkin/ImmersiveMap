@@ -5,14 +5,12 @@
 import XCTest
 
 /// The theme's extrusion switch (`ProtomapsBasemapTheme.features.buildingExtrusion`):
-/// off, the built-in style answers a flat fill for every building, the
-/// parser raises nothing and the footprint stays a ground fill. The switch
+/// off, the built-in style answers a flat fill for every building, and the
+/// building tiles lay theirs on the ground. The switch
 /// is part of the theme, so it is prepared-cache identity and a heavy
 /// settings change like any other theme change.
 @MainActor
 final class BuildingExtrusionToggleTests: XCTestCase {
-    // A tile of the zoom the buildings draw from (ExtrusionSettings.buildingsMinimumZoom):
-    // a coarser tile extrudes nothing whatever the switch says.
     private static let tile = Tile(x: 19816, y: 10280, z: 15)
 
     private static func theme(extrusion: Bool) -> ProtomapsBasemapTheme {
@@ -21,31 +19,27 @@ final class BuildingExtrusionToggleTests: XCTestCase {
         }
     }
 
-    private func makeParser(extrusion: Bool) -> TileMvtParser {
-        TileMvtParser.forTests(settings: .dayWithoutRelief,
-                               mapStyle: ProtomapsBasemapDefaultMapStyle(theme: Self.theme(extrusion: extrusion)))
+    private func parse(extrusion: Bool, _ features: [VectorTileFixture.Feature]) throws -> ParsedBuildingTile? {
+        try BuildingTileParser
+            .forTests(settings: .dayWithoutRelief,
+                      mapStyle: ProtomapsBasemapDefaultMapStyle(theme: Self.theme(extrusion: extrusion)))
+            .parse(tile: Self.tile, mvtData: BuildingTileFixture.tileData(features))
     }
 
-    private func parseBuildingTile(extrusion: Bool) throws -> ParsedTile {
-        let data = VectorTileFixture.layerTile(
-            layerName: "buildings",
-            features: [
-                .building(id: 1, ring: [(1024, 1024), (2048, 1024), (2048, 2048), (1024, 2048)], height: "40")
-            ])
-        return try makeParser(extrusion: extrusion).parse(tile: Self.tile, mvtData: data)
-    }
+    /// Off, the buildings are laid flat: every footprint at one height, a
+    /// part and the outline over it alike, and the tile says so.
+    func testDisabledExtrusionLaysTheBuildingsFlat() throws {
+        let features = [BuildingTileFixture.building(id: 1, height: 40),
+                        BuildingTileFixture.building(id: 2, x: 2048, height: nil),
+                        BuildingTileFixture.building(id: 3, x: 3072, kind: "building_part", height: 90, minHeight: 30)]
+        let raised = try XCTUnwrap(parse(extrusion: true, features))
+        XCTAssertFalse(raised.isFlat)
+        XCTAssertGreaterThan(Set(raised.mesh.vertices.map(\.positionZ)).count, 2, "Each to its own height")
 
-    func testDisabledExtrusionLeavesTheFlatFootprintFill() throws {
-        let raised = try parseBuildingTile(extrusion: true)
-        XCTAssertGreaterThan(raised.drawingExtruded.indices.count, 0,
-                             "Enabled extrusion raises the building")
-        let flat = try parseBuildingTile(extrusion: false)
-        XCTAssertEqual(flat.drawingExtruded.indices.count, 0,
-                       "Disabled extrusion raises no building")
-        XCTAssertGreaterThan(flat.drawingPolygon.indices.count, 0,
-                             "The footprint stays a flat ground fill")
-        XCTAssertEqual(flat.drawingPolygon.indices.count, raised.drawingPolygon.indices.count,
-                       "The ground fill is the same with or without the extrusion")
+        let flat = try XCTUnwrap(parse(extrusion: false, features))
+        XCTAssertTrue(flat.isFlat)
+        XCTAssertEqual(flat.mesh.buildingAnchors.count, 3)
+        XCTAssertEqual(Set(flat.mesh.vertices.map(\.positionZ)).count, 2, "The ground and one height")
     }
 
     func testTheSwitchIsPartOfTheThemeFingerprint() {

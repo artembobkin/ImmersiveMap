@@ -97,7 +97,7 @@ final class TileMaximumZoomLevelSettingsTests: XCTestCase {
         depths.observe(maximumZoom: 14, sourceRevision: revision)
         let resolved = settings.resolvingArchiveDepth(depths)
         XCTAssertEqual(resolved.tiles.coverage.resolvedMaximumZoomLevel, 14)
-        XCTAssertEqual(TileParseOptions(settings: resolved).buildingDeepestSourceZoom, 14, "The parse reads it")
+        XCTAssertEqual(TileParseOptions(settings: resolved).deepestSourceZoom, 14, "The parse reads it")
 
         let plan = ImmersiveMapSettingsApplicationPlanner.makePlan(from: settings, to: resolved)
         XCTAssertTrue(plan.requiresRendererRecreation)

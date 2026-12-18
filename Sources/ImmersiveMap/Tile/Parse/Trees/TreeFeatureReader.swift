@@ -5,8 +5,9 @@ import Foundation
 
 /// The trees of a tile: the fills whose style grows them and the roads
 /// they keep off are gathered as the layers are read, and the trees are
-/// placed once every layer is in (`TreeScatter`), since they keep off the
-/// buildings' footprints too and the buildings can come after the woods.
+/// placed once every layer is in (`TreeScatter`), since the roads can come
+/// after the woods. The buildings are in tiles of their own, and the frame
+/// clears the trees under them (`TreeBuildingClearance`).
 /// No tree below the tile zoom the trees draw from
 /// (`TileParseOptions.treeMinimumSourceZoom`): a coarser tile carries
 /// none, and gathers nothing.
@@ -84,12 +85,10 @@ struct TreeFeatureReader {
         }
     }
 
-    /// Places the tile's trees over the gathered fills, off the buildings'
-    /// footprints in `footprints`, the gathered roads and the gathered
+    /// Places the tile's trees over the gathered fills, off the gathered roads and the gathered
     /// fills no tree stands on, and the mapped trees at their points, the
     /// scattered ones off their crowns.
     func finish(tile: Tile,
-                footprints: [TreeScatter.Footprint],
                 into result: inout ReadingStageResult) {
         defer {
             result.treeAreas.removeAll()
@@ -101,7 +100,7 @@ struct TreeFeatureReader {
             result.trees = TreeScatter.scatter(areas: result.treeAreas,
                                                mapped: result.mappedTrees,
                                                tile: tile,
-                                               obstacles: TreeScatter.Obstacles(footprints: footprints + result.treeExcludedFills,
+                                               obstacles: TreeScatter.Obstacles(footprints: result.treeExcludedFills,
                                                                                 roads: result.treeRoads),
                                                maximumCount: options.treeMaximumPerTile)
         }

@@ -14,9 +14,9 @@ struct ParsedExtrudedVertex {
 struct ParsedExtrudedMesh {
     var vertices: [ParsedExtrudedVertex]
     var indices: [UInt32]
-    /// The tile feature id of the building the volume is, zero for a
-    /// feature without one.
-    var buildingID: UInt64 = 0
+    /// The model that stands in for the building the volume is, nil for a
+    /// building with none.
+    var modelID: String? = nil
     /// The quarter of its tile the volume stands in (`TileQuarters`), nil
     /// for a tile kept whole.
     var quarter: Int? = nil

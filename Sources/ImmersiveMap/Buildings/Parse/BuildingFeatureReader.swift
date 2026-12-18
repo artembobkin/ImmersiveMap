@@ -4,15 +4,12 @@
 import Foundation
 import Mvt
 
-/// Reads what a polygon feature contributes to the buildings of a tile:
-/// whether it is extruded at all, how tall, and the
-/// candidate that records it until the whole tile has been read and
-/// `BuildingExtrusionResolver` can tell the outlines from the parts. What
-/// the feature is as a building is the schema reading's answer
-/// (`ImmersiveMapFeatureFacts.building`), and whether it rises is the
-/// style's (`FeatureStyle.extrusion`); this reader never looks at a tag. The
-/// footprint's ground fill is not this reader's either: the ground reader
-/// draws it whether or not the building rises.
+/// Reads what a polygon feature of a building tile contributes to it:
+/// whether it is extruded at all, how tall, and the candidate that records
+/// it until the whole tile has been read and `BuildingExtrusionResolver` can
+/// tell the outlines from the parts. What the feature is comes as facts
+/// (`ImmersiveMapBuildingExtrusion`), and how it draws is the style's
+/// (`ExtrusionStyle`): this reader never looks at a tag.
 ///
 /// Stateless across tiles, so one value serves every parse of a map.
 struct BuildingFeatureReader {
@@ -31,33 +28,29 @@ struct BuildingFeatureReader {
         let buildingId: UInt64
         let isPart: Bool
         let heights: BuildingExtrusionHeights
+        /// The model that stands in for the building, nil for none.
+        var modelID: String? = nil
     }
 
-    private let minimumSourceZoom: Int
-    /// `TileParseOptions.buildingDeepestSourceZoom`.
-    private let deepestSourceZoom: Int?
     private let tileExtent = TileCoordinateSpace.tileExtentDouble
 
-    init(options: TileParseOptions) {
-        self.minimumSourceZoom = options.buildingMinimumSourceZoom
-        self.deepestSourceZoom = options.buildingDeepestSourceZoom
-    }
-
-    /// Whether a tile of `zoom` ships its buildings merged into groups
-    /// (`TileParseOptions.buildingDeepestSourceZoom`).
+    /// Whether a tile of `zoom` ships its buildings merged into groups, as
+    /// every one coarser than the deepest does (`BuildingTile.deepestZoom`).
     private func shipsMergedBuildings(tileZoom zoom: Int) -> Bool {
-        deepestSourceZoom.map { zoom < $0 } ?? false
+        zoom < BuildingTile.deepestZoom
     }
 
     /// One pass over a layer collecting both the part identifiers and the
     /// part footprint signatures of its buildings, so an outline that repeats
-    /// a part is not extruded twice. A layer with no buildings has no parts.
-    func partInfo(geometry: TileLayerGeometry, featureFacts: [ImmersiveMapFeatureFacts]) -> PartInfo {
-        guard featureFacts.contains(where: { $0.building != nil }) else { return .none }
+    /// a part is not extruded twice. `buildings` are the layer's features as
+    /// facts, index-aligned with them.
+    func partInfo(geometry: TileLayerGeometry, buildings: [ImmersiveMapBuildingExtrusion]) -> PartInfo {
+        guard buildings.contains(where: \.isPart) else { return .none }
         var partIds = Set<UInt64>()
         var signatures = Set<BuildingFootprintSignature>()
         for (featureIndex, feature) in geometry.layer.features.enumerated() {
-            guard let building = featureFacts[featureIndex].building, building.isPart else { continue }
+            let building = buildings[featureIndex]
+            guard building.isPart else { continue }
             partIds.insert(building.buildingIdentity ?? feature.id)
             let polygons = geometry.polygons(of: feature)
             for polygon in polygons {
@@ -69,24 +62,19 @@ struct BuildingFeatureReader {
         return PartInfo(partIds: partIds, footprintSignatures: signatures)
     }
 
-    /// Whether and how the feature is extruded, nil when it stays a flat
-    /// ground fill: the style does not raise it, the schema reading did not
-    /// find it to be a building or says it is hidden, extrusion is off in
-    /// the settings, the tile is coarser than the building grid, or the
-    /// footprint repeats a part of its own building, which on a tile of
+    /// Whether and how the feature is extruded, nil when nothing of it is
+    /// drawn: the facts say it is hidden, nothing says how tall it is, or
+    /// the footprint repeats a part of its own building, which on a tile of
     /// merged buildings is read off the footprints instead
-    /// (`TileParseOptions.buildingDeepestSourceZoom`). The extrusion flag is
-    /// prepared-cache identity, so toggling it re-parses instead of serving
-    /// the other shape from disk.
+    /// (`BuildingExtrusionResolver`).
     func extrusion(feature: MvtDecodedFeature,
-                   facts: ImmersiveMapFeatureFacts,
+                   building: ImmersiveMapBuildingExtrusion,
+                   modelID: String? = nil,
                    style: ExtrusionStyle,
                    polygons: MultiPolygon,
                    partInfo: PartInfo,
                    tile: Tile) -> Extrusion? {
-        guard tile.z >= minimumSourceZoom,
-              let building = facts.building,
-              building.isHidden == false else {
+        guard building.isHidden == false else {
             return nil
         }
         let buildingId = building.buildingIdentity ?? feature.id
@@ -115,14 +103,14 @@ struct BuildingFeatureReader {
               let heights = extrusionHeights(building: building, tileZoom: tile.z, style: style) else {
             return nil
         }
-        return Extrusion(buildingId: buildingId, isPart: building.isPart, heights: heights)
+        return Extrusion(buildingId: buildingId, isPart: building.isPart, heights: heights, modelID: modelID)
     }
 
     /// The candidate for one polygon of an extruded feature, nil for a
     /// polygon with no height or no usable footprint. The extrusion path's
     /// ONE entry into render space: the candidate's rings all flip here.
     /// `quarter` is the quarter of the tile `parsedGeometry` was cut to,
-    /// nil for a tile kept whole (`TileParseOptions.keepsQuarters`).
+    /// nil for a tile kept whole.
     func candidate(polygon: Polygon,
                    parsedGeometry: ParsePolygon.ParsedGeometry,
                    styleKey: UInt8,
@@ -143,19 +131,20 @@ struct BuildingFeatureReader {
                                           baseHeight: heights.base,
                                           topHeight: heights.top,
                                           edgeRadius: heights.edgeRadius,
-                                          quarter: quarter)
+                                          quarter: quarter,
+                                          modelID: extrusion.modelID)
     }
 
     /// After the whole tile is read: resolves the candidates against each
-    /// other and builds a mesh for each survivor, marked with its
-    /// building's id. Returns the survivors, the volumes the tile draws.
+    /// other and builds a mesh for each survivor, marked with the model
+    /// that stands in for its building. Returns the survivors, the volumes
+    /// the tile draws, and their meshes by style key.
     /// The pieces of a tile kept by quarters are resolved quarter by
     /// quarter: the pieces of one footprint share its id, its signature
     /// and its heights, and would otherwise go as one another's
     /// duplicates.
-    @discardableResult
-    func appendExtrudedMeshes(resolving candidates: [BuildingExtrusionCandidate],
-                              into result: inout ReadingStageResult) -> [BuildingExtrusionCandidate] {
+    func extrudedMeshes(resolving candidates: [BuildingExtrusionCandidate])
+        -> (volumes: [BuildingExtrusionCandidate], meshesByStyle: [UInt8: [ParsedExtrudedMesh]]) {
         let resolved: [BuildingExtrusionCandidate]
         if candidates.contains(where: { $0.quarter != nil }) {
             resolved = (0..<TileQuarters.count).flatMap { quarter in
@@ -164,6 +153,7 @@ struct BuildingFeatureReader {
         } else {
             resolved = BuildingExtrusionResolver.resolveExterior(candidates)
         }
+        var meshesByStyle: [UInt8: [ParsedExtrudedMesh]] = [:]
         for candidate in resolved {
             if var extrudedMesh = BuildingExtrusionMeshBuilder.build(clippedExterior: candidate.clippedExterior,
                                                                      clippedInteriors: candidate.clippedInteriors,
@@ -173,16 +163,16 @@ struct BuildingFeatureReader {
                                                                      edgeRadius: candidate.edgeRadius,
                                                                      tileExtent: Float(tileExtent),
                                                                      quarter: candidate.quarter) {
-                extrudedMesh.buildingID = candidate.buildingId
+                extrudedMesh.modelID = candidate.modelID
                 extrudedMesh.quarter = candidate.quarter
-                result.extrudedByStyle[candidate.styleKey, default: []].append(extrudedMesh)
+                meshesByStyle[candidate.styleKey, default: []].append(extrudedMesh)
             }
         }
-        return resolved
+        return (resolved, meshesByStyle)
     }
 
-    /// The building's heights in tile units at the tile's zoom, from the
-    /// schema reading or the style's fallback height; nil when nothing says
+    /// The building's heights in tile units at the tile's zoom, from its
+    /// facts or the style's fallback height; nil when nothing says
     /// how tall it is.
     func extrusionHeights(building: ImmersiveMapBuildingExtrusion,
                           tileZoom: Int,

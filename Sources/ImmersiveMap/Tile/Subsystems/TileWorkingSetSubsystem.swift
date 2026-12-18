@@ -10,7 +10,7 @@ import simd
 /// turns that into what the frame can have: it orders the wanted tiles
 /// from the store nearest first and lets go of the rest, plans what
 /// draws in a wanted tile's place while it loads (`TilePlacementPlanner`,
-/// `BuildingCoveragePlanner`, over what is resident this frame), and
+/// `TreeCoveragePlanner`, over what is resident this frame), and
 /// publishes the placements and the counts. One gate keeps it idle when
 /// neither the coverage nor the store's contents changed.
 ///
@@ -39,9 +39,9 @@ final class TileWorkingSetSubsystem: RenderSubsystem {
     private var placeTilesContext: PlaceTilesContext = .empty
     /// The planner's placements alone, without the horizon backdrop: what
     /// the next plan remembers as the last frame's ground, and what the
-    /// buildings and the terrain are planned from.
+    /// trees and the terrain are planned from.
     private var plannedPlacements: [PlaceTile] = []
-    private var buildingPlaceTilesContext: PlaceTilesContext = .empty
+    private var treePlaceTilesContext: PlaceTilesContext = .empty
     private var placementVersion: UInt64 = 0
     /// The coverage and the working set the last placements were planned
     /// over, nil until the first plan.
@@ -59,19 +59,12 @@ final class TileWorkingSetSubsystem: RenderSubsystem {
     private var latestRequestedTilesCount: Int = 0
     private var latestCounts = (visible: 0, demanded: 0, ready: 0)
 
-    /// The tile zoom the buildings draw from
-    /// (`BuildingCoveragePlanner.minimumDrawZoom(settings:)`): no coarser
-    /// frame plans them.
-    private var buildingsMinimumTileZoom: Int
-
     init(tileRenderStore: TileRenderStore,
          tileTraceRecorder: TileTraceRecorder,
-         terrainDemand: (any GroundReliefTerrainDemand)? = nil,
-         buildingsMinimumTileZoom: Int = BuildingCoveragePlanner.minimumSourceZoom) {
+         terrainDemand: (any GroundReliefTerrainDemand)? = nil) {
         self.tileRenderStore = tileRenderStore
         self.tileTraceRecorder = tileTraceRecorder
         self.terrainDemand = terrainDemand
-        self.buildingsMinimumTileZoom = buildingsMinimumTileZoom
     }
 
     /// The texture's size a tile parsed in layers draws at on the relief
@@ -162,8 +155,6 @@ final class TileWorkingSetSubsystem: RenderSubsystem {
     }
 
     func update(frameContext: FrameContext) {
-        // The frame's settings: a change applies to the open map.
-        buildingsMinimumTileZoom = BuildingCoveragePlanner.minimumDrawZoom(settings: frameContext.services.settings)
         // The coverage: the frame's targets, every tile at the zoom its
         // place on screen wants (`TileCulling`).
         let visibleContent = frameContext.visibleContent
@@ -287,11 +278,12 @@ final class TileWorkingSetSubsystem: RenderSubsystem {
                 ? Self.horizonBackdrops(targets: targets, resident: resident)
                 : []
             placeTilesContext = PlaceTilesContext(tilePlacements: plannedPlacements + backdrops)
-            // The buildings: the tiles the ground shows, from the
-            // buildings' zoom on (see the planner).
-            buildingPlaceTilesContext = BuildingCoveragePlanner.plan(groundPlacements: plannedPlacements,
-                                                                     onFlatMap: frameContext.renderSurfaceMode == .flat,
-                                                                     minimumZoom: buildingsMinimumTileZoom)
+            // The trees: the tiles the ground shows, from the trees' zoom
+            // on (see the planner).
+            treePlaceTilesContext = TreeCoveragePlanner.plan(
+                groundPlacements: plannedPlacements,
+                onFlatMap: frameContext.renderSurfaceMode == .flat,
+                minimumZoom: TreeCoveragePlanner.minimumSourceZoom(settings: frameContext.services.settings))
             placementVersion &+= 1
             plannedCoverageVersion = coverageVersion
             plannedContentVersion = contentVersion
@@ -360,7 +352,7 @@ final class TileWorkingSetSubsystem: RenderSubsystem {
         let renderedTilesCount = placeTilesContext.tilePlacements.count
         frameContext.state[TilePlacementState.self] = TilePlacementState(
             placeTilesContext: placeTilesContext,
-            buildingPlaceTilesContext: buildingPlaceTilesContext,
+            treePlaceTilesContext: treePlaceTilesContext,
             placementVersion: placementVersion,
             visibleTilesCount: visibleTilesCount,
             readyTilesCount: readyTilesCount,

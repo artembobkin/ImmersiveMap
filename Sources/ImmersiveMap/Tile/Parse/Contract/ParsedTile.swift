@@ -11,7 +11,6 @@ final class ParsedTile {
     let drawingPolygon: DrawingPolygonBytes
     let drawingRoadPhases: RoadStructureBuckets<RoadGeometryPhases<DrawingGeometryLayer>>
     let drawingBridgePolygon: DrawingPolygonBytes
-    let drawingExtruded: DrawingExtrudedBytes
     let styles: [TilePolygonStyle]
     let styleZoomFades: [SIMD2<Float>]
     let lineStyles: [TileLineStyle]
@@ -35,7 +34,6 @@ final class ParsedTile {
         drawingPolygon: DrawingPolygonBytes,
         drawingRoadPhases: RoadStructureBuckets<RoadGeometryPhases<DrawingGeometryLayer>>,
         drawingBridgePolygon: DrawingPolygonBytes,
-        drawingExtruded: DrawingExtrudedBytes,
         styles: [TilePolygonStyle],
         styleZoomFades: [SIMD2<Float>],
         lineStyles: [TileLineStyle],
@@ -53,7 +51,6 @@ final class ParsedTile {
         self.drawingPolygon = drawingPolygon
         self.drawingRoadPhases = drawingRoadPhases
         self.drawingBridgePolygon = drawingBridgePolygon
-        self.drawingExtruded = drawingExtruded
         self.styles = styles
         self.styleZoomFades = styleZoomFades
         self.lineStyles = lineStyles

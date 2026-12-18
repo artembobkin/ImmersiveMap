@@ -248,6 +248,13 @@ final class ImmersiveMapSettingsApplicationPlannerTests: XCTestCase {
         XCTAssertEqual(kept.modelArchive.depthBias, 0.02, "pointing at an archive again keeps the bias set")
     }
 
+    /// The building a model stands in for is not drawn, so the shipped
+    /// models stand at their own depth.
+    func testTheStyleFilesDrawTheModelsWhereTheyStand() {
+        XCTAssertEqual(ImmersiveMapSettings.day.modelArchive.depthBias, 0)
+        XCTAssertEqual(ImmersiveMapSettings.night.modelArchive.depthBias, 0)
+    }
+
     /// A bias that is a curve is read at the camera's zoom, held past its
     /// ends.
     func testTheModelDepthBiasIsReadAtTheCamerasZoom() {

@@ -13,7 +13,8 @@ import Foundation
 /// Here the vertices that are the same bytes once quantized
 /// (`ExtrudedVertexIn`) become one, and the indices follow. The triangles,
 /// their order and their winding are as the builder gave them, so the
-/// building's run of the indices is the run it was (`TileBuildingRange`).
+/// building's run of the indices is the run it was
+/// (`DrawingExtrudedBytes.modelRanges`).
 ///
 /// Vertices are merged within one volume only, never across two: the
 /// table is emptied for every mesh. The ordinal in the vertex would keep

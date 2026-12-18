@@ -74,14 +74,14 @@ public protocol ImmersiveMapTileSchema: Sendable {
     func read(_ feature: ImmersiveMapFeature) -> ImmersiveMapFeatureFacts
     /// The id the tiles give the features made from an OSM element, nil
     /// when the tiles carry no OSM identity. Every tile and every zoom the
-    /// element appears in carries the same id, which is how the engine finds
-    /// the building a model of a model archive replaces.
+    /// element appears in carries the same id. For an app that looks for an
+    /// element among the tiles' features: the engine itself asks for none.
     func tileFeatureID(of element: ImmersiveMapOSMElement) -> UInt64?
 }
 
 public extension ImmersiveMapTileSchema {
-    /// A schema whose tiles carry no OSM identity: no building can be
-    /// replaced by a model.
+    /// A schema whose tiles carry no OSM identity: there is
+    /// no feature to name.
     func tileFeatureID(of element: ImmersiveMapOSMElement) -> UInt64? {
         nil
     }

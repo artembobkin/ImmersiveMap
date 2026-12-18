@@ -89,16 +89,13 @@ final class ModelTilePlannerTests: XCTestCase {
         let result = plan(Self.fine, ready: [Self.fine[0], Self.fine[1]], pending: [Self.fine[2]])
 
         XCTAssertEqual(result.drawn, wanted([Self.fine[0], Self.fine[1]]))
-        XCTAssertEqual(result.waiting, [Self.fine[2]], "An empty tile holds nothing back")
     }
 
     /// Zooming in: the coarser tile on screen stays over all the wanted
-    /// tiles under it, the loaded ones too, so no model draws twice, and
-    /// no building waits, since its model is drawn.
+    /// tiles under it, the loaded ones too, so no model draws twice.
     func testACoarserTileStandsInUntilEveryTileUnderItIsIn() {
         let waiting = plan(Self.fine, ready: [Self.fine[0]], pending: [Self.fine[1]], loaded: [Self.coarse])
         XCTAssertEqual(waiting.drawn, wanted([Self.coarse]))
-        XCTAssertTrue(waiting.waiting.isEmpty)
 
         let arrived = plan(Self.fine, ready: [Self.fine[0], Self.fine[1]], loaded: [Self.coarse])
         XCTAssertEqual(arrived.drawn, wanted([Self.fine[0], Self.fine[1]]), "All in: the swap is one frame")
@@ -125,7 +122,6 @@ final class ModelTilePlannerTests: XCTestCase {
                                            shown: Set(wanted([Self.middle[0]])))
 
         XCTAssertEqual(result.drawn, wanted([Self.middle[0]]))
-        XCTAssertTrue(result.waiting.isEmpty)
     }
 
     /// Zooming out from the full level: its tiles on screen stand in for
@@ -155,7 +151,6 @@ final class ModelTilePlannerTests: XCTestCase {
         let result = plan([Self.coarse], pending: [Self.coarse], loaded: [Self.middle[1], Self.fine[0], Self.fine[3]])
 
         XCTAssertEqual(Set(result.drawn), Set(wanted([Self.middle[1], Self.fine[0], Self.fine[3]])))
-        XCTAssertTrue(result.waiting.isEmpty)
 
         let arrived = plan([Self.coarse], ready: [Self.coarse], loaded: [Self.middle[1], Self.fine[0]])
         XCTAssertEqual(arrived.drawn, wanted([Self.coarse]))

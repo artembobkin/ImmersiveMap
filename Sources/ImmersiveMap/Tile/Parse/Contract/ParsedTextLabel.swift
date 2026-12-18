@@ -25,9 +25,9 @@ struct ParsedTextLabel {
     /// The route signs the label draws instead of its text, nil for a
     /// plain label.
     let routeShields: RouteShieldStyle?
-    /// Whether the label belongs to the building it stands in
-    /// (`PointLabelStyle.standsOnRoof`): it takes the roof over its anchor,
-    /// and rises to it when it names the building itself.
+    /// Whether the label rises to the roof of the building it names
+    /// (`PointLabelStyle.standsOnRoof`). The building is in a tile of its
+    /// own, so the frame finds the roof (`BuildingRoofCoverage`).
     let standsOnRoof: Bool
     /// The tile feature's id, nil for a feature without one. A building
     /// and a point made from the same OSM element share it, which is how
@@ -35,14 +35,6 @@ struct ParsedTextLabel {
     let featureId: UInt64?
     /// Local detail, shown only near the camera (`PointLabelStyle.isLocal`).
     let isLocal: Bool
-    /// The roof the label draws on in tile units, the extrusion mesh's own
-    /// height scale, set once the tile's buildings are resolved when it
-    /// names the building (`liftsToRoof`). Zero for every other label,
-    /// which draws on the ground.
-    var roofHeight: Float = 0
-    /// Whether the label draws on the roof over it: it names the building
-    /// itself (the building's own OSM element), not something inside it.
-    var liftsToRoof: Bool = false
 
     init(text: String,
          position: SIMD2<Int16>,

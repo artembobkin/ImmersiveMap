@@ -11,7 +11,7 @@ import Metal
 /// the buffer itself cannot change: the building comes back when its model
 /// goes, and the frames in flight still read it. So a tile with hidden
 /// buildings gets a working buffer of its own, a copy of its indices
-/// without the hidden buildings' ranges (`TileBuildingRange`), and draws
+/// without the hidden buildings' runs (`BuildingTile.modelRanges`), and draws
 /// that, in one call again. The vertices are shared, only indices are
 /// copied, and only for the tiles that hold a hidden building.
 ///
@@ -29,7 +29,7 @@ final class HiddenBuildingIndexBuffers {
         case whole
         /// The working buffer, from its start, and where each quarter's
         /// volumes start in it, the count last, for a tile that keeps its
-        /// buildings by quarters (`TileBuffers.Extruded.quarterIndexStarts`),
+        /// buildings by quarters (`BuildingTile.quarterIndexStarts`),
         /// empty for one kept whole.
         case working(buffer: MTLBuffer, indexCount: Int, quarterStarts: [Int])
         /// Nothing: every building of the tile is hidden, or the working
@@ -41,7 +41,7 @@ final class HiddenBuildingIndexBuffers {
         /// The tile the entry was worked out for. Weak, so the cache keeps
         /// no tile alive, and compared by identity, so an entry never
         /// answers for a later tile that took a released one's address.
-        weak var tile: MetalTile?
+        weak var tile: BuildingTile?
         /// The hidden set the entry was last checked against.
         var generation: UInt64
         /// The runs the working buffer holds, nil for a tile that draws
@@ -56,35 +56,32 @@ final class HiddenBuildingIndexBuffers {
     /// left, so sweeping stays a small share of the lookups.
     private var sweepEntryCount = HiddenBuildingIndexBuffers.minimumSweepEntryCount
 
-    private var replacedBuildings = ReplacedBuildings.none
+    /// The models whose buildings were last left out.
+    private var models: Set<String> = []
     /// The frame hides no building: every tile draws its own buffer.
     private var isHidingNothing = true
-    /// The ids left out of the map tiles of each zoom asked for, worked
-    /// out once per change (`ReplacedBuildings.ids(forMapTileZoom:)`).
-    private var hiddenIDsByZoom: [Int: Set<UInt64>] = [:]
     /// Moves on when the hidden buildings change: an entry of an older
     /// generation is checked again before it answers.
     private var generation: UInt64 = 0
     private var entries: [ObjectIdentifier: Entry] = [:]
 
-    /// Takes the buildings the frame leaves out. Called once before a
+    /// Takes the models the frame draws, whose buildings it leaves out. Called once before a
     /// pass draws its tiles: the comparison is the only work a frame with
     /// the same buildings hidden does here. With nothing hidden the last
     /// buildings are kept, and the working buffers with them, for the
     /// models' return.
-    func update(_ replacedBuildings: ReplacedBuildings) {
-        isHidingNothing = replacedBuildings.isEmpty
-        guard isHidingNothing == false, replacedBuildings != self.replacedBuildings else {
+    func update(hidingModels models: Set<String>) {
+        isHidingNothing = models.isEmpty
+        guard isHidingNothing == false, models != self.models else {
             return
         }
-        self.replacedBuildings = replacedBuildings
-        hiddenIDsByZoom.removeAll(keepingCapacity: true)
+        self.models = models
         generation &+= 1
     }
 
     /// What `tile` draws its buildings from, the buildings of the last
-    /// `update` left out. A tile takes the hidden ids of its own zoom.
-    func indices(of tile: MetalTile) -> Indices {
+    /// `update` left out.
+    func indices(of tile: BuildingTile) -> Indices {
         guard isHidingNothing == false else {
             return .whole
         }
@@ -94,16 +91,7 @@ final class HiddenBuildingIndexBuffers {
             return entry.indices
         }
 
-        let extruded = tile.tileBuffers.extruded
-        let zoom = tile.tile.z
-        let hiddenIDs: Set<UInt64>
-        if let known = hiddenIDsByZoom[zoom] {
-            hiddenIDs = known
-        } else {
-            hiddenIDs = replacedBuildings.ids(forMapTileZoom: zoom)
-            hiddenIDsByZoom[zoom] = hiddenIDs
-        }
-        let runs = extruded.indexRuns(hiding: hiddenIDs)
+        let runs = tile.indexRuns(hidingModels: models)
         if let known = entry, known.runs == runs {
             // Another set of hidden buildings that takes the same ones out
             // of this tile: its working buffer stands.
@@ -111,23 +99,23 @@ final class HiddenBuildingIndexBuffers {
             entries[key] = entry
             return known.indices
         }
-        let indices = Self.makeIndices(of: extruded, runs: runs, tile: tile.tile)
+        let indices = Self.makeIndices(of: tile, runs: runs)
         entries[key] = Entry(tile: tile, generation: generation, runs: runs, indices: indices)
         sweepIfNeeded()
         return indices
     }
 
-    private static func makeIndices(of extruded: TileBuffers.Extruded,
-                                    runs: [Range<Int>]?,
-                                    tile: Tile) -> Indices {
+    private static func makeIndices(of buildingTile: BuildingTile, runs: [Range<Int>]?) -> Indices {
         guard let runs else {
             return .whole
         }
-        let layout = workingLayout(runs: runs, quarterStarts: extruded.quarterIndexStarts)
-        guard layout.indexCount > 0, let source = extruded.indices else {
+        let layout = workingLayout(runs: runs, quarterStarts: buildingTile.quarterIndexStarts)
+        guard layout.indexCount > 0 else {
             return .none
         }
-        let indexByteCount = extruded.indexType == .uint16 ? MemoryLayout<UInt16>.stride : MemoryLayout<UInt32>.stride
+        let source = buildingTile.indices
+        let tile = buildingTile.tile
+        let indexByteCount = buildingTile.indexType == .uint16 ? MemoryLayout<UInt16>.stride : MemoryLayout<UInt32>.stride
         // Without the buffer the tile's buildings are not drawn: there is
         // no second way to draw them.
         guard let buffer = source.buffer.device.makeBuffer(length: layout.indexCount * indexByteCount,
@@ -146,7 +134,7 @@ final class HiddenBuildingIndexBuffers {
     /// after another for a tile that keeps its buildings by quarters
     /// (`quarterStarts`, the tile's own), each quarter starting at an even
     /// index so its byte offset suits Metal as the tile's own do
-    /// (`TileUnificationStage`), an odd count padded by one degenerate
+    /// (`BuildingMeshPacking`), an odd count padded by one degenerate
     /// triangle. `segments` are the runs of each quarter, one segment of
     /// every run for a tile kept whole, and `quarterStarts` where each
     /// quarter starts in the working buffer, the count last.

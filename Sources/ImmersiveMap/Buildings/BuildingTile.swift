@@ -1,0 +1,114 @@
+// Copyright (c) 2025-2026 Artem Bobkin.
+// SPDX-License-Identifier: MIT
+
+import Metal
+import simd
+
+/// One tile of the map's buildings on the GPU (`ImmersiveMapBuildingTileSource`):
+/// the extruded mesh of all its buildings, and beside it what the frame asks
+/// of them on the CPU, where the buildings a model stands in for lie and how
+/// high the roofs are.
+///
+/// The `Buildings` folder: everything of the buildings the map stands from
+/// zoom 14 on. They come from tiles of their own (`BuildingTileStore`),
+/// apart from the map's tiles and from the models', and none of the three
+/// waits for another. `Parse/` turns a tile's bytes into this mesh,
+/// `Coverage/` says which tiles draw over which ground and what roof is over
+/// a point, `Render/` draws them and their shadows. The buildings the map's
+/// own tiles carry are not its business: the map's parser lays them flat
+/// under zoom 14 and drops them from there on (`TileMvtParser`).
+///
+/// Immutable after creation, so it is shared between the load that makes it
+/// and the frames that draw it (`@unchecked Sendable`: Metal objects are
+/// safe to use from any thread, and nothing here changes).
+final class BuildingTile: @unchecked Sendable {
+    /// The coarsest zoom of the building tiles, the one the map's own
+    /// buildings end at. Its tiles merge the buildings of a block, except
+    /// the ones with a model.
+    static let coarsestZoom = 14
+    /// The deepest zoom, where each building is a shape of its own. A
+    /// closer camera draws the tiles of this one.
+    static let deepestZoom = 15
+
+    let tile: Tile
+    let vertices: TileBufferView
+    let indices: TileBufferView
+    let styles: TileBufferView
+    /// 16 bits where the tile's vertices allow (`IndexStorageMath`).
+    let indexType: MTLIndexType
+    /// Where the volumes a model stands in for lie in `indices`
+    /// (`DrawingExtrudedBytes.modelRanges`).
+    let modelRanges: [String: [Range<Int>]]
+    /// Each volume's anchor by its ordinal
+    /// (`DrawingExtrudedBytes.buildingAnchors`), where the relief lifts it
+    /// from.
+    let buildingAnchors: [SIMD2<Float>]
+    /// Where each quarter's volumes start in `indices`, and their count
+    /// last, for a tile coarser than the deepest (`TileQuarters`), empty
+    /// for one of the deepest zoom, kept whole.
+    let quarterIndexStarts: [Int]
+    let roofs: BuildingRoofs
+    /// `ParsedBuildingTile.isFlat`.
+    let isFlat: Bool
+    /// What the tile holds, the cost the store budgets by.
+    let costInBytes: Int
+
+    /// The GPU side of a parsed tile, nil when it could not be allocated.
+    init?(parsed: ParsedBuildingTile, device: MTLDevice) {
+        let mesh = parsed.mesh
+        let narrowed = IndexStorageMath.narrowedIndices(mesh.indices, vertexCount: mesh.vertices.count)
+        guard let vertices = Self.makeView(mesh.vertices, device: device),
+              let indices = narrowed.map({ Self.makeView($0, device: device) }) ?? Self.makeView(mesh.indices, device: device),
+              let styles = Self.makeView(mesh.styles, device: device) else {
+            return nil
+        }
+        tile = parsed.tile
+        self.vertices = vertices
+        self.indices = indices
+        self.styles = styles
+        indexType = narrowed == nil ? .uint32 : .uint16
+        modelRanges = mesh.modelRanges
+        buildingAnchors = mesh.buildingAnchors
+        quarterIndexStarts = mesh.quarterIndexStarts.map(Int.init)
+        roofs = parsed.roofs
+        isFlat = parsed.isFlat
+        costInBytes = vertices.buffer.length + indices.buffer.length + styles.buffer.length
+        vertices.buffer.label = "Buildings \(tile.z)/\(tile.x)/\(tile.y)"
+    }
+
+    private static func makeView<Element>(_ elements: [Element], device: MTLDevice) -> TileBufferView? {
+        guard elements.isEmpty == false else { return nil }
+        return elements.withUnsafeBytes { bytes in
+            device.makeBuffer(bytes: bytes.baseAddress!, length: bytes.count, options: .storageModeShared)
+        }.map { TileBufferView(buffer: $0, offset: 0, count: elements.count) }
+    }
+
+    /// The runs of the tile's indices to draw when the buildings of
+    /// `models` are left out, in ascending order. Nil when the tile has none
+    /// of them and draws whole.
+    func indexRuns(hidingModels models: Set<String>) -> [Range<Int>]? {
+        Self.indexRuns(of: modelRanges, indexCount: indices.count, hidingModels: models)
+    }
+
+    static func indexRuns(of modelRanges: [String: [Range<Int>]],
+                          indexCount: Int,
+                          hidingModels models: Set<String>) -> [Range<Int>]? {
+        // A tile names a few models and the frame may draw many.
+        let hidden = modelRanges.filter { models.contains($0.key) }.flatMap(\.value).sorted { $0.lowerBound < $1.lowerBound }
+        guard hidden.isEmpty == false else {
+            return nil
+        }
+        var runs: [Range<Int>] = []
+        var cursor = 0
+        for range in hidden {
+            if range.lowerBound > cursor {
+                runs.append(cursor..<range.lowerBound)
+            }
+            cursor = max(cursor, range.upperBound)
+        }
+        if cursor < indexCount {
+            runs.append(cursor..<indexCount)
+        }
+        return runs
+    }
+}

@@ -106,6 +106,12 @@ final class OffscreenFrameHarness {
         engine.persistentContextForTesting.tileRenderStore
     }
 
+    /// Whether the last frame still waits for building tiles, which load
+    /// off the main thread.
+    var isWaitingForBuildings: Bool {
+        (engine.currentDiagnostics?.counterValue(.pendingBuildingTiles) ?? 0) > 0
+    }
+
     // MARK: - Setup
 
     /// - Parameter eventSink: pass a recording sink to inspect what the frame

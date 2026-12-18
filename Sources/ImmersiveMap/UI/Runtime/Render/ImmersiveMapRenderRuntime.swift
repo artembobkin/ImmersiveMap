@@ -169,6 +169,8 @@ package final class ImmersiveMapRenderRuntime {
             pendingSceneModelMeshCount: diagnostics?.counterValue(.pendingSceneModelMeshes) ?? 0,
             modelTileCount: diagnostics?.counterValue(.modelTiles) ?? 0,
             pendingModelTileCount: diagnostics?.counterValue(.pendingModelTiles) ?? 0,
+            buildingTileCount: diagnostics?.counterValue(.buildingTiles) ?? 0,
+            pendingBuildingTileCount: diagnostics?.counterValue(.pendingBuildingTiles) ?? 0,
             pendingLayerMeshCount: diagnostics?.counterValue(.pendingLayerMeshes) ?? 0)
         frameRenderedAction(frame)
         return didSchedule

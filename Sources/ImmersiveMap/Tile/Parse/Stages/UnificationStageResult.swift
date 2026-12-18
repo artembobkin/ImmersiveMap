@@ -9,7 +9,6 @@ struct UnificationStageResult {
     var drawingPolygon: DrawingPolygonBytes
     var drawingRoadPhases: RoadStructureBuckets<RoadGeometryPhases<DrawingGeometryLayer>>
     var drawingBridgePolygon: DrawingPolygonBytes
-    var drawingExtruded: DrawingExtrudedBytes
     var styles: [TilePolygonStyle]
     var styleZoomFades: [SIMD2<Float>]
     var lineStyles: [TileLineStyle]

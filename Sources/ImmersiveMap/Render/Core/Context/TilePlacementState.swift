@@ -10,7 +10,7 @@ import Foundation
 
 struct TilePlacementState {
     static let empty = TilePlacementState(placeTilesContext: .empty,
-                                          buildingPlaceTilesContext: .empty,
+                                          treePlaceTilesContext: .empty,
                                           placementVersion: 0,
                                           visibleTilesCount: 0,
                                           readyTilesCount: 0,
@@ -18,13 +18,9 @@ struct TilePlacementState {
                                           renderedTilesCount: 0)
 
     let placeTilesContext: PlaceTilesContext
-    /// The tiles that may draw their buildings this frame: the near
-    /// field's resident tiles of the target zoom, each in its own place,
-    /// with no overlaps (`BuildingCoveragePlanner`). The building subsystem
-    /// draws those at the buildings' zoom and not waiting for a model tile
-    /// (`BuildingFrameState.drawnPlacements`), by the depth
-    /// test alone. Empty on the globe.
-    let buildingPlaceTilesContext: PlaceTilesContext
+    /// The tiles that may draw their trees this frame, each in its own
+    /// place, with no overlaps (`TreeCoveragePlanner`). Empty on the globe.
+    let treePlaceTilesContext: PlaceTilesContext
     let placementVersion: UInt64
     let visibleTilesCount: Int
     let readyTilesCount: Int

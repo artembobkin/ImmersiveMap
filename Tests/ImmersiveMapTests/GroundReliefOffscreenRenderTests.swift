@@ -179,6 +179,17 @@ final class GroundReliefOffscreenRenderTests: XCTestCase {
             // terrain, and the harness serves none.
             settings = settings.groundRelief(isEnabled: false)
         }
+        if building {
+            // The buildings come in tiles of their own, out of an archive.
+            let height = buildingTile == nil ? 50 : 300
+            let archive = try BuildingTileFixture.writeArchive([
+                buildingTile ?? Self.tile: BuildingTileFixture.tileData([
+                    BuildingTileFixture.building(id: 3, ring: buildingRing, height: height)
+                ])
+            ])
+            addTeardownBlock { try? FileManager.default.removeItem(at: archive) }
+            settings = settings.buildingTiles(.archive(archive))
+        }
         let harness = try OffscreenFrameHarness.makeOrSkip(settings: settings, size: 768)
         var layers: [(layerName: String, features: [VectorTileFixture.Feature])] = [
             (layerName: "landuse", features: [VectorTileFixture.Feature(id: 1,
@@ -190,25 +201,12 @@ final class GroundReliefOffscreenRenderTests: XCTestCase {
                                                                                     geometry: .line(points: [(0, 2048), (4096, 2048)]),
                                                                                     properties: ProtomapsRoadSpelling.properties(forClass: "primary"))]))
         }
-        let buildingLayer: (layerName: String, features: [VectorTileFixture.Feature]) =
-            (layerName: "buildings", features: [.building(id: 3,
-                                                          ring: buildingRing,
-                                                          height: buildingTile == nil ? "50" : "300")])
-        if building, buildingTile == nil {
-            layers.append(buildingLayer)
-        }
         let park = VectorTileFixture.layersTile(layers)
         let residential = VectorTileFixture.fullCoverageTile(layerName: "landuse", properties: ["kind": "residential"])
-        let residentialWithBuilding = VectorTileFixture.layersTile([
-            (layerName: "landuse", features: [VectorTileFixture.Feature(id: 1,
-                                                                        geometry: .polygon(ring: [(0, 0), (4096, 0), (4096, 4096), (0, 4096)]),
-                                                                        properties: ["kind": "residential"])]),
-            buildingLayer
-        ])
         for dx in -3 ... 3 {
             for dy in -3 ... 3 {
                 let neighbour = Tile(x: Self.tile.x + dx, y: Self.tile.y + dy, z: Self.tile.z)
-                let data = dx == 0 && dy == 0 ? park : (building && neighbour == buildingTile ? residentialWithBuilding : residential)
+                let data = dx == 0 && dy == 0 ? park : residential
                 let loaded = await harness.tileRenderStore.parseTile(tile: neighbour, data: data)
                 XCTAssertTrue(loaded, "The fixture tile must parse")
             }
@@ -243,7 +241,7 @@ final class GroundReliefOffscreenRenderTests: XCTestCase {
         for frameIndex in frameIndex ..< frameIndex + 40 {
             let frame = try await harness.renderFrame(at: OffscreenFrameHarness.frameTime(frameIndex))
             count = frame.count(where: counting)
-            if terrain == nil, frameIndex >= 2 {
+            if terrain == nil, frameIndex >= 2, harness.isWaitingForBuildings == false {
                 break
             }
             try await Task.sleep(nanoseconds: 20_000_000)

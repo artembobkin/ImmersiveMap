@@ -242,16 +242,16 @@ final class ShadowMapReuseControllerTests: XCTestCase {
         XCTAssertNotNil(resolve(controller))
         XCTAssertTrue(controller.planShadowRender(casterKeys: keys, hasModelCasters: false, texture: texture))
         XCTAssertNotNil(resolve(controller))
-        let hidden = ReplacedBuildings(byMapTileZoom: [15: [42]])
+        let drawn: Set<String> = ["42"]
         XCTAssertTrue(controller.planShadowRender(casterKeys: keys,
                                                   hasModelCasters: false,
-                                                  hiddenBuildings: hidden,
+                                                  drawnModelIDs: drawn,
                                                   texture: texture),
                       "The hidden building's shadow is still in the map")
         XCTAssertNotNil(resolve(controller))
         XCTAssertFalse(controller.planShadowRender(casterKeys: keys,
                                                    hasModelCasters: false,
-                                                   hiddenBuildings: hidden,
+                                                   drawnModelIDs: drawn,
                                                    texture: texture))
         XCTAssertNotNil(resolve(controller))
         XCTAssertTrue(controller.planShadowRender(casterKeys: keys, hasModelCasters: false, texture: texture),

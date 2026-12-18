@@ -56,7 +56,6 @@ enum PreparedTileCPUTestFixtures {
                                                            automobileGround: emptyPhases,
                                                            bridge: emptyPhases),
                                bridgeOverlay: emptyLayer,
-                               extruded: PreparedTileCPU.Extruded(vertices: [], indices: [], styles: []),
                                textLabels: emptyTextSet,
                                roadLabels: PreparedTileCPU.RoadLabels(pathInputs: [],
                                                                       pathRanges: [],

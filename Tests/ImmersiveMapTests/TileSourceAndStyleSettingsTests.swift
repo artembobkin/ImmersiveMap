@@ -33,6 +33,14 @@ final class TileSourceAndStyleSettingsTests: XCTestCase {
         XCTAssertEqual(ImmersiveMapTilesService.tileArchiveURL.pathExtension, "pmtiles", "The archive stays readable")
     }
 
+    func testTheStyleFilesTakeTheBuildingsFromTheHostedService() {
+        let hosted = ImmersiveMapBuildingTileSource.tileURLTemplate(ImmersiveMapTilesService.buildingTileURLTemplate)
+
+        XCTAssertEqual(ImmersiveMapSettings.day.buildingTiles.source, hosted)
+        XCTAssertEqual(ImmersiveMapSettings.night.buildingTiles.source, hosted)
+        XCTAssertNil(ImmersiveMapSettings.day.buildingTiles(nil).buildingTiles.source, "nil leaves the buildings out")
+    }
+
     /// An app that names an archive, whichever way, reads that archive.
     func testAnArchiveNamedAnyWayIsTheSource() {
         let url = URL(string: "https://tiles.example.com/planet.pmtiles")!

@@ -5,8 +5,8 @@
 import XCTest
 
 /// A label standing on a roof: the roof over its anchor from the volumes a
-/// tile draws (`BuildingRoofLookup`), which the flat projection lifts the
-/// label by wherever the tile came from.
+/// building tile draws (`BuildingRoofLookup`), and which roof a label takes
+/// by the building it names (`BuildingRoofs`).
 final class BuildingRoofLabelTests: XCTestCase {
     /// A candidate over a square given in render space (y up), the space
     /// the resolver's candidates live in.
@@ -36,8 +36,8 @@ final class BuildingRoofLabelTests: XCTestCase {
     }
 
     /// The tile-space point (y down) over a render-space point.
-    private func tilePoint(_ x: Float, _ renderY: Float) -> SIMD2<Int16> {
-        SIMD2(Int16(x), Int16(4096 - renderY))
+    private func tilePoint(_ x: Float, _ renderY: Float) -> SIMD2<Float> {
+        SIMD2(x, 4096 - renderY)
     }
 
     func testAPointInsideAFootprintTakesItsRoof() {
@@ -83,64 +83,39 @@ final class BuildingRoofLabelTests: XCTestCase {
         XCTAssertEqual(roofs.roofHeight(atTilePoint: tilePoint(590, 590)), 50)
     }
 
-    /// The roof and the lift flag sit after the tile slot, in the layout
-    /// the prepared tile format writes.
-    func testTheRoofKeepsThePointInputLayout() {
+    /// The building's id sits after the tile slot, in the layout the
+    /// prepared tile format writes.
+    func testTheBuildingKeepsThePointInputLayout() {
         XCTAssertEqual(MemoryLayout<TilePointInput>.stride, 48)
-        XCTAssertEqual(MemoryLayout<TilePointInput>.offset(of: \.roofHeight), 36)
-        XCTAssertEqual(MemoryLayout<TilePointInput>.offset(of: \.liftsToRoof), 40)
+        XCTAssertEqual(MemoryLayout<TilePointInput>.offset(of: \.buildingFeatureID), 40)
     }
 
-    /// A label naming a volume the tile has rises to that volume's own
-    /// top, whatever stands over its anchor.
-    func testALabelNamingAVolumeTakesItsOwnTop() {
-        let roof = TileMvtParser.labelRoof(featureId: 7,
-                                           buildingTops: [7: 60],
-                                           buildingOutlineIDs: [7],
-                                           roofOverAnchor: 300)
+    /// Building 7 is an outline raised only by its part, number 8. Building
+    /// 9 has a volume of its own, 60 high, with a taller neighbour over its
+    /// anchor.
+    private var roofs: BuildingRoofs {
+        BuildingRoofs(tops: [8: 40, 9: 60, 10: 300],
+                      outlineIDs: [7, 9, 10],
+                      lookup: BuildingRoofLookup(candidates: [
+                          makeCandidate(buildingId: 8, exterior: square(x: 1000, y: 1000, size: 200), topHeight: 40),
+                          makeCandidate(buildingId: 10, exterior: square(x: 2000, y: 2000, size: 200), topHeight: 300)
+                      ]))
+    }
 
-        XCTAssertEqual(roof.height, 60)
-        XCTAssertTrue(roof.lifts)
+    func testALabelNamingAVolumeTakesItsOwnTop() {
+        XCTAssertEqual(roofs.roof(ofLabelNaming: 9, atTilePoint: tilePoint(2100, 2100)), 60)
     }
 
     /// An outline raised only by its parts has no top of its own: its
-    /// label rises to the roof of the parts over its anchor.
+    /// label rises to the roof of the parts over its anchor, and in a
+    /// courtyard, where no part stands, stays on the ground.
     func testALabelNamingAnOutlineOfPartsTakesTheRoofOverItsAnchor() {
-        let roof = TileMvtParser.labelRoof(featureId: 7,
-                                           buildingTops: [8: 40],
-                                           buildingOutlineIDs: [7],
-                                           roofOverAnchor: 40)
-
-        XCTAssertEqual(roof.height, 40)
-        XCTAssertTrue(roof.lifts)
+        XCTAssertEqual(roofs.roof(ofLabelNaming: 7, atTilePoint: tilePoint(1100, 1100)), 40)
+        XCTAssertEqual(roofs.roof(ofLabelNaming: 7, atTilePoint: tilePoint(1500, 1500)), 0)
     }
 
-    /// The same label over a courtyard, where no part stands, stays on
-    /// the ground.
-    func testALabelNamingAnOutlineOfPartsStaysDownOverACourtyard() {
-        let roof = TileMvtParser.labelRoof(featureId: 7,
-                                           buildingTops: [:],
-                                           buildingOutlineIDs: [7],
-                                           roofOverAnchor: 0)
-
-        XCTAssertEqual(roof.height, 0)
-        XCTAssertFalse(roof.lifts)
-    }
-
-    /// Something inside a building (a shop, a sight) is not the building:
-    /// it draws on the ground, carries no roof, and the roof over its
-    /// anchor is never looked up.
+    /// Something inside a building (a shop, a sight) is not the building.
     func testALabelOfSomethingInsideStaysOnTheGround() {
-        for featureId in [UInt64?.none, 99] {
-            var lookedUp = false
-            let roof = TileMvtParser.labelRoof(featureId: featureId,
-                                               buildingTops: [7: 60],
-                                               buildingOutlineIDs: [7],
-                                               roofOverAnchor: { lookedUp = true; return 60 }())
-
-            XCTAssertEqual(roof.height, 0)
-            XCTAssertFalse(roof.lifts)
-            XCTAssertFalse(lookedUp)
-        }
+        XCTAssertEqual(roofs.roof(ofLabelNaming: 99, atTilePoint: tilePoint(1100, 1100)), 0)
     }
 }

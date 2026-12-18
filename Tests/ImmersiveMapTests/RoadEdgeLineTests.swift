@@ -98,7 +98,6 @@ final class RoadEdgeLineTests: XCTestCase {
                                                            automobileGround: automobileGround,
                                                            bridge: base.roads.bridge),
                                bridgeOverlay: base.bridgeOverlay,
-                               extruded: base.extruded,
                                textLabels: base.textLabels,
                                roadLabels: base.roadLabels)
     }

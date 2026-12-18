@@ -16,6 +16,7 @@ public enum ImmersiveMapSettingsChangeDomain: String, CaseIterable, Equatable {
     case controls
     case modelArchive
     case tileGrid
+    case buildingTiles
 }
 
 public enum ImmersiveMapSettingsApplyAction: String, CaseIterable, Equatable {
@@ -100,22 +101,21 @@ public enum ImmersiveMapSettingsApplicationPlanner {
             mark(.scene, actions: [.liveApply])
         }
         // The buildings' and the trees' drawers read their settings per
-        // frame. What the parser keeps of a tile by them (the zoom the
-        // buildings start at, whether a tile stands trees and how many) is
+        // frame. What the parser keeps of a tile by them (whether a
+        // tile stands trees and how many) is
         // part of the tiles' identity: a change of those prepares the
         // tiles again behind the ones on screen.
         if oldValue.scene.extrusion != newValue.scene.extrusion
             || oldValue.scene.trees != newValue.scene.trees {
             let before = TileParseOptions(settings: oldValue)
             let after = TileParseOptions(settings: newValue)
-            let parsedAlike = before.buildingMinimumSourceZoom == after.buildingMinimumSourceZoom
-                && before.treeMinimumSourceZoom == after.treeMinimumSourceZoom
+            let parsedAlike = before.treeMinimumSourceZoom == after.treeMinimumSourceZoom
                 && before.treeMaximumPerTile == after.treeMaximumPerTile
             mark(.scene, actions: parsedAlike ? [.liveApply] : [.invalidateCaches, .rebuildPreparedData])
         }
 
         // The depth decides how the tiles are parsed (the quarters a tile
-        // coarser than the deepest keeps) and the prepared tiles' namespace,
+        // coarser than the deepest keeps its trees by) and the prepared tiles' namespace,
         // both built with the renderer. The rest of the coverage is read
         // per frame.
         if oldValue.tiles.coverage.resolvedMaximumZoomLevel != newValue.tiles.coverage.resolvedMaximumZoomLevel {
@@ -226,6 +226,13 @@ public enum ImmersiveMapSettingsApplicationPlanner {
         // The grid is rebuilt from the settings every frame.
         if oldValue.tileGrid != newValue.tileGrid {
             mark(.tileGrid, actions: [.liveApply])
+        }
+
+        // Another source of the buildings, or other budgets, are another
+        // store of them, made in place. The map's own tiles hold no
+        // building either way.
+        if oldValue.buildingTiles != newValue.buildingTiles {
+            mark(.buildingTiles, actions: [.liveApply])
         }
 
         return ImmersiveMapSettingsApplicationPlan(changedDomains: changedDomains, actions: actions)

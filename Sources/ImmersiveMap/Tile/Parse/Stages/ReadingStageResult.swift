@@ -28,10 +28,9 @@ struct ReadingStageResult {
     /// Bridge decks and the lines on them, drawn over the roads.
     var bridgePolygonByStyle: [UInt8: [ParsedPolygon]] = [:]
     var bridgeStyles: [UInt8: BakedStyle] = [:]
-    var extrudedByStyle: [UInt8: [ParsedExtrudedMesh]] = [:]
-    /// The tile keeps its buildings and its trees quarter by quarter
-    /// (`TileParseOptions.keepsQuarters`): their pieces are laid out one
-    /// quarter after another, and where each quarter starts is kept.
+    /// The tile keeps its trees quarter by quarter
+    /// (`TileParseOptions.keepsQuarters`): they are laid out one quarter
+    /// after another, and where each quarter starts is kept.
     var keepsQuarters = false
     /// The fills that grow trees, gathered as the layers are read and
     /// placed once every layer is in (`TreeFeatureReader`).
@@ -121,6 +120,5 @@ struct ReadingStageResult {
         polygonByStyle = polygonByStyle.filter { $0.value.isEmpty == false }
         roadPolygonByStyle = roadPolygonByStyle.filter { $0.value.isEmpty == false }
         bridgePolygonByStyle = bridgePolygonByStyle.filter { $0.value.isEmpty == false }
-        extrudedByStyle = extrudedByStyle.filter { $0.value.isEmpty == false }
     }
 }

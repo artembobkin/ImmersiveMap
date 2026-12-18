@@ -174,30 +174,28 @@ final class HorizonOffscreenRenderTests: XCTestCase {
         // buildings draw from there, standing at once.
         settings.scene.extrusion.buildingsMinimumZoom = 14
         settings.scene.extrusion.riseSeconds = 0
-        let harness = try OffscreenFrameHarness.makeOrSkip(settings: settings, size: 200)
         let latitude = 48.0
         let longitude = 10.0
         let zoom = 14
+        // Water everywhere, and in the building tile under the camera a
+        // tower around the point the camera looks at, many times taller than
+        // the eye is high, so its wall runs from the near ground up past the
+        // horizon line in the middle of the frame.
+        let water = VectorTileFixture.fullCoverageTile(layerName: "water", properties: ["kind": "ocean"])
+        let centerTile = WebMercatorTileScheme.tile(latitude: latitude, longitude: longitude, z: zoom)
+        let center = WebMercatorTileScheme.tileLocalPoint(latitude: latitude, longitude: longitude, in: centerTile)
+        let half: Int32 = 512
+        let tower = BuildingTileFixture.building(id: 1, x: center.0 - half, y: center.1 - half, size: half * 2, height: 3000)
+        let archive = try BuildingTileFixture.writeArchive([centerTile: BuildingTileFixture.tileData([tower])])
+        addTeardownBlock { try? FileManager.default.removeItem(at: archive) }
+        settings = settings.buildingTiles(.archive(archive))
+        let harness = try OffscreenFrameHarness.makeOrSkip(settings: settings, size: 200)
         harness.setCameraPosition(ImmersiveMapCameraPosition(latitudeDegrees: latitude,
                                                               longitudeDegrees: longitude,
                                                               zoom: Double(zoom),
                                                               pitch: 1.25))
         let baseline = try await harness.renderFrame(at: OffscreenFrameHarness.frameTime(0))
 
-        // Water everywhere, and in the tile under the camera a tower around
-        // the point the camera looks at, many times taller than the eye is
-        // high, so its wall runs from the near ground up past the horizon
-        // line in the middle of the frame.
-        let water = VectorTileFixture.fullCoverageTile(layerName: "water", properties: ["kind": "ocean"])
-        let centerTile = WebMercatorTileScheme.tile(latitude: latitude, longitude: longitude, z: zoom)
-        let center = WebMercatorTileScheme.tileLocalPoint(latitude: latitude, longitude: longitude, in: centerTile)
-        let half: Int32 = 512
-        let tower = VectorTileFixture.layerTile(
-            layerName: "buildings",
-            features: [.building(id: 1,
-                                 ring: [(center.0 - half, center.1 - half), (center.0 + half, center.1 - half),
-                                        (center.0 + half, center.1 + half), (center.0 - half, center.1 + half)],
-                                 height: "3000")])
         for level in 0 ... zoom {
             let tiles = WebMercatorTileScheme.neighbourhoodPyramid(latitude: latitude,
                                                                    longitude: longitude,
@@ -205,13 +203,18 @@ final class HorizonOffscreenRenderTests: XCTestCase {
                                                                    radius: level <= 3 ? 8 : 2)
                 .filter { $0.z == level }
             for tile in tiles {
-                let data = tile == centerTile ? water + tower : water
-                let loaded = await harness.tileRenderStore.parseTile(tile: tile, data: data)
+                let loaded = await harness.tileRenderStore.parseTile(tile: tile, data: water)
                 XCTAssertTrue(loaded, "The fixture tile \(tile) must parse")
             }
         }
+        // The tower loads off the main thread, apart from the water.
+        for index in 1 ..< 100 {
+            _ = try await harness.renderFrame(at: OffscreenFrameHarness.frameTime(index))
+            if harness.isWaitingForBuildings == false { break }
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
         let frame = try await harness.renderUntilSettled(changedFrom: baseline,
-                                                         startingAt: OffscreenFrameHarness.frameTime(1))
+                                                         startingAt: OffscreenFrameHarness.frameTime(100))
         let size = frame.size
         let horizonPixel = Self.pixel(of: SIMD4<Double>(SIMD4<Float>(settings.scene.fog.horizonColor.streets, 1)))
 

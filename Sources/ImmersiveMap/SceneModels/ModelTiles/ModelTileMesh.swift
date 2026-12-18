@@ -22,10 +22,9 @@ final class ModelTileMesh: @unchecked Sendable {
     let tile: Tile
     /// Every index of the tile: what one draw of the tile takes.
     let indexCount: Int
-    /// The tile feature ids of the map buildings the tile's models stand
-    /// in for, the ones the map's schema can name, by the zoom of the map
-    /// tiles each list is for.
-    let replacedBuildingIDs: [Int: Set<UInt64>]
+    /// The ids of the tile's models: a building tile names the model that
+    /// stands in for a building by its id.
+    let modelIDs: Set<String>
     /// The bounds of the whole tile, in tile space.
     let boundsMinimum: SIMD3<Float>
     let boundsMaximum: SIMD3<Float>
@@ -54,8 +53,7 @@ final class ModelTileMesh: @unchecked Sendable {
     static let fileLoadTimeout: TimeInterval = 15
 
     /// Puts a decoded tile on the GPU and checks its geometry there.
-    /// `data` is the bytes `contents` was decoded from. `schema` names the
-    /// tile features of the replaced buildings.
+    /// `data` is the bytes `contents` was decoded from.
     ///
     /// A tile from the disk cache comes with its file (`fileURL`): the
     /// vertex, index and texture blocks lie in it uncompressed and aligned,
@@ -69,8 +67,7 @@ final class ModelTileMesh: @unchecked Sendable {
     static func make(contents: ModelTileContents,
                      data: Data,
                      fileURL: URL?,
-                     device: MTLDevice,
-                     schema: any ImmersiveMapTileSchema) async throws -> ModelTileMesh {
+                     device: MTLDevice) async throws -> ModelTileMesh {
         guard let pixelFormat = Self.pixelFormat(blockEdge: contents.texture.blockEdge) else {
             throw ModelTileFormatError.malformed("the engine has no pixel format for ASTC \(contents.texture.blockEdge)x\(contents.texture.blockEdge)")
         }
@@ -121,15 +118,13 @@ final class ModelTileMesh: @unchecked Sendable {
         return ModelTileMesh(contents: contents,
                              vertexBuffer: vertexBuffer,
                              indexBuffer: indexBuffer,
-                             texture: texture,
-                             schema: schema)
+                             texture: texture)
     }
 
     private init(contents: ModelTileContents,
                  vertexBuffer: MTLBuffer,
                  indexBuffer: MTLBuffer,
-                 texture: MTLTexture,
-                 schema: any ImmersiveMapTileSchema) {
+                 texture: MTLTexture) {
         self.tile = contents.tile
         self.vertexBuffer = vertexBuffer
         self.indexBuffer = indexBuffer
@@ -139,15 +134,7 @@ final class ModelTileMesh: @unchecked Sendable {
         self.boundsMinimum = contents.boundsMinimum
         self.boundsMaximum = contents.boundsMaximum
         self.positionMatrix = contents.positionMatrix
-        var replaced: [Int: Set<UInt64>] = [:]
-        for model in contents.models {
-            for entry in model.replacedBuildings {
-                if let featureID = schema.tileFeatureID(of: ImmersiveMapOSMElement(entry.element)) {
-                    replaced[entry.mapTileZoom, default: []].insert(featureID)
-                }
-            }
-        }
-        self.replacedBuildingIDs = replaced
+        self.modelIDs = Set(contents.models.map(\.id))
     }
 
     /// Each texture layer of each mip level with its place in the tile's

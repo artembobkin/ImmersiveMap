@@ -21,21 +21,10 @@ struct TileParseOptions: Equatable {
     var labelsEnabled: Bool
     /// Debug: a one-unit frame around every tile.
     var addTestBorders: Bool
-    /// The coarsest tile zoom that draws buildings: a coarser tile never
-    /// extrudes, so its buildings are neither tessellated nor uploaded.
-    /// The placement side decides the number, from the zoom the buildings
-    /// draw from (`BuildingCoveragePlanner.minimumDrawZoom(settings:)`).
-    var buildingMinimumSourceZoom: Int
-    /// The tileset's deepest zoom, where every building is a feature of
-    /// its own. A coarser tile ships its buildings merged: the features of
-    /// one height and kind are one feature, by the id of one of them, so
-    /// the parts rules that go by a feature's id (an outline with parts
-    /// stays flat, an outline that repeats a part goes) would lay a whole
-    /// group flat. There each polygon stands at its group's height, and
-    /// which of an outline and its parts stands is left to their geometry
-    /// (`BuildingExtrusionResolver`). Nil when every tile's buildings are
-    /// taken as features of their own.
-    var buildingDeepestSourceZoom: Int?
+    /// The tileset's deepest zoom: a tile coarser than it keeps its trees
+    /// by quarters (`keepsQuarters(tileZoom:)`). Nil when every tile is
+    /// kept whole.
+    var deepestSourceZoom: Int?
     /// The tile zoom the ground fills are flattened from, nil for never,
     /// and the grid they keep to (`GroundFlattening`,
     /// `TileSettings.GroundFlatteningSettings`).
@@ -49,8 +38,8 @@ struct TileParseOptions: Equatable {
     /// flattened tile then take a vertex at every crossing of the
     /// flattening's grid, so they follow the relief as the ground does.
     var groundReliefEnabled: Bool
-    /// The coarsest tile zoom that stands trees on its woods and parks,
-    /// the buildings' (`TreeCoveragePlanner.minimumSourceZoom(settings:)`),
+    /// The coarsest tile zoom that stands trees on its woods and parks
+    /// (`TreeCoveragePlanner.minimumSourceZoom(settings:)`),
     /// nil with the trees off: a coarser tile places none.
     var treeMinimumSourceZoom: Int?
     /// The most trees a tile keeps (`TreeSettings.maximumPerTile`).
@@ -60,8 +49,7 @@ struct TileParseOptions: Equatable {
 
     init(labelsEnabled: Bool,
          addTestBorders: Bool,
-         buildingMinimumSourceZoom: Int,
-         buildingDeepestSourceZoom: Int? = nil,
+         deepestSourceZoom: Int? = nil,
          groundFlatteningFromTileZoom: Int? = nil,
          groundFlatteningGrid: Int = 16,
          groundFlatteningGridByTileZoom: [Int: Int] = [:],
@@ -70,8 +58,7 @@ struct TileParseOptions: Equatable {
          treeMaximumPerTile: Int = 0) {
         self.labelsEnabled = labelsEnabled
         self.addTestBorders = addTestBorders
-        self.buildingMinimumSourceZoom = buildingMinimumSourceZoom
-        self.buildingDeepestSourceZoom = buildingDeepestSourceZoom
+        self.deepestSourceZoom = deepestSourceZoom
         self.treeMinimumSourceZoom = treeMinimumSourceZoom
         self.treeMaximumPerTile = max(treeMaximumPerTile, 0)
         self.groundFlatteningFromTileZoom = groundFlatteningFromTileZoom
@@ -103,14 +90,14 @@ struct TileParseOptions: Equatable {
         return Float(TileCoordinateSpace.tileExtentDouble) / Float(groundFlatteningGrid(forTileZoom: tileZoom))
     }
 
-    /// Whether a tile of `tileZoom` keeps its buildings and its trees
-    /// quarter by quarter (`TileQuarters`): a tile that draws buildings
-    /// and is coarser than the tileset's deepest zoom, so its children
-    /// carry buildings of their own and the frame draws a quarter where
-    /// the child is not there to (`BuildingCoveragePlanner`).
+    /// Whether a tile of `tileZoom` keeps its trees quarter by quarter
+    /// (`TileQuarters`): a tile that carries trees and is coarser than the
+    /// tileset's deepest zoom, so its children carry trees of their own and
+    /// the frame draws a quarter where the child is not there to
+    /// (`TreeCoveragePlanner`).
     func keepsQuarters(tileZoom: Int) -> Bool {
-        guard let buildingDeepestSourceZoom else { return false }
-        return tileZoom >= buildingMinimumSourceZoom && tileZoom < buildingDeepestSourceZoom
+        guard let deepestSourceZoom, let treeMinimumSourceZoom else { return false }
+        return tileZoom >= treeMinimumSourceZoom && tileZoom < deepestSourceZoom
     }
 
     /// Whether a tile of `tileZoom` carries its ground flattened.
@@ -121,15 +108,11 @@ struct TileParseOptions: Equatable {
 
     /// The one place the Parse layer reads the settings tree: the caller
     /// hands the parser the settings it holds, and this picks out what a
-    /// parse depends on. The models that stand in for buildings are not
-    /// among it: a tile keeps every building and says where each one is
-    /// (`TileBuildingRange`), and the frame leaves out the ones a model
-    /// names.
+    /// parse depends on.
     init(settings: ImmersiveMapSettings) {
         self.init(labelsEnabled: settings.labels.isPrepared,
                   addTestBorders: settings.tiles.parsing.addTestBorders,
-                  buildingMinimumSourceZoom: BuildingCoveragePlanner.minimumDrawZoom(settings: settings),
-                  buildingDeepestSourceZoom: settings.tiles.coverage.resolvedMaximumZoomLevel,
+                  deepestSourceZoom: settings.tiles.coverage.resolvedMaximumZoomLevel,
                   groundFlatteningFromTileZoom: settings.tiles.resolvedGroundFlatteningFromTileZoom,
                   groundFlatteningGrid: settings.tiles.groundFlattening.grid,
                   groundFlatteningGridByTileZoom: settings.tiles.groundFlattening.gridByTileZoom,

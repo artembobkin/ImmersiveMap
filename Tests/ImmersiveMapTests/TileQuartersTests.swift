@@ -4,7 +4,7 @@
 @testable import ImmersiveMap
 import XCTest
 
-/// A tile coarser than the tileset's deepest zoom keeps its buildings and
+/// A tile coarser than its tileset's deepest zoom keeps its buildings or
 /// its trees by quarters, the squares of its four children, so the frame
 /// draws a quarter where the child is not there to: the quarters' layout,
 /// the parse that cuts the volumes at their edges, and what the drawers
@@ -40,14 +40,14 @@ final class TileQuartersTests: XCTestCase {
         XCTAssertEqual(TileQuarters.runs(starts: [], whole: 0..<30, mask: 0b0011), [], "A whole tile has no quarter")
     }
 
-    /// The tiles coarser than the tileset's deepest zoom keep quarters,
-    /// from the buildings' zoom on: with the default tileset, zoom 14.
+    /// The map tiles coarser than the tileset's deepest zoom keep quarters,
+    /// from the trees' zoom on: with the default tileset, zoom 14.
     func testTheTilesThatKeepQuarters() {
         let options = TileParseOptions(settings: .day)
-        XCTAssertEqual(options.buildingDeepestSourceZoom, 15)
-        XCTAssertFalse(options.keepsQuarters(tileZoom: 13), "No buildings")
+        XCTAssertEqual(options.deepestSourceZoom, 15)
+        XCTAssertFalse(options.keepsQuarters(tileZoom: 13), "No trees")
         XCTAssertTrue(options.keepsQuarters(tileZoom: 14))
-        XCTAssertFalse(options.keepsQuarters(tileZoom: 15), "The deepest tiles have no children with buildings")
+        XCTAssertFalse(options.keepsQuarters(tileZoom: 15), "The deepest tiles have no children with trees")
     }
 
     /// A zoom 14 tile cuts a volume that crosses a quarter's edge into a
@@ -60,12 +60,12 @@ final class TileQuartersTests: XCTestCase {
         let across: [(Int32, Int32)] = [(1536, 512), (2560, 512), (2560, 1024), (1536, 1024)]
         let southEast: [(Int32, Int32)] = [(2560, 2560), (3072, 2560), (3072, 3072), (2560, 3072)]
         let data = VectorTileFixture.layerTile(layerName: "buildings", features: [
-            .building(id: 1, ring: across, height: "30"),
-            .building(id: 2, ring: southEast, height: "12")
+            BuildingTileFixture.building(id: 1, ring: across, height: 30, model: "across"),
+            BuildingTileFixture.building(id: 2, ring: southEast, height: 12, model: "south-east")
         ])
-        let parser = TileMvtParser.forTests(settings: .day)
+        let parser = BuildingTileParser.forTests(settings: .day)
 
-        let quartered = try parser.parse(tile: Tile(x: 9908, y: 5140, z: 14), mvtData: data).drawingExtruded
+        let quartered = try XCTUnwrap(parser.parse(tile: Tile(x: 9908, y: 5140, z: 14), mvtData: data)).mesh
         let starts = quartered.quarterIndexStarts.map(Int.init)
         XCTAssertEqual(starts.count, 5)
         XCTAssertEqual(starts.first, 0)
@@ -74,12 +74,12 @@ final class TileQuartersTests: XCTestCase {
         XCTAssertEqual(starts[3], starts[2], "Nothing in the south-west")
         // The first building has a range in each northern quarter, the
         // second one in the south-east.
-        let first = quartered.buildingRanges.filter { $0.featureID == 1 }
+        let first = try XCTUnwrap(quartered.modelRanges["across"])
         XCTAssertEqual(first.count, 2)
-        XCTAssertTrue(first.contains { Int($0.indexStart) >= starts[0] && Int($0.indexStart) < starts[1] })
-        XCTAssertTrue(first.contains { Int($0.indexStart) >= starts[1] && Int($0.indexStart) < starts[2] })
-        let second = try XCTUnwrap(quartered.buildingRanges.first { $0.featureID == 2 })
-        XCTAssertGreaterThanOrEqual(Int(second.indexStart), starts[3])
+        XCTAssertTrue(first.contains { $0.lowerBound >= starts[0] && $0.lowerBound < starts[1] })
+        XCTAssertTrue(first.contains { $0.lowerBound >= starts[1] && $0.lowerBound < starts[2] })
+        let second = try XCTUnwrap(quartered.modelRanges["south-east"]?.first)
+        XCTAssertGreaterThanOrEqual(second.lowerBound, starts[3])
         // Every vertex of a quarter's volumes lies in that quarter.
         for quarter in 0..<TileQuarters.count {
             for index in quartered.indices[starts[quarter]..<starts[quarter + 1]] {
@@ -93,9 +93,9 @@ final class TileQuartersTests: XCTestCase {
             }
         }
 
-        let whole = try parser.parse(tile: Tile(x: 19816, y: 10280, z: 15), mvtData: data).drawingExtruded
+        let whole = try XCTUnwrap(parser.parse(tile: Tile(x: 19816, y: 10280, z: 15), mvtData: data)).mesh
         XCTAssertTrue(whole.quarterIndexStarts.isEmpty)
-        XCTAssertEqual(whole.buildingRanges.filter { $0.featureID == 1 }.count, 1, "Whole")
+        XCTAssertEqual(whole.modelRanges["across"]?.count, 1, "Whole")
     }
 
     /// A quartered tile's trees go quarter by quarter, each quarter's in

@@ -117,7 +117,9 @@ enum FixtureTiles {
     /// day's file points at the hosted tiles. The hosted terrain, on
     /// where a test turns the relief on, and the hosted models, which the
     /// day's file points at, go to the dead port: a test that wants them
-    /// serves its own, and its template or archive is left as it set it.
+    /// serves its own, and its template or archive is left as it set it. The
+    /// hosted buildings, which the day's file points at too, are left out: a
+    /// frame then has no building tile to wait for.
     private static func sourced(_ settings: ImmersiveMapSettings, archiveURL: URL) -> ImmersiveMapSettings {
         var sourced = settings
         sourced.tiles.network.tileSource = .archive(archiveURL)
@@ -126,6 +128,9 @@ enum FixtureTiles {
         }
         if sourced.modelArchive.archiveURL == ImmersiveMapTilesService.modelArchiveURL {
             sourced.modelArchive.archiveURL = deadEndArchiveURL
+        }
+        if sourced.buildingTiles.source == .tileURLTemplate(ImmersiveMapTilesService.buildingTileURLTemplate) {
+            sourced.buildingTiles.source = nil
         }
         return sourced
     }

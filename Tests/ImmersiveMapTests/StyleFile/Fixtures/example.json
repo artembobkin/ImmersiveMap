@@ -1827,6 +1827,13 @@
     "highDetailZoom": 16,
     "detailSwitchMargin": 0.15
   },
+  "buildingTiles": {
+    "tileURLTemplate": null,
+    "archiveURL": null,
+    "requestHeaders": {},
+    "memoryBudgetInBytes": 67108864,
+    "diskCacheSizeInBytes": 134217728
+  },
   "tileGrid": {
     "zoomRange": [
       0,

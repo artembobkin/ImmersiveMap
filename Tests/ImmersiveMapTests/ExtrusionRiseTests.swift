@@ -62,35 +62,16 @@ final class ExtrusionRiseTests: XCTestCase {
         XCTAssertFalse(rise.isAnimating)
     }
 
-    /// The buildings of a map tile wait for the model tile it lies in, of
-    /// whichever level of detail is on its way, and a map tile coarser
-    /// than that model tile does not.
-    func testAMapTileWaitsForTheModelTileItLiesIn() {
-        var state = ModelTileFrameState()
-        XCTAssertFalse(state.isPending(over: Tile(x: 9651, y: 12319, z: 15)))
-
-        state.pendingTiles = [Tile(x: 4825, y: 6159, z: 14)]
-        XCTAssertTrue(state.isPending(over: Tile(x: 9651, y: 12319, z: 15)))
-        XCTAssertTrue(state.isPending(over: Tile(x: 4825, y: 6159, z: 14)))
-        XCTAssertFalse(state.isPending(over: Tile(x: 4826, y: 6159, z: 14)))
-        XCTAssertFalse(state.isPending(over: Tile(x: 2412, y: 3079, z: 13)), "Coarser than the model tile")
-
-        state.pendingTiles = [Tile(x: 2412, y: 3079, z: 13)]
-        XCTAssertFalse(state.isPending(over: Tile(x: 9651, y: 12319, z: 15)), "Zoom 13 is no level")
-    }
-
-    /// A map tile of the frame's base zoom waits for the finer model tiles
-    /// under it, which it asked for. A coarser map tile does not.
-    func testAMapTileOfTheBaseZoomWaitsForTheModelTilesUnderIt() {
-        var state = ModelTileFrameState()
-        state.baseMapZoom = 15
-        state.pendingTiles = [Tile(x: 19303, y: 24639, z: 16)]
-
-        XCTAssertTrue(state.isPending(over: Tile(x: 9651, y: 12319, z: 15)))
-        XCTAssertFalse(state.isPending(over: Tile(x: 9652, y: 12319, z: 15)))
-        XCTAssertFalse(state.isPending(over: Tile(x: 4825, y: 6159, z: 14)), "Above the base zoom")
-
-        state.baseMapZoom = 16
-        XCTAssertFalse(state.isPending(over: Tile(x: 9651, y: 12319, z: 15)), "Not of the base zoom")
+    /// A model coming in over buildings that stand takes their height, and
+    /// over open ground rises from it.
+    func testAPartTakesTheHeightOfWhatStandsUnderIt() {
+        var rise = ExtrusionRise<Int>()
+        rise.advance(keys: [], time: 0, seconds: 1)
+        rise.advance(keys: [1, 2], time: 10, seconds: 1, standingSince: { $0 == 1 ? 9.5 : nil })
+        XCTAssertEqual(rise.heightScale(of: 1, time: 10), rise.heightScale(of: 2, time: 10.5), accuracy: 1e-6)
+        XCTAssertGreaterThan(rise.heightScale(of: 1, time: 10), 0)
+        XCTAssertEqual(rise.heightScale(of: 2, time: 10), 0)
+        XCTAssertEqual(rise.startTime(of: 1), 9.5)
+        XCTAssertNil(rise.startTime(of: 3))
     }
 }
