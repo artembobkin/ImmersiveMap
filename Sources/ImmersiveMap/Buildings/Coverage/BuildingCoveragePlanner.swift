@@ -5,17 +5,21 @@
 /// which it draws.
 ///
 /// The buildings follow the view, not the ground that happens to be loaded:
-/// a building tile is wanted under every target of the frame of zoom 14 and
+/// a building tile is wanted under every target of the frame of zoom 13 and
 /// finer, in the target's own zoom up to the deepest the building tiles have
 /// (`wanted(targets:onFlatMap:)`). So the map's tiles and the buildings
 /// arrive each in its own time.
 ///
 /// Where a wanted tile is not in yet, what stood on its ground stays: the
-/// coarser tile over it, in the quarters whose own tile is not there, or the
-/// finer ones under it. Nothing is loaded for a stand-in. A building tile is
-/// cut at its edges, and a coarse one at its quarters' edges, as its
-/// children are, so each building draws once and tiles of two zooms meet
-/// without a seam.
+/// finer tiles under it where the last frame showed them (the camera pulls
+/// back), else the coarser tile over it, in the quarters whose own tile is
+/// not there, else whatever finer ones there are. A camera that comes in by
+/// two zooms at once has a tile two zooms coarser on the ground: its quarter
+/// stays until every wanted tile in it is in, and gives way to them at once,
+/// since nothing finer than a quarter of a tile can be cut out of it.
+/// Nothing is loaded for a stand-in. A building tile is cut at its edges,
+/// and a coarse one at its quarters' edges, as its children are, so each
+/// building draws once and tiles of two zooms meet without a seam.
 enum BuildingCoveragePlanner {
     /// What the store says of a tile.
     enum TileState {
@@ -51,8 +55,10 @@ enum BuildingCoveragePlanner {
     }
 
     /// The frame's draws. `state` is the store's answer for a wanted tile,
-    /// and `held` a tile the frame did not ask for, if it is on the GPU.
+    /// `held` a tile the frame did not ask for, if it is on the GPU, and
+    /// `shown` the squares the last frame drew.
     static func placements(wanted: [VisibleTile],
+                           shown: Set<VisibleTile>,
                            state: (Tile) -> TileState,
                            held: (Tile) -> BuildingTile?) -> [BuildingPlacement] {
         var order: [VisibleTile] = []
@@ -64,24 +70,64 @@ enum BuildingCoveragePlanner {
             }
             placements[square]?.quarters |= quarters
         }
-        for square in wanted {
-            switch state(square.tile) {
+
+        /// The tiles on the GPU under a square, the nearest zoom first.
+        func finer(under square: VisibleTile) -> [(BuildingTile, VisibleTile)] {
+            guard square.z < BuildingTile.deepestZoom else { return [] }
+            return (0..<TileQuarters.count).flatMap { quarter -> [(BuildingTile, VisibleTile)] in
+                let child = VisibleTile(tile: TileQuarters.child(of: square.tile, quarter: quarter),
+                                        worldWrap: square.worldWrap)
+                return held(child.tile).map { [($0, child)] } ?? finer(under: child)
+            }
+        }
+
+        /// Draws the quarter of the tile over `square` that `square` is,
+        /// if that tile is on the GPU.
+        func drawParent(of square: VisibleTile) -> Bool {
+            guard square.z > BuildingTile.coarsestZoom,
+                  let parent = square.tile.findParentTile(atZoom: square.z - 1),
+                  let tile = held(parent) else {
+                return false
+            }
+            let quarter = (square.y & 1) * 2 + (square.x & 1)
+            draw(tile, in: VisibleTile(tile: parent, worldWrap: square.worldWrap), quarters: 1 << quarter)
+            return true
+        }
+
+        let answers = wanted.map { (square: $0, state: state($0.tile)) }
+        // The wanted squares by the square over them, for a stand-in two
+        // zooms coarser: it draws for all of them or for none.
+        let siblings = Dictionary(grouping: answers.indices) { index -> VisibleTile? in
+            let square = answers[index].square
+            guard square.z >= BuildingTile.coarsestZoom + 2 else { return nil }
+            return square.tile.findParentTile(atZoom: square.z - 1).map { VisibleTile(tile: $0, worldWrap: square.worldWrap) }
+        }
+        var isHeldBack = [Bool](repeating: false, count: answers.count)
+        for case let (parent?, members) in siblings {
+            let isWaiting = members.contains { if case .absent = answers[$0].state { return true } else { return false } }
+            guard isWaiting, held(parent.tile) == nil,
+                  members.contains(where: { shown.contains(answers[$0].square) }) == false else {
+                continue
+            }
+            if drawParent(of: parent) {
+                members.forEach { isHeldBack[$0] = true }
+            }
+        }
+
+        for (index, answer) in answers.enumerated() where isHeldBack[index] == false {
+            let square = answer.square
+            switch answer.state {
             case .ready(let tile):
                 draw(tile, in: square, quarters: TileQuarters.all)
             case .empty:
                 continue
             case .absent:
-                if square.z > BuildingTile.coarsestZoom,
-                   let parent = square.tile.findParentTile(atZoom: square.z - 1) {
-                    guard let tile = held(parent) else { continue }
-                    let quarter = (square.y & 1) * 2 + (square.x & 1)
-                    draw(tile, in: VisibleTile(tile: parent, worldWrap: square.worldWrap), quarters: 1 << quarter)
-                } else {
-                    for quarter in 0..<TileQuarters.count {
-                        let child = TileQuarters.child(of: square.tile, quarter: quarter)
-                        guard let tile = held(child) else { continue }
-                        draw(tile, in: VisibleTile(tile: child, worldWrap: square.worldWrap), quarters: TileQuarters.all)
-                    }
+                let under = finer(under: square)
+                if under.contains(where: { shown.contains($0.1) }) == false, drawParent(of: square) {
+                    continue
+                }
+                for (tile, child) in under {
+                    draw(tile, in: child, quarters: TileQuarters.all)
                 }
             }
         }

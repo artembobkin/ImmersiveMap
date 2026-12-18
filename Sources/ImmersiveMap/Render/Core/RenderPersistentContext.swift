@@ -41,7 +41,7 @@ final class RenderPersistentContext {
     let sceneModelMeshStore: SceneModelMeshStore
     /// The models of the model archive, nil for a map without one.
     private(set) var modelTileStore: ModelTileStore?
-    /// The map's buildings from zoom 14 on, nil for a map without a source
+    /// The map's buildings from zoom 13 on, nil for a map without a source
     /// of them.
     private(set) var buildingTileStore: BuildingTileStore?
     /// The ground relief: the terrain the flattened ground rises by and

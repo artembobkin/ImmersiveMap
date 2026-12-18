@@ -1492,7 +1492,7 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
     public struct ShadowSettings: Equatable, Sendable {
         public var isEnabled: Bool
         /// How dark the shadows are, 0 to 1, by the camera zoom: nothing
-        /// up to zoom 14, the buildings' zoom
+        /// up to zoom 14, one past the buildings' first
         /// (`ExtrusionSettings.buildingsMinimumZoom`), and 0.22 from zoom
         /// 15 on in the engine's style files, rising smoothly between the two stops so the
         /// shadows never appear at one frame. Where the curve is zero no shadow pass
@@ -1731,7 +1731,9 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
     /// stand up out of the flat map.
     public struct ExtrusionSettings: Equatable, Sendable {
         /// The camera zoom the extruded buildings draw from. Below it the
-        /// map is flat, and reaching it they rise out of the ground.
+        /// map is flat, and reaching it they rise out of the ground. The
+        /// buildings' tiles begin at zoom 13, so a zoom below that raises
+        /// none sooner. 13 in the engine's style files.
         public var buildingsMinimumZoom: Double
         /// How long a layer takes to rise out of the ground when the
         /// camera reaches its zoom. Zero stands it up at once. Leaving the
@@ -1761,8 +1763,8 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         public var isEnabled: Bool
         /// The camera zoom the trees draw from. Below it there are none.
         /// Read per frame: the tiles carry their trees from the buildings'
-        /// zoom whatever this says (`TreeCoveragePlanner`). 14 in the engine's style files,
-        /// the buildings' zoom, so the trees stand up with them.
+        /// zoom on, never under zoom 14, whatever this says
+        /// (`TreeCoveragePlanner`). 14 in the engine's style files.
         public var minimumZoom: Double
         /// The camera zoom from which every tree of a tile draws. Below it
         /// the trees thin out, halving with every zoom away from it, so a
@@ -2378,10 +2380,11 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         /// The camera zoom the models draw from, at the lightest level of
         /// detail. Below it they are not drawn and stand in for no
         /// building, and reaching it they rise out of the ground
-        /// (`ExtrusionSettings.riseSeconds`). A level shows where the map
-        /// draws tiles of the level's zoom or deeper, and the lightest is
-        /// in the zoom 14 tiles, so a zoom below that draws none whatever
-        /// this says. Applies live.
+        /// (`ExtrusionSettings.riseSeconds`). There are no model tiles
+        /// under zoom 14: at a lower zoom the lightest level shows, out of
+        /// the zoom 14 tiles under the map's, four for a map tile of zoom
+        /// 13 and four times as many with each zoom under it. 13 in the
+        /// engine's style files, the buildings' zoom. Applies live.
         public var minimumZoom: Double
         /// The camera zoom the middle level of detail shows from. Raise it
         /// to keep the lightest models longer on a device short of memory,
@@ -2448,18 +2451,18 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         }
     }
 
-    /// Where the map's buildings come from: tiles of their own, zooms 14 and
+    /// Where the map's buildings come from: tiles of their own, zooms 13 to
     /// 15, read apart from the map's tiles and from the models'
-    /// (`ModelArchiveSettings`). From zoom 14 on the buildings of the map's
+    /// (`ModelArchiveSettings`). From zoom 13 on the buildings of the map's
     /// own tiles are never drawn, so a map with no source here stands no
-    /// building there. Under zoom 14 the map's tiles still paint theirs
+    /// building there. Under zoom 13 the map's tiles still paint theirs
     /// flat.
     ///
     /// A building may name the model that stands in for it. While that
     /// model is drawn the building is not, and in every other case it is
     /// drawn as any other.
     public struct BuildingTilesSettings: Equatable, Sendable {
-        /// The tiles, nil for a map without buildings from zoom 14 on.
+        /// The tiles, nil for a map without buildings from zoom 13 on.
         public var source: ImmersiveMapBuildingTileSource?
         /// HTTP header fields added to every request, for credentials that
         /// travel as headers.
@@ -2663,7 +2666,7 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
     /// `ImmersiveMapTileGridController` is attached. See
     /// `TileGridSettings`.
     public var tileGrid: TileGridSettings
-    /// The tiles the map's buildings come from at zoom 14 and deeper, and
+    /// The tiles the map's buildings come from at zoom 13 and deeper, and
     /// how they load. See `BuildingTilesSettings`.
     public var buildingTiles: BuildingTilesSettings
 
@@ -2974,7 +2977,7 @@ public extension ImmersiveMapSettings {
     }
 
     /// Points the map at the tiles its buildings come from, nil for no
-    /// buildings from zoom 14 on, keeping how they load as set. See
+    /// buildings from zoom 13 on, keeping how they load as set. See
     /// `BuildingTilesSettings`.
     func buildingTiles(_ source: ImmersiveMapBuildingTileSource?,
                        headers: [String: String] = [:]) -> ImmersiveMapSettings {

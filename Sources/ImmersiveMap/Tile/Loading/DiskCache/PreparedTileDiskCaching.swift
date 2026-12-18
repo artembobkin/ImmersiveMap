@@ -1082,7 +1082,10 @@ final class PreparedTileDiskCaching {
     // (`TilePointInput.buildingFeatureID`) where it carried the roof's
     // height. Its quarters are the trees' alone. A v171 tile draws the
     // buildings a second time, flat.
-    static let preparedFormatVersion: UInt32 = 172
+    // 173: no footprint fills at zoom 13 either, where the building tiles
+    // begin now. A v172 tile of that zoom draws the buildings a second
+    // time, flat.
+    static let preparedFormatVersion: UInt32 = 173
 
     private let cacheDirectory: URL
     private let cacheIdentity: PreparedTileCacheIdentity

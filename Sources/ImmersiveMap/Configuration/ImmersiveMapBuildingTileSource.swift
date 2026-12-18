@@ -7,9 +7,10 @@ import Foundation
 /// its own, or all of them in one PMTiles archive, a file on the device
 /// among them (`ImmersiveMapView.buildingTiles(_:headers:)`).
 ///
-/// A tile is MVT with one layer, `buildings`, of polygons, at zooms 14 and
-/// 15. At zoom 14 the buildings of a block may be one shape, and one with a
-/// model is always a shape of its own. At zoom 15 each building is. A
+/// A tile is MVT with one layer, `buildings`, of polygons, at zooms 13,
+/// 14 and 15. At zooms 13 and 14 the buildings of a block may be one shape,
+/// and one with a model is always a shape of its own. At zoom 15 each
+/// building is. A
 /// shape's id is its OSM element as the map's own tiles have it, which is
 /// how a name finds the roof it stands on. Its tags:
 ///

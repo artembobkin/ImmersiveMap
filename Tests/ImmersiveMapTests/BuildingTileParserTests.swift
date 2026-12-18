@@ -79,9 +79,9 @@ final class BuildingTileParserTests: XCTestCase {
             .parse(tile: Self.apart, mvtData: Data([0xFF, 0xFF, 0xFF, 0xFF, 0xFF])))
     }
 
-    /// The map's own tiles: no building of theirs from zoom 14 on, raised or
+    /// The map's own tiles: no building of theirs from zoom 13 on, raised or
     /// flat, and the house numbers of the same layer as before. Under zoom
-    /// 14 the footprints stay a fill.
+    /// 13 the footprints stay a fill.
     func testTheMapsOwnTilesKeepTheNumbersAndDropTheBuildings() throws {
         let parser = TileMvtParser.forTests(settings: .dayWithoutRelief)
         let number = VectorTileFixture.Feature(id: 2, geometry: .point(1200, 1200),
@@ -91,12 +91,13 @@ final class BuildingTileParserTests: XCTestCase {
             return (parsed.drawingPolygon.indices.count, parsed.textLabels.map(\.text))
         }
         let building = BuildingTileFixture.building(id: 1)
-        for tile in [Self.merged, Self.apart] {
+        let coarsest = Tile(x: 4954, y: 2570, z: 13)
+        for tile in [coarsest, Self.merged, Self.apart] {
             XCTAssertEqual(try ground(tile, [building, number]).indices, try ground(tile, [number]).indices,
                            "No footprint at zoom \(tile.z)")
         }
         XCTAssertEqual(try ground(Self.apart, [building, number]).labels, ["7/2"])
-        let coarse = Tile(x: 4954, y: 2570, z: 13)
+        let coarse = Tile(x: 2477, y: 1285, z: 12)
         XCTAssertGreaterThan(try ground(coarse, [building]).indices, try ground(coarse, []).indices)
     }
 }

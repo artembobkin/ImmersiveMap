@@ -183,6 +183,7 @@ final class TreeCoveragePlannerTests: XCTestCase {
         XCTAssertEqual(sourceZoom(15.5), 15)
         XCTAssertEqual(sourceZoom(17), 15, "The tiles stop at 15: a camera at 17 targets them")
         XCTAssertEqual(sourceZoom(12), 14)
+        XCTAssertEqual(sourceZoom(13), 14, "The buildings begin a zoom before the trees")
         XCTAssertEqual(sourceZoom(16, maximumTileZoom: 18), 16)
         XCTAssertNil(sourceZoom(14, trees: false))
     }

@@ -4,7 +4,7 @@
 import Foundation
 import Metal
 
-/// Draws the map's buildings from zoom 14 on: opaque geometry straight into
+/// Draws the map's buildings from zoom 13 on: opaque geometry straight into
 /// the world pass, before the ground, which then fails its depth test under
 /// them. Always solid, there is no translucent path. Each frame it names the
 /// building tiles in view, takes the ones the store has on the GPU and what
@@ -53,6 +53,9 @@ final class BuildingExtrusionRenderSubsystem: RenderSubsystem {
     private let reliefLifts = BuildingReliefLifts()
     private var rise = ExtrusionRise<VisibleTile>()
     private var items: [BuildingExtrusionDrawer.Item] = []
+    /// The squares the last frame drew, for what stands in for a tile on
+    /// its way (`BuildingCoveragePlanner.placements`).
+    private var shownSquares: Set<VisibleTile> = []
 
     /// `store` is nil for a map without a source of buildings.
     init(store: @escaping @autoclosure () -> BuildingTileStore?,
@@ -141,13 +144,16 @@ final class BuildingExtrusionRenderSubsystem: RenderSubsystem {
         let contents = store.contents(for: tiles)
         pending = contents.pending
         let readyByTile = Dictionary(contents.ready.map { ($0.tile, $0) }, uniquingKeysWith: { first, _ in first })
-        return BuildingCoveragePlanner.placements(
+        let placements = BuildingCoveragePlanner.placements(
             wanted: wanted,
+            shown: shownSquares,
             state: { tile in
                 if let ready = readyByTile[tile] { return .ready(ready) }
                 return store.isKnownEmpty(tile) ? .empty : .absent
             },
             held: { store.heldContents(of: $0) })
+        shownSquares = Set(placements.map(\.placeIn))
+        return placements
     }
 
     private static func lift(_ frameContext: FrameContext) -> BuildingExtrusionDrawer.ReliefLift {

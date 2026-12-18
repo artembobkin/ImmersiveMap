@@ -36,7 +36,7 @@ enum TreeScatter {
     /// by hundreds of cells between a tile and its children, and the
     /// coverage, drawing the one or the others for the same ground,
     /// changed the wood with every move of the camera.
-    static let latitudeZoom = BuildingTile.coarsestZoom
+    static let latitudeZoom = TreeCoveragePlanner.coarsestZoom
 
     /// A fill's polygons in tile space, and the trees it grows.
     struct Area {

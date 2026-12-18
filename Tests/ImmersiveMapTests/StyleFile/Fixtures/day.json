@@ -1677,7 +1677,7 @@
       "baseAltitudeMeters": 1500
     },
     "extrusion": {
-      "buildingsMinimumZoom": 14,
+      "buildingsMinimumZoom": 13,
       "riseSeconds": 0.6
     },
     "trees": {
@@ -1783,7 +1783,7 @@
     "depthBias": {
       "0": 0
     },
-    "minimumZoom": 14,
+    "minimumZoom": 13,
     "mediumDetailZoom": 15,
     "highDetailZoom": 16,
     "detailSwitchMargin": 0.15

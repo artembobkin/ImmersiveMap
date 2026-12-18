@@ -20,10 +20,15 @@
 /// The camera zoom the trees draw from is the settings'
 /// (`TreeSettings.minimumZoom`), read per frame.
 enum TreeCoveragePlanner {
+    /// The coarsest tile zoom that may carry trees, one finer than the
+    /// buildings' (`BuildingTile.coarsestZoom`): the lattice is laid for it
+    /// (`TreeScatter.latitudeZoom`), and a tile coarser than this would
+    /// parse thousands of trees no camera is near enough to see.
+    static let coarsestZoom = 14
+
     /// The coarsest tile zoom that carries trees: the zoom of the tiles a
     /// camera at `ExtrusionSettings.buildingsMinimumZoom` targets, within
-    /// the tileset's zooms and never coarser than the buildings' tiles, so
-    /// the trees and the buildings stand over the same ground. A tile
+    /// the tileset's zooms and never coarser than `coarsestZoom`. A tile
     /// without trees standing in for tiles with them would open a hole in a
     /// wood with every move of the camera. The lattice is fixed in the world
     /// (`TreeScatter`), so a tile and its children stand the same trees. The
@@ -33,7 +38,7 @@ enum TreeCoveragePlanner {
         guard settings.scene.trees.isEnabled else { return nil }
         let minimumZoom = settings.scene.extrusion.buildingsMinimumZoom
         let wanted = minimumZoom.isFinite ? Int(max(minimumZoom, 0).rounded(.down)) : Int.max
-        return max(BuildingTile.coarsestZoom, min(wanted, settings.tiles.coverage.resolvedMaximumZoomLevel))
+        return max(coarsestZoom, min(wanted, settings.tiles.coverage.resolvedMaximumZoomLevel))
     }
 
     /// `groundPlacements` are the frame's ground placements

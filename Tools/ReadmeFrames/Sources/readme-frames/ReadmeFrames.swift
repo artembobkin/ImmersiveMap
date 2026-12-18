@@ -102,7 +102,7 @@ struct ReadmeFrames {
             .mapTheme { theme in
                 theme.features.buildingExtrusion = true
             }
-            .buildingExtrusion(buildingsMinimumZoom: 14, riseSeconds: 0)
+            .buildingExtrusion(riseSeconds: 0)
             .groundRelief(isEnabled: true)
             .modelArchive(modelArchive)
             .labelSettings(language: .english)

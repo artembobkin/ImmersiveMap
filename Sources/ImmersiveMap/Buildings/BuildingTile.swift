@@ -10,13 +10,13 @@ import simd
 /// high the roofs are.
 ///
 /// The `Buildings` folder: everything of the buildings the map stands from
-/// zoom 14 on. They come from tiles of their own (`BuildingTileStore`),
+/// zoom 13 on. They come from tiles of their own (`BuildingTileStore`),
 /// apart from the map's tiles and from the models', and none of the three
 /// waits for another. `Parse/` turns a tile's bytes into this mesh,
 /// `Coverage/` says which tiles draw over which ground and what roof is over
 /// a point, `Render/` draws them and their shadows. The buildings the map's
 /// own tiles carry are not its business: the map's parser lays them flat
-/// under zoom 14 and drops them from there on (`TileMvtParser`).
+/// under zoom 13 and drops them from there on (`TileMvtParser`).
 ///
 /// Immutable after creation, so it is shared between the load that makes it
 /// and the frames that draw it (`@unchecked Sendable`: Metal objects are
@@ -25,7 +25,7 @@ final class BuildingTile: @unchecked Sendable {
     /// The coarsest zoom of the building tiles, the one the map's own
     /// buildings end at. Its tiles merge the buildings of a block, except
     /// the ones with a model.
-    static let coarsestZoom = 14
+    static let coarsestZoom = 13
     /// The deepest zoom, where each building is a shape of its own. A
     /// closer camera draws the tiles of this one.
     static let deepestZoom = 15
