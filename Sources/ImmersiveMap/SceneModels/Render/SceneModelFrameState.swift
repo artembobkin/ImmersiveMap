@@ -33,7 +33,7 @@ struct SceneModelFrameState {
     /// The casters that never move, the models of the model tiles. The
     /// shadow map is rendered again when this set changes.
     var staticShadowCasters: Set<StaticModelCasterKey> = []
-    /// The ids of the models of the model archive the frame draws. A
+    /// The ids of the models of the model tiles the frame draws. A
     /// building that names one (`BuildingTile.modelRanges`) is left out of
     /// the same frame, its shadow too. A model is here only once it is
     /// loaded and shown, so there is never a frame with neither.

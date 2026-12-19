@@ -39,7 +39,8 @@ final class RenderPersistentContext {
 
     let sceneModelSource: SceneModelRenderSource
     let sceneModelMeshStore: SceneModelMeshStore
-    /// The models of the model archive, nil for a map without one.
+    /// The models of the model tiles, nil for a map without a source of
+    /// them.
     private(set) var modelTileStore: ModelTileStore?
     /// Where the frame reads the darkness the app set for them from.
     let modelTileDarknessSource: ModelTileDarknessSource
@@ -165,7 +166,7 @@ final class RenderPersistentContext {
         // prepared again, the loader alone replaced, or nothing done. It
         // is asked only when something it is made of has changed: the
         // settings change with every move of a slider.
-        // Another model archive, or other budgets for it, is another
+        // Another source of the models, or other budgets for it, is another
         // store: the map's own tiles do not depend on the models.
         let archive = settings.modelArchive
         if appliedSettings.modelArchive.withDrawing(of: archive) != archive {

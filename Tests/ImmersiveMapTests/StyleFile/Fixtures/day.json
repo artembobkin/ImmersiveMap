@@ -2030,7 +2030,8 @@
     "isHidden": false
   },
   "modelArchive": {
-    "archiveURL": "https://tiles.immersivemap.dev/models.pmtiles",
+    "tileURLTemplate": "https://tiles.immersivemap.dev/models/{z}/{x}/{y}.tile",
+    "archiveURL": null,
     "requestHeaders": {},
     "memoryBudgetInBytes": 134217728,
     "diskCacheSizeInBytes": 536870912,

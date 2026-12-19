@@ -260,7 +260,7 @@ final class ModelTileSourceTests: XCTestCase {
                         },
                         addresses: TileURLClient(template: "https://tiles.example.com/models/{z}/{x}/{y}.tile",
                                                  fetch: host.fetcher),
-                        cacheKey: "https://tiles.example.com/models.pmtiles",
+                        cacheKey: "https://tiles.example.com/models/{z}/{x}/{y}.tile",
                         diskCacheSizeInBytes: 1 << 20,
                         clearsDiskCache: false,
                         baseCachesDirectory: directory.appendingPathComponent("Caches"))
@@ -378,13 +378,56 @@ final class ModelTileSourceTests: XCTestCase {
         try await waitUntil { FileManager.default.fileExists(atPath: old.path) == false }
     }
 
-    /// The hosted models alone have addresses: another archive's tiles are
-    /// read out of it.
-    func testOnlyTheHostedModelsHaveAddresses() {
-        let hosted = ImmersiveMapSettings.day
-        XCTAssertNotNil(hosted.modelArchive.tileURLTemplate)
-        XCTAssertNil(hosted.modelArchive(URL(string: "https://tiles.example.com/models.pmtiles")!).modelArchive.tileURLTemplate)
-        XCTAssertNil(hosted.modelArchive(nil).modelArchive.tileURLTemplate)
+    // MARK: - The source the settings name
+
+    /// The source a map of `settings` makes, its requests over HTTP(S)
+    /// answered by `RecordingURLProtocol`.
+    private func source(of settings: ImmersiveMapSettings) -> VersionedTileSource? {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [RecordingURLProtocol.self]
+        return VersionedTileSource.models(of: settings,
+                                          sessionConfiguration: configuration,
+                                          baseCachesDirectory: directory.appendingPathComponent("Caches"))
+    }
+
+    /// The tiles are asked of the template the settings hold, whatever it
+    /// is, with the headers they hold.
+    func testTheTemplateOfTheSettingsIsTheOneRead() async throws {
+        RecordingURLProtocol.asked.withLock { $0 = [] }
+        let settings = ImmersiveMapSettings.day
+            .modelTileURLTemplate("https://models.example.com/own/{z}/{x}/{y}.bin?key=1", headers: ["X-Key": "secret"])
+        let source = try XCTUnwrap(source(of: settings))
+
+        let outcome = try await source.tileBytes(Self.tile)
+        XCTAssertEqual(outcome, .missing, "HTTP 204 is a tile with no models")
+        let asked = RecordingURLProtocol.asked.withLock { $0 }
+        XCTAssertEqual(asked.map { $0.url?.absoluteString }, ["https://models.example.com/own/14/9904/5121.bin?key=1"])
+        XCTAssertEqual(asked.first?.value(forHTTPHeaderField: "X-Key"), "secret")
+    }
+
+    /// Settings that hold both read the archive, and ask no address.
+    func testAnArchiveTakesThePlaceOfTheTemplate() async throws {
+        RecordingURLProtocol.asked.withLock { $0 = [] }
+        let archive = try writeArchive()
+        var settings = ImmersiveMapSettings.day
+        settings.modelArchive.archiveURL = archive.url
+        XCTAssertNotNil(settings.modelArchive.tileURLTemplate)
+        let source = try XCTUnwrap(source(of: settings))
+
+        let outcome = try await source.tileBytes(Self.tile)
+        XCTAssertEqual(outcome, .tile(archive.tileData, fileURL: nil))
+        XCTAssertTrue(RecordingURLProtocol.asked.withLock { $0.isEmpty })
+    }
+
+    func testSettingsWithNoModelsMakeNoSource() {
+        XCTAssertNil(source(of: ImmersiveMapSettings.day.modelArchive(nil)))
+    }
+
+    /// The cache belongs to the template: tiles of another do not answer.
+    func testAnotherTemplateDoesNotReadThisOnesCache() throws {
+        let first = try XCTUnwrap(source(of: .day.modelTileURLTemplate("https://a.example.com/{z}/{x}/{y}.tile")))
+        let second = try XCTUnwrap(source(of: .day.modelTileURLTemplate("https://b.example.com/{z}/{x}/{y}.tile")))
+        XCTAssertNotEqual(first.cacheFileURL(for: Self.tile), second.cacheFileURL(for: Self.tile))
     }
 
     func testEachUploadHasADirectoryOfItsOwn() {
@@ -428,4 +471,22 @@ final class ModelTileSourceTests: XCTestCase {
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: cache.path).count, 2,
                        "inside the quota nothing goes")
     }
+}
+
+/// Answers every request over HTTP(S) with 204 and keeps it. A file URL is
+/// left to the session.
+private final class RecordingURLProtocol: URLProtocol {
+    static let asked = Locked<[URLRequest]>([])
+
+    override class func canInit(with request: URLRequest) -> Bool { request.url?.isFileURL == false }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        Self.asked.withLock { $0.append(request) }
+        let response = HTTPURLResponse(url: request.url!, statusCode: 204, httpVersion: nil, headerFields: nil)!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
 }

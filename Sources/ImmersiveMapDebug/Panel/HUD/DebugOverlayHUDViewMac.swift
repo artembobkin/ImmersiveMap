@@ -313,16 +313,16 @@ final class DebugOverlayHUDView: NSView {
     private let globeLightNightColorLabel = NSTextField(labelWithString: "")
     private let globeLightNightColorWell = NSColorWell(style: .default)
     /// The 3D buildings tab: the depth bias of the buildings' models from
-    /// the model archive, over the zoom (`ModelArchiveSettings.depthBias`),
+    /// the model tiles, over the zoom (`ModelArchiveSettings.depthBias`),
     /// and how dark it is for them (`ModelLightingSettings.darkness`, which
     /// a darkness controller of the app's holds over), a note in their
-    /// place on a map without an archive.
+    /// place on a map without a source of them.
     private let modelsGroupLabel = NSTextField(labelWithString: "3D building models")
     private let modelDepthBiasLabel = NSTextField(labelWithString: "")
     private let modelDepthBiasGraph = DebugOverlayZoomCurveView()
     private let modelDarknessLabel = NSTextField(labelWithString: "")
     private let modelDarknessSlider = NSSlider()
-    private let modelsAbsentLabel = NSTextField(labelWithString: "No model archive on this map")
+    private let modelsAbsentLabel = NSTextField(labelWithString: "No building models on this map")
 
     private let atmosphereGroupLabel = NSTextField(labelWithString: "Atmosphere")
     private let atmosphereEnabledLabel = NSTextField(labelWithString: "")
@@ -428,9 +428,10 @@ final class DebugOverlayHUDView: NSView {
     private var atmosphereSettings: ImmersiveMapSettings.AtmosphereSettings
     private var globeLightSettings: ImmersiveMapSettings.GlobeLightSettings
     /// The models' depth bias as the map's settings have it, which the
-    /// graph shows greyed on a map without a model archive.
+    /// graph shows greyed on a map without a source of models.
     private var configuredModelDepthBias: ImmersiveMapZoomCurve
-    /// The models' depth bias, nil on a map without a model archive.
+    /// The models' depth bias, nil on a map without a source of
+    /// them.
     private var modelDepthBias: ImmersiveMapZoomCurve?
     /// How dark it is for the models.
     private var modelDarkness: Double
@@ -714,7 +715,7 @@ final class DebugOverlayHUDView: NSView {
                         action: #selector(globeLightSoftnessSliderChanged))
         configureColorWell(globeLightNightColorWell, action: #selector(globeLightNightColorWellChanged))
         configureControlLabel(modelDepthBiasLabel, text: "")
-        configureControlLabel(modelsAbsentLabel, text: "No model archive on this map")
+        configureControlLabel(modelsAbsentLabel, text: "No building models on this map")
         modelDepthBiasGraph.axes = DebugOverlayModelArchiveSettingsPlanner.depthBiasAxes
         modelDepthBiasGraph.valueText = DebugOverlayModelArchiveSettingsPlanner.depthBiasText
         modelDepthBiasGraph.onChange = { [weak self] curve in
@@ -1573,7 +1574,7 @@ final class DebugOverlayHUDView: NSView {
     }
 
     /// The models group reflects the live depth bias, nil on a map without
-    /// a model archive.
+    /// a source of models.
     func apply(modelDepthBias: ImmersiveMapZoomCurve?) {
         guard self.modelDepthBias != modelDepthBias else {
             return
@@ -1903,9 +1904,9 @@ final class DebugOverlayHUDView: NSView {
         return cursor + Layout.groupSpacing
     }
 
-    /// The buildings' 3D models from the model archive: their depth bias
+    /// The buildings' 3D models from the model tiles: their depth bias
     /// on a graph over the zoom and their darkness on a slider, or a note
-    /// on a map without an archive.
+    /// on a map without a source of them.
     private func layoutModelsGroup(at top: CGFloat, contentWidth: CGFloat) -> CGFloat {
         var cursor = layoutGroupHeader(modelsGroupLabel, at: top, contentWidth: contentWidth)
         if modelDepthBias == nil {

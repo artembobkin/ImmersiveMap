@@ -5,7 +5,7 @@ import Metal
 import ModelTileFormat
 import simd
 
-/// Draws the models of the model archive (`ImmersiveMapSettings.modelArchive`):
+/// Draws the models of the model tiles (`ImmersiveMapSettings.modelArchive`):
 /// each frame it names the model tiles in and around the view, takes the
 /// ones the store has on the GPU, and draws each in the scene models' layer
 /// and in the shadow casters'. A tile's models are one mesh in the tile's
@@ -15,7 +15,7 @@ import simd
 ///
 /// Which tiles those are is the map's own answer: the rings the map draws
 /// its ground by give each piece of ground its zoom, and the models there
-/// come from the archive's tile of that zoom (`PyramidCoverage`), as the
+/// come from the model tile of that zoom (`PyramidCoverage`), as the
 /// buildings do. So the models far from the camera are the light ones of the
 /// coarse tiles, and the models need no second notion of visibility. The
 /// tiles next to those are wanted too: a model reaches over its tile's edge,
@@ -61,7 +61,7 @@ final class ModelTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPro
     /// The models' ids of the meshes last drawn (`modelIDs(of:)`).
     private var drawnModelIDs: (meshes: Set<ObjectIdentifier>, ids: Set<String>) = ([], [])
 
-    /// `store` is nil for a map without a model archive: the subsystem then
+    /// `store` is nil for a map without a source of models: the subsystem then
     /// does nothing.
     init(store: @escaping @autoclosure () -> ModelTileStore?,
          darknessSource: ModelTileDarknessSource,

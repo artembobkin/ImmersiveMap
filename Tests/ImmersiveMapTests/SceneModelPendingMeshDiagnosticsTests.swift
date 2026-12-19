@@ -18,11 +18,10 @@ import XCTest
 final class SceneModelPendingMeshDiagnosticsTests: XCTestCase {
     @MainActor
     func testAFrameReportsTheMeshesItIsStillWaitingFor() async throws {
-        // The counter also reports the model tiles of a model archive on
+        // The counter also reports the tiles of building models on
         // their way, and the default has one: this scene is the app's own
         // models alone.
-        var settings = ImmersiveMapSettings.day
-        settings.modelArchive.archiveURL = nil
+        let settings = ImmersiveMapSettings.day.modelArchive(nil)
         let harness = try OffscreenFrameHarness.makeOrSkip(settings: settings, size: 96)
         harness.setCameraPosition(ImmersiveMapCameraPosition(latitudeDegrees: 0,
                                                              longitudeDegrees: 0,

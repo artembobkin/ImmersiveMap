@@ -21,7 +21,7 @@ ImmersiveMap is a **pure Swift + Metal map** rendering engine for **SwiftUI apps
 </p>
 <p align="center">
   <img src="Assets/readme-moscow-city.avif" width="49%" alt="The towers of Moscow City over the Third Ring Road">
-  <img src="Assets/readme-kremlin.avif" width="49%" alt="The Kremlin wall and the Saviour Tower from the model archive">
+  <img src="Assets/readme-kremlin.avif" width="49%" alt="The Kremlin wall and the Saviour Tower, drawn from 3D models">
 </p>
 <p align="center">
   <img src="Assets/readme-bolshoi.avif" width="49%" alt="The Bolshoi Theatre at street level, a 3D model standing in for the building">
@@ -51,7 +51,7 @@ The guides are on the website: **[immersivemap.dev/documentation](https://immers
 
 ## Map Data
 
-The map draws OpenStreetMap data. Out of the box it works online: the map loads the tiles in view from a hosted copy of the whole planet, each tile at an address of its own that Cloudflare's cache keeps. I host it as a public source for this library, so that you can see the map right away. You are free to host the tiles yourself, wherever you like: by address, or as a single [PMTiles](https://docs.protomaps.com/pmtiles/) file with no tile server, on any storage that serves HTTP range requests (R2, S3, a CDN, your own server). The 3D building models come from a PMTiles archive of their own, and the globe's biomes ship inside the package. To point the map at tiles you host, or to draw tiles of another schema, see [Setting up the tile source](https://immersivemap.dev/documentation/apple/tile-source/).
+The map draws OpenStreetMap data. Out of the box it works online: the map loads the tiles in view from a hosted copy of the whole planet, each tile at an address of its own that Cloudflare's cache keeps. I host it as a public source for this library, so that you can see the map right away. You are free to host the tiles yourself, wherever you like: by address, or as a single [PMTiles](https://docs.protomaps.com/pmtiles/) file with no tile server, on any storage that serves HTTP range requests (R2, S3, a CDN, your own server). The 3D building models come the same two ways, from tiles of their own, and the globe's biomes ship inside the package. To point the map at tiles you host, or to draw tiles of another schema, see [Setting up the tile source](https://immersivemap.dev/documentation/apple/tile-source/).
 
 The same map works offline: put a `.pmtiles` file in the app's bundle and the map reads it from disk with no network (see [Offline maps](https://immersivemap.dev/documentation/apple/tile-source/#offline-maps)).
 

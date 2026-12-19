@@ -251,7 +251,7 @@ final class ImmersiveMapVideoExportRuntime {
     /// Renders the current frame, then (with scene time held, so fades and
     /// retention don't progress) re-renders whenever freshly materialized
     /// tiles arrive, until the viewport has no outstanding tiles, the map's,
-    /// the terrain's or the model archive's, or the per-frame readiness
+    /// the terrain's or the model tiles', or the per-frame readiness
     /// timeout expires.
     private func renderSettledFrame(into texture: MTLTexture) async throws {
         try await renderOnce(into: texture)
@@ -319,7 +319,7 @@ final class ImmersiveMapVideoExportRuntime {
         engine.currentDiagnostics?.counterValue(.requestedTiles) ?? 0
     }
 
-    /// Tiles of the model archive the frame wants that are not loaded
+    /// Model tiles the frame wants that are not loaded
     /// yet. The buildings they stand in for are drawn until then, so a
     /// frame written early shows the plain buildings and the models jump
     /// in a few frames later. A tile whose load failed waits out its retry
@@ -348,7 +348,7 @@ final class ImmersiveMapVideoExportRuntime {
     }
 
     /// Whether the frame still waits for a tile, of the map, of the
-    /// terrain, of the buildings or of the model archive: what a frame is held for before it
+    /// terrain, of the buildings or of the model tiles: what a frame is held for before it
     /// is written.
     private var hasOutstandingTiles: Bool {
         requestedTilesCount > 0 || pendingTerrainTileCount > 0 || pendingModelTileCount > 0

@@ -1045,7 +1045,7 @@ public extension ImmersiveMapView {
 
     /// Attaches a controller that sets how dark it is on the map while it
     /// runs, one number from 0 for the day to 1 for the night: the 3D
-    /// models of the model archive darken with it, and their windows light
+    /// models of the model tiles darken with it, and their windows light
     /// up and go out.
     ///
     ///     @State private var darkness = ImmersiveMapDarknessController()
@@ -1173,14 +1173,14 @@ public extension ImmersiveMapView {
     }
 
     /// Loads the 3D models of the map's buildings from an archive of model
-    /// tiles. A map shows the models of the hosted archive
-    /// (`ImmersiveMapTilesService.modelArchiveURL`) in the engine's style files, and this
-    /// points it at another one:
+    /// tiles, in place of model tiles by address
+    /// (`modelTileURLTemplate(_:headers:)`), which is how the engine's style
+    /// files name the hosted models:
     ///
     ///     ImmersiveMapView()
     ///         .modelArchive(URL(string: "https://tiles.example.com/models.pmtiles")!)
     ///
-    /// `modelArchive(nil)` turns the models off.
+    /// `modelArchive(nil)` turns the models off, those by address too.
     ///
     /// The archive is one PMTiles v3 file whose tiles hold models
     /// ready for the GPU (`ModelTileContents` is the format), in the
@@ -1209,7 +1209,36 @@ public extension ImmersiveMapView {
         return view
     }
 
-    /// The model archive and how its models load and draw, in full. See
+    /// Loads the 3D models of the map's buildings from model tiles by
+    /// address, each at a URL of its own, in place of an archive
+    /// (`modelArchive(_:headers:)`):
+    ///
+    ///     ImmersiveMapView()
+    ///         .modelTileURLTemplate("https://tiles.example.com/models/{z}/{x}/{y}.tile")
+    ///
+    /// The template is a URL with `{z}`, `{x}` and `{y}` in it, in the XYZ
+    /// scheme, asked for at zooms 13 to 16. A tile is what a tile of the
+    /// archive is (`ModelTileContents` is the format). The query string is
+    /// sent as written, so a key can live in the URL, and `headers` are
+    /// added to every request, for credentials that travel as headers. An
+    /// HTTP 204 or 404 is a tile with no models.
+    ///
+    /// The hosted models come this way in the engine's style files
+    /// (`ImmersiveMapTilesService.modelTileURLTemplate`). A tile may change
+    /// under its address: it is kept on disk with the ETag the host gave
+    /// it, and asked for with that ETag once a session.
+    ///
+    /// The source alone: how the models load and draw is
+    /// `modelArchiveSettings(memoryBudgetInBytes:diskCacheSizeInBytes:depthBias:minimumZoom:)`,
+    /// whichever order the two are written in.
+    func modelTileURLTemplate(_ template: String,
+                              headers: [String: String] = [:]) -> ImmersiveMapView {
+        var view = self
+        view.settings = view.settings?.modelTileURLTemplate(template, headers: headers)
+        return view
+    }
+
+    /// Where the models come from and how they load and draw, in full. See
     /// ``ImmersiveMapSettings/ModelArchiveSettings``.
     func modelArchiveSettings(_ modelArchive: ImmersiveMapSettings.ModelArchiveSettings) -> ImmersiveMapView {
         var view = self
@@ -1217,12 +1246,13 @@ public extension ImmersiveMapView {
         return view
     }
 
-    /// How the models of the model archive load and draw. An omitted value
-    /// is left as configured, and the values hold whichever archive
-    /// `modelArchive(_:headers:)` names, before or after it:
+    /// How the models of the model tiles load and draw. An omitted value is
+    /// left as configured, and the values hold whichever source
+    /// `modelTileURLTemplate(_:headers:)` or `modelArchive(_:headers:)`
+    /// names, before or after it:
     ///
     ///     ImmersiveMapView()
-    ///         .modelArchive(ImmersiveMapTilesService.modelArchiveURL)
+    ///         .modelTileURLTemplate(ImmersiveMapTilesService.modelTileURLTemplate)
     ///         .modelArchiveSettings(depthBias: [14: 0.08, 15.5: 0.01])
     ///
     /// `memoryBudgetInBytes` is the GPU memory the loaded model tiles may
@@ -1267,7 +1297,7 @@ public extension ImmersiveMapView {
     /// the host once whether it has changed. `headers` are added to every
     /// request.
     ///
-    /// A building may name the model of the model archive that stands in
+    /// A building may name the model of the model tiles that stands in
     /// for it: the building is drawn until the model is, and not drawn
     /// while the model is. See ``ImmersiveMapBuildingTileSource`` for what
     /// a tile holds.
@@ -1654,7 +1684,7 @@ public extension ImmersiveMapView {
         return view
     }
 
-    /// The extruded buildings and the models of a model archive: the
+    /// The extruded buildings and the models of the model tiles: the
     /// camera zoom the buildings draw from, and how long a layer takes to
     /// rise out of the ground when the camera reaches its zoom
     /// (`ImmersiveMapSettings.ExtrusionSettings`). The buildings grow from
@@ -1674,7 +1704,7 @@ public extension ImmersiveMapView {
         return view
     }
 
-    /// The evening and the night of the 3D models of a model archive
+    /// The evening and the night of the 3D models of the model tiles
     /// (`ImmersiveMapSettings.ModelLightingSettings`): how dark it is, from
     /// 0 for the day to 1 for the night, what the models' colour is
     /// multiplied by at the darkest, and the table of the lights their

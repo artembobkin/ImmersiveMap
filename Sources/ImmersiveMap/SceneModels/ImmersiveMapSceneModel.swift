@@ -13,9 +13,9 @@ import Foundation
 //
 // A scene model is a local file: its source is a file URL
 // and nothing here fetches them. The one part of the folder that reaches a
-// network is `ModelTiles`, the models of a model archive: its format
-// (`ModelTileContents`), the archive and disk cache behind it
-// (`ModelTileSource`), the store that loads and releases tiles with the
+// network is `ModelTiles`, the models of the model tiles: its format
+// (`ModelTileContents`), the source and disk cache behind it
+// (`VersionedTileSource`), the store that loads and releases tiles with the
 // camera (`ModelTileStore`), and its own pipeline, drawer and subsystem.
 // A tile's models are one mesh in the tile's own space, placed like the
 // map's buildings of that tile and not by `SceneModelAnchorMath`. It shares

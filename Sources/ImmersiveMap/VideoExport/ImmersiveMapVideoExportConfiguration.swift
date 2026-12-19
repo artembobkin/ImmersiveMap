@@ -38,7 +38,7 @@ public struct ImmersiveMapVideoExportConfiguration: Sendable, Equatable {
     /// (~12 / ~25 Mbit/s at 1080p60).
     public var averageBitRate: Int?
     /// How long a single frame may wait for outstanding tiles, the map's,
-    /// the terrain's and the model archive's, before it is captured with whatever has
+    /// the terrain's and the model tiles', before it is captured with whatever has
     /// loaded. Also caps the pre-roll that settles
     /// the scene before the first frame.
     public var tileReadinessTimeout: TimeInterval

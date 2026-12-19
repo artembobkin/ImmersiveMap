@@ -27,7 +27,7 @@ enum DebugOverlayPanelCategory: Int, CaseIterable {
     /// on the relief (`GroundFogSettings`).
     case air
     case map
-    /// The 3D models of the buildings, from the model archive: their depth
+    /// The 3D models of the buildings, from the model tiles: their depth
     /// bias (`ModelArchiveSettings.depthBias`) and how dark it is for them
     /// (`ModelLightingSettings.darkness`). Nothing else has either.
     case buildingModels

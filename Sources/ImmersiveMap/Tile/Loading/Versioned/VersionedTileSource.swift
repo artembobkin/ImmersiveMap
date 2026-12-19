@@ -105,8 +105,9 @@ final class VersionedTileSource: @unchecked Sendable {
                      requestHeaders: [String: String],
                      cacheKey: String,
                      diskCacheSizeInBytes: Int,
-                     clearsDiskCache: Bool) {
-        let configuration = URLSessionConfiguration.ephemeral
+                     clearsDiskCache: Bool,
+                     sessionConfiguration configuration: URLSessionConfiguration = .ephemeral,
+                     baseCachesDirectory: URL? = nil) {
         // A tile that stops arriving for 30 s has failed for the frame's
         // purposes: the frame draws without it, and the store asks again
         // later.
@@ -127,7 +128,8 @@ final class VersionedTileSource: @unchecked Sendable {
                   },
                   cacheKey: cacheKey,
                   diskCacheSizeInBytes: diskCacheSizeInBytes,
-                  clearsDiskCache: clearsDiskCache)
+                  clearsDiskCache: clearsDiskCache,
+                  baseCachesDirectory: baseCachesDirectory)
     }
 
     /// The test seam: a client over whatever fetcher the test wants, and a

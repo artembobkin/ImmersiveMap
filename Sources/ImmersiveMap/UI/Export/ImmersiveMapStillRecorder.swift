@@ -412,7 +412,7 @@ final class ImmersiveMapStillRuntime {
         engine.currentDiagnostics?.counterValue(.pendingSceneModelMeshes) ?? 0
     }
 
-    /// Tiles of the model archive the frame wants that are not loaded
+    /// Model tiles the frame wants that are not loaded
     /// yet. They load off the main thread as the models' meshes do, and
     /// the buildings they stand in for are drawn until then, so a capture
     /// taken early would show the plain buildings in the models' place.

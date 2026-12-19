@@ -5,8 +5,8 @@ import Foundation
 import PMTiles
 
 /// Reads tiles by address, one request each, at a URL with `{z}`, `{x}` and
-/// `{y}` in it (`ImmersiveMapTileSource.tileURLTemplate`, the hosted models'
-/// tiles). It knows nothing of what the bytes are, and its failures are the
+/// `{y}` in it (`ImmersiveMapTileSource.tileURLTemplate`, the buildings' and
+/// the models' tiles). It knows nothing of what the bytes are, and its failures are the
 /// archive client's, so a caller tells the two sources' apart no more than
 /// the retry rules do.
 final class TileURLClient: Sendable {

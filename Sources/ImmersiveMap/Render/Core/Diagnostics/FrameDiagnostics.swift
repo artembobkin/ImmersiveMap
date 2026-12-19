@@ -20,7 +20,7 @@ final class FrameDiagnostics: FrameDiagnosticsService {
         /// activity, so without this counter nothing downstream can tell
         /// "there are no models" from "the models are not here yet".
         case pendingSceneModelMeshes
-        /// The tiles of the model archive the frame wants under the map
+        /// The model tiles the frame wants under the map
         /// tiles in view, at the level of detail it shows
         /// (`ModelTileRenderSubsystem`). Zero on a map without an archive
         /// and below the models' zoom.

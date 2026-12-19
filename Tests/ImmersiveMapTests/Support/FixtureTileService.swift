@@ -126,8 +126,8 @@ enum FixtureTiles {
         if sourced.tiles.groundRelief.source == ImmersiveMapSettings.day.tiles.groundRelief.source {
             sourced.tiles.groundRelief.source.tileURLTemplate = deadEndTerrainTemplate
         }
-        if sourced.modelArchive.archiveURL == ImmersiveMapTilesService.modelArchiveURL {
-            sourced.modelArchive.archiveURL = deadEndArchiveURL
+        if sourced.modelArchive.tileURLTemplate == ImmersiveMapTilesService.modelTileURLTemplate {
+            sourced.modelArchive.tileURLTemplate = deadEndModelTemplate
         }
         if sourced.buildingTiles.source == .tileURLTemplate(ImmersiveMapTilesService.buildingTileURLTemplate) {
             sourced.buildingTiles.source = nil
@@ -137,6 +137,9 @@ enum FixtureTiles {
 
     /// The terrain tiles on the port nothing listens on.
     static let deadEndTerrainTemplate = "http://127.0.0.1:1/{z}/{x}/{y}.webp"
+
+    /// The model tiles on the same port.
+    static let deadEndModelTemplate = "http://127.0.0.1:1/models/{z}/{x}/{y}.tile"
 
     /// Both disk caches off, and downloaded regions ignored.
     ///

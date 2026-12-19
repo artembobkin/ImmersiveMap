@@ -1727,7 +1727,7 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         }
     }
 
-    /// When the extruded buildings and the models of a model archive
+    /// When the extruded buildings and the models of the model tiles
     /// stand up out of the flat map.
     public struct ExtrusionSettings: Equatable, Sendable {
         /// The camera zoom the extruded buildings draw from. Below it the
@@ -1738,7 +1738,7 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         /// How long a layer takes to rise out of the ground when the
         /// camera reaches its zoom. Zero stands it up at once, as the
         /// engine's style files do. Leaving the zoom, the layer is gone at once. The extruded buildings grow
-        /// from the ground to their height, the models of a model archive
+        /// from the ground to their height, the models of the model tiles
         /// come up out of it whole, from `ModelArchiveSettings.minimumZoom`.
         public var riseSeconds: TimeInterval
 
@@ -1749,7 +1749,7 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         }
     }
 
-    /// The evening and the night of the models of a model archive
+    /// The evening and the night of the models of the model tiles
     /// (`ModelArchiveSettings`): their walls darken evenly with `darkness`,
     /// and the lights in their windows and signs switch on and off at
     /// thresholds of it. Only those models: the extruded buildings, the
@@ -2096,7 +2096,7 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         public var extrusion: ExtrusionSettings
         /// The trees of the woods and the parks (`TreeSettings`).
         public var trees: TreeSettings
-        /// How the models of a model archive look in the evening and at
+        /// How the models of the model tiles look in the evening and at
         /// night (`ModelLightingSettings`).
         public var modelLighting: ModelLightingSettings
 
@@ -2391,44 +2391,45 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         }
     }
 
-    /// Where the 3D models of the map's buildings come from: one archive of
-    /// model tiles, read tile by tile as the camera moves.
+    /// Where the 3D models of the map's buildings come from: tiles of
+    /// models, read by address (`tileURLTemplate`) or out of one archive
+    /// (`archiveURL`), tile by tile as the camera moves. With neither named
+    /// the map draws no models.
     ///
-    /// The archive is a PMTiles v3 file whose tiles hold models and not map
-    /// data: each tile carries every model whose origin lies in it,
-    /// merged into one mesh ready for the GPU (the format is
-    /// `ModelTileContents`), so a tile of models is one draw. It is requested on
-    /// its own, apart from the map's tiles: the models of the tiles in view
+    /// A tile holds models and not map data: it carries every model whose
+    /// origin lies in it, merged into one mesh ready for the GPU (the
+    /// format is `ModelTileContents`), so a tile of models is one draw. The
+    /// tiles are requested on their own, apart from the map's tiles: the models of the tiles in view
     /// are loaded, each stands in for the building that names it
     /// (`BuildingTilesSettings`) once it is loaded, and the models of the tiles left behind are released when
     /// the memory budget is passed.
     ///
-    /// The archive holds its models in the tiles of zooms 13 to 16, lighter
-    /// in the coarser ones. The models follow the map's rings, as the
+    /// There are model tiles at zooms 13 to 16, lighter in the coarser
+    /// ones. The models follow the map's rings, as the
     /// buildings do: ground the map shows in tiles of a zoom shows the
-    /// models of the archive's tiles of that zoom, so they get lighter
+    /// models of the model tiles of that zoom, so they get lighter
     /// toward the horizon and end where the rings pass zoom 13. A camera
     /// closer than zoom 16 sees the zoom 16 tiles. No zoom shows another's
-    /// tiles: an archive without a zoom has no models there. While a tile
+    /// tiles: where a zoom has no tile there are no models. While a tile
     /// is on its way, the models that stood on its ground stay.
     public struct ModelArchiveSettings: Equatable, Sendable {
         public static let maximumDepthBias: Float = 0.25
 
-        /// The archive, over HTTP(S) range requests or from disk for a file
-        /// URL. A query string is sent as written, so a key can live there.
-        /// The hosted archive in the engine's style files
-        /// (`ImmersiveMapTilesService.modelArchiveURL`), and nil for a map
-        /// without models: the models are a download of their own, and a
-        /// map that does not want it sets nil.
+        /// The tiles by address: a URL over HTTP(S) with `{z}`, `{x}` and
+        /// `{y}` in it, in the XYZ scheme, asked for at zooms 13 to 16, nil
+        /// for none. Read unless `archiveURL` names an archive. HTTP 204 is
+        /// a tile with no models. A tile may change under its address, and
+        /// its ETag changes with it. A query string is sent as written, so a
+        /// key can live there. The hosted tiles in the engine's style files
+        /// (`ImmersiveMapTilesService.modelTileURLTemplate`).
+        public var tileURLTemplate: String?
+        /// The tiles as one PMTiles v3 archive, over HTTP(S) range requests
+        /// or from disk for a file URL, in place of tiles by address. A
+        /// query string is sent as written, so a key can live there. Nil,
+        /// for none, in the engine's style files.
         public var archiveURL: URL?
-        /// Where the tiles of the archive are by address, nil for an archive
-        /// whose tiles are read out of the file: the hosted archive's are
-        /// at addresses a CDN keeps close to whoever asks for them.
-        var tileURLTemplate: String? {
-            archiveURL == ImmersiveMapTilesService.modelArchiveURL ? ImmersiveMapTilesService.modelTileURLTemplate : nil
-        }
-        /// HTTP header fields added to every archive request, for
-        /// credentials that travel as headers.
+        /// HTTP header fields added to every request, for a tile by address
+        /// or for the archive, for credentials that travel as headers.
         public var requestHeaders: [String: String]
         /// The GPU memory the loaded model tiles may hold. The tiles in view
         /// stay whatever they cost. The ones left behind stay too, for a
@@ -2463,18 +2464,25 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         /// buildings' zoom. Applies live.
         public var minimumZoom: Double
 
-        public init(archiveURL: URL?,
+        public init(tileURLTemplate: String?,
+                    archiveURL: URL?,
                     requestHeaders: [String: String],
                     memoryBudgetInBytes: Int,
                     diskCacheSizeInBytes: Int,
                     depthBias: ImmersiveMapZoomCurve,
                     minimumZoom: Double) {
+            self.tileURLTemplate = tileURLTemplate
             self.archiveURL = archiveURL
             self.requestHeaders = requestHeaders
             self.memoryBudgetInBytes = memoryBudgetInBytes
             self.diskCacheSizeInBytes = diskCacheSizeInBytes
             self.depthBias = Self.clampedDepthBias(depthBias)
             self.minimumZoom = minimumZoom
+        }
+
+        /// Whether the map has models at all: tiles by address or an archive.
+        package var hasSource: Bool {
+            tileURLTemplate != nil || archiveURL != nil
         }
 
         /// The bias at a camera zoom, within its range.
@@ -2492,7 +2500,7 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
 
         /// The settings drawing as `other` does: its bias and its zoom,
         /// which a frame reads from the settings. What tells a change of
-        /// those alone, applied live, from a change of the archive or its
+        /// those alone, applied live, from a change of the source or its
         /// budgets, which makes the models' store again in place
         /// (`RenderPersistentContext.applySettings`).
         func withDrawing(of other: ModelArchiveSettings) -> ModelArchiveSettings {
@@ -2709,10 +2717,10 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
     public var debug: DebugSettings
     /// The controls drawn over the map, see `ControlsSettings`.
     public var controls: ControlsSettings
-    /// The archive the map loads building models from by tile, and how
-    /// the models load and draw. No archive in the engine's style files
-    /// (`ModelArchiveSettings.archiveURL`), and then no models. See
-    /// `ModelArchiveSettings`.
+    /// The tiles the map's building models come from, and how the models
+    /// load and draw. The hosted tiles in the engine's style files
+    /// (`ModelArchiveSettings.tileURLTemplate`). With no source named the
+    /// map draws no models. See `ModelArchiveSettings`.
     public var modelArchive: ModelArchiveSettings
     /// The grid of tiles an app's user picks tiles on, shown while an
     /// `ImmersiveMapTileGridController` is attached. See
@@ -2976,19 +2984,32 @@ public extension ImmersiveMapSettings {
         return settings
     }
 
-
-    /// Points the map at an archive of model tiles, nil for no models,
-    /// keeping how the models load and draw as set. See
-    /// `ModelArchiveSettings`.
+    /// Points the map at an archive of model tiles, in place of tiles by
+    /// address, nil for no models at all, keeping how the models load and
+    /// draw as set. See `ModelArchiveSettings`.
     func modelArchive(_ archiveURL: URL?,
                       headers: [String: String] = [:]) -> ImmersiveMapSettings {
         var settings = self
+        settings.modelArchive.tileURLTemplate = nil
         settings.modelArchive.archiveURL = archiveURL
         settings.modelArchive.requestHeaders = headers
         return settings
     }
 
-    /// The model archive in full.
+    /// Points the map at model tiles by address, such as
+    /// `https://tiles.example.com/models/{z}/{x}/{y}.tile`, in place of an
+    /// archive, keeping how the models load and draw as set. See
+    /// `ImmersiveMapView.modelTileURLTemplate(_:headers:)`.
+    func modelTileURLTemplate(_ template: String,
+                              headers: [String: String] = [:]) -> ImmersiveMapSettings {
+        var settings = self
+        settings.modelArchive.tileURLTemplate = template
+        settings.modelArchive.archiveURL = nil
+        settings.modelArchive.requestHeaders = headers
+        return settings
+    }
+
+    /// Where the models come from and how they load and draw, in full.
     func modelArchiveSettings(_ modelArchive: ModelArchiveSettings) -> ImmersiveMapSettings {
         var settings = self
         settings.modelArchive = modelArchive
@@ -3526,7 +3547,7 @@ public extension ImmersiveMapSettings {
         return settings
     }
 
-    /// The evening and the night of a model archive's models
+    /// The evening and the night of the models of the model tiles
     /// (`ModelLightingSettings`), a nil leaving a value as configured.
     func modelLighting(darkness: Double? = nil,
                        nightTint: ImmersiveMapRGBCurve? = nil,

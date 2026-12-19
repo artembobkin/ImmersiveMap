@@ -6,7 +6,7 @@ import Foundation
 
 /// The 3D buildings group's graph axes and titles, kept out of the AppKit
 /// view so they can be tested without a window. The panel edits the depth
-/// bias of the buildings' models from the model archive
+/// bias of the buildings' models from the model tiles
 /// (`ImmersiveMapSettings.ModelArchiveSettings.depthBias`) live, on a
 /// graph over the zoom like the air's, and how dark it is for them
 /// (`ImmersiveMapSettings.ModelLightingSettings.darkness`) on a slider.

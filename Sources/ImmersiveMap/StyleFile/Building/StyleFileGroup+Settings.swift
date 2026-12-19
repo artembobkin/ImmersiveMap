@@ -369,7 +369,8 @@ extension StyleFileGroup {
     }
 
     func modelArchiveSettings() throws -> ImmersiveMapSettings.ModelArchiveSettings {
-        ImmersiveMapSettings.ModelArchiveSettings(archiveURL: try nullable("archiveURL"),
+        ImmersiveMapSettings.ModelArchiveSettings(tileURLTemplate: try nullable("tileURLTemplate"),
+                                                  archiveURL: try nullable("archiveURL"),
                                                   requestHeaders: try value("requestHeaders"),
                                                   memoryBudgetInBytes: try value("memoryBudgetInBytes"),
                                                   diskCacheSizeInBytes: try value("diskCacheSizeInBytes"),

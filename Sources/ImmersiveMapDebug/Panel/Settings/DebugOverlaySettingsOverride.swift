@@ -27,7 +27,7 @@ struct DebugOverlaySettingsOverride: Equatable {
     /// panel having switched it off, nil no drag.
     var mountainGroundFog: ImmersiveMapSettings.GroundFogSettings??
     var terrainSurroundings: ImmersiveMapSettings.TileSettings.TerrainSurroundingsSettings?
-    /// The models' depth bias, for a map with a model archive.
+    /// The models' depth bias, for a map with a source of models.
     var modelDepthBias: ImmersiveMapZoomCurve?
     /// How dark it is for the models (`ModelLightingSettings.darkness`).
     var modelDarkness: Double?

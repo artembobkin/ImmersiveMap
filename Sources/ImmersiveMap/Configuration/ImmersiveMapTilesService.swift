@@ -13,7 +13,8 @@ import Foundation
 /// cache revision): a map reads only the addresses its style file holds.
 /// Pointing the map elsewhere is one
 /// `.tileURLTemplate(_:maximumZoom:headers:)`, `.tileArchive(_:headers:)`,
-/// `.buildingTiles(_:headers:)` or `.modelArchive(_:headers:)` call.
+/// `.buildingTiles(_:headers:)`, `.modelTileURLTemplate(_:headers:)` or
+/// `.modelArchive(_:headers:)` call.
 public enum ImmersiveMapTilesService {
     /// The hosted vector tiles by address, which the style files the engine
     /// ships name. The planet's date is in it, so a
@@ -35,15 +36,12 @@ public enum ImmersiveMapTilesService {
     /// (`TileSettings.CoverageSettings.provisionalMaximumZoomLevel`).
     static let maximumTileZoomLevel = 15
 
-    /// The hosted building models (`ModelArchiveSettings`). The URL names
-    /// them in settings and style files: the engine reads their tiles by
-    /// address (`modelTileURLTemplate`), not out of this archive.
-    public static let modelArchiveURL = URL(string: "https://tiles.immersivemap.dev/models.pmtiles")!
-
-    /// The tiles of the hosted models by address, at zooms 13 to 16.
-    /// HTTP 204 is a tile with no models, and each tile carries an ETag of
-    /// its own that a later request sends back (`ModelTileSource`).
-    static let modelTileURLTemplate = "https://tiles.immersivemap.dev/models/{z}/{x}/{y}.tile"
+    /// The hosted building models by address, zooms 13 to 16, which the
+    /// style files the engine ships name
+    /// (`ModelArchiveSettings.tileURLTemplate`). HTTP 204 is a tile with no
+    /// models, and each tile carries an ETag of its own that a later
+    /// request sends back.
+    public static let modelTileURLTemplate = "https://tiles.immersivemap.dev/models/{z}/{x}/{y}.tile"
 
     /// The hosted buildings by address, zooms 13 to 16, with the models
     /// that stand in for some of them named

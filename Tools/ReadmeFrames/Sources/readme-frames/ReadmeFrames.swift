@@ -97,15 +97,16 @@ struct ReadmeFrames {
     /// The style file is the frame's (`Palette`), the day's where the frame
     /// names none.
     static func mapSettings(theme: Palette?) throws -> ImmersiveMapSettings {
-        try ImmersiveMapSettings(styleFile: (theme ?? .day).styleFile)
+        let settings = try ImmersiveMapSettings(styleFile: (theme ?? .day).styleFile)
             .tileArchive(tileArchive)
             .mapTheme { theme in
                 theme.features.buildingExtrusion = true
             }
             .buildingExtrusion(riseSeconds: 0)
             .groundRelief(isEnabled: true)
-            .modelArchive(modelArchive)
             .labelSettings(language: .english)
+        guard let modelArchive else { return settings }
+        return settings.modelArchive(modelArchive)
     }
 
     /// The tile source, as the Develop app finds it: the environment, the
@@ -121,13 +122,15 @@ struct ReadmeFrames {
         return FileManager.default.fileExists(atPath: local.path) ? local : hosted
     }
 
-    static var modelArchive: URL {
+    /// An archive of models the environment names, nil for the models of
+    /// the style file.
+    static var modelArchive: URL? {
         if let value = ProcessInfo.processInfo.environment["IMMERSIVEMAP_DEV_MODEL_ARCHIVE"],
            value.isEmpty == false,
            let url = value.hasPrefix("/") ? URL(fileURLWithPath: value) : URL(string: value) {
             return url
         }
-        return ImmersiveMapTilesService.modelArchiveURL
+        return nil
     }
 
     /// The root of the repository, found from this file: the tool runs from
