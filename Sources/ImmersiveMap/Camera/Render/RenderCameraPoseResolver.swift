@@ -25,13 +25,13 @@ final class RenderCameraPoseResolver {
         let yaw = cameraState.bearing
         let pitch = cameraState.pitch
 
-        let zRemains = cameraState.zoom.truncatingRemainder(dividingBy: 1.0)
+        let distance = CameraGroundScale.eyeDistanceInRenderUnits(zoom: cameraState.zoom)
         let latitude = ImmersiveMapProjection.latitude(fromNormalizedWorldY: cameraState.centerWorldMercator.y)
         let proximity = GlobeCameraProximity.distanceFactor(latitude: latitude,
                                                             transition: transition,
                                                             zoom: cameraState.zoom)
         let camUp = SIMD3<Float>(0, 1, 0)
-        let camPosition = SIMD3<Float>(0, 0, Float((1.0 - zRemains * 0.5) * proximity))
+        let camPosition = SIMD3<Float>(0, 0, Float(distance * proximity))
         let camRight = SIMD3<Float>(1, 0, 0)
 
         let pitchQuat = simd_quatf(angle: pitch, axis: camRight)

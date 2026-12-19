@@ -7,7 +7,7 @@ import Foundation
 /// the world one point of the view spans there, and the zoom that gives a
 /// wanted scale. The model is the renderer's own: a perspective camera
 /// with the render camera's field of view (`RenderCamera.verticalFovRadians`)
-/// at distance `1 - 0.5·frac(zoom)` times the globe proximity
+/// at distance `2^-frac(zoom)` times the globe proximity
 /// (`GlobeCameraProximity`) over a world of size
 /// `2π·globeRadiusScale·2^floor(zoom)` (`RenderCameraPoseResolver`,
 /// `PresentationStateResolver`). The scale is the one across the view
@@ -16,6 +16,13 @@ import Foundation
 /// one model.
 enum CameraGroundScale {
     private static let halfFovTangent = tan(Double(RenderCamera.verticalFovRadians) * 0.5)
+
+    /// The renderer doubles the world at whole zooms. Move the eye by the
+    /// remaining factor so a constant zoom speed grows the image at the
+    /// same relative rate on both sides of every level boundary.
+    static func eyeDistanceInRenderUnits(zoom: Double) -> Double {
+        exp2(floor(zoom) - zoom)
+    }
 
     /// Normalized-world units per point of the view at its centre:
     /// q(z) = 2·d(z)·proximity·tan(fov/2) / (H·mapSize(z)·surfaceScale).
@@ -30,7 +37,7 @@ enum CameraGroundScale {
                                              latitude: Double,
                                              viewHeight: Double,
                                              globeRadiusScale: Double) -> Double {
-        let cameraDistance = 1.0 - 0.5 * zoom.truncatingRemainder(dividingBy: 1.0)
+        let cameraDistance = eyeDistanceInRenderUnits(zoom: zoom)
         let proximity = GlobeCameraProximity.distanceFactor(latitude: latitude, transition: transition, zoom: zoom)
         let renderMapSize = 2.0 * Double.pi * globeRadiusScale * pow(2.0, floor(zoom))
         let surfaceScale = SurfaceScaleMath.surfaceScale(latitude: latitude, transition: transition)
@@ -57,33 +64,19 @@ enum CameraGroundScale {
 
     /// The zoom at which a point of the view spans `metresPerPoint` of
     /// ground on the plane: the inverse of `metresPerPoint(zoom:...)`,
-    /// exact, since the eye's distance falls with the zoom in straight
-    /// pieces, one a whole zoom. Nil for a scale or a view that is not
-    /// positive.
+    /// since each additional zoom level halves the span of the view.
     static func zoom(metresPerPoint: Double,
                      latitude: Double,
                      viewHeight: Double,
                      globeRadiusScale: Double) -> Double? {
         guard metresPerPoint > 0, viewHeight > 0, globeRadiusScale > 0 else { return nil }
-        // The scale at a zoom is the scale at zoom 0 times
-        // `(1 - fraction / 2) / 2^floor(zoom)`.
         let atZoomZero = Self.metresPerPoint(zoom: 0,
                                              latitude: latitude,
                                              viewHeight: viewHeight,
                                              globeRadiusScale: globeRadiusScale)
         let relative = metresPerPoint / atZoomZero
         guard relative.isFinite, relative > 0 else { return nil }
-        var whole = floor(-log2(relative))
-        var fraction = 2.0 * (1.0 - relative * pow(2.0, whole))
-        // The float may leave the fraction a hair outside its zoom.
-        if fraction < 0 {
-            whole -= 1
-            fraction = 2.0 * (1.0 - relative * pow(2.0, whole))
-        } else if fraction >= 1 {
-            whole += 1
-            fraction = 2.0 * (1.0 - relative * pow(2.0, whole))
-        }
-        return whole + min(max(fraction, 0), 1)
+        return -log2(relative)
     }
 
     /// A normalized world unit at a latitude, in metres of ground.

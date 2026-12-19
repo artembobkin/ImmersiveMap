@@ -424,7 +424,13 @@ final class GroundReliefTests: XCTestCase {
         let south = SIMD2<Double>((Double(tile.x) + 0.5) / tilesCount, (Double(tile.y) + 0.8) / tilesCount)
 
         let controller = CameraStateController(settings: settings.camera)
-        controller.setCameraState(ImmersiveMapCameraState(centerWorldMercator: south, zoom: 16.5, bearing: 0, pitch: 1.1))
+        // Keep the original eye height (about 179 m) and ground travel.
+        // The old linear zoom 16.5 put the eye at 3/4 of the distance at
+        // level 16. With exponential zoom, 16.5 would hit the hillside
+        // before the last step. Pan sensitivity scales as 2^-zoom.
+        let startZoom = 16.0 - log2(0.75)
+        let step = 4.0 * exp2(startZoom - 16.5)
+        controller.setCameraState(ImmersiveMapCameraState(centerWorldMercator: south, zoom: startZoom, bearing: 0, pitch: 1.1))
         let follow = ground.makeTerrainFollow(tileSettings: settings.tiles,
                                              globeRadiusScale: settings.presentation.globeRadiusScale,
                                              cameraZoom: { controller.cameraState.zoom })
@@ -436,6 +442,7 @@ final class GroundReliefTests: XCTestCase {
                 + follow.eyeHeightMetres(zoom: state.zoom, pitch: state.pitch, latitude: latitude)
         }
         let altitudeBefore = try altitude()
+        XCTAssertEqual(altitudeBefore, 179.3, accuracy: 1)
         var trace: [String] = []
         func eyeGround() -> SIMD2<Double> {
             let state = controller.cameraState
@@ -446,7 +453,7 @@ final class GroundReliefTests: XCTestCase {
         var steps: [Double] = []
         for _ in 0 ..< 40 {
             let before = eyeGround()
-            controller.pan(deltaX: 0, deltaY: 4, transition: 1)
+            controller.pan(deltaX: 0, deltaY: step, transition: 1)
             let state = controller.cameraState
             steps.append((before.y - eyeGround().y) * tilesCount)
             guard let terrain = follow.terrainMetres(state.centerWorldMercator) else {
@@ -460,7 +467,7 @@ final class GroundReliefTests: XCTestCase {
         let firstStep = try XCTUnwrap(steps.first)
         XCTAssertEqual(try XCTUnwrap(steps.last), firstStep, accuracy: firstStep * 0.02,
                        "The eye takes the same step over the map up the slope as at its foot: \(steps)")
-        XCTAssertGreaterThan(state.zoom, 16.5, "Uphill the zoom deepens")
+        XCTAssertGreaterThan(state.zoom, startZoom, "Uphill the zoom deepens")
         XCTAssertEqual(try altitude(), altitudeBefore, accuracy: 1, "The eye keeps its altitude: \(trace.joined(separator: "\n"))")
     }
 

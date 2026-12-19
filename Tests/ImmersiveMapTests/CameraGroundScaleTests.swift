@@ -36,6 +36,18 @@ final class CameraGroundScaleTests: XCTestCase {
         }
     }
 
+    func testConstantZoomSpeedGivesConstantMagnificationAcrossLevelBoundaries() {
+        func scale(_ zoom: Double) -> Double {
+            ImmersiveMapCameraPosition.metersPerPoint(zoom: zoom, latitudeDegrees: 37, viewHeight: 844)
+        }
+        let step = 1.93 / 60
+        for level in 1...19 {
+            let z = Double(level)
+            XCTAssertEqual(scale(z - step) / scale(z), exp2(step), accuracy: 1e-12)
+            XCTAssertEqual(scale(z) / scale(z + step), exp2(step), accuracy: 1e-12)
+        }
+    }
+
     func testZoomOfAScaleIsTheInverseOfTheScaleOfAZoom() throws {
         for zoom in [0.0, 0.3, 1.0, 4.999, 7.5, 12.25, 17.0, 19.9] {
             for latitude in [-70.0, 0.0, 46.5] {

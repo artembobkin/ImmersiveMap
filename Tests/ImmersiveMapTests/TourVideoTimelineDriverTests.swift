@@ -47,6 +47,24 @@ final class TourVideoTimelineDriverTests: XCTestCase {
 
     // MARK: - Plan
 
+    func testClosedFlightKeepsItsDurationAndPassesThroughItsScheduledWaypoint() {
+        let middle = ImmersiveMapCameraPosition(latitudeDegrees: 4, longitudeDegrees: 7, zoom: 12)
+        let options = CameraFlightOptions(duration: 3, passingThrough: [.init(at: 1, position: middle)])
+        let shots = [ImmersiveMapCameraTourShot(position: start, options: options, holdAfter: 0.5)]
+        let plan = TourVideoTimelineDriver.makePlan(shots: shots, initialPosition: start,
+                                                    settings: .day, framesPerSecond: 60)
+        XCTAssertEqual(plan.totalDuration, 3.5)
+        let (driver, camera) = makeDriver(shots: shots, initialPosition: start)
+        driver.advance(to: 1)
+        XCTAssertEqual(camera.currentCameraPosition().longitudeDegrees, 7, accuracy: 1e-8)
+        XCTAssertEqual(camera.currentCameraPosition().zoom, 12)
+        driver.advance(to: 3.25)
+        XCTAssertFalse(driver.isFinished)
+        XCTAssertEqual(camera.currentCameraPosition().zoom, start.zoom)
+        driver.advance(to: 3.5)
+        XCTAssertTrue(driver.isFinished)
+    }
+
     func testPlanSumsFlightDurationsAndHolds() {
         let shots = [
             makeShot(latitude: 10, longitude: 10, duration: 2.0, holdAfter: 0.5),

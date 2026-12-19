@@ -48,9 +48,7 @@ final class ImmersiveMapCameraFlightController {
                                                   cameraSettings: cameraRuntime.currentSettings.camera)
         let startPadding = cameraRuntime.cameraPadding
         let endPadding = padding ?? startPadding
-        let hasDelta = CameraFlightMath.hasMeaningfulDelta(from: startState, to: targetState)
-            || startPadding != endPadding
-        if hasDelta == false || options.duration <= 0 {
+        if options.duration <= 0 {
             cameraRuntime.setCameraPadding(endPadding)
             applyFinalCameraPosition(cameraPosition)
             completion?(true)
@@ -60,6 +58,8 @@ final class ImmersiveMapCameraFlightController {
         let resolvedRouteStyle = resolveRouteStyle(options.routeStyle,
                                                    startState: startState,
                                                    targetState: targetState)
+        let spline = CameraFlightSpline(from: startState, to: targetState, options: options,
+                                        settings: cameraRuntime.currentSettings.camera)
         let didStart = animator.start(from: startState,
                                       to: targetState,
                                       startPadding: startPadding,
@@ -67,6 +67,7 @@ final class ImmersiveMapCameraFlightController {
                                       duration: options.duration,
                                       routeStyle: resolvedRouteStyle,
                                       altitudeStyle: options.altitudeStyle,
+                                      spline: spline,
                                       currentTime: currentTime)
         guard didStart else {
             cameraRuntime.setCameraPadding(endPadding)

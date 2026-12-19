@@ -110,11 +110,14 @@ final class TourVideoTimelineDriver {
                                                targetState: targetState)
             // Anchored at the segment's scheduled start, not at first-render
             // time, so progress is a pure function of the export timeline.
+            let spline = CameraFlightSpline(from: startState, to: targetState,
+                                            options: segment.shot.options, settings: settings.camera)
             let didStart = animator.start(from: startState,
                                           to: targetState,
                                           duration: segment.flightDuration,
                                           routeStyle: routeStyle,
                                           altitudeStyle: segment.shot.options.altitudeStyle,
+                                          spline: spline,
                                           currentTime: segment.startTime)
             flyingSegmentIndex = currentSegmentIndex
             guard didStart else {
@@ -192,7 +195,8 @@ final class TourVideoTimelineDriver {
             let sanitizedDuration = shot.options.duration.isFinite
                 ? shot.options.duration
                 : CameraFlightMath.minimumDuration
-            let hasDelta = CameraFlightMath.hasMeaningfulDelta(from: startState, to: targetState)
+            let hasDelta = !shot.options.waypoints.isEmpty
+                || CameraFlightMath.hasMeaningfulDelta(from: startState, to: targetState)
             let flightDuration = (hasDelta && sanitizedDuration > 0) ? sanitizedDuration : 0
             let holdDuration = max(0, shot.holdAfter)
             segments.append(Segment(shot: shot,

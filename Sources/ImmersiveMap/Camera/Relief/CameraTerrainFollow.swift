@@ -145,8 +145,7 @@ struct CameraTerrainFollow {
     /// at the latitude, the world being `2^floor(zoom)` times its base
     /// scale (`PresentationStateResolver`).
     static func eyeDistanceMetres(zoom: Double, latitude: Double, globeRadiusScale: Double) -> Double {
-        let fraction = zoom.truncatingRemainder(dividingBy: 1.0)
-        let distanceUnits = 1.0 - fraction * 0.5
+        let distanceUnits = CameraGroundScale.eyeDistanceInRenderUnits(zoom: zoom)
         let renderMapSize = 2.0 * Double.pi * globeRadiusScale * pow(2.0, floor(zoom))
         let unitsPerMetre = ImmersiveMapProjection.worldUnitsPerMeter(latitudeRadians: latitude,
                                                                       renderMapSize: renderMapSize)

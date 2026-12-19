@@ -29,6 +29,7 @@ final class CameraFlightAnimator {
         let routeStyle: ResolvedRouteStyle
         /// nil means direct zoom interpolation (`.direct` or a degenerate route).
         let overviewProfile: CameraFlightMath.OverviewFlightProfile?
+        let spline: CameraFlightSpline?
         let startTime: CFTimeInterval
     }
 
@@ -46,12 +47,13 @@ final class CameraFlightAnimator {
                duration: TimeInterval,
                routeStyle: ResolvedRouteStyle,
                altitudeStyle: CameraFlightAltitudeStyle,
+               spline: CameraFlightSpline? = nil,
                currentTime: CFTimeInterval) -> Bool {
         let sanitizedDuration = max(CameraFlightMath.minimumDuration, duration.isFinite ? duration : 0)
         // A flight that changes the padding alone is a flight too: the
         // camera stays and the picture moves under it.
         guard CameraFlightMath.hasMeaningfulDelta(from: startState, to: targetState)
-                || startPadding != targetPadding else {
+                || spline != nil || startPadding != targetPadding else {
             cancel()
             return false
         }
@@ -66,6 +68,7 @@ final class CameraFlightAnimator {
                                                                   to: targetState,
                                                                   routeStyle: routeStyle,
                                                                   altitudeStyle: altitudeStyle),
+                        spline: spline,
                         startTime: currentTime)
         return true
     }
@@ -101,6 +104,17 @@ final class CameraFlightAnimator {
         let rawProgress = flight.duration > 0 ? (currentTime - flight.startTime) / flight.duration : 1
         let clampedProgress = min(max(rawProgress, 0), 1)
         let easedProgress = CameraFlightMath.easeInOutCubic(clampedProgress)
+        let didFinish = clampedProgress >= 1
+        if didFinish {
+            self.flight = nil
+        }
+        let padding = flight.startPadding.interpolated(to: flight.targetPadding, progress: easedProgress)
+        if let spline = flight.spline {
+            // Waypoint times are absolute within the flight. Easing them
+            // again would move the camera off its scheduled positions.
+            let state = didFinish ? flight.targetState : spline.state(at: currentTime - flight.startTime)
+            return Step(cameraState: state, padding: padding, didFinish: didFinish)
+        }
         // The profile couples pan and zoom: near the ground the center barely
         // moves, the camera covers most of the distance at the apex, so the pan
         // follows panProgress.
@@ -131,14 +145,7 @@ final class CameraFlightAnimator {
                                                 zoom: zoom,
                                                 bearing: bearing,
                                                 pitch: pitch)
-        let didFinish = clampedProgress >= 1
-        if didFinish {
-            self.flight = nil
-        }
-
-        return Step(cameraState: nextState,
-                    padding: flight.startPadding.interpolated(to: flight.targetPadding, progress: easedProgress),
-                    didFinish: didFinish)
+        return Step(cameraState: nextState, padding: padding, didFinish: didFinish)
     }
 
     func cancel() {

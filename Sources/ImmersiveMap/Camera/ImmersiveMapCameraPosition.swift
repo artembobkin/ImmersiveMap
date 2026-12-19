@@ -79,6 +79,18 @@ public struct CameraFlightOptions: Sendable, Equatable {
                                                       altitudeStyle: .direct)
     private static let defaultDuration: TimeInterval = 1.35
 
+    /// A camera position to pass through at a time in seconds from takeoff.
+    public struct Waypoint: Sendable, Equatable {
+        public let time: TimeInterval
+        public let position: ImmersiveMapCameraPosition
+
+        public init(at time: TimeInterval, position: ImmersiveMapCameraPosition) {
+            self.time = time
+            self.position = position
+        }
+    }
+
+    public let waypoints: [Waypoint]
     public let duration: TimeInterval
     public let routeStyle: CameraFlightRouteStyle
     public let altitudeStyle: CameraFlightAltitudeStyle
@@ -91,5 +103,34 @@ public struct CameraFlightOptions: Sendable, Equatable {
         self.duration = max(0, sanitizedDuration)
         self.routeStyle = routeStyle
         self.altitudeStyle = altitudeStyle
+        self.waypoints = []
+    }
+
+    /// One continuous flight from the current camera through timed positions
+    /// to the target. The centre follows a smooth Mercator curve. Zoom, pitch
+    /// and bearing take their values from the same clock, with the shorter
+    /// turn across north and the shorter crossing of the date line.
+    ///
+    ///     camera.fly(to: end, options: .init(duration: 6, passingThrough: [
+    ///         .init(at: 2, position: first),
+    ///         .init(at: 4.5, position: second)
+    ///     ]))
+    ///
+    /// Use these options on one tour shot to export the same movement.
+    /// Separate shots still land at rest. Times must increase strictly inside
+    /// (0, duration). Invalid or out-of-order entries are skipped.
+    public init(duration: TimeInterval, passingThrough waypoints: [Waypoint]) {
+        let duration = duration.isFinite ? max(0, duration) : Self.defaultDuration
+        self.duration = duration
+        self.routeStyle = .mercatorShortestPath
+        self.altitudeStyle = .direct
+        var accepted: [Waypoint] = []
+        for point in waypoints where point.time > (accepted.last?.time ?? 0) && point.time < duration {
+            let position = point.position
+            guard position.latitudeDegrees.isFinite, position.longitudeDegrees.isFinite,
+                  position.zoom.isFinite, position.pitch.isFinite, position.bearing.isFinite else { continue }
+            accepted.append(point)
+        }
+        self.waypoints = accepted
     }
 }
