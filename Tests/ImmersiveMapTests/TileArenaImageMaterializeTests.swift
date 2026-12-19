@@ -71,7 +71,7 @@ final class TileArenaImageMaterializeTests: XCTestCase {
             roadLabels: PreparedTileCPU.RoadLabels(pathInputs: [],
                                                    pathRanges: [],
                                                    pathLabels: [],
-                                                   labelStyle: style,
+                                                   styleRuns: [RoadLabelStyleRun(style: style, vertexCount: 2)],
                                                    localGlyphVertices: Array(glyphVertices.prefix(2)),
                                                    glyphBounds: [],
                                                    glyphBoundRanges: [],

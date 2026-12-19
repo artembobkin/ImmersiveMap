@@ -1085,7 +1085,10 @@ final class PreparedTileDiskCaching {
     // 173: no footprint fills at zoom 13 either, where the building tiles
     // begin now. A v172 tile of that zoom draws the buildings a second
     // time, flat.
-    static let preparedFormatVersion: UInt32 = 173
+    // 174: the names along the lines come in runs of one look
+    // (`RoadLabelStyleRun`), the rivers' beside the streets'. A v173 tile
+    // holds one style for all of them.
+    static let preparedFormatVersion: UInt32 = 174
 
     private let cacheDirectory: URL
     private let cacheIdentity: PreparedTileCacheIdentity

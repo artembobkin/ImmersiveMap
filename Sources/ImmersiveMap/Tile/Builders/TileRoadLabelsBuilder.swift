@@ -18,7 +18,7 @@ final class TileRoadLabelsBuilder {
     }
 
     func build(roadTextLabels: [ParsedRoadTextLabel], tile: Tile) -> PreparedTileCPU.RoadLabels {
-        let mergedRoadTextLabels = mergeRoadTextLabels(roadTextLabels)
+        let labelRuns = Self.runsByLook(mergeRoadTextLabels(roadTextLabels))
         let tileIndices = SIMD3<Int32>(Int32(tile.x), Int32(tile.y), Int32(tile.z))
         var roadPathInputs: [TilePointInput] = []
         var roadPathRanges: [RoadPathRange] = []
@@ -30,110 +30,126 @@ final class TileRoadLabelsBuilder {
         var roadLabelAnchors: [RoadLabelAnchor] = []
         var roadLabelAnchorRanges: [RoadLabelAnchorRange] = []
         var tileGlyphIndex = 0
-        var labelStyle: LabelTextStyle?
+        var styleRuns: [RoadLabelStyleRun] = []
 
-        roadPathInputs.reserveCapacity(mergedRoadTextLabels.count * 4)
-        for roadLabel in mergedRoadTextLabels {
-            let rangeStart = roadPathInputs.count
-            for point in roadLabel.path {
-                let uvX = Double(point.x) / 4096.0
-                let uvY = Double(point.y) / 4096.0
-                let uv = SIMD2<Float>(Float(uvX), Float(uvY))
-                roadPathInputs.append(TilePointInput(uv: uv,
-                                                     tile: tileIndices,
-                                                     tileSlotIndex: 0))
-            }
-
-            let count = roadPathInputs.count - rangeStart
-            if count <= 0 {
-                continue
-            }
-
-            let labelIndex = roadPathLabels.count
-            roadPathLabels.append(RoadPathLabel(text: roadLabel.text, key: roadLabel.key))
-            roadPathRanges.append(RoadPathRange(start: rangeStart,
-                                                count: count,
-                                                labelIndex: labelIndex))
-
-            if labelStyle == nil {
-                labelStyle = roadLabel.textStyle
-            }
-            // All road glyphs of a tile are drawn in one draw call with one
-            // atlas texture bound, the one of `labelStyle.weight` (the style
-            // of the first label), and a source may keep each weight in a
-            // texture of its own (`GlyphAtlas.texture(for:)`). So every
-            // label's geometry is built with that same weight. `sizePoints`
-            // stays per label: it is baked into the geometry.
-            let atlasWeight = labelStyle?.weight ?? roadLabel.textStyle.weight
-            assert(roadLabel.textStyle.weight == atlasWeight,
-                   "Road labels in one tile must share a font weight: the tile binds a single atlas texture per draw.")
-            let textMetrics = textLayout.collectLabelVertices(for: roadLabel.text,
-                                                                labelIndex: simd_int1(0),
-                                                                scale: roadLabel.textStyle.sizePoints,
-                                                                normalizeY: false,
-                                                                weight: atlasWeight)
-            roadLabelSizes.append(SIMD2<Float>(textMetrics.size.width, textMetrics.size.height))
-
-            // What the road is lined with is the units of the name, not
-            // its glyph quads: a letter with its marks, or a whole word of
-            // a script that joins its letters, is placed and turned as
-            // one piece (`ShapedGlyph.unit`). A unit's bounds are those of
-            // its quads together.
-            let glyphStart = roadLabelGlyphBounds.count
-            let unitVertexRanges = Self.unitVertexRanges(of: textMetrics)
-            let glyphCount = unitVertexRanges.count
-            roadLabelGlyphBounds.reserveCapacity(glyphStart + glyphCount)
-            for vertexRange in unitVertexRanges {
-                var minX = Float.greatestFiniteMagnitude
-                var maxX = -Float.greatestFiniteMagnitude
-                var minY = Float.greatestFiniteMagnitude
-                var maxY = -Float.greatestFiniteMagnitude
-                for vertex in textMetrics.vertices[vertexRange] {
-                    minX = min(minX, vertex.position.x)
-                    maxX = max(maxX, vertex.position.x)
-                    minY = min(minY, vertex.position.y)
-                    maxY = max(maxY, vertex.position.y)
+        roadPathInputs.reserveCapacity(roadTextLabels.count * 4)
+        for labelRun in labelRuns {
+            let runVertexStart = roadLabelVertices.count
+            for roadLabel in labelRun {
+                let rangeStart = roadPathInputs.count
+                for point in roadLabel.path {
+                    let uvX = Double(point.x) / 4096.0
+                    let uvY = Double(point.y) / 4096.0
+                    let uv = SIMD2<Float>(Float(uvX), Float(uvY))
+                    roadPathInputs.append(TilePointInput(uv: uv,
+                                                         tile: tileIndices,
+                                                         tileSlotIndex: 0))
                 }
-                roadLabelGlyphBounds.append(SIMD4<Float>(minX, maxX, minY, maxY))
-            }
-            roadLabelGlyphBoundRanges.append(LabelGlyphRange(start: glyphStart, count: glyphCount))
 
-            let anchorStart = roadLabelAnchors.count
-            var anchorCount = 0
-            if glyphCount > 0 && count > 1 {
-                let spacingTile = roadLabelRepeatDistancePoints * (tileExtent / tileScreenPointSize)
-                let labelWidthTile = textMetrics.size.width * (tileExtent / tileScreenPointSize)
-                let anchors = buildAnchors(path: roadLabel.path,
-                                           labelWidthTile: labelWidthTile,
-                                           spacingTile: spacingTile,
-                                           labelIndex: labelIndex)
-                for anchor in anchors {
-                    roadLabelAnchors.append(anchor)
-                    anchorCount += 1
-                    let glyphOffset = tileGlyphIndex
-                    for (glyphIndex, vertexRange) in unitVertexRanges.enumerated() {
-                        for vertex in textMetrics.vertices[vertexRange] {
-                            var updated = vertex
-                            updated.labelIndex = simd_int1(glyphOffset + glyphIndex)
-                            roadLabelVertices.append(updated)
-                        }
+                let count = roadPathInputs.count - rangeStart
+                if count <= 0 {
+                    continue
+                }
+
+                let labelIndex = roadPathLabels.count
+                roadPathLabels.append(RoadPathLabel(text: roadLabel.text, key: roadLabel.key))
+                roadPathRanges.append(RoadPathRange(start: rangeStart,
+                                                    count: count,
+                                                    labelIndex: labelIndex))
+
+                let textMetrics = textLayout.collectLabelVertices(for: roadLabel.text,
+                                                                    labelIndex: simd_int1(0),
+                                                                    scale: roadLabel.textStyle.sizePoints,
+                                                                    normalizeY: false,
+                                                                    weight: roadLabel.textStyle.weight)
+                roadLabelSizes.append(SIMD2<Float>(textMetrics.size.width, textMetrics.size.height))
+
+                // What the road is lined with is the units of the name, not
+                // its glyph quads: a letter with its marks, or a whole word of
+                // a script that joins its letters, is placed and turned as
+                // one piece (`ShapedGlyph.unit`). A unit's bounds are those of
+                // its quads together.
+                let glyphStart = roadLabelGlyphBounds.count
+                let unitVertexRanges = Self.unitVertexRanges(of: textMetrics)
+                let glyphCount = unitVertexRanges.count
+                roadLabelGlyphBounds.reserveCapacity(glyphStart + glyphCount)
+                for vertexRange in unitVertexRanges {
+                    var minX = Float.greatestFiniteMagnitude
+                    var maxX = -Float.greatestFiniteMagnitude
+                    var minY = Float.greatestFiniteMagnitude
+                    var maxY = -Float.greatestFiniteMagnitude
+                    for vertex in textMetrics.vertices[vertexRange] {
+                        minX = min(minX, vertex.position.x)
+                        maxX = max(maxX, vertex.position.x)
+                        minY = min(minY, vertex.position.y)
+                        maxY = max(maxY, vertex.position.y)
                     }
-                    tileGlyphIndex += glyphCount
+                    roadLabelGlyphBounds.append(SIMD4<Float>(minX, maxX, minY, maxY))
                 }
+                roadLabelGlyphBoundRanges.append(LabelGlyphRange(start: glyphStart, count: glyphCount))
+
+                let anchorStart = roadLabelAnchors.count
+                var anchorCount = 0
+                if glyphCount > 0 && count > 1 {
+                    let spacingTile = roadLabelRepeatDistancePoints * (tileExtent / tileScreenPointSize)
+                    let labelWidthTile = textMetrics.size.width * (tileExtent / tileScreenPointSize)
+                    let anchors = buildAnchors(path: roadLabel.path,
+                                               labelWidthTile: labelWidthTile,
+                                               spacingTile: spacingTile,
+                                               labelIndex: labelIndex)
+                    for anchor in anchors {
+                        roadLabelAnchors.append(anchor)
+                        anchorCount += 1
+                        let glyphOffset = tileGlyphIndex
+                        for (glyphIndex, vertexRange) in unitVertexRanges.enumerated() {
+                            for vertex in textMetrics.vertices[vertexRange] {
+                                var updated = vertex
+                                updated.labelIndex = simd_int1(glyphOffset + glyphIndex)
+                                roadLabelVertices.append(updated)
+                            }
+                        }
+                        tileGlyphIndex += glyphCount
+                    }
+                }
+                roadLabelAnchorRanges.append(RoadLabelAnchorRange(start: anchorStart, count: anchorCount))
             }
-            roadLabelAnchorRanges.append(RoadLabelAnchorRange(start: anchorStart, count: anchorCount))
+            if let style = labelRun.first?.textStyle, roadLabelVertices.count > runVertexStart {
+                styleRuns.append(RoadLabelStyleRun(style: style, vertexCount: roadLabelVertices.count - runVertexStart))
+            }
         }
 
         return PreparedTileCPU.RoadLabels(pathInputs: roadPathInputs,
                                           pathRanges: roadPathRanges,
                                           pathLabels: roadPathLabels,
-                                          labelStyle: labelStyle,
+                                          styleRuns: styleRuns,
                                           localGlyphVertices: roadLabelVertices,
                                           glyphBounds: roadLabelGlyphBounds,
                                           glyphBoundRanges: roadLabelGlyphBoundRanges,
                                           sizes: roadLabelSizes,
                                           anchorRanges: roadLabelAnchorRanges,
                                           anchors: roadLabelAnchors)
+    }
+
+    /// The labels gathered by their look, each gathering drawn at once: in
+    /// the order the looks first come, and inside one in the labels' own.
+    /// The style's key is the line's and no part of the look here, so the
+    /// streets of every class are one draw.
+    private static func runsByLook(_ labels: [MergedRoadTextLabel]) -> [[MergedRoadTextLabel]] {
+        typealias Look = TileTextLabelsBuilder.LabelRunStyleIdentity
+        var runIndices: [Look: Int] = [:]
+        var runs: [[MergedRoadTextLabel]] = []
+        for label in labels {
+            var style = label.textStyle
+            style.key = 0
+            let look = Look(style)
+            if let index = runIndices[look] {
+                runs[index].append(label)
+            } else {
+                runIndices[look] = runs.count
+                runs.append([label])
+            }
+        }
+        return runs
     }
 
     /// The vertices of each unit of a line the layout set, in the order

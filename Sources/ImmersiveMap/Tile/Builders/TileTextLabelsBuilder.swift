@@ -263,7 +263,7 @@ final class TileTextLabelsBuilder {
     /// stylings - e.g. OpenMapTiles/OSM put bold cities and thin villages under
     /// `key = 70`. Mixing weights in a run with a single bound texture made glyphs
     /// built against a different atlas sample from the wrong region = garbage instead of letters.
-    private struct LabelRunStyleIdentity: Hashable {
+    struct LabelRunStyleIdentity: Hashable {
         let key: Int
         let weight: LabelFontWeight
         let fillColor: ImmersiveMapColorID
@@ -274,6 +274,7 @@ final class TileTextLabelsBuilder {
         let haloWidthPoints: Float
         let emboldenPoints: Float
         let opacity: Float
+        let haloSoftness: Float
 
         init(_ style: LabelTextStyle) {
             self.key = style.key
@@ -283,6 +284,7 @@ final class TileTextLabelsBuilder {
             self.haloWidthPoints = style.haloEm * style.sizePoints
             self.emboldenPoints = style.emboldenPoints
             self.opacity = style.opacity
+            self.haloSoftness = style.haloSoftness
         }
 
         /// Deterministic draw order: first by `key` (matches the previous
@@ -294,6 +296,7 @@ final class TileTextLabelsBuilder {
             if lhs.haloWidthPoints != rhs.haloWidthPoints { return lhs.haloWidthPoints < rhs.haloWidthPoints }
             if lhs.emboldenPoints != rhs.emboldenPoints { return lhs.emboldenPoints < rhs.emboldenPoints }
             if lhs.opacity != rhs.opacity { return lhs.opacity < rhs.opacity }
+            if lhs.haloSoftness != rhs.haloSoftness { return lhs.haloSoftness < rhs.haloSoftness }
             if lhs.fillColor != rhs.fillColor { return lhs.fillColor.index < rhs.fillColor.index }
             return lhs.strokeColor.index < rhs.strokeColor.index
         }

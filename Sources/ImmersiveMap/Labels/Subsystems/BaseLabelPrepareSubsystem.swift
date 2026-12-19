@@ -783,7 +783,7 @@ final class BaseLabelPrepareSubsystem: RenderSubsystem {
                                               runtimeMetaBuffer: record.runtimeMetaBuffer(slot: frameSlotIndex,
                                                                                           meta: roadRecordMetaScratch),
                                               localGlyphVertices: localGlyphVertices,
-                                              labelStyle: record.labelStyle))
+                                              styleRuns: record.styleRuns))
         }
 
         guard hasActiveAnimations || hasVisibleRoadLabels else {

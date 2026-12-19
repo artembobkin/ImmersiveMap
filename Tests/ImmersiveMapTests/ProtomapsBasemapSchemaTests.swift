@@ -120,7 +120,18 @@ final class ProtomapsBasemapSchemaTests: XCTestCase {
                             geometry: .point).label?.namesWaterBody == true)
         XCTAssertNil(facts(layer: "water", ["kind": .string("lake"), "name": .string("Baikal")], geometry: .polygon).label,
                      "the fill of a named lake is called nothing: its point carries the name")
-        XCTAssertNil(facts(layer: "water", ["kind": .string("river"), "name": .string("Volga")], geometry: .linestring).label)
+        let river = facts(layer: "water", ["kind": .string("river"), "name": .string("Volga")], geometry: .linestring).label
+        XCTAssertEqual(river?.name, "Volga", "a river carries its name for the label along it")
+        XCTAssertEqual(river?.namesWaterBody, false)
+        XCTAssertNil(facts(layer: "water", ["kind": .string("river"), "name": .string("Volga")], geometry: .point).label,
+                     "the point of a river's fill is called nothing: its line carries the name")
+        XCTAssertNil(facts(layer: "water", ["kind": .string("water"), "kind_detail": .string("river"), "name": .string("La Seine")],
+                           geometry: .point).label,
+                     "a broad river's point says so on its detail")
+        XCTAssertTrue(facts(layer: "water", ["kind": .string("water"), "kind_detail": .string("lake"), "name": .string("Baikal")],
+                            geometry: .point).label?.namesWaterBody == true)
+        XCTAssertNil(facts(layer: "water", ["kind": .string("strait"), "name": .string("Named")], geometry: .linestring).label,
+                     "a line of other water is no river")
         for layer in ["landuse", "earth", "boundaries", "landcover", "transit"] {
             let fill = facts(layer: layer, ["kind": .string("residential"), "name": .string("Named")], geometry: .polygon)
             XCTAssertNil(fill.road, layer)

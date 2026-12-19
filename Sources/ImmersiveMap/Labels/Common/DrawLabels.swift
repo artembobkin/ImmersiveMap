@@ -21,7 +21,8 @@ struct DrawRoadLabels {
     let glyphInputBuffer: MTLBuffer
     let runtimeMetaBuffer: MTLBuffer
     let localGlyphVertices: TileBufferView
-    let labelStyle: LabelTextStyle
+    /// The runs of `localGlyphVertices` that share a look, in its order.
+    let styleRuns: [RoadLabelStyleRun]
 
     var localGlyphVertexCount: Int {
         localGlyphVertices.count

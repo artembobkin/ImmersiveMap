@@ -147,24 +147,32 @@ final class RendererLabelDrawer {
             renderEncoder.setVertexBuffer(drawLabel.runtimeMetaBuffer, offset: 0, index: 4)
             setVertexBuffer0(drawLabel.localGlyphVertices, renderEncoder: renderEncoder, bindings: &bindings)
 
-            let style = drawLabel.labelStyle
-            setFragmentTexture(textAtlas.texture(for: style.weight), renderEncoder: renderEncoder, bindings: &bindings)
-
-            // One draw: the fragment stage resolves the fill and the halo
-            // from the two distance fields at once (shadeGlyph), so nothing
-            // is gained by an outline pass under a fill pass except twice the
-            // fragments.
-            var textStyle = TextStyleUniform(textColor: palette.rgb(style.fillColor),
-                                             strokeColor: palette.rgb(style.strokeColor),
-                                             strokeWidthPx: style.haloWidthPixels(screenScale: screenScale),
-                                             fillBiasPx: style.emboldenPixels(screenScale: screenScale),
-                                             opacity: labelOpacity.opacity(of: style),
-                                             haloSoftness: style.haloSoftness)
-            textStyle.distanceRange = textAtlas.layout.source.atlasGeometry(for: style.weight).distanceRange
-            setTextStyle(textStyle, renderEncoder: renderEncoder, bindings: &bindings)
-            renderEncoder.drawPrimitives(type: .triangle,
-                                         vertexStart: 0,
-                                         vertexCount: drawLabel.localGlyphVertexCount)
+            // One draw a look: the fragment stage resolves the fill and the
+            // halo from the two distance fields at once (shadeGlyph), so
+            // nothing is gained by an outline pass under a fill pass except
+            // twice the fragments.
+            var vertexStart = 0
+            for run in drawLabel.styleRuns {
+                // The runs of a cached tile are untrusted input: none reads past the vertices.
+                let vertexCount = min(run.vertexCount, drawLabel.localGlyphVertexCount - vertexStart)
+                guard vertexCount > 0 else {
+                    break
+                }
+                let style = run.style
+                setFragmentTexture(textAtlas.texture(for: style.weight), renderEncoder: renderEncoder, bindings: &bindings)
+                var textStyle = TextStyleUniform(textColor: palette.rgb(style.fillColor),
+                                                 strokeColor: palette.rgb(style.strokeColor),
+                                                 strokeWidthPx: style.haloWidthPixels(screenScale: screenScale),
+                                                 fillBiasPx: style.emboldenPixels(screenScale: screenScale),
+                                                 opacity: labelOpacity.opacity(of: style),
+                                                 haloSoftness: style.haloSoftness)
+                textStyle.distanceRange = textAtlas.layout.source.atlasGeometry(for: style.weight).distanceRange
+                setTextStyle(textStyle, renderEncoder: renderEncoder, bindings: &bindings)
+                renderEncoder.drawPrimitives(type: .triangle,
+                                             vertexStart: vertexStart,
+                                             vertexCount: vertexCount)
+                vertexStart += vertexCount
+            }
         }
     }
 

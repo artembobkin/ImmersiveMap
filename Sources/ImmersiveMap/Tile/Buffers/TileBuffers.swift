@@ -127,7 +127,7 @@ struct TileBuffers {
         let pathInputs: [TilePointInput]
         let pathRanges: [RoadPathRange]
         let pathLabels: [RoadPathLabel]
-        let labelStyle: LabelTextStyle?
+        let styleRuns: [RoadLabelStyleRun]
         let localGlyphVertices: TileBufferView?
         let glyphBounds: [SIMD4<Float>]
         let glyphBoundRanges: [LabelGlyphRange]

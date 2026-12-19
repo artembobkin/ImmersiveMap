@@ -22,7 +22,8 @@ final class RoadLabelTileRecord {
     /// Where the record's instances start in the cache's instance set.
     var instanceStart: Int = 0
 
-    let labelStyle: LabelTextStyle
+    /// The runs of `localGlyphVertices` that share a look, in its order.
+    let styleRuns: [RoadLabelStyleRun]
     let geometry: RoadLabelPlacer.Geometry
     let instanceKeys: [UInt64]
     let instanceLabelSizes: [SIMD2<Float>]
@@ -88,7 +89,7 @@ final class RoadLabelTileRecord {
          metalTileIdentity: ObjectIdentifier,
          sourcePriority: Int,
          visibleTileIndex: UInt32,
-         labelStyle: LabelTextStyle,
+         styleRuns: [RoadLabelStyleRun],
          geometry: RoadLabelPlacer.Geometry,
          pathCount: Int,
          instanceKeys: [UInt64],
@@ -99,7 +100,7 @@ final class RoadLabelTileRecord {
         self.metalTileIdentity = metalTileIdentity
         self.sourcePriority = sourcePriority
         self.visibleTileIndex = visibleTileIndex
-        self.labelStyle = labelStyle
+        self.styleRuns = styleRuns
         self.geometry = geometry
         self.pathCount = pathCount
         self.instanceKeys = instanceKeys
@@ -291,7 +292,6 @@ final class RoadLabelCache {
                                 sourcePriority: Int,
                                 visibleTileIndex: UInt32) -> RoadLabelTileRecord {
         let roadLabels = sourceEntry.metalTile.tileBuffers.roadLabels
-        let style = roadLabels.labelStyle ?? Self.fallbackStyle
         let gridStepUV = reliefSubdivisionStep(sourceEntry.metalTile.tile.z)
             .map { $0 / Float(TileCoordinateSpace.tileExtentDouble) }
 
@@ -427,7 +427,7 @@ final class RoadLabelCache {
                                    metalTileIdentity: sourceEntry.metalTileIdentity,
                                    sourcePriority: sourcePriority,
                                    visibleTileIndex: visibleTileIndex,
-                                   labelStyle: style,
+                                   styleRuns: roadLabels.styleRuns,
                                    geometry: geometry,
                                    pathCount: pathRanges.count,
                                    instanceKeys: instanceKeys,
@@ -559,13 +559,4 @@ final class RoadLabelCache {
         hash ^= UInt64(anchorOrdinal) &* 1469598103934665603
         return hash
     }
-
-    /// The style of a tile with no road names: it lays out no letter, so
-    /// its colours are never drawn.
-    static let fallbackStyle = LabelTextStyle(key: 0,
-                                              fillColor: .transparent,
-                                              strokeColor: .transparent,
-                                              haloEm: 0.0,
-                                              sizePoints: 18.0,
-                                              weight: .thin)
 }

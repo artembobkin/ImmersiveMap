@@ -344,7 +344,7 @@ enum PreparedTileDiskCodec {
         let roadPathInputCount: UInt32
         let roadPathRanges: [RoadPathRangeValue]
         let roadPathLabels: [RoadPathLabelValue]
-        let roadLabelStyle: LabelTextStyleValue?
+        let roadLabelStyleRuns: [RoadLabelStyleRunValue]
         let roadGlyphBounds: Data
         let roadGlyphBoundsCount: UInt32
         let roadGlyphBoundRanges: [LabelGlyphRangeValue]
@@ -681,6 +681,20 @@ enum PreparedTileDiskCodec {
         }
     }
 
+    struct RoadLabelStyleRunValue: Codable {
+        let style: LabelTextStyleValue
+        let vertexCount: UInt32
+
+        init(_ value: RoadLabelStyleRun) throws {
+            style = try LabelTextStyleValue(value.style)
+            vertexCount = try encodeUInt32(value.vertexCount, field: "RoadLabelStyleRun.vertexCount")
+        }
+
+        func runtimeValue() throws -> RoadLabelStyleRun {
+            RoadLabelStyleRun(style: try style.runtimeValue(), vertexCount: Int(vertexCount))
+        }
+    }
+
     struct RoadLabelAnchorRangeValue: Codable {
         let start: UInt32
         let count: UInt32
@@ -789,7 +803,7 @@ enum PreparedTileDiskCodec {
             roadPathInputCount: encodeUInt32(preparedTile.roadLabels.pathInputs.count, field: "RoadLabels.pathInputs.count"),
             roadPathRanges: preparedTile.roadLabels.pathRanges.map(RoadPathRangeValue.init),
             roadPathLabels: preparedTile.roadLabels.pathLabels.map(RoadPathLabelValue.init),
-            roadLabelStyle: preparedTile.roadLabels.labelStyle.map(LabelTextStyleValue.init),
+            roadLabelStyleRuns: preparedTile.roadLabels.styleRuns.map(RoadLabelStyleRunValue.init),
             roadGlyphBounds: encodePODArray(preparedTile.roadLabels.glyphBounds),
             roadGlyphBoundsCount: encodeUInt32(preparedTile.roadLabels.glyphBounds.count, field: "RoadLabels.glyphBounds.count"),
             roadGlyphBoundRanges: preparedTile.roadLabels.glyphBoundRanges.map(LabelGlyphRangeValue.init),
@@ -901,7 +915,7 @@ enum PreparedTileDiskCodec {
                                                field: "Entry.roadPathInputs"),
                 pathRanges: entry.roadPathRanges.map { $0.runtimeValue() },
                 pathLabels: entry.roadPathLabels.map { $0.runtimeValue() },
-                labelStyle: try entry.roadLabelStyle?.runtimeValue(),
+                styleRuns: try entry.roadLabelStyleRuns.map { try $0.runtimeValue() },
                 glyphBounds: try decodePODArray(entry.roadGlyphBounds,
                                                 count: Int(entry.roadGlyphBoundsCount),
                                                 as: SIMD4<Float>.self,

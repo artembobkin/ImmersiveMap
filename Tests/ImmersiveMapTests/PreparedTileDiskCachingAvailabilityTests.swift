@@ -213,7 +213,7 @@ final class PreparedTileDiskCachingAvailabilityTests: XCTestCase {
                                roadLabels: PreparedTileCPU.RoadLabels(pathInputs: [],
                                                                       pathRanges: [],
                                                                       pathLabels: [],
-                                                                      labelStyle: nil,
+                                                                      styleRuns: [],
                                                                       localGlyphVertices: [],
                                                                       glyphBounds: [],
                                                                       glyphBoundRanges: [],

@@ -128,7 +128,7 @@ final class PreparedTileDiskCachingCoordinatorTests: XCTestCase {
                                roadLabels: PreparedTileCPU.RoadLabels(pathInputs: [],
                                                                       pathRanges: [],
                                                                       pathLabels: [],
-                                                                      labelStyle: nil,
+                                                                      styleRuns: [],
                                                                       localGlyphVertices: [],
                                                                       glyphBounds: [],
                                                                       glyphBoundRanges: [],

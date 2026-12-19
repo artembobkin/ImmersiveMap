@@ -365,10 +365,16 @@ extension ProtomapsBasemapDefaultMapStyle {
             width = 1.0
             minimumWidthPoints = 0.5
         }
-        return line(key: isCulvert ? 31 : 32,
+        let key: UInt8 = isCulvert ? 31 : 32
+        // The name runs along the water in the water names' own ink. A
+        // river led under the ground is called nothing: the streets over
+        // it are what the eye sees there.
+        let label = isCulvert ? nil : labelTextStyle(key: Int(key), appearance: theme.labels.water, colors: .slot(.water))
+        return line(key: key,
                     color: isCulvert ? .waterTunnel : .water,
                     width: width,
-                    minimumWidthPoints: minimumWidthPoints)
+                    minimumWidthPoints: minimumWidthPoints,
+                    label: label)
     }
 
     /// The `boundaries` layer: every level the tile ships. A national

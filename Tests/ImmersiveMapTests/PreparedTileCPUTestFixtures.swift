@@ -60,7 +60,7 @@ enum PreparedTileCPUTestFixtures {
                                roadLabels: PreparedTileCPU.RoadLabels(pathInputs: [],
                                                                       pathRanges: [],
                                                                       pathLabels: [],
-                                                                      labelStyle: nil,
+                                                                      styleRuns: [],
                                                                       localGlyphVertices: [],
                                                                       glyphBounds: [],
                                                                       glyphBoundRanges: [],

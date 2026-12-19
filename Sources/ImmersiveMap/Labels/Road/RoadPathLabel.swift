@@ -6,6 +6,14 @@ struct RoadPathLabel {
     let key: UInt64
 }
 
+/// The glyph vertices of the names along the lines that share a look: the
+/// streets' names, the rivers'. A tile's runs follow each other in its one
+/// array of vertices, in the order its labels are laid, one draw each.
+struct RoadLabelStyleRun {
+    let style: LabelTextStyle
+    let vertexCount: Int
+}
+
 struct RoadPathRange {
     let start: Int
     let count: Int

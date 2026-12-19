@@ -20,7 +20,7 @@ import simd
 /// Nothing in them is public: the members are
 /// internal only so that the extensions can share them across files.
 public struct ProtomapsBasemapDefaultMapStyle: ImmersiveMapVectorTileStyle {
-    static let implementationRevision: UInt32 = 29
+    static let implementationRevision: UInt32 = 30
     /// The style draws what the tile carries and adds no zoom gate of its
     /// own: the basemap already thins every layer per tile level, so a
     /// feature in a tile is a feature on the map. A road shows from the
@@ -207,7 +207,8 @@ public struct ProtomapsBasemapDefaultMapStyle: ImmersiveMapVectorTileStyle {
               width: Double,
               dashLength: Double = 0,
               dashGap: Double = 0,
-              minimumWidthPoints: Float = 0) -> FeatureStyle {
+              minimumWidthPoints: Float = 0,
+              label: LabelTextStyle? = nil) -> FeatureStyle {
         .line(LineStyle(pass: LinePass(
             key: key,
             color: color.id,
@@ -217,7 +218,7 @@ public struct ProtomapsBasemapDefaultMapStyle: ImmersiveMapVectorTileStyle {
                                             lineJoinRound: true,
                                             dashLength: dashLength,
                                             dashGap: dashGap)
-        )))
+        ), label: label))
     }
 
     func parseIntValue(_ value: MvtValue?) -> Int? {

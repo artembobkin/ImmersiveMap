@@ -70,7 +70,7 @@ struct PreparedTileArenaImage: Sendable {
         let pathInputs: [TilePointInput]
         let pathRanges: [RoadPathRange]
         let pathLabels: [RoadPathLabel]
-        let labelStyle: LabelTextStyle?
+        let styleRuns: [RoadLabelStyleRun]
         let glyphBounds: [SIMD4<Float>]
         let glyphBoundRanges: [LabelGlyphRange]
         let sizes: [SIMD2<Float>]

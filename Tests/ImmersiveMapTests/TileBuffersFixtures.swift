@@ -28,7 +28,7 @@ enum TileBuffersFixtures {
         TileBuffers.RoadLabels(pathInputs: [],
                                pathRanges: [],
                                pathLabels: [],
-                               labelStyle: nil,
+                               styleRuns: [],
                                localGlyphVertices: nil,
                                glyphBounds: [],
                                glyphBoundRanges: [],

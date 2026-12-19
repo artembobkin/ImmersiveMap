@@ -350,11 +350,15 @@ public struct LineStyle: Sendable {
     /// must not fill the reservations that arrive as polygons in the same
     /// layer.
     public var fillsAreas: Bool
+    /// The name laid along the line, as a road's is, nil for a line that
+    /// carries none.
+    public var label: LabelTextStyle?
 
-    public init(pass: LinePass, placement: LinePlacement = .ground, fillsAreas: Bool = true) {
+    public init(pass: LinePass, placement: LinePlacement = .ground, fillsAreas: Bool = true, label: LabelTextStyle? = nil) {
         self.pass = pass
         self.placement = placement
         self.fillsAreas = fillsAreas
+        self.label = label
     }
 }
 
@@ -595,7 +599,7 @@ public enum FeatureStyle: Sendable {
         case .road(let road):
             return road
         case .line(let line):
-            return RoadStyle(fill: line.pass, placement: line.placement)
+            return RoadStyle(fill: line.pass, label: line.label, placement: line.placement)
         case .hidden, .fill, .extrusion, .pointLabel, .tree:
             return nil
         }
