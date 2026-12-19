@@ -132,6 +132,7 @@ final class ImmersiveMapHostRuntime {
                 sceneModelsController: ImmersiveMapSceneModelsController? = nil,
                 layersController: ImmersiveMapLayersController? = nil,
                 tileGridController: ImmersiveMapTileGridController? = nil,
+                darknessController: ImmersiveMapDarknessController? = nil,
                 cameraController: ImmersiveMapCameraController?,
                 selectionController: ImmersiveMapSelectionController?,
                 pinTapAction: ((ImmersiveMapPinTapEvent) -> Void)?,
@@ -158,6 +159,7 @@ final class ImmersiveMapHostRuntime {
                         terrainSurroundingsAction: terrainSurroundingsAction)
         syncLayersController(layersController)
         syncTileGridController(tileGridController)
+        syncDarknessController(darknessController)
         syncTourVideoRecorder(tourVideoRecorder)
         updateAnnotationContent(annotationContent)
         runtimeGraph.cameraCommandHandler.applyCameraPosition(cameraPosition)
@@ -176,6 +178,14 @@ final class ImmersiveMapHostRuntime {
     /// grid.
     func syncTileGridController(_ tileGridController: ImmersiveMapTileGridController?) {
         runtimeGraph.tileGridRuntime.attachController(tileGridController,
+                                                      renderRuntime: runtimeGraph.renderRuntime)
+    }
+
+    /// Attaches the app's darkness (`ImmersiveMapDarknessController`), nil
+    /// for a map that takes it from its style.
+    func syncDarknessController(_ darknessController: ImmersiveMapDarknessController?) {
+        runtimeGraph.darknessRuntime.attachController(darknessController,
+                                                      settings: runtimeGraph.cameraRuntime.currentSettings,
                                                       renderRuntime: runtimeGraph.renderRuntime)
     }
 
@@ -215,6 +225,7 @@ final class ImmersiveMapHostRuntime {
                         terrainSurroundingsAction: nil)
         syncLayersController(nil)
         syncTileGridController(nil)
+        syncDarknessController(nil)
         syncTourVideoRecorder(nil)
         updateAnnotationContent(nil)
     }
@@ -247,6 +258,7 @@ final class ImmersiveMapHostRuntime {
         runtimeGraph.controlsRuntime.applyControlZones(settings.camera.controlZones,
                                                        isHidden: settings.controls.isHidden)
         runtimeGraph.debugPanelRuntime?.apply(settings: settings)
+        runtimeGraph.darknessRuntime.apply(settings: settings)
         requestsLayout()
         runtimeGraph.renderRuntime.updateRenderLoopSettings(settings.renderLoop)
         if plan.requiresRendererRecreation {
@@ -317,7 +329,9 @@ final class ImmersiveMapHostRuntime {
         newRecorder.attachRuntime(
             owner: self,
             context: ImmersiveMapVideoExportAttachContext(
-                currentSettings: { runtimeGraph.cameraRuntime.currentSettings },
+                currentSettings: {
+                    runtimeGraph.darknessRuntime.applyingDarkness(to: runtimeGraph.cameraRuntime.currentSettings)
+                },
                 currentCameraPosition: { runtimeGraph.cameraRuntime.currentCameraPosition() },
                 currentPinsController: { runtimeGraph.pinRuntime.currentPinController },
                 currentLayersController: { runtimeGraph.layerRuntime.currentLayersController },
@@ -438,6 +452,7 @@ final class ImmersiveMapHostRuntime {
             detachedGraph.sceneModelRuntime.detachController()
             detachedGraph.layerRuntime.detachController()
             detachedGraph.tileGridRuntime.detachController()
+            detachedGraph.darknessRuntime.detachController()
             detachedGraph.cameraRuntime.detachController()
             detachedGraph.selectionHandler.syncController(nil)
             detachedGraph.renderRuntime.stop()

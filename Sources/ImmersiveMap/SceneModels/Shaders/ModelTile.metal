@@ -35,6 +35,21 @@ using namespace metal;
 // pipeline, so the plain variant keeps early depth.
 constant bool kModelTileClipsBelowGround [[function_constant(0)]];
 
+// How dark it is and which lights burn: the Swift side is
+// `ModelTileLightingUniform`, which works the lights out for the frame. A
+// texel names its light by the alpha of the texture, `10 * code + 5` of 255,
+// and 240 and up never lights, which every tile baked before the lights is.
+constant uint kModelTileLightCount = 24;
+
+struct ModelTileLighting {
+    // xyz: what a wall's color is multiplied by, 1 by day. w: above zero
+    // when any light burns, so by day no texel's code is read.
+    float4 wall;
+    // Per code, w: 0 for a light that does not burn, 1 for one in the color
+    // of xyz, 2 for one in the texture's own color multiplied by xyz.
+    float4 lights[kModelTileLightCount];
+};
+
 struct ModelTileVertexIn {
     // Unsigned normalized shorts in the tile: 0...1 across the tile's
     // bounding box on each axis.
@@ -53,6 +68,10 @@ struct ModelTileVertexOut {
     float3 worldPosition;
     float3 worldNormal;
     float2 uv;
+    // The same coordinate inside the triangle, for the light's code: at an
+    // edge of a triangle `uv` is taken at the pixel's center, past the edge,
+    // where another code may lie, and a code has no blend to soften it.
+    float2 lightUV [[centroid_perspective]];
     uint layer [[flat]];
 };
 
@@ -70,6 +89,7 @@ vertex ModelTileVertexOut modelTileVertexShader(ModelTileVertexIn vertexIn [[sta
     // and a translation and a uniform scale leave a direction as it is.
     out.worldNormal = normalize(vertexIn.normal);
     out.uv = vertexIn.uv;
+    out.lightUV = vertexIn.uv;
     out.layer = vertexIn.layer;
     return out;
 }
@@ -82,12 +102,31 @@ vertex float4 modelTileShadowVertexShader(ModelTileVertexIn vertexIn [[stage_in]
     return casters.lightProjectionView * (modelMatrix * float4(vertexIn.position, 1.0));
 }
 
+// The light a texel names, unlit for none. The code is read from the finest
+// mip level with no filter: a blend of two codes is a third one, so a
+// filtered read would light the windows of a far model in strange colors.
+static inline float4 modelTileLight(constant ModelTileLighting& lighting,
+                                    texture2d_array<half> textures,
+                                    float2 uv,
+                                    uint layer) {
+    float2 size = float2(textures.get_width(), textures.get_height());
+    uint2 texel = uint2(clamp(uv * size, float2(0.0), size - 1.0));
+    float alpha = float(textures.read(texel, layer, 0).a);
+    uint code = uint(alpha * 255.0 / 10.0);
+    return code < kModelTileLightCount ? lighting.lights[code] : float4(0.0);
+}
+
 // No analytic lighting, matching the building extrusion and the scene
 // models: the texture's color darkens only where the shadow map says the
 // sun is occluded. The channel values are sampled raw, with no sRGB decode,
 // as every model texture is.
+//
+// Toward the night the walls darken by the frame's factor, and a texel whose
+// light burns shows the light in its place, darkened by neither the shadow
+// nor the night. The fog veils both.
 fragment half4 modelTileFragmentShader(ModelTileVertexOut in [[stage_in]],
                                        constant Shadow& shadow [[buffer(4)]],
+                                       constant ModelTileLighting& lighting [[buffer(5)]],
                                        constant GroundFog& groundFog [[buffer(kGroundFogBufferIndex)]],
                                        texture2d_array<half> baseColorTextures [[texture(0)]],
                                        depth2d_array<float> shadowMap [[texture(1)]],
@@ -97,6 +136,12 @@ fragment half4 modelTileFragmentShader(ModelTileVertexOut in [[stage_in]],
     }
     half4 base = baseColorTextures.sample(baseColorSampler, in.uv, in.layer);
     half shadowFactor = half(sampleShadowFactor(shadow, shadowMap, in.worldPosition, in.worldNormal));
-    half3 lit = base.rgb * shadowColorMultiplier(shadow, shadowFactor);
-    return half4(applyGroundFog(lit, in.worldPosition, groundFog), 1.0h);
+    half3 color = base.rgb * shadowColorMultiplier(shadow, shadowFactor) * half3(lighting.wall.xyz);
+    if (lighting.wall.w > 0.0) {
+        float4 light = modelTileLight(lighting, baseColorTextures, in.lightUV, in.layer);
+        if (light.w > 0.0) {
+            color = light.w > 1.5 ? base.rgb * half3(light.xyz) : half3(light.xyz);
+        }
+    }
+    return half4(applyGroundFog(color, in.worldPosition, groundFog), 1.0h);
 }

@@ -29,10 +29,13 @@ struct DebugOverlaySettingsOverride: Equatable {
     var terrainSurroundings: ImmersiveMapSettings.TileSettings.TerrainSurroundingsSettings?
     /// The models' depth bias, for a map with a model archive.
     var modelDepthBias: ImmersiveMapZoomCurve?
+    /// How dark it is for the models (`ModelLightingSettings.darkness`).
+    var modelDarkness: Double?
 
     var isEmpty: Bool {
         shadows == nil && sunDirection == nil && fog == nil && atmosphere == nil && globeLight == nil && groundFog == nil
             && mountainGroundFog == nil && terrainSurroundings == nil && modelDepthBias == nil
+            && modelDarkness == nil
     }
 
     mutating func clear() {
@@ -45,6 +48,7 @@ struct DebugOverlaySettingsOverride: Equatable {
         mountainGroundFog = nil
         terrainSurroundings = nil
         modelDepthBias = nil
+        modelDarkness = nil
     }
 
     func applied(to settings: ImmersiveMapSettings) -> ImmersiveMapSettings {
@@ -79,6 +83,9 @@ struct DebugOverlaySettingsOverride: Equatable {
         }
         if let modelDepthBias {
             overridden.modelArchive.depthBias = modelDepthBias
+        }
+        if let modelDarkness {
+            overridden.scene.modelLighting.darkness = modelDarkness
         }
         return overridden
     }

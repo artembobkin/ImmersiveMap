@@ -314,10 +314,14 @@ final class DebugOverlayHUDView: NSView {
     private let globeLightNightColorWell = NSColorWell(style: .default)
     /// The 3D buildings tab: the depth bias of the buildings' models from
     /// the model archive, over the zoom (`ModelArchiveSettings.depthBias`),
-    /// a note in place of the graph on a map without an archive.
+    /// and how dark it is for them (`ModelLightingSettings.darkness`, which
+    /// a darkness controller of the app's holds over), a note in their
+    /// place on a map without an archive.
     private let modelsGroupLabel = NSTextField(labelWithString: "3D building models")
     private let modelDepthBiasLabel = NSTextField(labelWithString: "")
     private let modelDepthBiasGraph = DebugOverlayZoomCurveView()
+    private let modelDarknessLabel = NSTextField(labelWithString: "")
+    private let modelDarknessSlider = NSSlider()
     private let modelsAbsentLabel = NSTextField(labelWithString: "No model archive on this map")
 
     private let atmosphereGroupLabel = NSTextField(labelWithString: "Atmosphere")
@@ -428,6 +432,8 @@ final class DebugOverlayHUDView: NSView {
     private var configuredModelDepthBias: ImmersiveMapZoomCurve
     /// The models' depth bias, nil on a map without a model archive.
     private var modelDepthBias: ImmersiveMapZoomCurve?
+    /// How dark it is for the models.
+    private var modelDarkness: Double
     private var plainGroundFogSettings: ImmersiveMapSettings.GroundFogSettings
     private var mountainGroundFogSettings: ImmersiveMapSettings.GroundFogSettings?
     /// Which air the Air group's controls show and edit: the mountains'
@@ -515,6 +521,8 @@ final class DebugOverlayHUDView: NSView {
     var onGlobeLightSettingsChanged: ((ImmersiveMapSettings.GlobeLightSettings) -> Void)?
     /// The models' depth bias dragged to.
     var onModelDepthBiasChanged: ((ImmersiveMapZoomCurve) -> Void)?
+    /// The models' darkness dragged to.
+    var onModelDarknessChanged: ((Double) -> Void)?
     var onGroundFogSettingsChanged: ((ImmersiveMapSettings.GroundFogSettings) -> Void)?
     /// The air over the mountains dragged to, nil when switched off.
     var onMountainGroundFogSettingsChanged: ((ImmersiveMapSettings.GroundFogSettings?) -> Void)?
@@ -542,6 +550,7 @@ final class DebugOverlayHUDView: NSView {
         atmosphereSettings = settings.scene.atmosphere
         globeLightSettings = settings.scene.globeLight
         configuredModelDepthBias = settings.modelArchive.depthBias
+        modelDarkness = settings.scene.modelLighting.darkness
         plainGroundFogSettings = settings.scene.groundFog
         groundFogHorizonColor = settings.scene.fog.horizonColor
         terrainSurroundingsSettings = settings.tiles.groundRelief.surroundings
@@ -711,6 +720,10 @@ final class DebugOverlayHUDView: NSView {
         modelDepthBiasGraph.onChange = { [weak self] curve in
             self?.publish(modelDepthBias: curve)
         }
+        configureControlLabel(modelDarknessLabel, text: "")
+        configureSlider(modelDarknessSlider,
+                        range: DebugOverlayModelArchiveSettingsPlanner.darknessRange,
+                        action: #selector(modelDarknessSliderChanged))
         configureControlLabel(atmosphereEnabledLabel, text: "Enabled")
         configureControlLabel(atmosphereColorLabel, text: "Colour")
         configureControlLabel(atmosphereIntensityLabel, text: "")
@@ -994,7 +1007,8 @@ final class DebugOverlayHUDView: NSView {
          globeLightStrengthLabel, globeLightStrengthGraph,
          globeLightSoftnessLabel, globeLightSoftnessSlider,
          globeLightNightColorLabel, globeLightNightColorWell,
-         modelsGroupLabel, modelDepthBiasLabel, modelDepthBiasGraph, modelsAbsentLabel,
+         modelsGroupLabel, modelDepthBiasLabel, modelDepthBiasGraph,
+         modelDarknessLabel, modelDarknessSlider, modelsAbsentLabel,
          atmosphereGroupLabel, atmosphereEnabledLabel, atmosphereEnabledSwitch,
          atmosphereColorLabel, atmosphereColorWell,
          atmosphereIntensityLabel, atmosphereIntensitySlider,
@@ -1569,6 +1583,15 @@ final class DebugOverlayHUDView: NSView {
         needsLayout = true
     }
 
+    func apply(modelDarkness: Double) {
+        guard self.modelDarkness != modelDarkness else {
+            return
+        }
+        self.modelDarkness = modelDarkness
+        updateModelControls()
+        needsLayout = true
+    }
+
     func apply(atmosphereSettings: ImmersiveMapSettings.AtmosphereSettings) {
         guard self.atmosphereSettings != atmosphereSettings else {
             return
@@ -1881,7 +1904,8 @@ final class DebugOverlayHUDView: NSView {
     }
 
     /// The buildings' 3D models from the model archive: their depth bias
-    /// on a graph over the zoom, or a note on a map without an archive.
+    /// on a graph over the zoom and their darkness on a slider, or a note
+    /// on a map without an archive.
     private func layoutModelsGroup(at top: CGFloat, contentWidth: CGFloat) -> CGFloat {
         var cursor = layoutGroupHeader(modelsGroupLabel, at: top, contentWidth: contentWidth)
         if modelDepthBias == nil {
@@ -1889,6 +1913,7 @@ final class DebugOverlayHUDView: NSView {
         } else {
             cursor = layoutFullWidthRow(modelDepthBiasLabel, at: cursor, contentWidth: contentWidth, height: Layout.graphTitleHeight)
             cursor = layoutFullWidthRow(modelDepthBiasGraph, at: cursor, contentWidth: contentWidth, height: Layout.graphHeight)
+            cursor = layoutControlRow(modelDarknessLabel, modelDarknessSlider, at: cursor, contentWidth: contentWidth)
         }
         return cursor + Layout.groupSpacing
     }
@@ -2418,6 +2443,8 @@ final class DebugOverlayHUDView: NSView {
         modelDepthBiasGraph.curve = depthBias
         modelDepthBiasGraph.cameraZoom = groundFogCameraZoom
         modelDepthBiasGraph.isEnabled = modelDepthBias != nil
+        modelDarknessSlider.doubleValue = modelDarkness
+        modelDarknessLabel.stringValue = DebugOverlayModelArchiveSettingsPlanner.darknessTitle(modelDarkness)
         modelDepthBiasLabel.stringValue = DebugOverlayModelArchiveSettingsPlanner.depthBiasTitle(depthBias,
                                                                                                cameraZoom: groundFogCameraZoom)
     }
@@ -3069,6 +3096,13 @@ final class DebugOverlayHUDView: NSView {
         updateModelControls()
         needsLayout = true
         onModelDepthBiasChanged?(curve)
+    }
+
+    @objc private func modelDarknessSliderChanged() {
+        modelDarkness = modelDarknessSlider.doubleValue
+        updateModelControls()
+        needsLayout = true
+        onModelDarknessChanged?(modelDarkness)
     }
 
     private func publish(atmosphereSettings settings: ImmersiveMapSettings.AtmosphereSettings) {

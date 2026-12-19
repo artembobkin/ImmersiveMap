@@ -1754,6 +1754,192 @@
       "fullDensityZoom": 14,
       "nearDetailZoom": 16.5,
       "maximumPerTile": 4000
+    },
+    "modelLighting": {
+      "darkness": 0,
+      "nightTint": [
+        0.2,
+        0.21,
+        0.27
+      ],
+      "lights": [
+        {
+          "on": 0.11,
+          "off": null,
+          "color": [
+            1,
+            0.78,
+            0.48
+          ],
+          "brightness": 0.54
+        },
+        {
+          "on": 0.22,
+          "off": null,
+          "color": [
+            1,
+            0.7,
+            0.38
+          ],
+          "brightness": 0.495
+        },
+        {
+          "on": 0.33,
+          "off": null,
+          "color": [
+            1,
+            0.78,
+            0.48
+          ],
+          "brightness": 0.825
+        },
+        {
+          "on": 0.22,
+          "off": null,
+          "color": [
+            1,
+            0.86,
+            0.66
+          ],
+          "brightness": 0.69
+        },
+        {
+          "on": 0.11,
+          "off": null,
+          "color": [
+            1,
+            0.78,
+            0.48
+          ],
+          "brightness": 1
+        },
+        {
+          "on": 0.33,
+          "off": null,
+          "color": [
+            0.82,
+            0.9,
+            1
+          ],
+          "brightness": 0.675
+        },
+        {
+          "on": 0.11,
+          "off": 0.62,
+          "color": [
+            1,
+            0.78,
+            0.48
+          ],
+          "brightness": 0.54
+        },
+        {
+          "on": 0.22,
+          "off": 0.75,
+          "color": [
+            1,
+            0.7,
+            0.38
+          ],
+          "brightness": 0.54
+        },
+        {
+          "on": 0.33,
+          "off": 0.88,
+          "color": [
+            1,
+            0.78,
+            0.48
+          ],
+          "brightness": 0.825
+        },
+        {
+          "on": 0.22,
+          "off": 0.68,
+          "color": [
+            1,
+            0.86,
+            0.66
+          ],
+          "brightness": 0.75
+        },
+        {
+          "on": 0.11,
+          "off": 0.82,
+          "color": [
+            1,
+            0.78,
+            0.48
+          ],
+          "brightness": 1
+        },
+        {
+          "on": 0.33,
+          "off": 0.72,
+          "color": [
+            0.82,
+            0.9,
+            1
+          ],
+          "brightness": 0.75
+        },
+        {
+          "on": 0.11,
+          "off": 0.55,
+          "color": [
+            0.97,
+            0.95,
+            0.88
+          ],
+          "brightness": 0.93
+        },
+        {
+          "on": 0.22,
+          "off": 0.66,
+          "color": [
+            0.97,
+            0.95,
+            0.88
+          ],
+          "brightness": 0.72
+        },
+        {
+          "on": 0.33,
+          "off": 0.8,
+          "color": [
+            0.82,
+            0.9,
+            1
+          ],
+          "brightness": 0.78
+        },
+        {
+          "on": 0.11,
+          "off": null,
+          "color": [
+            0.97,
+            0.95,
+            0.88
+          ],
+          "brightness": 0.6
+        },
+        {
+          "on": 0.24,
+          "off": 0.73,
+          "color": [
+            0.925,
+            0.825,
+            0.66
+          ],
+          "brightness": 0.75
+        },
+        {
+          "on": 0.11,
+          "off": null,
+          "color": null,
+          "brightness": 1
+        }
+      ]
     }
   },
   "pins": {

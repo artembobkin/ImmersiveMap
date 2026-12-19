@@ -34,6 +34,7 @@ public struct ImmersiveMapView: View {
     private var sceneModelsController: ImmersiveMapSceneModelsController?
     private var layersController: ImmersiveMapLayersController?
     private var tileGridController: ImmersiveMapTileGridController?
+    private var darknessController: ImmersiveMapDarknessController?
     private var cameraController: ImmersiveMapCameraController?
     private var cameraUIControls: CameraUIControls?
     /// The controller the camera buttons drive when the app attaches none:
@@ -95,6 +96,7 @@ public struct ImmersiveMapView: View {
                                         sceneModelsController: sceneModelsController,
                                         layersController: layersController,
                                         tileGridController: tileGridController,
+                                        darknessController: darknessController,
                                         cameraPosition: cameraPosition,
                                         cameraController: cameraController,
                                         selectionController: selectionController,
@@ -135,6 +137,7 @@ private struct ImmersiveMapUIViewRepresentable: UIViewRepresentable {
     let sceneModelsController: ImmersiveMapSceneModelsController?
     let layersController: ImmersiveMapLayersController?
     let tileGridController: ImmersiveMapTileGridController?
+    let darknessController: ImmersiveMapDarknessController?
     let cameraPosition: ImmersiveMapCameraPosition?
     let cameraController: ImmersiveMapCameraController?
     let selectionController: ImmersiveMapSelectionController?
@@ -188,6 +191,7 @@ private struct ImmersiveMapUIViewRepresentable: UIViewRepresentable {
                       sceneModelsController: sceneModelsController,
                       layersController: layersController,
                       tileGridController: tileGridController,
+                      darknessController: darknessController,
                       cameraController: cameraController,
                       selectionController: selectionController,
                       pinTapAction: pinTapAction,
@@ -212,6 +216,7 @@ private struct ImmersiveMapUIViewRepresentable: NSViewRepresentable {
     let sceneModelsController: ImmersiveMapSceneModelsController?
     let layersController: ImmersiveMapLayersController?
     let tileGridController: ImmersiveMapTileGridController?
+    let darknessController: ImmersiveMapDarknessController?
     let cameraPosition: ImmersiveMapCameraPosition?
     let cameraController: ImmersiveMapCameraController?
     let selectionController: ImmersiveMapSelectionController?
@@ -265,6 +270,7 @@ private struct ImmersiveMapUIViewRepresentable: NSViewRepresentable {
                       sceneModelsController: sceneModelsController,
                       layersController: layersController,
                       tileGridController: tileGridController,
+                      darknessController: darknessController,
                       cameraController: cameraController,
                       selectionController: selectionController,
                       pinTapAction: pinTapAction,
@@ -1037,6 +1043,29 @@ public extension ImmersiveMapView {
         return view
     }
 
+    /// Attaches a controller that sets how dark it is on the map while it
+    /// runs, one number from 0 for the day to 1 for the night: the 3D
+    /// models of the model archive darken with it, and their windows light
+    /// up and go out.
+    ///
+    ///     @State private var darkness = ImmersiveMapDarknessController()
+    ///
+    ///     ImmersiveMapView()
+    ///         .darkness(darkness)
+    ///         .onAppear { darkness.setDarkness(0.4) }
+    ///
+    /// The number can change on every frame and nothing is loaded again
+    /// for it. It holds over the style file's and through a change of the
+    /// style, until `useStyleDarkness()`. Nil detaches the controller, and
+    /// the style's darkness holds. A map whose hour does not change needs
+    /// no controller, see `modelLighting(darkness:nightTint:lights:)`. See
+    /// ``ImmersiveMapDarknessController``.
+    func darkness(_ controller: ImmersiveMapDarknessController?) -> ImmersiveMapView {
+        var view = self
+        view.darknessController = controller
+        return view
+    }
+
     /// Replaces the whole group of the tile grid's settings. See
     /// ``ImmersiveMapSettings/TileGridSettings``.
     func tileGridSettings(_ tileGrid: ImmersiveMapSettings.TileGridSettings) -> ImmersiveMapView {
@@ -1642,6 +1671,27 @@ public extension ImmersiveMapView {
         var view = self
         view.settings = view.settings?.buildingExtrusion(buildingsMinimumZoom: buildingsMinimumZoom,
                                                         riseSeconds: riseSeconds)
+        return view
+    }
+
+    /// The evening and the night of the 3D models of a model archive
+    /// (`ImmersiveMapSettings.ModelLightingSettings`): how dark it is, from
+    /// 0 for the day to 1 for the night, what the models' colour is
+    /// multiplied by at the darkest, and the table of the lights their
+    /// windows and signs name. An omitted value is left as the style file
+    /// has it:
+    ///
+    ///     ImmersiveMapView(styleFile: .night)
+    ///         .modelLighting(darkness: 0.6)
+    ///
+    /// Applies live. A darkness that moves while the map runs is better
+    /// set by a controller (`darkness(_:)`), whose value holds over this
+    /// one.
+    func modelLighting(darkness: Double? = nil,
+                       nightTint: ImmersiveMapRGBCurve? = nil,
+                       lights: [ImmersiveMapSettings.ModelLight]? = nil) -> ImmersiveMapView {
+        var view = self
+        view.settings = view.settings?.modelLighting(darkness: darkness, nightTint: nightTint, lights: lights)
         return view
     }
 

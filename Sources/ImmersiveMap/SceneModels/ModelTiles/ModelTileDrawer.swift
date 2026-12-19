@@ -22,13 +22,15 @@ enum ModelTileDrawer {
     /// raising the surface mask bit where they land so the horizon's haze
     /// passes them by. They are drawn nearer in depth than they stand by
     /// `depthBias`, a share of their distance from the eye
-    /// (`ModelArchiveSettings.depthBias`). A tile binds its buffer and its
+    /// (`ModelArchiveSettings.depthBias`), and lit by `lighting`, the
+    /// frame's hour. A tile binds its buffer and its
     /// texture array once and draws every model it holds in one call.
     static func draw(renderEncoder: MTLRenderCommandEncoder,
                      cameraUniform: CameraUniform,
                      shadowBinding: ShadowReceiverBinding,
                      items: [ModelTileDrawItem],
                      depthBias: Float,
+                     lighting: ModelTileLightingUniform,
                      pipeline: ModelTilePipeline,
                      surfaceMaskState: MTLDepthStencilState,
                      depthDisabledState: MTLDepthStencilState) {
@@ -44,6 +46,9 @@ enum ModelTileDrawer {
 
         var shadowUniformValue = shadowBinding.uniform
         renderEncoder.setFragmentBytes(&shadowUniformValue, length: MemoryLayout<ShadowUniform>.stride, index: 4)
+        renderEncoder.setFragmentBytes(lighting.vectors,
+                                       length: MemoryLayout<SIMD4<Float>>.stride * lighting.vectors.count,
+                                       index: 5)
         renderEncoder.setFragmentTexture(shadowBinding.texture, index: 1)
         renderEncoder.setFragmentSamplerState(pipeline.baseColorSampler, index: 0)
 

@@ -112,8 +112,8 @@ final class NightThemeTests: XCTestCase {
         XCTAssertEqual(plan.actions, [.liveApply])
     }
 
-    /// The one file sets the palette and the air.
-    func testTheNightFileSetsThePaletteAndTheAir() {
+    /// The one file sets the palette, the air and the models' darkness.
+    func testTheNightFileSetsThePaletteTheAirAndTheModelsDarkness() {
         let night = Self.nightSettings
         XCTAssertNotEqual(night.mapStyle, ImmersiveMapSettings.day.mapStyle)
         XCTAssertEqual(night.scene.fog.skyColor, [0.03, 0.05, 0.11])
@@ -123,6 +123,8 @@ final class NightThemeTests: XCTestCase {
         var rest = night
         rest.mapStyle = ImmersiveMapSettings.day.mapStyle
         rest.scene.fog = ImmersiveMapSettings.day.scene.fog
+        XCTAssertEqual(night.scene.modelLighting.darkness, 1)
+        rest.scene.modelLighting.darkness = ImmersiveMapSettings.day.scene.modelLighting.darkness
         XCTAssertTrue(rest == ImmersiveMapSettings.day, "And nothing else")
     }
 

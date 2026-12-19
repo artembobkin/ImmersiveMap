@@ -37,6 +37,8 @@ final class ModelTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPro
     /// the open map is another store (`RenderPersistentContext`).
     private let storeProvider: () -> ModelTileStore?
     private var store: ModelTileStore? { storeProvider() }
+    /// The app's darkness over the style's, read each frame.
+    private let darknessSource: ModelTileDarknessSource
     private let pipeline: ModelTilePipeline
     private let extrudedDepthState: MTLDepthStencilState
     private let surfaceMaskState: MTLDepthStencilState
@@ -62,6 +64,7 @@ final class ModelTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPro
     /// `store` is nil for a map without a model archive: the subsystem then
     /// does nothing.
     init(store: @escaping @autoclosure () -> ModelTileStore?,
+         darknessSource: ModelTileDarknessSource,
          pipeline: ModelTilePipeline,
          extrudedDepthState: MTLDepthStencilState,
          surfaceMaskState: MTLDepthStencilState,
@@ -70,6 +73,7 @@ final class ModelTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPro
          shadowFallbackTexture: MTLTexture,
          riseSeconds: TimeInterval = 0) {
         self.storeProvider = store
+        self.darknessSource = darknessSource
         self.riseSeconds = riseSeconds
         self.pipeline = pipeline
         self.extrudedDepthState = extrudedDepthState
@@ -274,11 +278,17 @@ final class ModelTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPro
             // (`ModelArchiveSettings.depthBias`), read here so the debug
             // panel's drag applies live.
             let depthBias = frameContext.services.settings.modelArchive.depthBias(atZoom: frameContext.planningZoom)
+            // So is the models' hour: the app's darkness, or the style's.
+            let modelLighting = frameContext.services.settings.scene.modelLighting
+            let lighting = ModelTileLightingUniform(settings: modelLighting,
+                                                    darkness: darknessSource.appDarkness ?? modelLighting.darkness,
+                                                    zoom: frameContext.planningZoom)
             ModelTileDrawer.draw(renderEncoder: encoder,
                                  cameraUniform: frameContext.cameraUniform,
                                  shadowBinding: shadowBinding,
                                  items: drawItems,
                                  depthBias: depthBias,
+                                 lighting: lighting,
                                  pipeline: pipeline,
                                  surfaceMaskState: surfaceMaskState,
                                  depthDisabledState: depthDisabledState)

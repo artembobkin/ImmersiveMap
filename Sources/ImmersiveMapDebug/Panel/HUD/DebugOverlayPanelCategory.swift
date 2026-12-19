@@ -28,7 +28,8 @@ enum DebugOverlayPanelCategory: Int, CaseIterable {
     case air
     case map
     /// The 3D models of the buildings, from the model archive: their depth
-    /// bias (`ModelArchiveSettings.depthBias`). Nothing else has one.
+    /// bias (`ModelArchiveSettings.depthBias`) and how dark it is for them
+    /// (`ModelLightingSettings.darkness`). Nothing else has either.
     case buildingModels
     case tiles
     case relief

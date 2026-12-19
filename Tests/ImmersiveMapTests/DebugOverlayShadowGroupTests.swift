@@ -258,6 +258,16 @@ final class DebugOverlaySettingsOverrideTests: XCTestCase {
         XCTAssertEqual(applied.scene.fog, resent.scene.fog)
     }
 
+    func testTheModelsDarknessRidesOnTopAlone() {
+        var override = DebugOverlaySettingsOverride()
+        override.modelDarkness = 0.4
+        XCTAssertFalse(override.isEmpty)
+        let resent = settingsWithDebugPanel(true)
+        XCTAssertEqual(override.applied(to: resent), resent.modelLighting(darkness: 0.4))
+        override.clear()
+        XCTAssertTrue(override.isEmpty)
+    }
+
     func testTheAtmosphereOverrideRidesOnTopLikeTheOthers() {
         var override = DebugOverlaySettingsOverride()
         var dragged = ImmersiveMapSettings.day.scene.atmosphere

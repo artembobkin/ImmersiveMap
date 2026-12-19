@@ -8,7 +8,9 @@ import Foundation
 /// view so they can be tested without a window. The panel edits the depth
 /// bias of the buildings' models from the model archive
 /// (`ImmersiveMapSettings.ModelArchiveSettings.depthBias`) live, on a
-/// graph over the zoom like the air's. Nothing else has such a bias.
+/// graph over the zoom like the air's, and how dark it is for them
+/// (`ImmersiveMapSettings.ModelLightingSettings.darkness`) on a slider.
+/// Nothing else has either.
 enum DebugOverlayModelArchiveSettingsPlanner {
     /// The bias over the zoom, zero to the setting's own ceiling.
     static let depthBiasAxes = DebugOverlayZoomCurveAxes(
@@ -21,5 +23,12 @@ enum DebugOverlayModelArchiveSettingsPlanner {
 
     static func depthBiasText(_ depthBias: Double) -> String {
         String(format: "Depth bias %.3f", depthBias)
+    }
+
+    /// The day to the night.
+    static let darknessRange: ClosedRange<Double> = 0...1
+
+    static func darknessTitle(_ darkness: Double) -> String {
+        String(format: "Darkness %.2f", darkness)
     }
 }

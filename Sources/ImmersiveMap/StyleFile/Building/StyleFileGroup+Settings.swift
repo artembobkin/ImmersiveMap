@@ -264,6 +264,19 @@ extension StyleFileGroup {
                                           maximumPerTile: try value("maximumPerTile"))
     }
 
+    func modelLightingSettings() throws -> ImmersiveMapSettings.ModelLightingSettings {
+        ImmersiveMapSettings.ModelLightingSettings(darkness: try value("darkness"),
+                                                   nightTint: try value("nightTint"),
+                                                   lights: try list("lights") { try $0.modelLight() })
+    }
+
+    func modelLight() throws -> ImmersiveMapSettings.ModelLight {
+        ImmersiveMapSettings.ModelLight(on: try value("on"),
+                                        off: try nullable("off"),
+                                        color: try nullable("color"),
+                                        brightness: try value("brightness"))
+    }
+
     func groundFogSettings() throws -> ImmersiveMapSettings.GroundFogSettings {
         ImmersiveMapSettings.GroundFogSettings(isEnabled: try value("isEnabled"),
                                                densityPerKilometer: try value("densityPerKilometer"),
@@ -298,7 +311,8 @@ extension StyleFileGroup {
                                            groundFog: try group("groundFog") { try $0.groundFogSettings() },
                                            mountainGroundFog: try optionalGroup("mountainGroundFog") { try $0.groundFogSettings() },
                                            extrusion: try group("extrusion") { try $0.extrusionSettings() },
-                                           trees: try group("trees") { try $0.treeSettings() })
+                                           trees: try group("trees") { try $0.treeSettings() },
+                                           modelLighting: try group("modelLighting") { try $0.modelLightingSettings() })
     }
 
     func debugSettings() throws -> ImmersiveMapSettings.DebugSettings {

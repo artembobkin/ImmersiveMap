@@ -317,6 +317,15 @@ final class ImmersiveMapSettingsApplicationPlannerTests: XCTestCase {
         XCTAssertEqual(plan.actions, [.invalidateCaches, .rebuildPreparedData])
     }
 
+    /// The models' darkness is a uniform of the frame: a change of it, or
+    /// of any other of their lighting, prepares nothing again.
+    func testTheModelsLightingAppliesLive() {
+        let dark = ImmersiveMapSettings.day.modelLighting(darkness: 0.4, nightTint: [0.1, 0.1, 0.1], lights: [])
+        let plan = ImmersiveMapSettingsApplicationPlanner.makePlan(from: .day, to: dark)
+        XCTAssertEqual(plan.changedDomains, [.scene])
+        XCTAssertEqual(plan.actions, [.liveApply])
+    }
+
     /// How the frames draw the relief is taken in place: its height, where
     /// it collapses, its shadows, the camera's clearance over it.
     func testHowTheReliefIsDrawnAppliesLive() {

@@ -1749,6 +1749,83 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         }
     }
 
+    /// The evening and the night of the models of a model archive
+    /// (`ModelArchiveSettings`): their walls darken evenly with `darkness`,
+    /// and the lights in their windows and signs switch on and off at
+    /// thresholds of it. Only those models: the extruded buildings, the
+    /// ground, the roads and the app's own scene models take the colours
+    /// of the style and do not follow it, so a map that turns to night
+    /// changes its style as well. Applies live, with nothing loaded or
+    /// prepared again.
+    public struct ModelLightingSettings: Equatable, Sendable {
+        /// The codes a model's texture can name, and so the most lights
+        /// that are read. A row past them has no code.
+        public static let maximumLightCount = 24
+
+        /// How dark it is, 0 for the day and 1 for the night, the evening
+        /// about 0.4. A value outside the range is held to it, and one
+        /// that is not a number is refused. 0 in the engine's day file and
+        /// 1 in its night file. To change it while the map runs, attach an
+        /// `ImmersiveMapDarknessController`, whose value holds over this
+        /// one.
+        public var darkness: Double {
+            didSet { darkness = Self.clampedDarkness(darkness) ?? oldValue }
+        }
+        /// What a model's colour is multiplied by at `darkness` 1, RGB in
+        /// `0...1`. At 0 the colour is the texture's own, and between the
+        /// two the factor runs evenly. A window that is lit does not take
+        /// it. Lower it for a blacker night, raise it to keep the models
+        /// readable.
+        public var nightTint: ImmersiveMapRGBCurve
+        /// The lights the models' textures name by their place here, the
+        /// first for the code 0 (`ModelTileContents`). A code with no row
+        /// never lights.
+        public var lights: [ModelLight]
+
+        public init(darkness: Double,
+                    nightTint: ImmersiveMapRGBCurve,
+                    lights: [ModelLight]) {
+            self.darkness = Self.clampedDarkness(darkness) ?? 0
+            self.nightTint = nightTint
+            self.lights = lights
+        }
+
+        /// A darkness held to `0...1`, nil for one that is not a finite
+        /// number.
+        static func clampedDarkness(_ darkness: Double) -> Double? {
+            darkness.isFinite ? min(max(darkness, 0), 1) : nil
+        }
+    }
+
+    /// A light of the models' windows or signs (`ModelLightingSettings`).
+    /// It burns at its full brightness from `on` to `off`, with no fade at
+    /// either end, and neither a shadow nor the night's tint darkens it.
+    /// The ground fog veils it.
+    public struct ModelLight: Equatable, Sendable {
+        /// The darkness the light switches on at, itself included.
+        public var on: Double
+        /// The darkness the light switches off at, itself included. Nil
+        /// for a light that burns to the end of the night.
+        public var off: Double?
+        /// The light's colour, RGB in `0...1`. Nil for the texture's own
+        /// colour, as a sign has.
+        public var color: SIMD3<Float>?
+        /// What the light's colour is multiplied by.
+        public var brightness: Float
+
+        public init(on: Double, off: Double?, color: SIMD3<Float>?, brightness: Float) {
+            self.on = on
+            self.off = off
+            self.color = color
+            self.brightness = brightness
+        }
+
+        /// Whether the light burns at a darkness.
+        public func isLit(atDarkness darkness: Double) -> Bool {
+            darkness >= on && off.map { darkness < $0 } ?? true
+        }
+    }
+
     /// The trees that stand on the woods and the parks of the flat map.
     /// Which fills grow them, how far apart and how tall is the style's
     /// (`TreeFillStyle`, `ProtomapsBasemapTheme.TreeStyles`): this is when
@@ -2019,6 +2096,9 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         public var extrusion: ExtrusionSettings
         /// The trees of the woods and the parks (`TreeSettings`).
         public var trees: TreeSettings
+        /// How the models of a model archive look in the evening and at
+        /// night (`ModelLightingSettings`).
+        public var modelLighting: ModelLightingSettings
 
         public init(space: SpaceSettings,
                     starfield: StarfieldSettings,
@@ -2030,7 +2110,8 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
                     groundFog: GroundFogSettings,
                     mountainGroundFog: GroundFogSettings?,
                     extrusion: ExtrusionSettings,
-                    trees: TreeSettings) {
+                    trees: TreeSettings,
+                    modelLighting: ModelLightingSettings) {
             self.space = space
             self.starfield = starfield
             self.light = light
@@ -2042,6 +2123,7 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
             self.mountainGroundFog = mountainGroundFog
             self.extrusion = extrusion
             self.trees = trees
+            self.modelLighting = modelLighting
         }
     }
 
@@ -3441,6 +3523,18 @@ public extension ImmersiveMapSettings {
         if let riseSeconds {
             settings.scene.extrusion.riseSeconds = max(riseSeconds, 0)
         }
+        return settings
+    }
+
+    /// The evening and the night of a model archive's models
+    /// (`ModelLightingSettings`), a nil leaving a value as configured.
+    func modelLighting(darkness: Double? = nil,
+                       nightTint: ImmersiveMapRGBCurve? = nil,
+                       lights: [ModelLight]? = nil) -> ImmersiveMapSettings {
+        var settings = self
+        if let darkness { settings.scene.modelLighting.darkness = darkness }
+        if let nightTint { settings.scene.modelLighting.nightTint = nightTint }
+        if let lights { settings.scene.modelLighting.lights = lights }
         return settings
     }
 

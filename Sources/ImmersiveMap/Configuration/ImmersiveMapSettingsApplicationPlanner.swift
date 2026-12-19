@@ -82,8 +82,8 @@ public enum ImmersiveMapSettingsApplicationPlanner {
             mark(.debug, actions: [.liveApply])
         }
 
-        // Light, shadows and the atmosphere are per-frame uniforms read from
-        // `FrameContext`; the shadow-map texture is reallocated lazily on
+        // Light, shadows, the atmosphere and the models' lighting are
+        // per-frame uniforms read from `FrameContext`; the shadow-map texture is reallocated lazily on
         // resolution change, so all of them apply live without recreating the
         // renderer.
         let sceneLiveChanged = oldValue.scene.space != newValue.scene.space
@@ -93,6 +93,7 @@ public enum ImmersiveMapSettingsApplicationPlanner {
             || oldValue.scene.fog != newValue.scene.fog
             || oldValue.scene.groundFog != newValue.scene.groundFog
             || oldValue.scene.mountainGroundFog != newValue.scene.mountainGroundFog
+            || oldValue.scene.modelLighting != newValue.scene.modelLighting
         if sceneLiveChanged {
             mark(.scene, actions: [.liveApply])
         }
