@@ -5,10 +5,9 @@
 /// which it draws.
 ///
 /// The buildings follow the view, not the ground that happens to be loaded:
-/// a building tile is wanted under every target of the frame of zoom 13 and
-/// finer, in the target's own zoom up to the deepest the building tiles have
-/// (`wanted(targets:onFlatMap:)`). So the map's tiles and the buildings
-/// arrive each in its own time.
+/// the tiles wanted are the ones of the pyramid's rings (`PyramidCoverage`),
+/// each of its own ground's zoom. So the map's tiles and the buildings arrive
+/// each in its own time.
 ///
 /// Where a wanted tile is not in yet, what stood on its ground stays: the
 /// finer tiles under it where the last frame showed them (the camera pulls
@@ -39,22 +38,8 @@ enum BuildingCoveragePlanner {
         return min(max(Int(minimumZoom.rounded(.down)), BuildingTile.coarsestZoom), BuildingTile.deepestZoom)
     }
 
-    /// The building tiles under the frame's targets, in the targets' order,
-    /// each once. None off the flat map.
-    static func wanted(targets: [VisibleTile], onFlatMap: Bool) -> [VisibleTile] {
-        guard onFlatMap else { return [] }
-        var seen = Set<VisibleTile>()
-        return targets.compactMap { target in
-            guard target.z >= BuildingTile.coarsestZoom,
-                  let tile = target.tile.findParentTile(atZoom: min(target.z, BuildingTile.deepestZoom)) else {
-                return nil
-            }
-            let square = VisibleTile(tile: tile, worldWrap: target.worldWrap)
-            return seen.insert(square).inserted ? square : nil
-        }
-    }
-
-    /// The frame's draws. `state` is the store's answer for a wanted tile,
+    /// The frame's draws. `wanted` are squares of which no two share ground
+    /// (`PyramidCoverage.squares`), of any zooms. `state` is the store's answer for a wanted tile,
     /// `held` a tile the frame did not ask for, if it is on the GPU, and
     /// `shown` the squares the last frame drew.
     static func placements(wanted: [VisibleTile],
@@ -95,15 +80,18 @@ enum BuildingCoveragePlanner {
         }
 
         let answers = wanted.map { (square: $0, state: state($0.tile)) }
-        // The wanted squares by the square over them, for a stand-in two
-        // zooms coarser: it draws for all of them or for none.
-        let siblings = Dictionary(grouping: answers.indices) { index -> VisibleTile? in
+        // The wanted squares by each square over them, for a stand-in two
+        // zooms coarser than some of them: it draws for all or for none.
+        var siblings: [VisibleTile: [Int]] = [:]
+        for index in answers.indices {
             let square = answers[index].square
-            guard square.z >= BuildingTile.coarsestZoom + 2 else { return nil }
-            return square.tile.findParentTile(atZoom: square.z - 1).map { VisibleTile(tile: $0, worldWrap: square.worldWrap) }
+            for zoom in stride(from: square.z - 1, to: BuildingTile.coarsestZoom, by: -1) {
+                guard let parent = square.tile.findParentTile(atZoom: zoom) else { continue }
+                siblings[VisibleTile(tile: parent, worldWrap: square.worldWrap), default: []].append(index)
+            }
         }
         var isHeldBack = [Bool](repeating: false, count: answers.count)
-        for case let (parent?, members) in siblings {
+        for (parent, members) in siblings {
             let isWaiting = members.contains { if case .absent = answers[$0].state { return true } else { return false } }
             guard isWaiting, held(parent.tile) == nil,
                   members.contains(where: { shown.contains(answers[$0].square) }) == false else {

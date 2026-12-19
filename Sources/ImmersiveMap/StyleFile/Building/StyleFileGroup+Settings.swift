@@ -360,10 +360,7 @@ extension StyleFileGroup {
                                                   memoryBudgetInBytes: try value("memoryBudgetInBytes"),
                                                   diskCacheSizeInBytes: try value("diskCacheSizeInBytes"),
                                                   depthBias: try value("depthBias"),
-                                                  minimumZoom: try value("minimumZoom"),
-                                                  mediumDetailZoom: try value("mediumDetailZoom"),
-                                                  highDetailZoom: try value("highDetailZoom"),
-                                                  detailSwitchMargin: try value("detailSwitchMargin"))
+                                                  minimumZoom: try value("minimumZoom"))
     }
 
     /// The schema states the source as two values (the address, and an

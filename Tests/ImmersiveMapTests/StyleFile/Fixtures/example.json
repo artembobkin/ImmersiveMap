@@ -1890,10 +1890,7 @@
       "14": 0.05,
       "15.5": 0.01
     },
-    "minimumZoom": 14,
-    "mediumDetailZoom": 15,
-    "highDetailZoom": 16,
-    "detailSwitchMargin": 0.15
+    "minimumZoom": 14
   },
   "buildingTiles": {
     "tileURLTemplate": null,

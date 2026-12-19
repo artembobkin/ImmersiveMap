@@ -93,7 +93,7 @@ final class TileQuartersTests: XCTestCase {
             }
         }
 
-        let whole = try XCTUnwrap(parser.parse(tile: Tile(x: 19816, y: 10280, z: 15), mvtData: data)).mesh
+        let whole = try XCTUnwrap(parser.parse(tile: Tile(x: 39632, y: 20560, z: 16), mvtData: data)).mesh
         XCTAssertTrue(whole.quarterIndexStarts.isEmpty)
         XCTAssertEqual(whole.modelRanges["across"]?.count, 1, "Whole")
     }

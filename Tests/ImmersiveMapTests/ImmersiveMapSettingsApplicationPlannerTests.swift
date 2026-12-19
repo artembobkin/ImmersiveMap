@@ -231,10 +231,7 @@ final class ImmersiveMapSettingsApplicationPlannerTests: XCTestCase {
                            memoryBudgetInBytes: day.memoryBudgetInBytes,
                            diskCacheSizeInBytes: day.diskCacheSizeInBytes,
                            depthBias: depthBias,
-                           minimumZoom: day.minimumZoom,
-                           mediumDetailZoom: day.mediumDetailZoom,
-                           highDetailZoom: day.highDetailZoom,
-                           detailSwitchMargin: day.detailSwitchMargin)
+                           minimumZoom: day.minimumZoom)
         }
         XCTAssertEqual(archive(depthBias: -1).depthBias, 0)
         XCTAssertEqual(archive(depthBias: 3).depthBias, ImmersiveMapZoomCurve(Archive.maximumDepthBias))

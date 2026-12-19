@@ -19,7 +19,7 @@ extension VersionedTileSource.Kind {
     static let buildings = VersionedTileSource.Kind(rootDirectoryName: "MapBuildingTiles",
                                                     diskCacheVersion: 1,
                                                     pathExtension: "mvt",
-                                                    zooms: Set(BuildingTile.coarsestZoom...BuildingTile.deepestZoom),
+                                                    zooms: Set(BuildingTile.zooms),
                                                     archiveTileType: .mvt,
                                                     invalidationReason: .buildingTileLoaded)
 }

@@ -7,12 +7,11 @@ import ModelTileFormat
 import os
 import PMTiles
 
-/// The store of the model tiles: the tiles of the zoom of the level of
-/// detail a frame shows (`ModelTileDetail`), loaded and released with the
-/// camera. The tiles of another level stay loaded like any tile the frame
-/// has left, and a frame that draws one in place of a tile still on its way
-/// holds it. A zoom the archive lacks is a level of detail that was not
-/// baked, and the frame shows another in its place.
+/// The store of the model tiles: the tiles a frame wants, of the zooms its
+/// rings show (`PyramidCoverage`), loaded and released with the camera. The
+/// tiles the frame has left stay loaded within the budget, and a frame that
+/// draws one in place of a tile still on its way holds it. Ground in a zoom
+/// the archive lacks has no models.
 ///
 /// What the disk keeps of a model tile is the tile in the form the GPU
 /// takes (`ModelTileContents`): a tile seen before is uploaded with no
@@ -24,7 +23,7 @@ extension VersionedTileSource.Kind {
     static let models = VersionedTileSource.Kind(rootDirectoryName: "MapModelTiles",
                                                  diskCacheVersion: 1,
                                                  pathExtension: "immt",
-                                                 zooms: Set(ModelTileDetail.allCases.map(\.tileZoom)),
+                                                 zooms: Set(ModelTileContents.zooms),
                                                  archiveTileType: .unknown,
                                                  invalidationReason: .sceneModelAssetLoaded)
 }

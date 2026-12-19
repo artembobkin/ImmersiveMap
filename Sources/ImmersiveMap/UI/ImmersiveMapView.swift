@@ -1154,9 +1154,8 @@ public extension ImmersiveMapView {
     /// `modelArchive(nil)` turns the models off.
     ///
     /// The archive is one PMTiles v3 file whose tiles hold models
-    /// ready for the GPU (`ModelTileContents` is the format), at up to
-    /// three levels of detail: the zoom 14 tiles the lightest, zoom 15 the
-    /// middle ones, zoom 16 the models in full. It is read over HTTP
+    /// ready for the GPU (`ModelTileContents` is the format), in the
+    /// tiles of zooms 13 to 16, lighter in the coarser ones. It is read over HTTP
     /// range requests like the map's archive, and apart from it: the models
     /// of the tiles in view are requested as the camera moves, kept on disk
     /// once loaded, and released from memory when the camera has left them
@@ -1168,12 +1167,11 @@ public extension ImmersiveMapView {
     /// model is loaded, and left out from that frame on, so the map is
     /// never missing either. An archive of your own hides no building by
     /// itself: name its models in the `model` tag of building tiles of your
-    /// own. The models show on the flat map, one level of detail at a time
-    /// by the camera zoom.
+    /// own. The models show on the flat map, lighter toward the
+    /// horizon.
     ///
-    /// The source alone: how the models load and draw, the zooms of the
-    /// levels among it, is
-    /// `modelArchiveSettings(memoryBudgetInBytes:diskCacheSizeInBytes:depthBias:minimumZoom:mediumDetailZoom:highDetailZoom:detailSwitchMargin:)`,
+    /// The source alone: how the models load and draw is
+    /// `modelArchiveSettings(memoryBudgetInBytes:diskCacheSizeInBytes:depthBias:minimumZoom:)`,
     /// whichever order the two are written in.
     func modelArchive(_ archiveURL: URL?,
                       headers: [String: String] = [:]) -> ImmersiveMapView {
@@ -1206,36 +1204,18 @@ public extension ImmersiveMapView {
     /// into it, and a building well in front of it still covers the model.
     /// It is zero in the engine's style files, and it applies live.
     ///
-    /// The zooms say which level of detail the camera sees, and apply
-    /// live:
-    ///
-    ///     ImmersiveMapView()
-    ///         .modelArchiveSettings(minimumZoom: 14.5, mediumDetailZoom: 15.5, highDetailZoom: 16.5)
-    ///
-    /// `minimumZoom` is the camera zoom the models draw from, at the
-    /// lightest level, 13 in the engine's style files. `mediumDetailZoom` is the zoom the
-    /// middle level shows from, 15 in the engine's style files, and `highDetailZoom` the
-    /// zoom the models show in full from, 16 in the engine's style files.
-    /// `detailSwitchMargin` is how far back under a level's zoom the
-    /// camera goes before the level before it returns, 0.15 of a zoom
-    /// level in the engine's style files, so a camera resting on a level's zoom does not
-    /// swap the two with every small move. See
+    /// `minimumZoom` is the camera zoom the models draw from, 13 in the
+    /// engine's style files, and it applies live too. See
     /// ``ImmersiveMapSettings/ModelArchiveSettings``.
     func modelArchiveSettings(memoryBudgetInBytes: Int? = nil,
                               diskCacheSizeInBytes: Int? = nil,
                               depthBias: ImmersiveMapZoomCurve? = nil,
-                              minimumZoom: Double? = nil,
-                              mediumDetailZoom: Double? = nil,
-                              highDetailZoom: Double? = nil,
-                              detailSwitchMargin: Double? = nil) -> ImmersiveMapView {
+                              minimumZoom: Double? = nil) -> ImmersiveMapView {
         var view = self
         view.settings = view.settings?.modelArchiveSettings(memoryBudgetInBytes: memoryBudgetInBytes,
                                                            diskCacheSizeInBytes: diskCacheSizeInBytes,
                                                            depthBias: depthBias,
-                                                           minimumZoom: minimumZoom,
-                                                           mediumDetailZoom: mediumDetailZoom,
-                                                           highDetailZoom: highDetailZoom,
-                                                           detailSwitchMargin: detailSwitchMargin)
+                                                           minimumZoom: minimumZoom)
         return view
     }
 

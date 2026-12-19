@@ -22,8 +22,7 @@ public enum ModelTileFormatError: Error, Equatable, Sendable {
 }
 
 /// A model tile, decoded: every model whose origin lies in one map tile,
-/// at one level of detail (`ModelTileDetail`, which the tile's zoom names),
-/// merged into one mesh, with the places of the tile's vertex, index and
+/// as detailed as the tile's zoom is meant to show it (`zooms`), merged into one mesh, with the places of the tile's vertex, index and
 /// texture blocks in the bytes. One vertex buffer, one index buffer and one
 /// texture array serve the whole tile and every vertex is in the tile's own
 /// space, so the frame draws the whole tile in one call under the tile's
@@ -135,6 +134,13 @@ public struct ModelTileContents: Equatable, Sendable {
     public static let headerByteCount = 136
     /// The units of tile space along a tile's edge, the map's own extent.
     public static let tileExtent: Float = 4096
+    /// The zooms an archive holds model tiles of, a pyramid over the same
+    /// ground: a model is once in each zoom it has a mesh for, in the tile its
+    /// origin lies in, with the same id and the same origin in every one. A
+    /// map shows over its ground the tile of that ground's own zoom and no
+    /// other's, so a zoom a model is not in shows none of it. A camera closer
+    /// than the deepest zoom sees the deepest zoom's tiles.
+    public static let zooms = 13...16
     /// The bits of a replaced building entry the element's kind sits above.
     public static let replacedBuildingKindShift: UInt64 = 60
     public static let modelRecordByteCount = 84

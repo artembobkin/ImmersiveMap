@@ -135,8 +135,12 @@ final class BuildingExtrusionRenderSubsystem: RenderSubsystem {
         guard let store = storeProvider() else { return [] }
         let visibleContent = frameContext.visibleContent
         let wanted = TileDemandPriorityMath.sortedByCameraProximity(
-            BuildingCoveragePlanner.wanted(targets: visibleContent.visibleTiles,
-                                           onFlatMap: frameContext.renderSurfaceMode == .flat),
+            frameContext.renderSurfaceMode == .flat
+                ? PyramidCoverage.squares(targets: visibleContent.visibleTiles,
+                                          baseZoom: visibleContent.tileZoomLevel,
+                                          cameraZoom: frameContext.planningZoom,
+                                          zooms: BuildingTile.zooms)
+                : [],
             centerWorldMercator: visibleContent.centerWorldMercator,
             renderSurfaceMode: frameContext.renderSurfaceMode)
         var seen = Set<Tile>()

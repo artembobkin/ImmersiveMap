@@ -35,9 +35,9 @@ struct BuildingFeatureReader {
     private let tileExtent = TileCoordinateSpace.tileExtentDouble
 
     /// Whether a tile of `zoom` ships its buildings merged into groups, as
-    /// every one coarser than the deepest does (`BuildingTile.deepestZoom`).
+    /// the coarser ones do (`BuildingTile.deepestMergedZoom`).
     private func shipsMergedBuildings(tileZoom zoom: Int) -> Bool {
-        zoom < BuildingTile.deepestZoom
+        zoom <= BuildingTile.deepestMergedZoom
     }
 
     /// One pass over a layer collecting both the part identifiers and the

@@ -21,8 +21,7 @@ import Foundation
 /// everything the last frame did not want.
 ///
 /// A tile the source does not have is remembered as empty and never asked
-/// again. A zoom the source does not have is remembered too
-/// (`missingZooms`). A tile that could not be fetched is asked again after
+/// again, and so is a tile of a zoom the source does not have. A tile that could not be fetched is asked again after
 /// a pause that grows with each failure, or as long as the host asks, for
 /// as long as a frame wants it.
 ///
@@ -72,7 +71,6 @@ final class VersionedTileStore<Contents: AnyObject & Sendable>: @unchecked Senda
     private var statesByTile: [Tile: LoadState] = [:]
     private var emptyTiles: Set<Tile> = []
     private var wantedTiles: Set<Tile> = []
-    private var zoomsTheSourceLacks: Set<Int> = []
     /// The tiles taken over from the store before this one, let go once every
     /// wanted tile is this store's own. One dictionary however many stores
     /// follow each other, as they do under a slider that changes the style
@@ -206,14 +204,6 @@ final class VersionedTileStore<Contents: AnyObject & Sendable>: @unchecked Senda
         return emptyTiles.contains(tile)
     }
 
-    /// The zooms the source holds no tiles of, as far as the loads so far
-    /// have found.
-    var missingZooms: Set<Int> {
-        lock.lock()
-        defer { lock.unlock() }
-        return zoomsTheSourceLacks
-    }
-
     func handleMemoryWarning() {
         lock.lock()
         _ = cache.trim(toCost: 0, protectedKeys: wantedTiles)
@@ -274,7 +264,6 @@ final class VersionedTileStore<Contents: AnyObject & Sendable>: @unchecked Senda
         case .empty:
             rememberEmpty(tile)
         case .zoomMissing:
-            zoomsTheSourceLacks.insert(tile.z)
             rememberEmpty(tile)
         }
         lock.unlock()

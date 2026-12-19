@@ -4,8 +4,8 @@
 @testable import ImmersiveMap
 import XCTest
 
-/// The building coverage: the tiles the frame's targets stand on, and what
-/// draws while some of them are on their way. No ground draws twice, and
+/// The building coverage: what draws while some of the tiles a frame wants
+/// are on their way. No ground draws twice, and
 /// what stood on it stays until its own tile is in.
 final class BuildingCoveragePlannerTests: XCTestCase {
     private let cell = Tile(x: 9908, y: 5140, z: 14)
@@ -28,17 +28,6 @@ final class BuildingCoveragePlannerTests: XCTestCase {
             state: { tile in tiles[tile].map { .ready($0) } ?? (empty.contains(tile) ? .empty : .absent) },
             held: { tiles[$0] })
         return Dictionary(uniqueKeysWithValues: placements.map { ($0.placeIn, $0.quarters) })
-    }
-
-    func testTheTargetsAskForTheirOwnZoomUpToTheDeepest() {
-        let deep = Tile(x: children[0].x * 2, y: children[0].y * 2, z: 16)
-        let beside = Tile(x: deep.x + 1, y: deep.y, z: 16)
-        let far = Tile(x: 4000, y: 2000, z: 13)
-        let farther = Tile(x: 1000, y: 1000, z: 12)
-        XCTAssertEqual(BuildingCoveragePlanner.wanted(targets: visible([deep, beside, cell, far, farther]), onFlatMap: true),
-                       visible([children[0], cell, far]), "Each once, and nothing under zoom 13")
-        XCTAssertEqual(BuildingCoveragePlanner.wanted(targets: visible([cell]) + visible([cell], worldWrap: 1), onFlatMap: true).count, 2)
-        XCTAssertTrue(BuildingCoveragePlanner.wanted(targets: visible([cell]), onFlatMap: false).isEmpty, "The globe")
     }
 
     /// Zooming in: the coarser tile keeps the quarters whose own tile is
@@ -99,13 +88,27 @@ final class BuildingCoveragePlannerTests: XCTestCase {
                        "A tile on screen is not taken back for a neighbour on its way")
     }
 
+    /// The same where the rings meet: one of the four is in tiles finer
+    /// still, and the stand-in is over them too.
+    func testAStandInCoversWantedTilesOfTwoZooms() throws {
+        let parent = try XCTUnwrap(cell.findParentTile(atZoom: 13))
+        let quarter = UInt8(1 << ((cell.y & 1) * 2 + (cell.x & 1)))
+        let finest = (0..<4).map { TileQuarters.child(of: children[0], quarter: $0) }
+        let wanted = visible(finest + children[1...])
+
+        XCTAssertEqual(try placements(wanted: wanted, shown: [parent], ready: [parent, finest[0], children[1]]),
+                       [VisibleTile(tile: parent, worldWrap: 0): quarter])
+        XCTAssertEqual(Set(try placements(wanted: wanted, shown: [parent], ready: [parent] + finest + children[1...]).keys),
+                       Set(wanted))
+    }
+
     /// The tiles the buildings rise in, by the camera zoom they rise from:
     /// the far ground's coarser tiles lie flat.
     func testTheCoarsestZoomThatRises() {
         XCTAssertEqual(BuildingCoveragePlanner.coarsestRaisedZoom(minimumZoom: 12), 13)
         XCTAssertEqual(BuildingCoveragePlanner.coarsestRaisedZoom(minimumZoom: 14.9), 14)
         XCTAssertEqual(BuildingCoveragePlanner.coarsestRaisedZoom(minimumZoom: 15), 15)
-        XCTAssertEqual(BuildingCoveragePlanner.coarsestRaisedZoom(minimumZoom: 17), 15)
-        XCTAssertEqual(BuildingCoveragePlanner.coarsestRaisedZoom(minimumZoom: .infinity), 15)
+        XCTAssertEqual(BuildingCoveragePlanner.coarsestRaisedZoom(minimumZoom: 17), 16)
+        XCTAssertEqual(BuildingCoveragePlanner.coarsestRaisedZoom(minimumZoom: .infinity), 16)
     }
 }

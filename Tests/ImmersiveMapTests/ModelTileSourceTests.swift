@@ -282,13 +282,13 @@ final class ModelTileSourceTests: XCTestCase {
         XCTAssertNil(host.asked.withLock { $0[0].ifNoneMatch }, "nothing on disk yet")
     }
 
-    /// The models are baked at zooms 14, 15 and 16: another zoom is asked
+    /// The models are baked at zooms 13 to 16: another zoom is asked
     /// of no one.
     func testOnlyTheZoomsOfTheModelsAreAsked() async throws {
         let host = AddressedHost()
         let source = makeSource(addressed: host)
 
-        let coarser = try await source.tileBytes(Tile(x: 4952, y: 2560, z: 13))
+        let coarser = try await source.tileBytes(Tile(x: 2476, y: 1280, z: 12))
         XCTAssertEqual(coarser, .zoomMissing)
         let finer = try await source.tileBytes(Tile(x: 79232, y: 40968, z: 17))
         XCTAssertEqual(finer, .zoomMissing)

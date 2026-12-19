@@ -26,9 +26,12 @@ final class BuildingTile: @unchecked Sendable {
     /// buildings end at. Its tiles merge the buildings of a block, except
     /// the ones with a model.
     static let coarsestZoom = 13
-    /// The deepest zoom, where each building is a shape of its own. A
-    /// closer camera draws the tiles of this one.
-    static let deepestZoom = 15
+    /// The last zoom whose tiles merge buildings. In the finer ones each
+    /// building is a shape of its own.
+    static let deepestMergedZoom = 14
+    /// The deepest zoom. A closer camera draws the tiles of this one.
+    static let deepestZoom = 16
+    static let zooms = coarsestZoom...deepestZoom
 
     let tile: Tile
     let vertices: TileBufferView

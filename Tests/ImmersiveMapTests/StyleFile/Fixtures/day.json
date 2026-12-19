@@ -1851,10 +1851,7 @@
     "depthBias": {
       "0": 0
     },
-    "minimumZoom": 13,
-    "mediumDetailZoom": 15,
-    "highDetailZoom": 16,
-    "detailSwitchMargin": 0.15
+    "minimumZoom": 13
   },
   "buildingTiles": {
     "tileURLTemplate": "https://tiles.immersivemap.dev/buildings/1/{z}/{x}/{y}.mvt",

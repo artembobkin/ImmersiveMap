@@ -116,9 +116,8 @@ final class ModelTileStoreTests: XCTestCase {
         XCTAssertEqual(loads.withLock { $0 }, 1)
     }
 
-    /// An archive baked without a level of detail: the zoom is remembered,
-    /// so the frame shows another level in its place.
-    func testAZoomTheArchiveLacksIsRemembered() async throws {
+    /// An archive baked without a zoom: its tiles are empty ground.
+    func testATileOfAZoomTheArchiveLacksIsNotAskedForAgain() async throws {
         let device = try makeDevice()
         let sink = CountingEventSink()
         let store = ModelTileStore(device: device,
@@ -130,13 +129,12 @@ final class ModelTileStoreTests: XCTestCase {
         _ = store.contents(for: [Self.tileA, coarse])
         try await waitForInvalidations(2, sink: sink)
 
-        XCTAssertEqual(store.missingZooms, [12], "A tile the archive lacks says nothing of its zoom")
-        XCTAssertEqual(store.contents(for: [coarse]).pending.count, 0, "And the tile is not asked for again")
+        XCTAssertEqual(store.contents(for: [coarse]).pending.count, 0)
     }
 
-    /// A tile of another level of detail is answered if it is loaded,
+    /// A tile of another zoom is answered if it is loaded,
     /// never loaded for the asking, and held for the frame that draws it.
-    func testATileOfAnotherLevelIsHeldOnlyIfLoaded() async throws {
+    func testATileOfAnotherZoomIsHeldOnlyIfLoaded() async throws {
         let device = try makeDevice()
         let sink = CountingEventSink()
         let store = ModelTileStore(device: device,
