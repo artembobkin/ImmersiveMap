@@ -1781,7 +1781,8 @@
     },
     "extrusion": {
       "buildingsMinimumZoom": 14,
-      "riseSeconds": 0.6
+      "riseSeconds": 0.6,
+      "buildingsDistanceZoomDrop": 0.5
     },
     "trees": {
       "isEnabled": true,
@@ -1917,7 +1918,8 @@
       "14": 0.05,
       "15.5": 0.01
     },
-    "minimumZoom": 14
+    "minimumZoom": 14,
+    "distanceZoomDrop": 1.5
   },
   "buildingTiles": {
     "tileURLTemplate": null,

@@ -15,8 +15,8 @@ import simd
 ///
 /// Which tiles those are is the map's own answer: the rings the map draws
 /// its ground by give each piece of ground its zoom, and the models there
-/// come from the model tile of that zoom (`PyramidCoverage`), as the
-/// buildings do. So the models far from the camera are the light ones of the
+/// come from the model tile of that zoom, or of a coarser one far from the
+/// eye (`PyramidCoverage`), as the buildings do. So the models far from the camera are the light ones of the
 /// coarse tiles, and the models need no second notion of visibility. The
 /// tiles next to those are wanted too: a model reaches over its tile's edge,
 /// and its shadow further still. Which tiles draw while some are on their way
@@ -58,6 +58,8 @@ final class ModelTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPro
     /// The tiles the last frame drew, which stay on screen while the
     /// tiles in their place load (`ModelTilePlanner.plan`).
     private var shownTiles: Set<VisibleTile> = []
+    /// The tiles the last frame wanted (`wantedTiles`).
+    private var lastWanted: [VisibleTile] = []
     /// The models' ids of the meshes last drawn (`modelIDs(of:)`).
     private var drawnModelIDs: (meshes: Set<ObjectIdentifier>, ids: Set<String>) = ([], [])
 
@@ -94,8 +96,15 @@ final class ModelTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPro
         let time = frameContext.time
 
         // Below the models' zoom nothing is loaded ahead.
+        let distance = PyramidCoverage.Distance(eye: frameContext.cameraEye,
+                                                flatRenderState: frameContext.resolvedPresentation.flatRenderState,
+                                                zoomDrop: settings.distanceZoomDrop,
+                                                coarsest: ModelTileContents.zooms.lowerBound)
         let wanted = isRaised ? Self.wantedTiles(visibleContent: frameContext.visibleContent,
-                                                 cameraZoom: frameContext.planningZoom) : []
+                                                 cameraZoom: frameContext.planningZoom,
+                                                 distance: distance,
+                                                 last: lastWanted) : []
+        lastWanted = wanted
         var tiles: [Tile] = []
         var seenTiles = Set<Tile>()
         for wantedTile in wanted where seenTiles.insert(wantedTile.tile).inserted {
@@ -246,14 +255,20 @@ final class ModelTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPro
     /// The model tiles a frame wants: the ones over the ground in view, in
     /// the coverage's own order (finest first, which is nearest first), and
     /// after them the ones next to those. The neighbours end with the last
-    /// ring that has model tiles, as the buildings do.
-    static func wantedTiles(visibleContent: VisibleContentState, cameraZoom: Double) -> [VisibleTile] {
+    /// ring that has model tiles, as the buildings do. `last` are the tiles
+    /// the last frame wanted.
+    static func wantedTiles(visibleContent: VisibleContentState,
+                            cameraZoom: Double,
+                            distance: PyramidCoverage.Distance,
+                            last: [VisibleTile]) -> [VisibleTile] {
         let zooms = ModelTileContents.zooms
         let baseZoom = visibleContent.tileZoomLevel
         let squares = PyramidCoverage.squares(targets: visibleContent.visibleTiles,
                                               baseZoom: baseZoom,
                                               cameraZoom: cameraZoom,
-                                              zooms: zooms)
+                                              zooms: zooms,
+                                              distance: distance,
+                                              last: last)
         let center = visibleContent.center
         return squares + PyramidCoverage.neighbours(of: squares,
                                                     baseZoom: baseZoom,

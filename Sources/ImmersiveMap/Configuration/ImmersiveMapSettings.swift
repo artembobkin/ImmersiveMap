@@ -1741,11 +1741,23 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         /// from the ground to their height, the models of the model tiles
         /// come up out of it whole, from `ModelArchiveSettings.minimumZoom`.
         public var riseSeconds: TimeInterval
+        /// How many zooms coarser the buildings' tiles are for each doubling
+        /// of their distance from the camera's eye, counted from the
+        /// camera's zoom at the point it looks at. 1, as in the engine's
+        /// style files, keeps the detail the same size on the screen. More
+        /// drops it sooner, where far buildings shimmer or cost too much,
+        /// less keeps it farther, and 0 leaves the zooms of the map's rings.
+        /// No tile is finer than the rings', and none is coarser than
+        /// the zoom the buildings begin to stand at
+        /// (`buildingsMinimumZoom`). Applies live.
+        public var buildingsDistanceZoomDrop: Double
 
         public init(buildingsMinimumZoom: Double,
-                    riseSeconds: TimeInterval) {
+                    riseSeconds: TimeInterval,
+                    buildingsDistanceZoomDrop: Double) {
             self.buildingsMinimumZoom = buildingsMinimumZoom
             self.riseSeconds = riseSeconds
+            self.buildingsDistanceZoomDrop = buildingsDistanceZoomDrop
         }
     }
 
@@ -2407,7 +2419,8 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
     /// There are model tiles at zooms 13 to 16, lighter in the coarser
     /// ones. The models follow the map's rings, as the
     /// buildings do: ground the map shows in tiles of a zoom shows the
-    /// models of the model tiles of that zoom, so they get lighter
+    /// models of the model tiles of that zoom, or of a coarser one far
+    /// from the camera (`distanceZoomDrop`), so they get lighter
     /// toward the horizon and end where the rings pass zoom 13. A camera
     /// closer than zoom 16 sees the zoom 16 tiles. No zoom shows another's
     /// tiles: where a zoom has no tile there are no models. While a tile
@@ -2463,6 +2476,15 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         /// model tiles under zoom 13. 13 in the engine's style files, the
         /// buildings' zoom. Applies live.
         public var minimumZoom: Double
+        /// How many zooms coarser the models' tiles are for each doubling
+        /// of their distance from the camera's eye, counted from the
+        /// camera's zoom at the point it looks at. 1, as in the engine's
+        /// style files, keeps the detail the same size on the screen. More
+        /// drops it sooner, where far models shimmer or cost too much,
+        /// less keeps it farther, and 0 leaves the zooms of the map's rings.
+        /// No tile is finer than the rings', and the coarsest is zoom 13.
+        /// Applies live.
+        public var distanceZoomDrop: Double
 
         public init(tileURLTemplate: String?,
                     archiveURL: URL?,
@@ -2470,7 +2492,8 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
                     memoryBudgetInBytes: Int,
                     diskCacheSizeInBytes: Int,
                     depthBias: ImmersiveMapZoomCurve,
-                    minimumZoom: Double) {
+                    minimumZoom: Double,
+                    distanceZoomDrop: Double) {
             self.tileURLTemplate = tileURLTemplate
             self.archiveURL = archiveURL
             self.requestHeaders = requestHeaders
@@ -2478,6 +2501,7 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
             self.diskCacheSizeInBytes = diskCacheSizeInBytes
             self.depthBias = Self.clampedDepthBias(depthBias)
             self.minimumZoom = minimumZoom
+            self.distanceZoomDrop = distanceZoomDrop
         }
 
         /// Whether the map has models at all: tiles by address or an archive.
@@ -2498,8 +2522,8 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
             curve.map { clampedDepthBias($0) }
         }
 
-        /// The settings drawing as `other` does: its bias and its zoom,
-        /// which a frame reads from the settings. What tells a change of
+        /// The settings drawing as `other` does: its bias, its zoom and the
+        /// fall of its detail with the distance, which a frame reads from the settings. What tells a change of
         /// those alone, applied live, from a change of the source or its
         /// budgets, which makes the models' store again in place
         /// (`RenderPersistentContext.applySettings`).
@@ -2507,6 +2531,7 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
             var settings = self
             settings.depthBias = other.depthBias
             settings.minimumZoom = other.minimumZoom
+            settings.distanceZoomDrop = other.distanceZoomDrop
             return settings
         }
     }
@@ -3017,10 +3042,12 @@ public extension ImmersiveMapSettings {
     }
 
     /// How the models load and draw, a nil leaving a value as configured.
+    /// The fall of the detail with the distance is held to 0...8.
     func modelArchiveSettings(memoryBudgetInBytes: Int? = nil,
                               diskCacheSizeInBytes: Int? = nil,
                               depthBias: ImmersiveMapZoomCurve? = nil,
-                              minimumZoom: Double? = nil) -> ImmersiveMapSettings {
+                              minimumZoom: Double? = nil,
+                              distanceZoomDrop: Double? = nil) -> ImmersiveMapSettings {
         var settings = self
         if let memoryBudgetInBytes {
             settings.modelArchive.memoryBudgetInBytes = memoryBudgetInBytes
@@ -3033,6 +3060,9 @@ public extension ImmersiveMapSettings {
         }
         if let minimumZoom {
             settings.modelArchive.minimumZoom = minimumZoom
+        }
+        if let distanceZoomDrop {
+            settings.modelArchive.distanceZoomDrop = min(max(distanceZoomDrop, 0), 8)
         }
         return settings
     }
@@ -3532,17 +3562,23 @@ public extension ImmersiveMapSettings {
         return settings
     }
 
-    /// The extruded buildings' zoom and the rise out of the ground
+    /// The extruded buildings' zoom, the rise out of the ground and the
+    /// fall of the buildings' detail with the distance
     /// (`ExtrusionSettings`), a nil leaving a value as configured.
-    /// A rise of zero seconds stands a layer up at once.
+    /// A rise of zero seconds stands a layer up at once. The fall is held
+    /// to 0...8.
     func buildingExtrusion(buildingsMinimumZoom: Double? = nil,
-                           riseSeconds: TimeInterval? = nil) -> ImmersiveMapSettings {
+                           riseSeconds: TimeInterval? = nil,
+                           buildingsDistanceZoomDrop: Double? = nil) -> ImmersiveMapSettings {
         var settings = self
         if let buildingsMinimumZoom {
             settings.scene.extrusion.buildingsMinimumZoom = buildingsMinimumZoom
         }
         if let riseSeconds {
             settings.scene.extrusion.riseSeconds = max(riseSeconds, 0)
+        }
+        if let buildingsDistanceZoomDrop {
+            settings.scene.extrusion.buildingsDistanceZoomDrop = min(max(buildingsDistanceZoomDrop, 0), 8)
         }
         return settings
     }

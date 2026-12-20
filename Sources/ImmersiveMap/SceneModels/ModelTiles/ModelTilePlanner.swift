@@ -6,8 +6,8 @@ import ModelTileFormat
 /// Decides which model tiles a frame draws while the ones it wants are still
 /// on their way.
 ///
-/// The wanted tiles are of the zooms the map's rings give their ground
-/// (`PyramidCoverage`), and a wanted tile that is loaded draws itself. Until
+/// The wanted tiles are of the zooms the map's rings and the distance from
+/// the eye give their ground (`PyramidCoverage`), and a wanted tile that is loaded draws itself. Until
 /// it is, the ground keeps the models it had: the tile is drawn as the
 /// loaded coarser tile it lies in, or as the loaded finer tiles that lie in
 /// it, and the swap is one frame, with no frame of bare ground and none of a

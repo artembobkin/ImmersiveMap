@@ -1746,7 +1746,8 @@
     },
     "extrusion": {
       "buildingsMinimumZoom": 13,
-      "riseSeconds": 0
+      "riseSeconds": 0,
+      "buildingsDistanceZoomDrop": 1
     },
     "trees": {
       "isEnabled": true,
@@ -2038,7 +2039,8 @@
     "depthBias": {
       "0": 0
     },
-    "minimumZoom": 13
+    "minimumZoom": 13,
+    "distanceZoomDrop": 1
   },
   "buildingTiles": {
     "tileURLTemplate": "https://tiles.immersivemap.dev/buildings/1/{z}/{x}/{y}.mvt",

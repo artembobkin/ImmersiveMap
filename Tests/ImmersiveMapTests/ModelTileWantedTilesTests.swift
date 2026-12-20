@@ -27,7 +27,12 @@ final class ModelTileWantedTilesTests: XCTestCase {
                                     bands: [FlatRingBand(zoom: 15, distance: 1, tileCount: 1),
                                             FlatRingBand(zoom: 14, distance: 3, tileCount: 1),
                                             FlatRingBand(zoom: 11, distance: 13, tileCount: 1)]),
-            cameraZoom: 16.2)
+            cameraZoom: 16.2,
+            distance: PyramidCoverage.Distance(eye: SIMD3(0, 0, 1),
+                                               flatRenderState: FlatRenderState(pan: .zero, renderMapSize: 65536),
+                                               zoomDrop: 0,
+                                               coarsest: 13),
+            last: [])
 
         XCTAssertEqual(Set(tiles.prefix(4)), Set((0..<4).map { VisibleTile(tile: TileQuarters.child(of: near.tile, quarter: $0)) }))
         XCTAssertEqual(tiles[4], far)

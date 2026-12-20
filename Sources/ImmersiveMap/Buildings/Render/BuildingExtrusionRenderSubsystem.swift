@@ -56,6 +56,8 @@ final class BuildingExtrusionRenderSubsystem: RenderSubsystem {
     /// The squares the last frame drew, for what stands in for a tile on
     /// its way (`BuildingCoveragePlanner.placements`).
     private var shownSquares: Set<VisibleTile> = []
+    /// The squares the last frame wanted (`PyramidCoverage.squares`).
+    private var wantedSquares: [VisibleTile] = []
 
     /// `store` is nil for a map without a source of buildings.
     init(store: @escaping @autoclosure () -> BuildingTileStore?,
@@ -134,13 +136,24 @@ final class BuildingExtrusionRenderSubsystem: RenderSubsystem {
         }
         guard let store = storeProvider() else { return [] }
         let visibleContent = frameContext.visibleContent
+        // Far buildings come from coarser tiles, but none so coarse that
+        // they would lie flat.
+        let extrusion = frameContext.services.settings.scene.extrusion
+        let distance = PyramidCoverage.Distance(
+            eye: frameContext.cameraEye,
+            flatRenderState: frameContext.resolvedPresentation.flatRenderState,
+            zoomDrop: extrusion.buildingsDistanceZoomDrop,
+            coarsest: BuildingCoveragePlanner.coarsestRaisedZoom(minimumZoom: extrusion.buildingsMinimumZoom))
+        wantedSquares = frameContext.renderSurfaceMode == .flat
+            ? PyramidCoverage.squares(targets: visibleContent.visibleTiles,
+                                      baseZoom: visibleContent.tileZoomLevel,
+                                      cameraZoom: frameContext.planningZoom,
+                                      zooms: BuildingTile.zooms,
+                                      distance: distance,
+                                      last: wantedSquares)
+            : []
         let wanted = TileDemandPriorityMath.sortedByCameraProximity(
-            frameContext.renderSurfaceMode == .flat
-                ? PyramidCoverage.squares(targets: visibleContent.visibleTiles,
-                                          baseZoom: visibleContent.tileZoomLevel,
-                                          cameraZoom: frameContext.planningZoom,
-                                          zooms: BuildingTile.zooms)
-                : [],
+            wantedSquares,
             centerWorldMercator: visibleContent.centerWorldMercator,
             renderSurfaceMode: frameContext.renderSurfaceMode)
         var seen = Set<Tile>()

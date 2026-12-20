@@ -10,6 +10,12 @@ import XCTest
 final class PyramidCoverageTests: XCTestCase {
     private let cell = Tile(x: 9908, y: 5140, z: 14)
 
+    /// The rings' own zooms, the distance taking nothing.
+    private let ringsAlone = PyramidCoverage.Distance(eye: SIMD3(0, 0, 1),
+                                                                flatRenderState: FlatRenderState(pan: .zero, renderMapSize: 65536),
+                                                                zoomDrop: 0,
+                                                                coarsest: 13)
+
     private func children(_ tile: Tile) -> [Tile] {
         (0..<4).map { TileQuarters.child(of: tile, quarter: $0) }
     }
@@ -19,7 +25,8 @@ final class PyramidCoverageTests: XCTestCase {
     }
 
     private func squares(_ targets: [VisibleTile], base: Int, camera: Double) -> [VisibleTile] {
-        PyramidCoverage.squares(targets: targets, baseZoom: base, cameraZoom: camera, zooms: 13...16)
+        PyramidCoverage.squares(targets: targets, baseZoom: base, cameraZoom: camera, zooms: 13...16,
+                                distance: ringsAlone, last: [])
     }
 
     private func assertNoSharedGround(_ squares: [VisibleTile], file: StaticString = #filePath, line: UInt = #line) {
@@ -28,6 +35,40 @@ final class PyramidCoverageTests: XCTestCase {
                 XCTAssertFalse(square.tile.sharesGround(with: other.tile), "\(square) and \(other)", file: file, line: line)
             }
         }
+    }
+
+    /// Zoom 15 tiles 2 units wide round the point looked at, the eye 2
+    /// units from it: the far ground goes to coarser tiles, and none twice.
+    func testTheDetailFallsWithTheDistanceFromTheEye() {
+        let ground = visible((-16..<16).flatMap { y in (-16..<16).map { x in Tile(x: 16384 + x, y: 16384 + y, z: 15) } })
+        var tilted = ringsAlone
+        tilted.eye = SIMD3(0, -1.6, 1.2)
+        tilted.zoomDrop = 1
+        let result = PyramidCoverage.squares(targets: ground, baseZoom: 15, cameraZoom: 16.5, zooms: 13...16,
+                                             distance: tilted, last: [])
+        assertNoSharedGround(result)
+        XCTAssertEqual(Set(result.map(\.z)), [13, 14, 15, 16])
+        tilted.coarsest = 15
+        XCTAssertTrue(PyramidCoverage.squares(targets: ground, baseZoom: 15, cameraZoom: 16.5, zooms: 13...16,
+                                              distance: tilted, last: []).allSatisfy { $0.z >= 15 })
+    }
+
+    /// The finer tiles come as soon as they are wanted and stay a little
+    /// past the change.
+    func testATremblingCameraKeepsTheTilesItHas() {
+        let cell = Tile(x: 8192, y: 8191, z: 14)
+        var above = ringsAlone
+        above.eye = SIMD3(0.5, 0.5, 2)
+        above.zoomDrop = 1
+        let edge = 15 - 0.5 * log2(4.5 / 4.0)
+        func isSplit(_ offset: Double, last: [Tile]) -> Bool {
+            PyramidCoverage.squares(targets: visible(children(cell)), baseZoom: 15, cameraZoom: edge + offset, zooms: 13...16,
+                                    distance: above, last: visible(last)).count > 1
+        }
+        XCTAssertTrue(isSplit(0.02, last: [cell]))
+        XCTAssertFalse(isSplit(-0.02, last: [cell]))
+        XCTAssertTrue(isSplit(-0.02, last: children(cell)))
+        XCTAssertFalse(isSplit(-0.06, last: children(cell)))
     }
 
     func testBothPyramidsHaveTheSameZooms() {

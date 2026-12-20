@@ -47,7 +47,7 @@ final class ImmersiveMapSettingsApplicationPlannerTests: XCTestCase {
         }
 
         let tunedFirst = ImmersiveMapSettings.day
-            .modelArchiveSettings(depthBias: 0.02, minimumZoom: 15)
+            .modelArchiveSettings(depthBias: 0.02, minimumZoom: 15, distanceZoomDrop: 2)
             .modelArchive(URL(string: "https://tiles.example.com/b.pmtiles")!)
         XCTAssertEqual(tunedFirst.modelArchive.depthBias, 0.02, "Tuned before the source is named")
         XCTAssertEqual(tunedFirst.modelArchive.minimumZoom, 15)
@@ -93,7 +93,7 @@ final class ImmersiveMapSettingsApplicationPlannerTests: XCTestCase {
             XCTAssertEqual(plan.changedDomains, [.modelArchive])
             XCTAssertEqual(plan.actions, [.liveApply])
         }
-        let redrawn = old.modelArchiveSettings(depthBias: 0.02, minimumZoom: 15)
+        let redrawn = old.modelArchiveSettings(depthBias: 0.02, minimumZoom: 15, distanceZoomDrop: 2)
         XCTAssertEqual(old.modelArchive.withDrawing(of: redrawn.modelArchive), redrawn.modelArchive)
     }
 
@@ -275,7 +275,8 @@ final class ImmersiveMapSettingsApplicationPlannerTests: XCTestCase {
                            memoryBudgetInBytes: day.memoryBudgetInBytes,
                            diskCacheSizeInBytes: day.diskCacheSizeInBytes,
                            depthBias: depthBias,
-                           minimumZoom: day.minimumZoom)
+                           minimumZoom: day.minimumZoom,
+                           distanceZoomDrop: day.distanceZoomDrop)
         }
         XCTAssertEqual(archive(depthBias: -1).depthBias, 0)
         XCTAssertEqual(archive(depthBias: 3).depthBias, ImmersiveMapZoomCurve(Archive.maximumDepthBias))

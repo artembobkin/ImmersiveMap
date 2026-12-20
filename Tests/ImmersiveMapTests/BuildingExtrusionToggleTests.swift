@@ -74,6 +74,13 @@ final class ExtrusionRiseModifierTests: XCTestCase {
             .buildingExtrusion(riseSeconds: 0.25)
         XCTAssertEqual(settings.scene.extrusion.buildingsMinimumZoom, 16)
         XCTAssertEqual(settings.scene.extrusion.riseSeconds, 0.25)
+        XCTAssertEqual(settings.scene.extrusion.buildingsDistanceZoomDrop,
+                       ImmersiveMapSettings.day.scene.extrusion.buildingsDistanceZoomDrop)
+    }
+
+    func testTheFallOfTheDetailIsHeldToItsRange() {
+        XCTAssertEqual(ImmersiveMapSettings.day.buildingExtrusion(buildingsDistanceZoomDrop: -1).scene.extrusion.buildingsDistanceZoomDrop, 0)
+        XCTAssertEqual(ImmersiveMapSettings.day.modelArchiveSettings(distanceZoomDrop: 99).modelArchive.distanceZoomDrop, 8)
     }
 
     func testARiseOfNoTimeStandsALayerUpAtOnce() {

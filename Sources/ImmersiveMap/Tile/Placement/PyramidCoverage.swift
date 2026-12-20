@@ -1,32 +1,77 @@
 // Copyright (c) 2025-2026 Artem Bobkin.
 // SPDX-License-Identifier: MIT
 
+import Foundation
+import simd
+
 /// Which tiles of a pyramid of its own, the buildings' or the models', a
 /// frame shows over the map's ground.
 ///
 /// The pyramid follows the map's rings (`FlatRingRules`): the ground of a
-/// target is shown by the pyramid's tiles of the target's own zoom, so a far
-/// ring, coarser on the map, is coarser here too. A tile shows its own zoom's
+/// target is shown by the pyramid's tiles of the target's own zoom at the
+/// finest, so a far ring, coarser on the map, is coarser here too. A tile shows its own zoom's
 /// data and no other's: ground in a zoom the pyramid does not have is bare.
 /// One thing the pyramid has that the map may not: zooms deeper than the
 /// map's tileset. The targets of the frame's finest zoom then stand for the
 /// camera's zoom, which the map draws stretched, and the pyramid shows its
 /// tiles of that zoom.
 ///
+/// The rings are round the point the camera looks at and bound the detail.
+/// Inside them it falls with the distance from the eye (`Distance`): the
+/// same ground twice as far takes half the screen, and a tile a zoom coarser
+/// shows it as finely.
+///
 /// The map may place a far ring's coarse tile partly under a nearer ring's
 /// finer ones, and its stencil keeps the finer. Buildings and models have no
 /// such order, so here each piece of ground is in one tile: a coarse tile
 /// with a finer one in it gives its ground to its children.
 enum PyramidCoverage {
+    /// How the detail falls with the distance from the eye.
+    struct Distance {
+        /// The eye in the flat render world, whose origin is the point the
+        /// camera looks at.
+        var eye: SIMD3<Float>
+        var flatRenderState: FlatRenderState
+        /// How many zooms coarser the ground is shown for each doubling of
+        /// its distance, from the camera's zoom at the point looked at. 1
+        /// keeps the detail the same size on the screen, 0 leaves the
+        /// rings' zooms.
+        var zoomDrop: Double
+        /// The zoom the distance takes no tile under.
+        var coarsest: Int
+
+        /// The zoom wanted at the point of `square` nearest to the eye.
+        fileprivate func wantedZoom(of square: VisibleTile, cameraZoom: Double) -> Double {
+            let place = ImmersiveMapProjection.flatTileOriginAndSize(x: square.x, y: square.y, z: square.z,
+                                                                     worldWrap: square.worldWrap,
+                                                                     flatRenderPan: flatRenderState.pan,
+                                                                     renderMapSize: flatRenderState.renderMapSize)
+            let origin = SIMD3<Double>(place)
+            let eye = SIMD3<Double>(eye)
+            let nearest = SIMD3(min(max(eye.x, origin.x), origin.x + origin.z),
+                                min(max(eye.y, origin.y), origin.y + origin.z), 0)
+            // Half the logarithm of the squares is the logarithm of the distances.
+            return cameraZoom - zoomDrop * 0.5 * log2(simd_length_squared(eye - nearest) / simd_length_squared(eye))
+        }
+    }
+
+    /// How far past the change a tile's children stay, in zooms, when they
+    /// were there the last frame: a camera that trembles at the distance of
+    /// a change does not swap them back and forth.
+    private static let keepMargin = 0.05
+
     /// The tiles over the frame's targets, in the targets' order, each once
     /// and no two on the same ground. `baseZoom` is the zoom of the frame's
-    /// finest targets (`VisibleContentState.tileZoomLevel`).
+    /// finest targets (`VisibleContentState.tileZoomLevel`), `last` what
+    /// this gave for the last frame, empty for the first.
     static func squares(targets: [VisibleTile],
                         baseZoom: Int,
                         cameraZoom: Double,
-                        zooms: ClosedRange<Int>) -> [VisibleTile] {
+                        zooms: ClosedRange<Int>,
+                        distance: Distance,
+                        last: [VisibleTile]) -> [VisibleTile] {
         let deepest = min(Int(max(cameraZoom, 0)), zooms.upperBound)
-        return disjoint(targets.flatMap { target -> [VisibleTile] in
+        let own = disjoint(targets.flatMap { target -> [VisibleTile] in
             guard target.z >= zooms.lowerBound else { return [] }
             if target.z == baseZoom, target.z < deepest {
                 return descendants(of: target, atZoom: deepest)
@@ -34,6 +79,33 @@ enum PyramidCoverage {
             let zoom = min(target.z, zooms.upperBound)
             return target.tile.findParentTile(atZoom: zoom).map { [VisibleTile(tile: $0, worldWrap: target.worldWrap)] } ?? []
         })
+        return coarsened(own, cameraZoom: cameraZoom, coarsest: max(distance.coarsest, zooms.lowerBound),
+                         distance: distance, last: last)
+    }
+
+    /// `squares` with each given to the coarsest tile over it that is as
+    /// fine as its distance wants. The nearest point of a tile is no farther
+    /// than that of any tile in it, so the squares under a tile taken all
+    /// take it, and no two share ground after it if none did before.
+    private static func coarsened(_ squares: [VisibleTile],
+                                  cameraZoom: Double,
+                                  coarsest: Int,
+                                  distance: Distance,
+                                  last: [VisibleTile]) -> [VisibleTile] {
+        guard distance.zoomDrop > 0, distance.eye != .zero else { return squares }
+        let split = holders(of: last)
+        var seen = Set<VisibleTile>()
+        return squares.map { square in
+            for zoom in coarsest..<max(square.z, coarsest) {
+                guard let parent = square.tile.findParentTile(atZoom: zoom) else { continue }
+                let tile = VisibleTile(tile: parent, worldWrap: square.worldWrap)
+                let margin = split.contains(tile) ? keepMargin : 0
+                if distance.wantedZoom(of: tile, cameraZoom: cameraZoom) < Double(zoom + 1) - margin {
+                    return tile
+                }
+            }
+            return square
+        }.filter { seen.insert($0).inserted }
     }
 
     /// The squares that a tile standing next to `squares` lies in, for what
@@ -76,14 +148,7 @@ enum PyramidCoverage {
     /// The squares with every one that holds another given to its children,
     /// down to where no two share ground, each once, in their order.
     static func disjoint(_ squares: [VisibleTile]) -> [VisibleTile] {
-        var holders = Set<VisibleTile>()
-        for square in Set(squares) {
-            var zoom = square.z - 1
-            while zoom >= 0, let parent = square.tile.findParentTile(atZoom: zoom),
-                  holders.insert(VisibleTile(tile: parent, worldWrap: square.worldWrap)).inserted {
-                zoom -= 1
-            }
-        }
+        let holders = holders(of: squares)
         var seen = Set<VisibleTile>()
         var result: [VisibleTile] = []
         func add(_ square: VisibleTile) {
@@ -97,6 +162,19 @@ enum PyramidCoverage {
         }
         squares.forEach(add)
         return result
+    }
+
+    /// Every tile that holds one of `squares` and is not it.
+    private static func holders(of squares: [VisibleTile]) -> Set<VisibleTile> {
+        var holders = Set<VisibleTile>()
+        for square in Set(squares) {
+            var zoom = square.z - 1
+            while zoom >= 0, let parent = square.tile.findParentTile(atZoom: zoom),
+                  holders.insert(VisibleTile(tile: parent, worldWrap: square.worldWrap)).inserted {
+                zoom -= 1
+            }
+        }
+        return holders
     }
 
     private static func children(of square: VisibleTile) -> [VisibleTile] {

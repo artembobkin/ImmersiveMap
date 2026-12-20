@@ -1200,7 +1200,7 @@ public extension ImmersiveMapView {
     /// horizon.
     ///
     /// The source alone: how the models load and draw is
-    /// `modelArchiveSettings(memoryBudgetInBytes:diskCacheSizeInBytes:depthBias:minimumZoom:)`,
+    /// `modelArchiveSettings(memoryBudgetInBytes:diskCacheSizeInBytes:depthBias:minimumZoom:distanceZoomDrop:)`,
     /// whichever order the two are written in.
     func modelArchive(_ archiveURL: URL?,
                       headers: [String: String] = [:]) -> ImmersiveMapView {
@@ -1229,7 +1229,7 @@ public extension ImmersiveMapView {
     /// it, and asked for with that ETag once a session.
     ///
     /// The source alone: how the models load and draw is
-    /// `modelArchiveSettings(memoryBudgetInBytes:diskCacheSizeInBytes:depthBias:minimumZoom:)`,
+    /// `modelArchiveSettings(memoryBudgetInBytes:diskCacheSizeInBytes:depthBias:minimumZoom:distanceZoomDrop:)`,
     /// whichever order the two are written in.
     func modelTileURLTemplate(_ template: String,
                               headers: [String: String] = [:]) -> ImmersiveMapView {
@@ -1264,17 +1264,21 @@ public extension ImmersiveMapView {
     /// It is zero in the engine's style files, and it applies live.
     ///
     /// `minimumZoom` is the camera zoom the models draw from, 13 in the
-    /// engine's style files, and it applies live too. See
+    /// engine's style files, and it applies live too. `distanceZoomDrop` is
+    /// how many zooms coarser the models are for each doubling of their
+    /// distance from the camera, live as well. See
     /// ``ImmersiveMapSettings/ModelArchiveSettings``.
     func modelArchiveSettings(memoryBudgetInBytes: Int? = nil,
                               diskCacheSizeInBytes: Int? = nil,
                               depthBias: ImmersiveMapZoomCurve? = nil,
-                              minimumZoom: Double? = nil) -> ImmersiveMapView {
+                              minimumZoom: Double? = nil,
+                              distanceZoomDrop: Double? = nil) -> ImmersiveMapView {
         var view = self
         view.settings = view.settings?.modelArchiveSettings(memoryBudgetInBytes: memoryBudgetInBytes,
                                                            diskCacheSizeInBytes: diskCacheSizeInBytes,
                                                            depthBias: depthBias,
-                                                           minimumZoom: minimumZoom)
+                                                           minimumZoom: minimumZoom,
+                                                           distanceZoomDrop: distanceZoomDrop)
         return view
     }
 
@@ -1689,18 +1693,22 @@ public extension ImmersiveMapView {
     /// rise out of the ground when the camera reaches its zoom
     /// (`ImmersiveMapSettings.ExtrusionSettings`). The buildings grow from
     /// the ground to their height, the models come up out of it whole. A
-    /// rise of zero seconds stands a layer up at once. An omitted value is
-    /// left as the style file has it:
+    /// rise of zero seconds stands a layer up at once.
+    /// `buildingsDistanceZoomDrop` is how many zooms coarser the buildings
+    /// are for each doubling of their distance from the camera. An omitted
+    /// value is left as the style file has it:
     ///
     ///     ImmersiveMapView()
     ///         .buildingExtrusion(buildingsMinimumZoom: 13, riseSeconds: 0.6)
     ///
     /// Applies live.
     func buildingExtrusion(buildingsMinimumZoom: Double? = nil,
-                           riseSeconds: TimeInterval? = nil) -> ImmersiveMapView {
+                           riseSeconds: TimeInterval? = nil,
+                           buildingsDistanceZoomDrop: Double? = nil) -> ImmersiveMapView {
         var view = self
         view.settings = view.settings?.buildingExtrusion(buildingsMinimumZoom: buildingsMinimumZoom,
-                                                        riseSeconds: riseSeconds)
+                                                        riseSeconds: riseSeconds,
+                                                        buildingsDistanceZoomDrop: buildingsDistanceZoomDrop)
         return view
     }
 

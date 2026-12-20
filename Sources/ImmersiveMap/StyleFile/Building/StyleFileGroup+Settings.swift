@@ -253,7 +253,8 @@ extension StyleFileGroup {
 
     func extrusionSettings() throws -> ImmersiveMapSettings.ExtrusionSettings {
         ImmersiveMapSettings.ExtrusionSettings(buildingsMinimumZoom: try value("buildingsMinimumZoom"),
-                                               riseSeconds: try value("riseSeconds"))
+                                               riseSeconds: try value("riseSeconds"),
+                                               buildingsDistanceZoomDrop: try value("buildingsDistanceZoomDrop"))
     }
 
     func treeSettings() throws -> ImmersiveMapSettings.TreeSettings {
@@ -375,7 +376,8 @@ extension StyleFileGroup {
                                                   memoryBudgetInBytes: try value("memoryBudgetInBytes"),
                                                   diskCacheSizeInBytes: try value("diskCacheSizeInBytes"),
                                                   depthBias: try value("depthBias"),
-                                                  minimumZoom: try value("minimumZoom"))
+                                                  minimumZoom: try value("minimumZoom"),
+                                                  distanceZoomDrop: try value("distanceZoomDrop"))
     }
 
     /// The schema states the source as two values (the address, and an
