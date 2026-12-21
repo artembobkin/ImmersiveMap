@@ -33,10 +33,6 @@ struct TreeTile {
     /// What a unit of the model's height is in the model's own metres,
     /// times the tile's rise out of the ground.
     float heightScale;
-    /// Which of the tile's trees the draw takes: 0 all of them, else 1 plus
-    /// the half it takes (TreeShare).
-    uint share;
-    float2 padding;
 };
 
 // Mirror of TreeFrameUniform in TreeDrawer.swift (vertex and fragment
@@ -66,13 +62,6 @@ struct TreeVertexOut {
     half4 color;
 };
 
-// Whether the draw leaves a tree to the other kind its tile stands. Which
-// half a tree is of is the top bit of its packed word times 0x9E3779B1
-// (TreeShare.side).
-static inline bool isOfOtherKind(uint packed, constant TreeTile& tile) {
-    return tile.share != 0u && ((packed * 0x9E3779B1u) >> 31) != tile.share - 1u;
-}
-
 static inline float2 turned(float2 point, float sinTurn, float cosTurn) {
     return float2(point.x * cosTurn - point.y * sinTurn,
                   point.x * sinTurn + point.y * cosTurn);
@@ -100,8 +89,7 @@ vertex TreeVertexOut treeVertexShader(TreeVertexIn vertexIn [[stage_in]],
     float3x3 normalMatrix = float3x3(tile.modelMatrix[0].xyz, tile.modelMatrix[1].xyz, tile.modelMatrix[2].xyz);
 
     TreeVertexOut out;
-    // Every vertex at one point: nothing is rasterised.
-    out.position = isOfOtherKind(instance.packed, tile) ? float4(0.0, 0.0, 0.0, 1.0) : camera.matrix * worldPosition;
+    out.position = camera.matrix * worldPosition;
     out.worldPosition = worldPosition.xyz;
     out.worldNormal = half3(normalize(normalMatrix * turnedNormal));
     // The palette's colours by the point's part and depth in the crown.
@@ -153,7 +141,7 @@ vertex TreeShadowVertexOut treeShadowVertexShader(TreeVertexIn vertexIn [[stage_
     float4 worldPosition = tile.modelMatrix * float4(point, 0.0, 1.0);
 
     TreeShadowVertexOut out;
-    out.position = isOfOtherKind(instance.packed, tile) ? float4(0.0, 0.0, 0.0, 1.0) : camera.matrix * worldPosition;
+    out.position = camera.matrix * worldPosition;
     out.worldPoint = worldPosition.xy;
     return out;
 }

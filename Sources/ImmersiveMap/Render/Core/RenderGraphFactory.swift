@@ -200,6 +200,9 @@ enum RenderGraphFactory {
             tilePaletteSubsystem,
             tileWorkingSetSubsystem,
             tileProjectionIndexSubsystem,
+            // A loaded shadow slice needs its changed region cleared
+            // before the first caster draws into it.
+            shadows.regionClear,
             sceneModelSubsystem,
             // Before the model tiles, whose models take the height of the
             // buildings they come in over, and before the labels, which

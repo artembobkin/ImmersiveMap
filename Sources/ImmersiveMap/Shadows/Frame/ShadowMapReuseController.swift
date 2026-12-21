@@ -32,10 +32,8 @@ import simd
 /// or tiles land, the two windows take turns (`deferrableSlot`), so such a
 /// frame pays for one caster pass, not two.
 final class ShadowMapReuseController {
-    /// Footprint inflation of the fit, about the camera. The slack is travel
-    /// budget: ~10% before the window needs a refit. The price is up to 10%
-    /// coarser texels than a frame-exact fit, on top of the √2 quantization
-    /// the fit always had.
+    /// Grow the width by 10% before √2 quantization. That gives the
+    /// camera at least 5% of the width to travel in either direction.
     static let radiusMargin: Float = 1.1
 
     /// The steps a caster rising out of the ground (`ExtrusionRise`) casts
@@ -77,10 +75,12 @@ final class ShadowMapReuseController {
         let casterKeys: Set<CasterKey>
         let staticModelCasters: Set<StaticModelCasterKey>
         let drawnModelIDs: Set<String>
+        let moving: Bool
         /// The mountains the window holds (`GroundReliefFrame.shadowSignature`).
         let terrain: GroundReliefFrame.ShadowSignature?
     }
 
+    private var footprints: [ShadowCascadeSlot: ShadowFootprints] = [:]
     private var fits: [ShadowCascadeSlot: ShadowAnchoredFit] = [:]
     private var fitGenerations: [ShadowCascadeSlot: UInt64] = [:]
     private var rendered: [ShadowCascadeSlot: RenderedWindow] = [:]
@@ -103,7 +103,7 @@ final class ShadowMapReuseController {
                            groundHeights: ClosedRange<Float>? = nil,
                            zoom: Double,
                            scene: ImmersiveMapSettings.SceneSettings) -> ShadowFrameState? {
-        guard let inputs = ShadowFrameStateResolver.resolveInputs(renderSurfaceMode: renderSurfaceMode,
+        guard var inputs = ShadowFrameStateResolver.resolveInputs(renderSurfaceMode: renderSurfaceMode,
                                                                   projectionView: projectionView,
                                                                   cameraEye: cameraEye,
                                                                   centerWorldMercator: centerWorldMercator,
@@ -118,6 +118,19 @@ final class ShadowMapReuseController {
             // A window the frame has not got keeps no fit: when it is back
             // it is fitted afresh and its pass runs.
             guard inputs.cascade(slot) != nil else {
+                fits[slot] = nil
+                casterRenderDeferred.remove(slot)
+                continue
+            }
+            // Looking down, both windows can cover the same street.
+            // If the sharp one covers all far receivers
+            // and caster heights, use that one slice up to the far fade.
+            // A wider view gets its own far fit again before it is read.
+            if slot == .far, groundHeights == nil, let far = inputs.far, let near = fits[.near],
+               ShadowFrameStateResolver.fitCovers(fit: near, inputs: inputs, slot: .far,
+                                                   radiusMargin: Self.radiusMargin) {
+                inputs.near = far
+                inputs.far = nil
                 fits[slot] = nil
                 casterRenderDeferred.remove(slot)
                 continue
@@ -150,11 +163,39 @@ final class ShadowMapReuseController {
                            texture: MTLTexture,
                            slots: [ShadowCascadeSlot]) -> [ShadowCascadeSlot] {
         let deferrable = deferrableSlot(slots: slots)
+        let buildings = frameContext.state[BuildingFrameState.self]
+        let scene = frameContext.state[SceneModelFrameState.self]
+        let casters = Self.casterKeys(standingPlacements: buildings.standingPlacements,
+                                      riseSteps: buildings.standingRiseSteps)
+        let models = Set(scene.staticShadowCasters.keys)
         let rendering = slots.filter { slot in
-            planShadowRender(frameContext: frameContext,
-                             texture: texture,
-                             slot: slot,
-                             mayDeferCasterChange: slot == deferrable)
+            let previous = rendered[slot]
+            guard planShadowRender(casterKeys: casters,
+                                   hasModelCasters: scene.hasMovingShadowCasters,
+                                   staticModelCasters: models,
+                                   drawnModelIDs: scene.drawnModelIDs,
+                                   terrain: frameContext.services.groundRelief?.shadowSignature,
+                                   texture: texture,
+                                   slot: slot,
+                                   mayDeferCasterChange: slot == deferrable) else { return false }
+
+            // Only a frame that will actually update this slice may advance
+            // its snapshot. A deferred slice still holds its old casters.
+            let old = footprints[slot]
+            let current = ShadowFootprints.resolve(frameContext: frameContext, slot: slot)
+            footprints[slot] = current
+            guard let old, let current, let previous, let window = rendered[slot],
+                  previous.fitGeneration == window.fitGeneration,
+                  previous.textureIdentity == window.textureIdentity else { return true }
+            switch current.change(from: old, side: texture.width) {
+            case .unchanged:
+                return false
+            case .full:
+                return true
+            case .region(let region):
+                frameContext.state[ShadowRenderFrameState.self].regions[slot] = region
+                return true
+            }
         }
         frameContext.state[ShadowRenderFrameState.self].isRenderDeferred = casterRenderDeferred.isEmpty == false
         return rendering
@@ -168,27 +209,6 @@ final class ShadowMapReuseController {
         parity.toggle()
         guard slots.contains(.far) else { return nil }
         return parity ? .near : .far
-    }
-
-    /// The single render-or-reuse decision for one window, made once per
-    /// frame at pass planning. Returns true when the window's caster pass
-    /// must run this frame, and then also records the render, so the next
-    /// frames can reuse it.
-    func planShadowRender(frameContext: FrameContext,
-                          texture: MTLTexture,
-                          slot: ShadowCascadeSlot,
-                          mayDeferCasterChange: Bool = false) -> Bool {
-        let sceneModelState = frameContext.state[SceneModelFrameState.self]
-        let buildings = frameContext.state[BuildingFrameState.self]
-        return planShadowRender(casterKeys: Self.casterKeys(standingPlacements: buildings.standingPlacements,
-                                                            riseSteps: buildings.standingRiseSteps),
-                                hasModelCasters: sceneModelState.hasMovingShadowCasters,
-                                staticModelCasters: sceneModelState.staticShadowCasters,
-                                drawnModelIDs: sceneModelState.drawnModelIDs,
-                                terrain: frameContext.services.groundRelief?.shadowSignature,
-                                texture: texture,
-                                slot: slot,
-                                mayDeferCasterChange: mayDeferCasterChange)
     }
 
     /// `hasModelCasters` counts the models that can move. The models of the
@@ -212,6 +232,7 @@ final class ShadowMapReuseController {
                                     casterKeys: casterKeys,
                                     staticModelCasters: staticModelCasters,
                                     drawnModelIDs: drawnModelIDs,
+                                    moving: hasModelCasters,
                                     terrain: terrain)
         let previous = rendered[slot]
         // Scene models animate and move: with model casters in the frame
@@ -236,7 +257,7 @@ final class ShadowMapReuseController {
         // change of the mountains, the fit or the texture renders at once.
         if mayDeferCasterChange,
            hasModelCasters == false,
-           let previous,
+           let previous, !previous.moving,
            previous.fitGeneration == window.fitGeneration,
            previous.textureIdentity == window.textureIdentity,
            previous.terrain == window.terrain,
@@ -257,13 +278,24 @@ final class ShadowMapReuseController {
     static func casterKeys(standingPlacements: [BuildingPlacement], riseSteps: [Float] = []) -> Set<CasterKey> {
         var keys = Set<CasterKey>()
         for (index, placement) in standingPlacements.enumerated() {
-            keys.insert(CasterKey(tile: ObjectIdentifier(placement.buildingTile),
-                                  placeIn: placement.placeIn.tile,
-                                  worldWrap: placement.placeIn.worldWrap,
-                                  quarters: placement.quarters,
-                                  riseStep: index < riseSteps.count ? riseSteps[index] : 1))
+            keys.insert(casterKey(placement, riseStep: index < riseSteps.count ? riseSteps[index] : 1))
         }
         return keys
+    }
+
+    static func casterKey(_ placement: BuildingPlacement, riseStep: Float) -> CasterKey {
+        CasterKey(tile: ObjectIdentifier(placement.buildingTile),
+                  placeIn: placement.placeIn.tile,
+                  worldWrap: placement.placeIn.worldWrap,
+                  quarters: placement.quarters,
+                  riseStep: riseStep)
+    }
+
+    /// An encoder failure leaves the old depth in place. Never patch a
+    /// slice again until it has had one complete successful render.
+    func invalidate(_ slot: ShadowCascadeSlot) {
+        rendered[slot] = nil
+        footprints[slot] = nil
     }
 }
 
@@ -273,4 +305,6 @@ struct ShadowRenderFrameState: FrameState {
     /// Whether a window put its render off to the next frame: the frames
     /// keep coming until it is drawn.
     var isRenderDeferred = false
+    /// A missing entry is a regular full-slice clear.
+    var regions: [ShadowCascadeSlot: ShadowRegion] = [:]
 }

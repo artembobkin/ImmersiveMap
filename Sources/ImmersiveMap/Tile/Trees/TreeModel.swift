@@ -119,6 +119,9 @@ struct TreeModelContents: Sendable, Equatable {
 final class TreeModelMesh: @unchecked Sendable {
     let contents: TreeModelContents
     let buffer: MTLBuffer
+    /// Furthest vertex from the foot in units of the tree's height.
+    /// Turning the model preserves this length.
+    let reach: Float
 
     /// How long a load from the file may take before the bytes are copied
     /// from memory instead: the file is a few kilobytes, so this is
@@ -164,6 +167,17 @@ final class TreeModelMesh: @unchecked Sendable {
     private init(contents: TreeModelContents, buffer: MTLBuffer) {
         self.contents = contents
         self.buffer = buffer
+        // The lower-detail crowns can exceed the size in the header.
+        var squared: Float = 0
+        for level in contents.levels {
+            let vertices = buffer.contents() + level.vertexOffset
+            for i in 0..<level.vertexCount {
+                let vertex = vertices + i * TreeModelContents.vertexStride
+                let position = vertex.loadUnaligned(as: SIMD3<Float>.self)
+                squared = max(squared, simd_length_squared(position))
+            }
+        }
+        self.reach = sqrt(squared) / contents.heightMetres
     }
 }
 

@@ -5,20 +5,13 @@ import Metal
 import simd
 
 enum TreeDrawer {
-    /// One tile's trees this frame: the placement they draw from, which
-    /// of its trees (`instanceRanges`, a prefix of each quarter drawn, a
-    /// quarter's trees being sorted by priority, or of the whole tile's),
-    /// and how far the tile has risen out of the ground (`ExtrusionRise`).
+    /// A stand of trees shared by the world and ground-shadow passes:
+    /// one kind on one tile, in the visible part of the frame's buffer.
     struct Item {
-        let placement: PlaceTile
-        /// The trees the tile stands (`TreeZones`): one kind, or two that
-        /// share its trees.
-        let stands: [TreeZones.Stand]
-        /// The trees that stand: the tile's own, or the ones off the
-        /// buildings (`TreeBuildingClearance`).
-        let instances: TileBufferView
-        let instanceRanges: [Range<Int>]
-        let riseScale: Float
+        let tile: Tile
+        let kind: ImmersiveMapTreeKind
+        let uniform: TreeTileUniform
+        let instances: Range<Int>
 
         /// The first `share` of each run of `starts` that `quarters`
         /// draws (`TileQuarters.runs`, a quarter at a time, never joined:
@@ -58,7 +51,7 @@ enum TreeDrawer {
                      species: [Species],
                      level: Int,
                      zoom: Double,
-                     flatRenderState: FlatRenderState,
+                     instances: MTLBuffer,
                      lightDirection: SIMD3<Float>,
                      pipeline: TreePipeline,
                      stencilTestState: MTLDepthStencilState,
@@ -78,7 +71,7 @@ enum TreeDrawer {
             var frameUniform = TreeFrameUniform(species: species, zoom: zoom, lightDirection: lightDirection)
             renderEncoder.setVertexBytes(&frameUniform, length: MemoryLayout<TreeFrameUniform>.stride, index: 7)
             renderEncoder.setFragmentBytes(&frameUniform, length: MemoryLayout<TreeFrameUniform>.stride, index: 7)
-            drawModels(items: items, species: species, level: level, flatRenderState: flatRenderState, renderEncoder: renderEncoder) { tile in
+            drawModels(items: items, species: species, level: level, instances: instances, renderEncoder: renderEncoder) { tile in
                 renderEncoder.setStencilReferenceValue(TileSourceStencilPriority.reference(sourceZoom: tile.z)
                                                        | TileSourceStencilPriority.surfaceMaskBit)
             }
@@ -99,7 +92,7 @@ enum TreeDrawer {
                             species: [Species],
                             level: Int,
                             zoom: Double,
-                            flatRenderState: FlatRenderState,
+                            instances: MTLBuffer,
                             lightDirection: SIMD3<Float>,
                             pipeline: TreePipeline,
                             depthDisabledState: MTLDepthStencilState) {
@@ -115,7 +108,7 @@ enum TreeDrawer {
         for species in species {
             var frameUniform = TreeFrameUniform(species: species, zoom: zoom, lightDirection: lightDirection)
             renderEncoder.setVertexBytes(&frameUniform, length: MemoryLayout<TreeFrameUniform>.stride, index: 7)
-            drawModels(items: items, species: species, level: level, flatRenderState: flatRenderState, renderEncoder: renderEncoder)
+            drawModels(items: items, species: species, level: level, instances: instances, renderEncoder: renderEncoder)
         }
     }
 
@@ -124,77 +117,33 @@ enum TreeDrawer {
     private static func drawModels(items: [Item],
                                    species: Species,
                                    level: Int,
-                                   flatRenderState: FlatRenderState,
+                                   instances: MTLBuffer,
                                    renderEncoder: MTLRenderCommandEncoder,
                                    willDraw: (Tile) -> Void = { _ in }) {
         let mesh = species.mesh
         let levelOfDetail = mesh.contents.levels[min(max(level, 0), mesh.contents.levels.count - 1)]
         renderEncoder.setVertexBuffer(mesh.buffer, offset: levelOfDetail.vertexOffset, index: 0)
-        forEachTile(items: items, species: species, flatRenderState: flatRenderState, renderEncoder: renderEncoder) { tile, instanceCount in
-            willDraw(tile)
+        for item in items where item.kind == species.kind {
+            var uniform = item.uniform
+            renderEncoder.setVertexBytes(&uniform, length: MemoryLayout<TreeTileUniform>.stride, index: 3)
+            renderEncoder.setVertexBuffer(instances,
+                                          offset: item.instances.lowerBound * MemoryLayout<TreeInstance>.stride,
+                                          index: 4)
+            willDraw(item.tile)
             renderEncoder.drawIndexedPrimitives(type: .triangle,
                                                 indexCount: levelOfDetail.indexCount,
                                                 indexType: .uint16,
                                                 indexBuffer: mesh.buffer,
                                                 indexBufferOffset: levelOfDetail.indexOffset,
-                                                instanceCount: instanceCount)
-        }
-    }
-
-    /// Binds each item's tile that stands the species (its matrix and its
-    /// share of the trees at vertex buffer 3) and, for each of its instance
-    /// ranges, the trees of the range at vertex buffer 4, and hands the tile
-    /// to `draw` with the range's count.
-    private static func forEachTile(items: [Item],
-                                    species: Species,
-                                    flatRenderState: FlatRenderState,
-                                    renderEncoder: MTLRenderCommandEncoder,
-                                    _ draw: (Tile, Int) -> Void) {
-        for item in items where item.instanceRanges.isEmpty == false {
-            guard let stand = item.stands.first(where: { $0.kind == species.kind }) else { continue }
-            let metalTile = item.placement.metalTile
-            let trees = item.instances
-            let tile = metalTile.tile
-            let placeIn = item.placement.placeIn
-            let originAndSize = ImmersiveMapProjection.flatTileOriginAndSize(x: tile.x,
-                                                                             y: tile.y,
-                                                                             z: tile.z,
-                                                                             worldWrap: placeIn.worldWrap,
-                                                                             flatRenderPan: flatRenderState.pan,
-                                                                             renderMapSize: flatRenderState.renderMapSize)
-            let scale = originAndSize.z / Float(TileCoordinateSpace.tileExtent)
-            var tileUniform = TreeTileUniform(
-                modelMatrix: Matrix.translationMatrix(x: originAndSize.x, y: originAndSize.y, z: 0)
-                    * Matrix.scaleMatrix(sx: scale, sy: scale, sz: scale),
-                heightScale: item.riseScale / species.mesh.contents.heightMetres,
-                share: stand.share)
-            renderEncoder.setVertexBytes(&tileUniform, length: MemoryLayout<TreeTileUniform>.stride, index: 3)
-            for range in item.instanceRanges {
-                let clamped = range.clamped(to: 0..<trees.count)
-                guard clamped.isEmpty == false else { continue }
-                renderEncoder.setVertexBuffer(trees.buffer,
-                                              offset: trees.offset + clamped.lowerBound * MemoryLayout<TreeInstance>.stride,
-                                              index: 4)
-                draw(tile, clamped.count)
-            }
+                                                instanceCount: item.instances.count)
         }
     }
 }
 
-/// Mirror of `TreeTile` in Trees.metal (vertex buffer 3): the tile's
-/// matrix, what a unit of a tree's height is in the model's metres, times
-/// the tile's rise, and which of its trees the draw takes.
+/// Mirror of `TreeTile` in Trees.metal (vertex buffer 3).
 struct TreeTileUniform {
     var modelMatrix: matrix_float4x4
     var heightScale: Float
-    var share: UInt32
-    var padding: SIMD2<Float> = .zero
-
-    init(modelMatrix: matrix_float4x4, heightScale: Float, share: TreeShare) {
-        self.modelMatrix = modelMatrix
-        self.heightScale = heightScale
-        self.share = share.rawValue
-    }
 }
 
 /// Mirror of `TreeFrame` in Trees.metal (vertex and fragment buffer 7):

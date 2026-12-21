@@ -20,4 +20,6 @@ struct DrawingExtrudedBytes {
     /// last, five values, for a tile that keeps its buildings by quarters
     /// (`TileQuarters`). Empty for a tile kept whole.
     var quarterIndexStarts: [UInt32] = []
+    var visibility = MeshVisibility()
+    var bounds = BuildingBounds()
 }

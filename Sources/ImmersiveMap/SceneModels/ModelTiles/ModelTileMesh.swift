@@ -13,7 +13,7 @@ enum ModelTileMeshError: Error, Equatable {
 /// A model tile on the GPU: one vertex buffer, one index buffer and one
 /// texture array for every model of the tile. The vertices are in the
 /// tile's space, so the frame binds each once, sets the tile's matrix, and
-/// draws the tile in one call.
+/// draws the runs of models that can reach the view.
 ///
 /// Immutable after creation, so it is shared between the load that makes it
 /// and the frames that draw it (`@unchecked Sendable`: Metal objects are
@@ -22,6 +22,7 @@ final class ModelTileMesh: @unchecked Sendable {
     let tile: Tile
     /// Every index of the tile: what one draw of the tile takes.
     let indexCount: Int
+    let visibility: MeshVisibility
     /// The ids of the tile's models: a building tile names the model that
     /// stands in for a building by its id.
     let modelIDs: Set<String>
@@ -131,10 +132,43 @@ final class ModelTileMesh: @unchecked Sendable {
         self.texture = texture
         self.costInBytes = contents.vertexRange.count + contents.indexRange.count + contents.textureRange.count
         self.indexCount = contents.indexCount
+        self.visibility = Self.visibility(of: contents)
         self.boundsMinimum = contents.boundsMinimum
         self.boundsMaximum = contents.boundsMaximum
         self.positionMatrix = contents.positionMatrix
         self.modelIDs = Set(contents.models.map(\.id))
+    }
+
+    /// The model table gives bounds before quantization, in tile space.
+    /// Convert them to the normalized coordinates the vertex shader takes.
+    /// A collapsed axis maps every stored position to one point. Leave an
+    /// extra step at either edge and keep the original draw for any table
+    /// that does not partition the tile's triangles in order.
+    static func visibility(of contents: ModelTileContents) -> MeshVisibility {
+        let size = contents.boundsMaximum - contents.boundsMinimum
+        guard all(size .>= 0) else { return MeshVisibility() }
+        let margin = SIMD3<Float>(repeating: 1 / Float(UInt16.max))
+        let inverse = SIMD3(size.x > 0 ? 1 / size.x : 0,
+                            size.y > 0 ? 1 / size.y : 0,
+                            size.z > 0 ? 1 / size.z : 0)
+        var blocks: [MeshVisibility.Block] = []
+        blocks.reserveCapacity(contents.models.count)
+        var start = 0
+        for model in contents.models {
+            guard model.firstIndex == start, model.indexCount >= 0,
+                  model.indexCount <= contents.indexCount - start,
+                  model.indexCount.isMultiple(of: 3),
+                  (model.boundsMaximum - model.boundsMinimum).min() >= 0 else {
+                return MeshVisibility()
+            }
+            if model.indexCount == 0 { continue }
+            start += model.indexCount
+            let minimum = (model.boundsMinimum - contents.boundsMinimum) * inverse
+            let maximum = (model.boundsMaximum - contents.boundsMinimum) * inverse
+            guard all(minimum .>= -margin), all(maximum .<= 1 + margin) else { return MeshVisibility() }
+            blocks.append(.init(end: start, minimum: minimum - margin, maximum: maximum + margin))
+        }
+        return start == contents.indexCount ? MeshVisibility(blocks) : MeshVisibility()
     }
 
     /// Each texture layer of each mip level with its place in the tile's

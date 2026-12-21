@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import Metal
+import simd
 
 /// Draws the trees of the flat map's woods and parks: the engine's tree
 /// models (`TreeModelStore`), instanced over each tile's trees
@@ -35,6 +36,8 @@ final class TreeRenderSubsystem: RenderSubsystem {
     private var riseSeconds: TimeInterval
     private var rise = ExtrusionRise<VisibleTile>()
     private var items: [TreeDrawer.Item] = []
+    private var visible: [TreeInstance] = []
+    private let instances: FrameSlottedDynamicMetalBuffer<TreeInstance>
     private var level = 0
     private let buildingClearance = TreeBuildingClearance()
 
@@ -48,6 +51,9 @@ final class TreeRenderSubsystem: RenderSubsystem {
         zones = TreeZones.bundled()
         assert(zones != nil, "The tree zones are missing from the package resources")
         self.pipeline = pipeline
+        instances = FrameSlottedDynamicMetalBuffer(metalDevice: pipeline.pipelineState.device,
+                                                   slotsCount: InFlightFramePool.inFlightFramesCount,
+                                                   options: .storageModeShared)
         self.stencilTestState = stencilTestState
         self.depthDisabledState = depthDisabledState
         self.settings = settings
@@ -78,7 +84,12 @@ final class TreeRenderSubsystem: RenderSubsystem {
         level = zoom >= settings.nearDetailZoom ? 0 : 1
 
         let roofs = frameContext.state[BuildingFrameState.self].roofs
+        let meshes = modelStore.meshes
+        let flat = frameContext.resolvedPresentation.flatRenderState
+        let projection = frameContext.cameraUniform.matrix
+        let light = frameContext.services.settings.scene.light.direction
         items.removeAll(keepingCapacity: true)
+        visible.removeAll(keepingCapacity: true)
         for (index, placement) in placements.enumerated() {
             guard let key = drawnKeys[index] else { continue }
             let scale = rise.heightScale(of: key, time: time)
@@ -88,10 +99,28 @@ final class TreeRenderSubsystem: RenderSubsystem {
                                                         starts: trees.quarterStarts,
                                                         quarters: placement.quarters,
                                                         share: share)
-            items.append(TreeDrawer.Item(placement: placement,
-                                         stands: zones?.stands(in: placement.metalTile.tile)
-                                             ?? [TreeZones.Stand(kind: .broadleaf, share: .all)],
-                                         instances: trees.instances, instanceRanges: ranges, riseScale: scale))
+            guard !ranges.isEmpty else { continue }
+            let tile = placement.metalTile.tile
+            let square = ImmersiveMapProjection.flatTileOriginAndSize(x: tile.x, y: tile.y, z: tile.z,
+                                                                       worldWrap: key.worldWrap,
+                                                                       flatRenderPan: flat.pan,
+                                                                       renderMapSize: flat.renderMapSize)
+            let unit = square.z / TileCoordinateSpace.tileExtent
+            let matrix = Matrix.translationMatrix(x: square.x, y: square.y, z: 0)
+                * Matrix.scaleMatrix(sx: unit, sy: unit, sz: unit)
+            let view = TreeVisibility(projection: projection * matrix, lightDirection: light)
+            let bytes = trees.instances.buffer.contents() + trees.instances.offset
+            let source = UnsafeBufferPointer(start: bytes.assumingMemoryBound(to: TreeInstance.self),
+                                             count: trees.instances.count)
+            let stands = zones?.stands(in: tile) ?? [TreeZones.Stand(kind: .broadleaf, share: .all)]
+            for stand in stands {
+                guard let mesh = meshes[stand.kind] else { continue }
+                let range = view.append(source, ranges: ranges, share: stand.share,
+                                        reach: mesh.reach * scale, into: &visible)
+                guard !range.isEmpty else { continue }
+                let uniform = TreeTileUniform(modelMatrix: matrix, heightScale: scale / mesh.contents.heightMetres)
+                items.append(TreeDrawer.Item(tile: tile, kind: stand.kind, uniform: uniform, instances: range))
+            }
         }
         frameContext.state[ExtrusionRiseFrameState.self].isRising = frameContext.state[ExtrusionRiseFrameState.self].isRising || rise.isAnimating
     }
@@ -102,6 +131,14 @@ final class TreeRenderSubsystem: RenderSubsystem {
         guard lhs.worldWrap == rhs.worldWrap else { return false }
         let (coarse, fine) = lhs.z <= rhs.z ? (lhs, rhs) : (rhs, lhs)
         return fine.tile.findParentTile(atZoom: coarse.z) == coarse.tile
+    }
+
+    func prepareGPU(frameContext: FrameContext) {
+        guard !visible.isEmpty else { return }
+        let buffer = instances.ensureCapacity(slot: frameContext.frameSlotIndex, count: visible.count)
+        visible.withUnsafeBytes { bytes in
+            buffer.contents().copyMemory(from: bytes.baseAddress!, byteCount: bytes.count)
+        }
     }
 
     func encode(layer: RenderLayer, encoder: MTLRenderCommandEncoder, frameContext: FrameContext) {
@@ -126,7 +163,7 @@ final class TreeRenderSubsystem: RenderSubsystem {
                             species: species,
                             level: level,
                             zoom: frameContext.planningZoom,
-                            flatRenderState: frameContext.resolvedPresentation.flatRenderState,
+                            instances: instances.buffer(for: frameContext.frameSlotIndex),
                             lightDirection: lightDirection,
                             pipeline: pipeline,
                             stencilTestState: stencilTestState,
@@ -140,7 +177,7 @@ final class TreeRenderSubsystem: RenderSubsystem {
                                    species: species,
                                    level: level,
                                    zoom: frameContext.planningZoom,
-                                   flatRenderState: frameContext.resolvedPresentation.flatRenderState,
+                                   instances: instances.buffer(for: frameContext.frameSlotIndex),
                                    lightDirection: lightDirection,
                                    pipeline: pipeline,
                                    depthDisabledState: depthDisabledState)

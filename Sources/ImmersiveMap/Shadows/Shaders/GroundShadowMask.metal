@@ -45,6 +45,12 @@ vertex GroundShadowMaskVertexOut groundShadowMaskVertexShader(uint vertexID [[ve
     return out;
 }
 
+// Depth-only clear of a scissored part of a loaded shadow slice.
+vertex float4 shadowRegionClearVertexShader(uint vertexID [[vertex_id]]) {
+    const float2 positions[3] = { float2(-1.0, -1.0), float2(3.0, -1.0), float2(-1.0, 3.0) };
+    return float4(positions[vertexID], 1.0, 1.0);
+}
+
 // Intersects the pixel's view ray with the ground plane and samples the
 // shadow windows there. Unlike the generic `sampleShadowFactor`, this path
 // never needs the normal handling: the plane always faces up, so geometric

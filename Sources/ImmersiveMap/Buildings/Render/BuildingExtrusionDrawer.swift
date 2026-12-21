@@ -105,6 +105,7 @@ enum BuildingExtrusionDrawer {
                                                    | TileSourceStencilPriority.surfaceMaskBit)
             drawGeometry(of: item,
                          heightScale: item.heightScale,
+                         projection: cameraUniform.matrix,
                          indexBuffers: indexBuffers,
                          flatRenderState: flatRenderState,
                          lift: lift,
@@ -126,6 +127,7 @@ enum BuildingExtrusionDrawer {
     /// taller than the fitted near plane instead of clipping them away.
     static func drawShadowCasters(renderEncoder: MTLRenderCommandEncoder,
                                   lightProjectionView: matrix_float4x4,
+                                  region: ShadowRegion? = nil,
                                   items: [Item],
                                   indexBuffers: HiddenBuildingIndexBuffers,
                                   flatRenderState: FlatRenderState,
@@ -146,6 +148,8 @@ enum BuildingExtrusionDrawer {
             }
             drawGeometry(of: item,
                          heightScale: item.shadowHeightScale,
+                         projection: lightProjectionView,
+                         region: region,
                          indexBuffers: indexBuffers,
                          flatRenderState: flatRenderState,
                          lift: lift,
@@ -159,6 +163,8 @@ enum BuildingExtrusionDrawer {
     /// stands in for (`indexBuffers`), which cast no shadow either.
     private static func drawGeometry(of item: Item,
                                      heightScale: Float,
+                                     projection: matrix_float4x4,
+                                     region: ShadowRegion? = nil,
                                      indexBuffers: HiddenBuildingIndexBuffers,
                                      flatRenderState: FlatRenderState,
                                      lift: ReliefLift,
@@ -171,31 +177,43 @@ enum BuildingExtrusionDrawer {
             renderEncoder.setVertexBytes(&uniform, length: MemoryLayout<BuildingLiftUniform>.stride, index: 5)
         }
         let buildingTile = item.placement.buildingTile
-        let tile = buildingTile.tile
-        let originAndSize = ImmersiveMapProjection.flatTileOriginAndSize(x: tile.x,
-                                                                         y: tile.y,
-                                                                         z: tile.z,
-                                                                         worldWrap: item.placement.placeIn.worldWrap,
-                                                                         flatRenderPan: flatRenderState.pan,
-                                                                         renderMapSize: flatRenderState.renderMapSize)
-        let scale = originAndSize.z / TileCoordinateSpace.tileExtent
+        var modelMatrix = placementMatrix(item.placement, heightScale: heightScale, flatRenderState: flatRenderState)
+        var clip: MeshClip?
+        if item.liftBuffer == nil {
+            let matrix = projection * modelMatrix
+            clip = region?.clip(matrix) ?? MeshClip(matrix)
+            let box = buildingTile.bounds.whole
+            if clip?.intersects(minimum: box.minimum, maximum: box.maximum) == false { return }
+        }
         renderEncoder.setVertexBuffer(buildingTile.vertices.buffer, offset: buildingTile.vertices.offset, index: 0)
-        var modelMatrix = Matrix.translationMatrix(x: originAndSize.x, y: originAndSize.y, z: 0)
-            * Matrix.scaleMatrix(sx: scale, sy: scale, sz: scale * heightScale)
         renderEncoder.setVertexBytes(&modelMatrix, length: MemoryLayout<matrix_float4x4>.stride, index: 3)
         drawIndices(of: buildingTile,
                     quarters: item.placement.quarters,
+                    clip: clip,
                     indexBuffers: indexBuffers,
                     renderEncoder: renderEncoder)
     }
 
+    /// The same matrix places the vertices and their shadow footprint.
+    static func placementMatrix(_ placement: BuildingPlacement, heightScale: Float,
+                                flatRenderState: FlatRenderState) -> matrix_float4x4 {
+        let tile = placement.buildingTile.tile
+        let square = ImmersiveMapProjection.flatTileOriginAndSize(x: tile.x, y: tile.y, z: tile.z,
+                                                                  worldWrap: placement.placeIn.worldWrap,
+                                                                  flatRenderPan: flatRenderState.pan,
+                                                                  renderMapSize: flatRenderState.renderMapSize)
+        let scale = square.z / TileCoordinateSpace.tileExtent
+        return Matrix.translationMatrix(x: square.x, y: square.y, z: 0)
+            * Matrix.scaleMatrix(sx: scale, sy: scale, sz: scale * heightScale)
+    }
+
     /// The tile's buildings in the quarters the placement draws
-    /// (`BuildingPlacement.quarters`), one draw for every run of consecutive
-    /// quarters, one for a whole tile: from the tile's own index buffer,
+    /// (`BuildingPlacement.quarters`), from the tile's own index buffer,
     /// or from its working buffer when the frame leaves some buildings out
     /// (`HiddenBuildingIndexBuffers`).
     private static func drawIndices(of buildingTile: BuildingTile,
                                     quarters: UInt8,
+                                    clip: MeshClip?,
                                     indexBuffers: HiddenBuildingIndexBuffers,
                                     renderEncoder: MTLRenderCommandEncoder) {
         let indices = buildingTile.indices
@@ -215,12 +233,21 @@ enum BuildingExtrusionDrawer {
         case .none:
             return
         }
-        for run in runs {
+        func draw(_ run: Range<Int>) {
             renderEncoder.drawIndexedPrimitives(type: .triangle,
                                                 indexCount: run.count,
                                                 indexType: buildingTile.indexType,
                                                 indexBuffer: buffer,
                                                 indexBufferOffset: offset + run.lowerBound * indexByteCount)
+        }
+        // A lift can take a roof outside the loader's box. A working
+        // buffer has other offsets and its tile never has a block table.
+        for run in runs {
+            if let clip {
+                buildingTile.visibility.forEachRun(in: run, clip: clip, draw)
+            } else {
+                draw(run)
+            }
         }
     }
 }

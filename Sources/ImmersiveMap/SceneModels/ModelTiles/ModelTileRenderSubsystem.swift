@@ -181,12 +181,12 @@ final class ModelTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPro
             // shadow map is keyed by.
             if let shadowFrustum, shadowFrustum.isSphereVisible(center: center, radius: radius) {
                 let riseStep = ShadowMapReuseController.riseStep(heightScale)
-                shadowCasterItems.append(riseStep == heightScale
+                let caster = riseStep == heightScale
                     ? item
-                    : Self.drawItem(mesh: mesh, placement: placement, heightScale: riseStep))
-                state.staticShadowCasters.insert(StaticModelCasterKey(tile: ObjectIdentifier(mesh),
-                                                                      worldWrap: worldWrap,
-                                                                      riseStep: riseStep))
+                    : Self.drawItem(mesh: mesh, placement: placement, heightScale: riseStep)
+                shadowCasterItems.append(caster)
+                let key = StaticModelCasterKey(tile: ObjectIdentifier(mesh), worldWrap: worldWrap, riseStep: riseStep)
+                state.staticShadowCasters[key] = caster.modelMatrix
             }
             guard frustum.isSphereVisible(center: center, radius: radius) else { continue }
             drawItems.append(item)
@@ -313,6 +313,7 @@ final class ModelTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPro
                   shadowCasterItems.isEmpty == false else { return }
             ModelTileDrawer.drawShadowCasters(renderEncoder: encoder,
                                               lightProjectionView: lightProjectionView,
+                                              region: frameContext.state[ShadowRenderFrameState.self].regions[slot],
                                               items: shadowCasterItems,
                                               pipeline: pipeline,
                                               extrudedDepthState: extrudedDepthState)

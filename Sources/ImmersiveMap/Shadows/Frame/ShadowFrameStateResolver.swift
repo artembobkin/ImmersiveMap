@@ -216,10 +216,10 @@ package enum ShadowFrameStateResolver {
         let unitsPerMeter: Double
         let mapResolution: Int
         /// The near window, always.
-        let near: CascadeInputs
+        var near: CascadeInputs
         /// The far window, when its coverage reaches past the near one
         /// (`farWindowReaches`).
-        let far: CascadeInputs?
+        var far: CascadeInputs?
         /// How far the ground falls and rises about the plane, in world
         /// units: the ground relief's heights over the frame's datum
         /// (`GroundReliefFrame`), the plane alone without it. The window's
@@ -517,16 +517,6 @@ package enum ShadowFrameStateResolver {
                                minDepth: minDepth, maxDepth: maxDepth)
     }
 
-    /// The footprint inflated about the camera, which is the travel slack the
-    /// reuse controller spends: the camera can move and turn inside it before
-    /// the fit stops covering the frame.
-    static func inflated(footprint: [SIMD2<Float>],
-                         about cameraGround: SIMD2<Float>,
-                         margin: Float) -> [SIMD2<Float>] {
-        guard margin != 1 else { return footprint }
-        return footprint.map { cameraGround + ($0 - cameraGround) * margin }
-    }
-
     /// Light-space pan projections: how the pan shift reads along each
     /// light-view axis, in Double (see the type comment on the snap).
     private static func panProjections(lightView: matrix_float4x4,
@@ -542,7 +532,7 @@ package enum ShadowFrameStateResolver {
 
     /// Fits one window (`slot`) and returns it in pan-anchored form, nil
     /// for a window the frame has not got.
-    /// `radiusMargin` inflates the receiver discs before fitting: the slack
+    /// `radiusMargin` pads the light-space bounds on every side. The slack
     /// is what lets `ShadowMapReuseController` keep a rendered map alive
     /// while the camera travels inside it. `resolve` (and its tests) fit
     /// with margin 1.0, which reproduces the historical frame-exact fit.
@@ -551,30 +541,24 @@ package enum ShadowFrameStateResolver {
                                    radiusMargin: Float) -> ShadowAnchoredFit? {
         guard let cascade = inputs.cascade(slot) else { return nil }
         let pan = panProjections(lightView: inputs.lightView, panShift: inputs.panShift)
-        let cameraGround = SIMD2<Float>(inputs.cameraEye.x, inputs.cameraEye.y)
-        let fitFootprint = inflated(footprint: cascade.footprint,
-                                    about: cameraGround,
-                                    margin: radiusMargin)
-        guard let extremes = cascadeExtremes(footprint: fitFootprint,
-                                             maxCasterHeight: cascade.spec.maxCasterHeight,
+        let spec = cascade.spec
+        guard let extremes = cascadeExtremes(footprint: cascade.footprint,
+                                             maxCasterHeight: spec.maxCasterHeight,
                                              groundHeights: inputs.groundHeights,
-                                             lightView: inputs.lightView),
-              let exact = cascadeExtremes(footprint: cascade.footprint,
-                                          maxCasterHeight: cascade.spec.maxCasterHeight,
-                                          groundHeights: inputs.groundHeights,
-                                          lightView: inputs.lightView) else {
+                                             lightView: inputs.lightView) else {
             return nil
         }
-        let spec = cascade.spec
-        // The margin inflates the footprint about the camera. With the
-        // camera on the light's side of the ground that moves the point
-        // nearest the light away from it, so the inflated footprint alone
-        // would put the near plane past the frame's own and the fit would
-        // not cover the frame it was made for (`fitCovers`), refitting and
-        // re-rendering every frame: the depth planes take the exact
-        // footprint in too.
-        let minDepth = min(extremes.minDepth, exact.minDepth)
-        let maxDepth = max(extremes.maxDepth, exact.maxDepth)
+        // At a steep pitch the eye can lie outside the footprint. Scaling
+        // about it can move one edge past the original, and leave no room
+        // to pan at all on the near depth plane. Pad the actual light-space
+        // box symmetrically on each axis. A fixed view always
+        // fits, and the sharpness check below uses the same padded width.
+        let width = max(extremes.maxX - extremes.minX, extremes.maxY - extremes.minY)
+        // Depth has no effect on the texel footprint. Allow extra travel
+        // along the light, so a change in pitch alone rarely exhausts
+        // the depth range before the sides. With 16-bit depth at 4096
+        // this extra range costs about 0.013 world texels of precision.
+        let padding = width * 1.5 * (radiusMargin - 1)
 
         // Square quantized window: the raw extent varies smoothly with the
         // zoom fraction, and letting the texel size follow it makes shadow
@@ -587,8 +571,7 @@ package enum ShadowFrameStateResolver {
         // snap on each axis, so the disc rim always stays inside the inset
         // sampling rectangle even when quantization lands exactly on the
         // needed size.
-        let neededExtent = max(extremes.maxX - extremes.minX,
-                               extremes.maxY - extremes.minY) * (1.0 + 10.0 / Float(inputs.mapResolution))
+        let neededExtent = width * radiusMargin * (1.0 + 10.0 / Float(inputs.mapResolution))
         guard neededExtent > 0, neededExtent.isFinite else { return nil }
         let extent = pow(2.0, ceil(log2(neededExtent) * 2.0) / 2.0)
         let texelWorldSize = extent / Float(inputs.mapResolution)
@@ -606,10 +589,10 @@ package enum ShadowFrameStateResolver {
         let anchoredCenterY = snapToTexelGrid(center: (extremes.minY + extremes.maxY) * 0.5,
                                               panShiftLight: pan.y)
 
-        let near = minDepth - spec.maxCasterHeight / inputs.lightDirection.z
+        let near = extremes.minDepth - spec.maxCasterHeight / inputs.lightDirection.z - padding
         // Scale-proportional slack (the old absolute 0.01 vanished next to
         // world sizes that grow 2^zoom).
-        let far = maxDepth + max(0.01, 2.0 * texelWorldSize)
+        let far = extremes.maxDepth + max(0.01, 2.0 * texelWorldSize) + padding
         let window = ShadowCascadeAnchoredFit(anchoredCenterX: anchoredCenterX,
                                               anchoredCenterY: anchoredCenterY,
                                               extent: extent,

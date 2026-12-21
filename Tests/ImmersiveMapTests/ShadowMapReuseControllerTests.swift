@@ -138,6 +138,37 @@ final class ShadowMapReuseControllerTests: XCTestCase {
         }
     }
 
+    /// With a steep view a fit about the eye could miss even its own
+    /// footprint, or put the near plane exactly on its leading edge.
+    func testSteepFitCoversItsOwnViewAndASmallPanInEveryDirection() throws {
+        let (eye, scene) = twoWindowCamera()
+        let radiusMargin = ShadowMapReuseController.radiusMargin
+        for bearing in stride(from: Float(0), to: 2 * .pi, by: .pi / 4) {
+            let camera = SIMD3(sin(bearing) * eye.y, cos(bearing) * eye.y, eye.z)
+            func inputs(_ shift: SIMD2<Double>) throws -> ShadowFrameStateResolver.FitInputs {
+                try XCTUnwrap(ShadowFrameStateResolver.resolveInputs(
+                    renderSurfaceMode: .flat,
+                    projectionView: ShadowFrameStateResolverTests.makeProjectionView(eye: camera),
+                    cameraEye: camera,
+                    centerWorldMercator: Self.equatorCenter,
+                    flatRenderPan: Self.basePan + shift * (2 / Self.renderMapSize),
+                    renderMapSize: Self.renderMapSize, zoom: Self.zoom, scene: scene))
+            }
+            let initial = try inputs(.zero)
+            for slot in ShadowCascadeSlot.allCases {
+                let fit = try XCTUnwrap(ShadowFrameStateResolver.resolveAnchoredFit(inputs: initial,
+                                                                                    slot: slot,
+                                                                                    radiusMargin: radiusMargin))
+                let step = Double(fit.window.extent) * 0.02
+                for offset in [SIMD2.zero, .init(step, 0), .init(-step, 0), .init(0, step), .init(0, -step)] {
+                    XCTAssertTrue(ShadowFrameStateResolver.fitCovers(fit: fit, inputs: try inputs(offset),
+                                                                      slot: slot, radiusMargin: radiusMargin),
+                                  "Window \(slot) missed its view at \(bearing), shift \(offset)")
+                }
+            }
+        }
+    }
+
     func testPanBeyondTheMarginRefits() throws {
         let controller = ShadowMapReuseController()
         let texture = try makeTexture()
@@ -230,6 +261,10 @@ final class ShadowMapReuseControllerTests: XCTestCase {
         XCTAssertNotNil(resolve(controller))
         XCTAssertTrue(controller.planShadowRender(casterKeys: keys, hasModelCasters: true, texture: texture),
                       "Scene models animate: their casters re-render every frame")
+        XCTAssertTrue(controller.planShadowRender(casterKeys: keys, hasModelCasters: false, texture: texture,
+                                                  mayDeferCasterChange: true),
+                      "Removing the last moving caster must clear its old depth immediately")
+        XCTAssertFalse(controller.planShadowRender(casterKeys: keys, hasModelCasters: false, texture: texture))
     }
 
     /// A building left out for a model, or brought back when the model
@@ -279,6 +314,18 @@ final class ShadowMapReuseControllerTests: XCTestCase {
         XCTAssertNotNil(resolve(controller))
         XCTAssertTrue(controller.planShadowRender(casterKeys: keys, hasModelCasters: false,
                                                   staticModelCasters: two, texture: texture))
+    }
+
+    func testOneWindowKeepsTheFarFadeWhenTheNearFitAlreadyCoversEverything() throws {
+        let controller = ShadowMapReuseController()
+        let eye = SIMD3<Float>(0, 0, 0.7)
+        let down = try XCTUnwrap(resolve(controller, eye: eye))
+        XCTAssertEqual(down.slots, [.near])
+        XCTAssertEqual(down.shadowUniform.near.fadeEndDistance, 12 * simd_length(Self.baseEye), accuracy: 0.001)
+        let (tilted, scene) = twoWindowCamera()
+        let wide = try XCTUnwrap(resolve(controller, eye: tilted, scene: scene))
+        XCTAssertEqual(wide.slots, [.near, .far])
+        XCTAssertEqual(wide.shadowUniform.far.fadeEndDistance, 4 * simd_length(Self.baseEye), accuracy: 0.001)
     }
 
     /// The windows are rendered on their own: a refit of the near window
