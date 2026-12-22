@@ -57,7 +57,7 @@ final class RasterTileTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(grid.mesh(forTileZoom: 10, atLeast: 256)).indexCount, 256 * 256 * 6)
         XCTAssertEqual(try XCTUnwrap(grid.mesh(forTileZoom: 10, atLeast: 256)).indexType, .uint32, "A side of 257 vertices is past 16-bit indices")
         XCTAssertEqual(try XCTUnwrap(grid.mesh(forTileZoom: 10, atLeast: 255)).indexType, .uint16)
-        XCTAssertEqual(try XCTUnwrap(grid.mesh(forTileZoom: 10, atLeast: 1000)).indexCount, 256 * 256 * 6, "The flattening grid's ceiling")
+        XCTAssertEqual(try XCTUnwrap(grid.mesh(forTileZoom: 10, atLeast: 1000)).indexCount, 512 * 512 * 6, "The flattening grid's ceiling")
         XCTAssertEqual(try XCTUnwrap(grid.mesh(cells: 3)).indexCount, 3 * 3 * 6, "A part of a source's grid, under the zoom's floor")
     }
 

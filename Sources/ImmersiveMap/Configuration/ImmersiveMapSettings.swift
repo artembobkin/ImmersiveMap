@@ -848,6 +848,13 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         /// the mesh ready for a heightmap. Baked into the prepared tiles,
         /// so a change re-parses them.
         public struct GroundFlatteningSettings: Equatable, Sendable {
+            /// The cells a side a grid may have. The ceiling is the heights
+            /// a terrain tile has a side (`GroundReliefStore
+            /// .nominalTerrainTileSize`): a tile raised by the terrain of
+            /// its own zoom then has a vertex per height, and more cells
+            /// would show nothing new.
+            static let gridRange = 1 ... GroundReliefStore.nominalTerrainTileSize
+
             /// Whether the ground is flattened at all. Off, every tile keeps
             /// its layers at every zoom.
             public var isEnabled: Bool
@@ -862,7 +869,7 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
             public var fromTileZoom: Int?
             /// The grid a flattened tile's triangles keep to, cells a side:
             /// no triangle crosses a cell. More cells, more triangles.
-            /// Clamped to `1...256`. With the ground relief on, the relief
+            /// Clamped to `1...512`. With the ground relief on, the relief
             /// is as fine as the grid: a cell of a coarse tile covers far
             /// more ground than a cell of a deep one, so `gridByTileZoom`
             /// gives the coarse zooms more cells.
@@ -871,7 +878,7 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
             /// In the engine's style files the zooms the relief is drawn at
             /// (`GroundReliefSettings.appearZoom`, `collapseZoom`) take a
             /// cell of about the same ground, 75 m at the Alps' latitude
-            /// from zoom 12 on and the 256 ceiling above it: 256 at zooms
+            /// from zoom 12 on and at most 256 cells above it: 256 at zooms
             /// 9 to 11 (9 for a relief that appears there), 128 at 12,
             /// 64 at 13 and 32 at 14. A tile of 256 cells is some 130
             /// thousand triangles, so the overrides cost memory and
@@ -889,7 +896,11 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
             /// from zoom 12 on, every second height at 11, every fourth at
             /// 10, which the eye does not tell apart from the near ring's
             /// 53 m, the slopes' shading being per pixel and finer. A finer
-            /// displacement wants these raised with it.
+            /// displacement wants these raised with it, up to 512 cells, a
+            /// vertex per height of the terrain of the tile's own zoom: some
+            /// 520 thousand triangles a tile, for a close look at lidar
+            /// terrain and not for a map that has to stay light. Clamped
+            /// as `grid` is.
             public var gridByTileZoom: [Int: Int]
 
             public init(isEnabled: Bool,
@@ -902,9 +913,11 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
                 self.gridByTileZoom = gridByTileZoom
             }
 
-            /// The grid of a tile of `tileZoom`.
+            /// The grid of a tile of `tileZoom`, inside the range a tile is
+            /// cut to, so what is drawn over the ground takes its lines.
             public func grid(forTileZoom tileZoom: Int) -> Int {
-                gridByTileZoom[tileZoom] ?? grid
+                let cells = gridByTileZoom[tileZoom] ?? grid
+                return min(max(cells, Self.gridRange.lowerBound), Self.gridRange.upperBound)
             }
         }
 

@@ -45,7 +45,7 @@ struct TileParseOptions: Equatable {
     /// The most trees a tile keeps (`TreeSettings.maximumPerTile`).
     var treeMaximumPerTile: Int
 
-    static let groundFlatteningGridRange = 1 ... 256
+    static let groundFlatteningGridRange = ImmersiveMapSettings.TileSettings.GroundFlatteningSettings.gridRange
 
     init(labelsEnabled: Bool,
          addTestBorders: Bool,

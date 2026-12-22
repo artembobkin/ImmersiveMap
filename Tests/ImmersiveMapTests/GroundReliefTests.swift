@@ -310,7 +310,8 @@ final class GroundReliefTests: XCTestCase {
         var relief = settings.groundRelief(isEnabled: true)
         XCTAssertEqual(TileParseOptions(settings: relief).reliefSubdivisionStep(tileZoom: 12), 32, "4096 over 128")
         relief.tiles.groundFlattening.gridByTileZoom[12] = 1000
-        XCTAssertEqual(TileParseOptions(settings: relief).groundFlatteningGrid(forTileZoom: 12), 256, "Clamped like the grid")
+        XCTAssertEqual(TileParseOptions(settings: relief).groundFlatteningGrid(forTileZoom: 12), 512, "Clamped like the grid")
+        XCTAssertEqual(relief.tiles.groundFlattening.grid(forTileZoom: 12), 512, "The draws take the grid the tile was cut to")
     }
 
     /// The relief is the frame's: a frame on the terrain raises every

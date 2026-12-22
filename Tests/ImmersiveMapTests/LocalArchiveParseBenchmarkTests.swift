@@ -87,7 +87,7 @@ final class LocalArchiveParseBenchmarkTests: XCTestCase {
                     GroundFlattening.addRings(of: polygon, paint: paint, to: &input)
                 }
             }
-            for cells in [16, 32, 64, 128, 256] {
+            for cells in [16, 32, 64, 128, 256, 512] {
                 var flattenOptions = FlattenOptions()
                 flattenOptions.maxX = GroundFlattening.tileExtent
                 flattenOptions.maxY = GroundFlattening.tileExtent

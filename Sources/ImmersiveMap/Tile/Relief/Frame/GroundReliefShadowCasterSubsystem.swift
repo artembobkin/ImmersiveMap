@@ -43,7 +43,7 @@ final class GroundReliefShadowCasterSubsystem: RenderSubsystem {
     let name: String = "GroundReliefShadowCasters"
 
     /// The most cells a side a vector placement's caster takes: the near
-    /// ring's flattening grids reach 256, four times the triangles for
+    /// ring's flattening grids reach 512, sixteen times the triangles for
     /// shadows of the same shape.
     static let maximumVectorCells = 128
     /// The depth bias by the slope, in the light's depth: the caster's

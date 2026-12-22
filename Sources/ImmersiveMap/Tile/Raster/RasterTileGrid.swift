@@ -29,9 +29,9 @@ final class RasterTileGrid {
     /// The most cells a side: the flattening grid's ceiling
     /// (`GroundFlatteningSettings`), so the raster ground and the
     /// placement marks lie on the vector ground's lines at every zoom. A
-    /// side of 257 vertices is past 16-bit indices, so such a grid takes
-    /// 32-bit ones.
-    static let maximumCells = 256
+    /// side of more than 256 vertices is past 16-bit indices, so such a
+    /// grid takes 32-bit ones.
+    static let maximumCells = ImmersiveMapSettings.TileSettings.GroundFlatteningSettings.gridRange.upperBound
     /// The most cells a side 16-bit indices reach: a side of 256 vertices.
     static let maximumCellsWith16BitIndices = 255
 
