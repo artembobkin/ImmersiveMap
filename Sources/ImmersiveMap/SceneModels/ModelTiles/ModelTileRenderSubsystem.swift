@@ -27,6 +27,12 @@ import simd
 /// out the buildings that name them, in the same frame. The models of a tile
 /// not yet loaded are not there, and their buildings stand.
 ///
+/// The models the app has hidden (`ImmersiveMapModelTilesController`,
+/// `ModelTileCuts`) are left out of the picture and of the shadows: the
+/// tile draws and casts what is left of it, as another caster, and its
+/// buildings stay left out for all of its models, the hidden ones too,
+/// since the app stands a model of its own there.
+///
 /// Runs after the scene models' subsystem, which starts the frame's scene
 /// model state over, and after the buildings', whose height the models
 /// coming in over them take. The labels know nothing of the models.
@@ -39,6 +45,9 @@ final class ModelTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPro
     private var store: ModelTileStore? { storeProvider() }
     /// The app's darkness over the style's, read each frame.
     private let darknessSource: ModelTileDarknessSource
+    /// The ids of the models the app has hidden, read each frame.
+    private let hiddenModelsSource: HiddenModelTileModelsSource
+    private var cuts = ModelTileCuts()
     private let pipeline: ModelTilePipeline
     private let extrudedDepthState: MTLDepthStencilState
     private let surfaceMaskState: MTLDepthStencilState
@@ -67,6 +76,7 @@ final class ModelTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPro
     /// does nothing.
     init(store: @escaping @autoclosure () -> ModelTileStore?,
          darknessSource: ModelTileDarknessSource,
+         hiddenModelsSource: HiddenModelTileModelsSource = EmptyHiddenModelTileModelsSource(),
          pipeline: ModelTilePipeline,
          extrudedDepthState: MTLDepthStencilState,
          surfaceMaskState: MTLDepthStencilState,
@@ -76,6 +86,7 @@ final class ModelTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPro
          riseSeconds: TimeInterval = 0) {
         self.storeProvider = store
         self.darknessSource = darknessSource
+        self.hiddenModelsSource = hiddenModelsSource
         self.riseSeconds = riseSeconds
         self.pipeline = pipeline
         self.extrudedDepthState = extrudedDepthState
@@ -162,15 +173,21 @@ final class ModelTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPro
 
         var state = frameContext.state[SceneModelFrameState.self]
         // Drawn, in view or not: their buildings go.
-        state.drawnModelIDs = modelIDs(of: drawnTiles.compactMap { meshesByTile[$0.tile] })
+        let drawnMeshes = drawnTiles.compactMap { meshesByTile[$0.tile] }
+        state.drawnModelIDs = modelIDs(of: drawnMeshes)
+        cuts.update(hidden: hiddenModelsSource.hiddenModelIDs, drawn: drawnMeshes)
         for drawnTile in drawnTiles {
             guard let mesh = meshesByTile[drawnTile.tile] else { continue }
+            // Without the models the app has hidden, and not at all when
+            // those are all it holds.
+            let cut = cuts.cut(of: mesh)
+            if let cut, cut.runs.isEmpty { continue }
 
             let worldWrap = drawnTile.worldWrap
             let placement = Self.placement(of: mesh.tile, worldWrap: worldWrap, flatRenderState: flatRenderState)
             // Coming up out of the ground whole (`drawItem`).
             let heightScale = rise.heightScale(of: drawnTile, time: time)
-            let item = Self.drawItem(mesh: mesh, placement: placement, heightScale: heightScale)
+            let item = Self.drawItem(mesh: mesh, placement: placement, heightScale: heightScale, runs: cut?.runs)
             let center = placement.origin + (mesh.boundsMinimum + mesh.boundsMaximum) * 0.5 * placement.scale
                 - SIMD3<Float>(0, 0, Self.loweredDepth(mesh: mesh, placement: placement, heightScale: heightScale))
             let radius = simd_length(mesh.boundsMaximum - mesh.boundsMinimum) * 0.5 * placement.scale
@@ -183,10 +200,11 @@ final class ModelTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPro
                 let riseStep = ShadowMapReuseController.riseStep(heightScale)
                 shadowCasterItems.append(riseStep == heightScale
                     ? item
-                    : Self.drawItem(mesh: mesh, placement: placement, heightScale: riseStep))
+                    : Self.drawItem(mesh: mesh, placement: placement, heightScale: riseStep, runs: cut?.runs))
                 state.staticShadowCasters.insert(StaticModelCasterKey(tile: ObjectIdentifier(mesh),
                                                                       worldWrap: worldWrap,
-                                                                      riseStep: riseStep))
+                                                                      riseStep: riseStep,
+                                                                      cut: cut?.revision ?? 0))
             }
             guard frustum.isSphereVisible(center: center, radius: radius) else { continue }
             drawItems.append(item)
@@ -211,12 +229,14 @@ final class ModelTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPro
     /// models keep their shape and the tallest tops come out first.
     private static func drawItem(mesh: ModelTileMesh,
                                  placement: (origin: SIMD3<Float>, scale: Float, modelMatrix: matrix_float4x4),
-                                 heightScale: Float) -> ModelTileDrawItem {
+                                 heightScale: Float,
+                                 runs: [Range<Int>]?) -> ModelTileDrawItem {
         let depth = loweredDepth(mesh: mesh, placement: placement, heightScale: heightScale)
         return ModelTileDrawItem(mesh: mesh,
                                  modelMatrix: Matrix.translationMatrix(x: 0, y: 0, z: -depth) * placement.modelMatrix
                                      * mesh.positionMatrix,
-                                 isRising: heightScale < 1)
+                                 isRising: heightScale < 1,
+                                 runs: runs)
     }
 
     /// How far a tile risen to `heightScale` stands lowered into the ground.

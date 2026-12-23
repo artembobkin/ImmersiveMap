@@ -25,6 +25,12 @@ final class ModelTileMesh: @unchecked Sendable {
     /// The ids of the tile's models: a building tile names the model that
     /// stands in for a building by its id.
     let modelIDs: Set<String>
+    /// The tile's models in the order of the index buffer, each with its
+    /// range of it: what the frame leaves a hidden model out by
+    /// (`ModelTileCuts`). Empty when the tile's table does not cut the
+    /// index buffer into whole triangles (the format does not promise it):
+    /// the tile then draws whole, and none of its models can be hidden.
+    let models: [ModelTileModelRange]
     /// The bounds of the whole tile, in tile space.
     let boundsMinimum: SIMD3<Float>
     let boundsMaximum: SIMD3<Float>
@@ -135,6 +141,21 @@ final class ModelTileMesh: @unchecked Sendable {
         self.boundsMaximum = contents.boundsMaximum
         self.positionMatrix = contents.positionMatrix
         self.modelIDs = Set(contents.models.map(\.id))
+        self.models = Self.modelRanges(of: contents.models.map { ($0.id, $0.firstIndex, $0.indexCount) },
+                                        indexCount: contents.indexCount)
+    }
+
+    /// The models as ranges of the index buffer, in its order, or none when
+    /// one of them does not hold whole triangles inside the buffer.
+    static func modelRanges(of models: [(id: String, firstIndex: Int, indexCount: Int)],
+                            indexCount: Int) -> [ModelTileModelRange] {
+        let isWhole = models.allSatisfy { model in
+            model.firstIndex >= 0 && model.indexCount >= 0 && model.firstIndex % 3 == 0 && model.indexCount % 3 == 0
+                && model.firstIndex + model.indexCount <= indexCount
+        }
+        guard isWhole else { return [] }
+        return models.sorted { $0.firstIndex < $1.firstIndex }
+            .map { ModelTileModelRange(id: $0.id, indices: $0.firstIndex..<($0.firstIndex + $0.indexCount)) }
     }
 
     /// Each texture layer of each mip level with its place in the tile's

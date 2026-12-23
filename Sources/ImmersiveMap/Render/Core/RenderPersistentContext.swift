@@ -44,6 +44,8 @@ final class RenderPersistentContext {
     private(set) var modelTileStore: ModelTileStore?
     /// Where the frame reads the darkness the app set for them from.
     let modelTileDarknessSource: ModelTileDarknessSource
+    /// Where the frame reads the models the app has hidden from.
+    let hiddenModelTileModelsSource: HiddenModelTileModelsSource
     /// The map's buildings from zoom 13 on, nil for a map without a source
     /// of them.
     private(set) var buildingTileStore: BuildingTileStore?
@@ -84,6 +86,7 @@ final class RenderPersistentContext {
          layerSource: LayerRenderSource,
          tileGridSource: TileGridRenderSource = EmptyTileGridRenderSource(),
          modelTileDarknessSource: ModelTileDarknessSource = EmptyModelTileDarknessSource(),
+         hiddenModelTileModelsSource: HiddenModelTileModelsSource = EmptyHiddenModelTileModelsSource(),
          styleRuntime: MapStyleRuntime,
          config: ImmersiveMapSettings,
          eventSink: RenderFrameEventSink,
@@ -131,6 +134,7 @@ final class RenderPersistentContext {
         self.sceneModelMeshStore = SceneModelMeshStore(device: metal.device)
         self.sceneModelMeshStore.eventSink = eventSink
         self.modelTileDarknessSource = modelTileDarknessSource
+        self.hiddenModelTileModelsSource = hiddenModelTileModelsSource
         self.modelTileStore = ModelTileStore.make(settings: config, device: metal.device)
         self.modelTileStore?.eventSink = eventSink
         self.buildingTileStore = BuildingTileStore.make(settings: config, device: metal.device)

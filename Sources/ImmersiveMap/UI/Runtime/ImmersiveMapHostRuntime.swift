@@ -133,6 +133,7 @@ final class ImmersiveMapHostRuntime {
                 layersController: ImmersiveMapLayersController? = nil,
                 tileGridController: ImmersiveMapTileGridController? = nil,
                 darknessController: ImmersiveMapDarknessController? = nil,
+                modelTilesController: ImmersiveMapModelTilesController? = nil,
                 cameraController: ImmersiveMapCameraController?,
                 selectionController: ImmersiveMapSelectionController?,
                 pinTapAction: ((ImmersiveMapPinTapEvent) -> Void)?,
@@ -160,6 +161,7 @@ final class ImmersiveMapHostRuntime {
         syncLayersController(layersController)
         syncTileGridController(tileGridController)
         syncDarknessController(darknessController)
+        syncModelTilesController(modelTilesController)
         syncTourVideoRecorder(tourVideoRecorder)
         updateAnnotationContent(annotationContent)
         runtimeGraph.cameraCommandHandler.applyCameraPosition(cameraPosition)
@@ -187,6 +189,14 @@ final class ImmersiveMapHostRuntime {
         runtimeGraph.darknessRuntime.attachController(darknessController,
                                                       settings: runtimeGraph.cameraRuntime.currentSettings,
                                                       renderRuntime: runtimeGraph.renderRuntime)
+    }
+
+    /// Attaches the app's handle on the model tiles
+    /// (`ImmersiveMapModelTilesController`), nil for a map that hides none
+    /// of their models.
+    func syncModelTilesController(_ modelTilesController: ImmersiveMapModelTilesController?) {
+        runtimeGraph.modelTilesRuntime.attachController(modelTilesController,
+                                                        renderRuntime: runtimeGraph.renderRuntime)
     }
 
     func updateAnnotationContent(_ annotationContent: AnnotationViewContent?) {
@@ -453,6 +463,7 @@ final class ImmersiveMapHostRuntime {
             detachedGraph.layerRuntime.detachController()
             detachedGraph.tileGridRuntime.detachController()
             detachedGraph.darknessRuntime.detachController()
+            detachedGraph.modelTilesRuntime.detachController()
             detachedGraph.cameraRuntime.detachController()
             detachedGraph.selectionHandler.syncController(nil)
             detachedGraph.renderRuntime.stop()

@@ -14,6 +14,10 @@ struct StaticModelCasterKey: Hashable {
     /// (`ShadowMapReuseController.riseStep`), 1 at full height: a step up
     /// changes the casters.
     var riseStep: Float = 1
+    /// What is left of the tile when the app has hidden some of its models
+    /// (`ModelTileCut.revision`), 0 for the whole tile: a model hidden or
+    /// shown changes the casters.
+    var cut = 0
 }
 
 struct SceneModelFrameState {

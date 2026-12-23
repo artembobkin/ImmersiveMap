@@ -15,6 +15,10 @@ struct ModelTileDrawItem {
     /// Whether the tile is still partly under the ground, coming up: what
     /// is below the ground is not drawn.
     var isRising = false
+    /// The runs of the tile's indices the frame draws, nil for every one:
+    /// what is left of a tile some of whose models the app has hidden
+    /// (`ModelTileCut`).
+    var runs: [Range<Int>]?
 }
 
 enum ModelTileDrawer {
@@ -24,7 +28,8 @@ enum ModelTileDrawer {
     /// `depthBias`, a share of their distance from the eye
     /// (`ModelArchiveSettings.depthBias`), and lit by `lighting`, the
     /// frame's hour. A tile binds its buffer and its
-    /// texture array once and draws every model it holds in one call.
+    /// texture array once and draws every model it holds in one call, or
+    /// one call a run of what is left of it.
     static func draw(renderEncoder: MTLRenderCommandEncoder,
                      cameraUniform: CameraUniform,
                      shadowBinding: ShadowReceiverBinding,
@@ -59,11 +64,7 @@ enum ModelTileDrawer {
         renderEncoder.setStencilReferenceValue(TileSourceStencilPriority.surfaceMaskBit)
         for item in items where item.mesh.indexCount > 0 && item.isRising == false {
             bind(item, renderEncoder: renderEncoder, withTextures: true)
-            renderEncoder.drawIndexedPrimitives(type: .triangle,
-                                                indexCount: item.mesh.indexCount,
-                                                indexType: .uint32,
-                                                indexBuffer: item.mesh.indexBuffer,
-                                                indexBufferOffset: 0)
+            drawIndices(of: item, renderEncoder: renderEncoder)
         }
 
         // A tile coming up out of the ground, with what is still below the
@@ -72,11 +73,7 @@ enum ModelTileDrawer {
             renderEncoder.setRenderPipelineState(pipeline.belowGroundClippedPipelineState)
             for item in items where item.isRising && item.mesh.indexCount > 0 {
                 bind(item, renderEncoder: renderEncoder, withTextures: true)
-                renderEncoder.drawIndexedPrimitives(type: .triangle,
-                                                    indexCount: item.mesh.indexCount,
-                                                    indexType: .uint32,
-                                                    indexBuffer: item.mesh.indexBuffer,
-                                                    indexBufferOffset: 0)
+                drawIndices(of: item, renderEncoder: renderEncoder)
             }
         }
 
@@ -86,7 +83,8 @@ enum ModelTileDrawer {
     }
 
     /// Depth-only replay of the tiles from the light's orthographic camera,
-    /// cull `.none`, like the scene models' casters: one draw a tile.
+    /// cull `.none`, like the scene models' casters: one draw a tile, or
+    /// one a run of what is left of it.
     static func drawShadowCasters(renderEncoder: MTLRenderCommandEncoder,
                                   lightProjectionView: matrix_float4x4,
                                   items: [ModelTileDrawItem],
@@ -104,14 +102,21 @@ enum ModelTileDrawer {
 
         for item in items {
             bind(item, renderEncoder: renderEncoder, withTextures: false)
-            renderEncoder.drawIndexedPrimitives(type: .triangle,
-                                                indexCount: item.mesh.indexCount,
-                                                indexType: .uint32,
-                                                indexBuffer: item.mesh.indexBuffer,
-                                                indexBufferOffset: 0)
+            drawIndices(of: item, renderEncoder: renderEncoder)
         }
 
         renderEncoder.setDepthClipMode(.clip)
+    }
+
+    /// The tile's indices, every one or the runs left of it.
+    private static func drawIndices(of item: ModelTileDrawItem, renderEncoder: MTLRenderCommandEncoder) {
+        for run in item.runs ?? [0..<item.mesh.indexCount] where run.isEmpty == false {
+            renderEncoder.drawIndexedPrimitives(type: .triangle,
+                                                indexCount: run.count,
+                                                indexType: .uint32,
+                                                indexBuffer: item.mesh.indexBuffer,
+                                                indexBufferOffset: run.lowerBound * MemoryLayout<UInt32>.stride)
+        }
     }
 
     /// A tile's vertex buffer and matrix, and its texture array for a

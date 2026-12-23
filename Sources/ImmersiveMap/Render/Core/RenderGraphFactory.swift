@@ -98,6 +98,7 @@ enum RenderGraphFactory {
                                                             shadowFallbackTexture: shadows.shadowFallbackTexture)
         let modelTileSubsystem = ModelTileRenderSubsystem(store: context.modelTileStore,
                                                           darknessSource: context.modelTileDarknessSource,
+                                                          hiddenModelsSource: context.hiddenModelTileModelsSource,
                                                           pipeline: shared.get(ModelTilePipeline.self),
                                                           extrudedDepthState: depth.scene,
                                                           surfaceMaskState: sceneModels.surfaceMaskState,

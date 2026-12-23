@@ -16,6 +16,7 @@ final class ImmersiveMapRuntimeGraph {
     let layerRuntime: ImmersiveMapLayerRuntime
     let tileGridRuntime: ImmersiveMapTileGridRuntime
     let darknessRuntime: ImmersiveMapDarknessRuntime
+    let modelTilesRuntime: ImmersiveMapModelTilesRuntime
     let controlsRuntime: ImmersiveMapControlsRuntime
     let cameraRuntime: ImmersiveMapCameraRuntime
     let interactionRuntime: ImmersiveMapInteractionRuntime
@@ -54,6 +55,7 @@ final class ImmersiveMapRuntimeGraph {
         let layerRuntime = ImmersiveMapLayerRuntime()
         let tileGridRuntime = ImmersiveMapTileGridRuntime()
         let darknessRuntime = ImmersiveMapDarknessRuntime()
+        let modelTilesRuntime = ImmersiveMapModelTilesRuntime()
         let annotationRuntime = ImmersiveMapAnnotationRuntime(viewportRuntime: viewportRuntime,
                                                       renderRuntime: renderRuntime)
         annotationRuntime.attach(hostView: mapView)
@@ -103,6 +105,7 @@ final class ImmersiveMapRuntimeGraph {
                                                           layerRuntime: layerRuntime,
                                                           tileGridRuntime: tileGridRuntime,
                                                           darknessRuntime: darknessRuntime,
+                                                          modelTilesRuntime: modelTilesRuntime,
                                                           renderRuntime: renderRuntime,
                                                           selectionHandler: selectionHandler,
                                                           debugOverlayControls: debugOverlayControls,
@@ -123,6 +126,7 @@ final class ImmersiveMapRuntimeGraph {
         self.layerRuntime = layerRuntime
         self.tileGridRuntime = tileGridRuntime
         self.darknessRuntime = darknessRuntime
+        self.modelTilesRuntime = modelTilesRuntime
         self.controlsRuntime = controlsRuntime
         self.cameraRuntime = cameraRuntime
         self.interactionRuntime = interactionRuntime

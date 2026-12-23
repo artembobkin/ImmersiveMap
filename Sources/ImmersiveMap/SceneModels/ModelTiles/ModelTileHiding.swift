@@ -1,0 +1,90 @@
+// Copyright (c) 2025-2026 Artem Bobkin.
+// SPDX-License-Identifier: MIT
+
+/// The one seam between the model tiles and whoever holds the app's
+/// controller (`ImmersiveMapModelTilesController`): the map view's runtime.
+/// The frame reads it once, on the main thread.
+protocol HiddenModelTileModelsSource: AnyObject {
+    /// The ids of the models the app has hidden.
+    var hiddenModelIDs: Set<String> { get }
+}
+
+/// No hidden models: the source of a renderer that was given none, a
+/// picture or a video export.
+final class EmptyHiddenModelTileModelsSource: HiddenModelTileModelsSource {
+    var hiddenModelIDs: Set<String> { [] }
+}
+
+/// A model of a tile as the frame leaves it out by: its id, the one the
+/// map's buildings name it by, and its range of the tile's index buffer. A
+/// tile may hold several of one id.
+struct ModelTileModelRange: Equatable {
+    let id: String
+    let indices: Range<Int>
+}
+
+/// What is left of a tile some of whose models are hidden.
+struct ModelTileCut: Equatable {
+    /// Every index left, in runs: a model after another is one run.
+    let runs: [Range<Int>]
+    /// Another number for another cut of the tile, never 0, which is the
+    /// whole tile's: part of the tile's identity as a caster
+    /// (`StaticModelCasterKey.cut`), so the shadow map is rendered again
+    /// when what is left changes and only then.
+    let revision: Int
+
+    /// The runs of the models of `models` that are not in `hidden`, in the
+    /// order of `models`, which is the index buffer's.
+    static func runs(of models: [ModelTileModelRange], without hidden: Set<String>) -> [Range<Int>] {
+        var runs: [Range<Int>] = []
+        for model in models where hidden.contains(model.id) == false && model.indices.isEmpty == false {
+            if let last = runs.last, last.upperBound == model.indices.lowerBound {
+                runs[runs.count - 1] = last.lowerBound..<model.indices.upperBound
+            } else {
+                runs.append(model.indices)
+            }
+        }
+        return runs
+    }
+}
+
+/// The cuts of the tiles drawn, kept while the hidden ids stay.
+struct ModelTileCuts {
+    private struct Entry {
+        /// The tile's own ids among the hidden ones.
+        let hidden: Set<String>
+        let cut: ModelTileCut?
+    }
+
+    private var hidden: Set<String> = []
+    private var entries: [ObjectIdentifier: Entry] = [:]
+    private var lastRevision = 0
+
+    /// The frame's hidden ids and the tiles it draws: the cuts of the
+    /// others are let go of.
+    mutating func update(hidden: Set<String>, drawn: [ModelTileMesh]) {
+        self.hidden = hidden
+        guard entries.isEmpty == false else { return }
+        let identities = Set(drawn.map(ObjectIdentifier.init))
+        entries = hidden.isEmpty ? [:] : entries.filter { identities.contains($0.key) }
+    }
+
+    /// What the frame draws of a tile, nil for the whole of it. A tile
+    /// whose table does not cut it into models (`ModelTileMesh.models`)
+    /// draws whole.
+    mutating func cut(of mesh: ModelTileMesh) -> ModelTileCut? {
+        guard hidden.isEmpty == false, mesh.models.isEmpty == false else { return nil }
+        let own = mesh.modelIDs.intersection(hidden)
+        let identity = ObjectIdentifier(mesh)
+        if let entry = entries[identity], entry.hidden == own {
+            return entry.cut
+        }
+        var cut: ModelTileCut?
+        if own.isEmpty == false {
+            lastRevision += 1
+            cut = ModelTileCut(runs: ModelTileCut.runs(of: mesh.models, without: own), revision: lastRevision)
+        }
+        entries[identity] = Entry(hidden: own, cut: cut)
+        return cut
+    }
+}

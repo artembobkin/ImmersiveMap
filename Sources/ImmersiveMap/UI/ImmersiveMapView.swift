@@ -35,6 +35,7 @@ public struct ImmersiveMapView: View {
     private var layersController: ImmersiveMapLayersController?
     private var tileGridController: ImmersiveMapTileGridController?
     private var darknessController: ImmersiveMapDarknessController?
+    private var modelTilesController: ImmersiveMapModelTilesController?
     private var cameraController: ImmersiveMapCameraController?
     private var cameraUIControls: CameraUIControls?
     /// The controller the camera buttons drive when the app attaches none:
@@ -97,6 +98,7 @@ public struct ImmersiveMapView: View {
                                         layersController: layersController,
                                         tileGridController: tileGridController,
                                         darknessController: darknessController,
+                                        modelTilesController: modelTilesController,
                                         cameraPosition: cameraPosition,
                                         cameraController: cameraController,
                                         selectionController: selectionController,
@@ -138,6 +140,7 @@ private struct ImmersiveMapUIViewRepresentable: UIViewRepresentable {
     let layersController: ImmersiveMapLayersController?
     let tileGridController: ImmersiveMapTileGridController?
     let darknessController: ImmersiveMapDarknessController?
+    let modelTilesController: ImmersiveMapModelTilesController?
     let cameraPosition: ImmersiveMapCameraPosition?
     let cameraController: ImmersiveMapCameraController?
     let selectionController: ImmersiveMapSelectionController?
@@ -192,6 +195,7 @@ private struct ImmersiveMapUIViewRepresentable: UIViewRepresentable {
                       layersController: layersController,
                       tileGridController: tileGridController,
                       darknessController: darknessController,
+                      modelTilesController: modelTilesController,
                       cameraController: cameraController,
                       selectionController: selectionController,
                       pinTapAction: pinTapAction,
@@ -217,6 +221,7 @@ private struct ImmersiveMapUIViewRepresentable: NSViewRepresentable {
     let layersController: ImmersiveMapLayersController?
     let tileGridController: ImmersiveMapTileGridController?
     let darknessController: ImmersiveMapDarknessController?
+    let modelTilesController: ImmersiveMapModelTilesController?
     let cameraPosition: ImmersiveMapCameraPosition?
     let cameraController: ImmersiveMapCameraController?
     let selectionController: ImmersiveMapSelectionController?
@@ -271,6 +276,7 @@ private struct ImmersiveMapUIViewRepresentable: NSViewRepresentable {
                       layersController: layersController,
                       tileGridController: tileGridController,
                       darknessController: darknessController,
+                      modelTilesController: modelTilesController,
                       cameraController: cameraController,
                       selectionController: selectionController,
                       pinTapAction: pinTapAction,
@@ -1063,6 +1069,25 @@ public extension ImmersiveMapView {
     func darkness(_ controller: ImmersiveMapDarknessController?) -> ImmersiveMapView {
         var view = self
         view.darknessController = controller
+        return view
+    }
+
+    /// Attaches a controller that hides single 3D models of the model
+    /// tiles by their ids while the map runs, for an app that stands a
+    /// model of its own in the place of one.
+    ///
+    ///     @State private var modelTiles = ImmersiveMapModelTilesController()
+    ///
+    ///     ImmersiveMapView()
+    ///         .modelTiles(modelTiles)
+    ///         .onAppear { modelTiles.setHiddenModelIDs(["way/123"]) }
+    ///
+    /// A change applies to the next frame and loads nothing. Nil detaches
+    /// the controller, and every model draws. See
+    /// ``ImmersiveMapModelTilesController``.
+    func modelTiles(_ controller: ImmersiveMapModelTilesController?) -> ImmersiveMapView {
+        var view = self
+        view.modelTilesController = controller
         return view
     }
 
