@@ -517,6 +517,35 @@ package enum ShadowFrameStateResolver {
                                minDepth: minDepth, maxDepth: maxDepth)
     }
 
+    /// The depths, along the light, of everything that stands over a
+    /// window's square: where the light's rays through its corners meet the
+    /// lowest ground and the top of the tallest caster on the highest. Nil
+    /// for a light that lies in the ground's plane.
+    static func squareDepths(centerX: Float,
+                             centerY: Float,
+                             extent: Float,
+                             maxCasterHeight: Float,
+                             groundHeights: ClosedRange<Float>,
+                             lightView: matrix_float4x4) -> ClosedRange<Float>? {
+        let lightToWorld = simd_inverse(lightView)
+        // The world height falls by this for each unit of depth along a ray.
+        let fallPerDepth = lightToWorld[2].z
+        guard abs(fallPerDepth) > 1e-6, fallPerDepth.isFinite else { return nil }
+        var depths: [Float] = []
+        let half = extent * 0.5
+        for x in [centerX - half, centerX + half] {
+            for y in [centerY - half, centerY + half] {
+                let heightAtNoDepth = (lightToWorld * SIMD4<Float>(x, y, 0, 1)).z
+                for height in [groundHeights.lowerBound, groundHeights.upperBound + maxCasterHeight] {
+                    depths.append((heightAtNoDepth - height) / fallPerDepth)
+                }
+            }
+        }
+        guard let nearest = depths.min(), let farthest = depths.max(),
+              nearest.isFinite, farthest.isFinite else { return nil }
+        return nearest ... farthest
+    }
+
     /// The footprint inflated about the camera, which is the travel slack the
     /// reuse controller spends: the camera can move and turn inside it before
     /// the fit stops covering the frame.
@@ -606,10 +635,23 @@ package enum ShadowFrameStateResolver {
         let anchoredCenterY = snapToTexelGrid(center: (extremes.minY + extremes.maxY) * 0.5,
                                               panShiftLight: pan.y)
 
-        let near = minDepth - spec.maxCasterHeight / inputs.lightDirection.z
+        // The depth planes hold everything over the window's whole square,
+        // not over the footprint alone: the footprint may then move
+        // anywhere inside the square and stay between them, so a fit is
+        // given up only when the frame leaves its square. Fitted to the
+        // footprint they had no slack on the camera's side of it, which the
+        // margin hardly moves, and a pan toward the light fitted and drew
+        // both windows again every frame.
+        let square = squareDepths(centerX: Float(anchoredCenterX + pan.x),
+                                  centerY: Float(anchoredCenterY + pan.y),
+                                  extent: extent,
+                                  maxCasterHeight: spec.maxCasterHeight,
+                                  groundHeights: inputs.groundHeights,
+                                  lightView: inputs.lightView)
+        let near = min(minDepth, square?.lowerBound ?? minDepth) - spec.maxCasterHeight / inputs.lightDirection.z
         // Scale-proportional slack (the old absolute 0.01 vanished next to
         // world sizes that grow 2^zoom).
-        let far = maxDepth + max(0.01, 2.0 * texelWorldSize)
+        let far = max(maxDepth, square?.upperBound ?? maxDepth) + max(0.01, 2.0 * texelWorldSize)
         let window = ShadowCascadeAnchoredFit(anchoredCenterX: anchoredCenterX,
                                               anchoredCenterY: anchoredCenterY,
                                               extent: extent,

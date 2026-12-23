@@ -60,6 +60,21 @@ enum PyramidCoverage {
     /// a change does not swap them back and forth.
     private static let keepMargin = 0.05
 
+    /// Whether `square` lies so far that its distance wants a tile `zooms`
+    /// coarser than the coarsest the pyramid has: detail that far is finer
+    /// than the screen shows it. `wasShown` keeps a square that was there
+    /// the last frame a little longer, so a camera that trembles at the
+    /// distance does not flick it on and off.
+    static func isPastCoarsest(_ square: VisibleTile,
+                               by zooms: Double,
+                               cameraZoom: Double,
+                               distance: Distance,
+                               wasShown: Bool) -> Bool {
+        guard distance.zoomDrop > 0, distance.eye != .zero else { return false }
+        let margin = wasShown ? keepMargin : 0
+        return distance.wantedZoom(of: square, cameraZoom: cameraZoom) < Double(distance.coarsest) - zooms - margin
+    }
+
     /// The tiles over the frame's targets, in the targets' order, each once
     /// and no two on the same ground. `baseZoom` is the zoom of the frame's
     /// finest targets (`VisibleContentState.tileZoomLevel`), `last` what

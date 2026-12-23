@@ -7,8 +7,9 @@ import simd
 
 /// Draws the models of the model tiles (`ImmersiveMapSettings.modelArchive`):
 /// each frame it names the model tiles in and around the view, takes the
-/// ones the store has on the GPU, and draws each in the scene models' layer
-/// and in the shadow casters'. A tile's models are one mesh in the tile's
+/// ones the store has on the GPU, and draws each in the scene models' layer.
+/// The models cast no shadow of their own: the buildings they stand in for
+/// cast it, as plain boxes. A tile's models are one mesh in the tile's
 /// space, so a tile is one draw under the matrix the map's own buildings of
 /// that tile take, and the models lie on the flat map as the buildings do.
 /// Like the buildings, they draw on the flat map only.
@@ -16,7 +17,9 @@ import simd
 /// Which tiles those are is the map's own answer: the rings the map draws
 /// its ground by give each piece of ground its zoom, and the models there
 /// come from the model tile of that zoom, or of a coarser one far from the
-/// eye (`PyramidCoverage`), as the buildings do. So the models far from the camera are the light ones of the
+/// eye (`PyramidCoverage`), as the buildings do, and past the distance that
+/// wants models coarser than any there are none is drawn and the buildings
+/// stand (`zoomsPastCoarsestDrawn`). So the models far from the camera are the light ones of the
 /// coarse tiles, and the models need no second notion of visibility. The
 /// tiles next to those are wanted too: a model reaches over its tile's edge,
 /// and its shadow further still. Which tiles draw while some are on their way
@@ -28,10 +31,10 @@ import simd
 /// not yet loaded are not there, and their buildings stand.
 ///
 /// The models the app has hidden (`ImmersiveMapModelTilesController`,
-/// `ModelTileCuts`) are left out of the picture and of the shadows: the
-/// tile draws and casts what is left of it, as another caster, and its
-/// buildings stay left out for all of its models, the hidden ones too,
-/// since the app stands a model of its own there.
+/// `ModelTileCuts`) are left out of the picture: the tile draws what is left
+/// of it, and its buildings stay left out for all of its models, the hidden
+/// ones too, in the picture and in the shadows, since the app stands a model
+/// of its own there.
 ///
 /// Runs after the scene models' subsystem, which starts the frame's scene
 /// model state over, and after the buildings', whose height the models
@@ -55,7 +58,11 @@ final class ModelTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPro
     private let shadowMapTextureProvider: () -> MTLTexture?
     private let shadowFallbackTexture: MTLTexture
     private var drawItems: [ModelTileDrawItem] = []
-    private var shadowCasterItems: [ModelTileDrawItem] = []
+    /// How many zooms past the coarsest model tiles the distance may want
+    /// before the models give way to the buildings' boxes
+    /// (`PyramidCoverage.isPastCoarsest`): the coarsest models still draw
+    /// where they are up to twice too fine for the screen, and not past it.
+    static let zoomsPastCoarsestDrawn: Double = 1
     /// The models draw from `ModelArchiveSettings.minimumZoom`, each tile
     /// coming up out of the ground (`ExtrusionRise`) over `riseSeconds`
     /// from the frame it is first drawn in: when the camera reaches the
@@ -100,7 +107,6 @@ final class ModelTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPro
         // The frame's settings: a change applies to the open map.
         riseSeconds = frameContext.services.settings.scene.extrusion.riseSeconds
         drawItems.removeAll(keepingCapacity: true)
-        shadowCasterItems.removeAll(keepingCapacity: true)
         guard let store else { return }
         let settings = frameContext.services.settings.modelArchive
         let isRaised = frameContext.renderSurfaceMode == .flat && frameContext.planningZoom >= settings.minimumZoom
@@ -111,10 +117,19 @@ final class ModelTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPro
                                                 flatRenderState: frameContext.resolvedPresentation.flatRenderState,
                                                 zoomDrop: settings.distanceZoomDrop,
                                                 coarsest: ModelTileContents.zooms.lowerBound)
+        // Past the distance that wants models coarser than any there are,
+        // none is drawn, and the buildings stand there as plain boxes.
+        let wasWanted = Set(lastWanted)
         let wanted = isRaised ? Self.wantedTiles(visibleContent: frameContext.visibleContent,
                                                  cameraZoom: frameContext.planningZoom,
                                                  distance: distance,
-                                                 last: lastWanted) : []
+                                                 last: lastWanted).filter { tile in
+            PyramidCoverage.isPastCoarsest(tile,
+                                           by: Self.zoomsPastCoarsestDrawn,
+                                           cameraZoom: frameContext.planningZoom,
+                                           distance: distance,
+                                           wasShown: wasWanted.contains(tile)) == false
+        } : []
         lastWanted = wanted
         var tiles: [Tile] = []
         var seenTiles = Set<Tile>()
@@ -167,18 +182,13 @@ final class ModelTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPro
 
         let flatRenderState = frameContext.resolvedPresentation.flatRenderState
         let frustum = Frustum(pv: frameContext.cameraMatrices.projectionView)
-        // The shadow passes cull with the light's frustum (the far window's,
-        // which holds the near one): a tile outside the view still casts
-        // into it.
-        let shadowFrustum = frameContext.shadowFrameState.map { state in
-            Frustum(pv: state.casterCullingProjectionView)
-        }
-
         var state = frameContext.state[SceneModelFrameState.self]
         // Drawn, in view or not: their buildings go.
         let drawnMeshes = drawnTiles.compactMap { meshesByTile[$0.tile] }
         state.drawnModelIDs = modelIDs(of: drawnMeshes)
-        cuts.update(hidden: hiddenModelsSource.hiddenModelIDs, drawn: drawnMeshes)
+        let hidden = hiddenModelsSource.hiddenModelIDs
+        state.hiddenDrawnModelIDs = hidden.isEmpty ? [] : hidden.intersection(state.drawnModelIDs)
+        cuts.update(hidden: hidden, drawn: drawnMeshes)
         for drawnTile in drawnTiles {
             guard let mesh = meshesByTile[drawnTile.tile] else { continue }
             // Without the models the app has hidden, and not at all when
@@ -196,23 +206,14 @@ final class ModelTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPro
             let radius = simd_length(mesh.boundsMaximum - mesh.boundsMinimum) * 0.5 * placement.scale
             guard radius > 0 else { continue }
 
-            // The shadows rise in steps (`ShadowMapReuseController.riseSteps`):
-            // the tile casts from the height of its step, the one the
-            // shadow map is keyed by.
-            if let shadowFrustum, shadowFrustum.isSphereVisible(center: center, radius: radius) {
-                let riseStep = ShadowMapReuseController.riseStep(heightScale)
-                shadowCasterItems.append(riseStep == heightScale
-                    ? item
-                    : Self.drawItem(mesh: mesh, placement: placement, heightScale: riseStep, runs: cut?.runs))
-                state.staticShadowCasters.insert(StaticModelCasterKey(tile: ObjectIdentifier(mesh),
-                                                                      worldWrap: worldWrap,
-                                                                      riseStep: riseStep,
-                                                                      cut: cut?.revision ?? 0))
-            }
+            // The models cast no shadow of their own: the buildings they
+            // stand in for cast it, as plain boxes
+            // (`BuildingExtrusionRenderSubsystem`). A model's every triangle
+            // drawn again into each window of the shadow map cost more than
+            // the frame it was drawn in, each time the map was drawn.
             guard frustum.isSphereVisible(center: center, radius: radius) else { continue }
             drawItems.append(item)
         }
-        state.hasShadowCasters = state.hasShadowCasters || shadowCasterItems.isEmpty == false
         state.hasDrawnModels = state.hasDrawnModels || drawItems.isEmpty == false
         frameContext.state[SceneModelFrameState.self] = state
     }
@@ -330,15 +331,6 @@ final class ModelTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPro
                                  pipeline: pipeline,
                                  surfaceMaskState: surfaceMaskState,
                                  depthDisabledState: depthDisabledState)
-        case .shadowCasters, .farShadowCasters:
-            guard let slot = ShadowCascadeSlot(casterLayer: layer),
-                  let lightProjectionView = frameContext.shadowFrameState?.lightProjectionView(for: slot),
-                  shadowCasterItems.isEmpty == false else { return }
-            ModelTileDrawer.drawShadowCasters(renderEncoder: encoder,
-                                              lightProjectionView: lightProjectionView,
-                                              items: shadowCasterItems,
-                                              pipeline: pipeline,
-                                              extrudedDepthState: extrudedDepthState)
         default:
             return
         }

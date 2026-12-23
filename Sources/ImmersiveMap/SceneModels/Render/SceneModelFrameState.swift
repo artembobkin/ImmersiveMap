@@ -42,6 +42,11 @@ struct SceneModelFrameState {
     /// the same frame, its shadow too. A model is here only once it is
     /// loaded and shown, so there is never a frame with neither.
     var drawnModelIDs: Set<String> = []
+    /// The models of the frame's model tiles the app has hidden
+    /// (`ImmersiveMapModelTilesController.hiddenModelIDs`). The shadows are
+    /// cast by the buildings, a model's own building for it, and a hidden
+    /// model's building casts none: what the app stands there casts.
+    var hiddenDrawnModelIDs: Set<String> = []
     /// At least one model draws in the world pass this frame.
     var hasDrawnModels: Bool
     /// Path animations that ended on this frame, with the transform they left

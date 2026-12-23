@@ -184,7 +184,10 @@ final class ShadowMapReuseController {
                                                             riseSteps: buildings.standingRiseSteps),
                                 hasModelCasters: sceneModelState.hasMovingShadowCasters,
                                 staticModelCasters: sceneModelState.staticShadowCasters,
-                                drawnModelIDs: sceneModelState.drawnModelIDs,
+                                // The buildings cast for the models, so the
+                                // models that come and go change nothing:
+                                // only a building the app's hiding takes out.
+                                drawnModelIDs: sceneModelState.hiddenDrawnModelIDs,
                                 terrain: frameContext.services.groundRelief?.shadowSignature,
                                 texture: texture,
                                 slot: slot,

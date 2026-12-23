@@ -12,11 +12,12 @@ import Metal
 /// source of buildings draws none.
 ///
 /// The buildings a drawn model stands in for
-/// (`SceneModelFrameState.drawnModelIDs`) are left out of both the world
-/// pass and the shadow casters of the same frame, and their tile still draws
-/// in one call, from a working index buffer without them
-/// (`HiddenBuildingIndexBuffers`). Until its model draws a building stands
-/// as any other, so there is never a frame with neither and none with both.
+/// (`SceneModelFrameState.drawnModelIDs`) are left out of the world pass of
+/// the same frame, and their tile still draws in one call, from a working
+/// index buffer without them (`HiddenBuildingIndexBuffers`). Until its model
+/// draws a building stands as any other, so there is never a frame with
+/// neither and none with both. In the shadow casters they stay: the model
+/// casts nothing, and its building's plain box casts for it.
 ///
 /// The buildings stand from a camera zoom on
 /// (`ExtrusionSettings.buildingsMinimumZoom`). Each tile's grow out of the
@@ -50,6 +51,9 @@ final class BuildingExtrusionRenderSubsystem: RenderSubsystem {
     /// stand in for some of their buildings, shared by the world pass and
     /// the casters.
     private let hiddenBuildingIndexBuffers = HiddenBuildingIndexBuffers()
+    /// The index buffers the casters draw from: every building, the ones
+    /// models stand in for too, less those of the models the app has hidden.
+    private let casterIndexBuffers = HiddenBuildingIndexBuffers()
     private let reliefLifts = BuildingReliefLifts()
     private var rise = ExtrusionRise<VisibleTile>()
     private var items: [BuildingExtrusionDrawer.Item] = []
@@ -187,11 +191,13 @@ final class BuildingExtrusionRenderSubsystem: RenderSubsystem {
             guard let lightProjectionView = frameContext.shadowFrameState?.lightProjectionView(for: slot) else { return }
             // The casters are the building coverage, the same partition the
             // world pass draws, so a building casts exactly once a window.
-            hiddenBuildingIndexBuffers.update(hidingModels: frameContext.state[SceneModelFrameState.self].drawnModelIDs)
+            // A building a model stands in for casts for its model, which
+            // casts nothing itself.
+            casterIndexBuffers.update(hidingModels: frameContext.state[SceneModelFrameState.self].hiddenDrawnModelIDs)
             BuildingExtrusionDrawer.drawShadowCasters(renderEncoder: encoder,
                                                       lightProjectionView: lightProjectionView,
                                                       items: items,
-                                                      indexBuffers: hiddenBuildingIndexBuffers,
+                                                      indexBuffers: casterIndexBuffers,
                                                       flatRenderState: flatRenderState,
                                                       lift: Self.lift(frameContext),
                                                       extrudedTilePipeline: extrudedTilePipeline,
