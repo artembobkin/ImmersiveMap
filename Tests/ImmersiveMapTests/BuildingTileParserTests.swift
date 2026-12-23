@@ -17,6 +17,22 @@ final class BuildingTileParserTests: XCTestCase {
         try BuildingTileParser.forTests(settings: .day).parse(tile: tile, mvtData: BuildingTileFixture.tileData(features))
     }
 
+    /// The style's table says at which tile zooms the edges are rounded: a
+    /// zoom left out draws the box a map with no rounding draws.
+    func testTheEdgesAreRoundedAtTheZoomsTheStyleNames() throws {
+        let data = BuildingTileFixture.tileData([BuildingTileFixture.building(id: 1, x: 400, y: 400, size: 800, height: 40)])
+        func triangles(_ details: [Int: Int], tile: Tile) throws -> Int {
+            var settings = ImmersiveMapSettings.day
+            settings = settings.mapTheme { $0.features.buildingEdgeDetailByTileZoom = details }
+            return try XCTUnwrap(BuildingTileParser.forTests(settings: settings).parse(tile: tile, mvtData: data)).mesh.indices.count / 3
+        }
+        let sharp = try triangles([:], tile: Self.apart)
+        XCTAssertEqual(try triangles([16: 3], tile: Self.apart), sharp)
+        XCTAssertEqual(try triangles([15: 0], tile: Self.apart), sharp)
+        XCTAssertGreaterThan(try triangles([15: 1], tile: Self.apart), sharp)
+        XCTAssertGreaterThan(try triangles([15: 3], tile: Self.apart), try triangles([15: 1], tile: Self.apart))
+    }
+
     func testTheTagsOfABuilding() {
         let tower = BuildingTileParser.building(of: ["kind": .string("building"), "height": .sint(355),
                                                      "min_height": .double(3.5), "model": .string("jumeirah"),

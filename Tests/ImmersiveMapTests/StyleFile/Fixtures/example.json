@@ -761,7 +761,10 @@
         ],
         "buildingExtrusion": true,
         "labelsStandOnRoofs": true,
-        "buildingEdgeRadius": 1.5
+        "buildingEdgeRadius": 1.5,
+        "buildingEdgeDetailByTileZoom": {
+          "16": 3
+        }
       },
       "roadMetrics": {
         "symbolWidthPoints": {

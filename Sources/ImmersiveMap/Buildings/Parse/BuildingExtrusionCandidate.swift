@@ -25,6 +25,9 @@ struct BuildingExtrusionCandidate {
     /// The radius its edges are rounded by, in tile units at the tile's
     /// zoom (`ExtrusionStyle.edgeRadius`), zero for a sharp box.
     var edgeRadius: Float = 0
+    /// How much of the rounding it is built with
+    /// (`BuildingExtrusionMeshBuilder.EdgeDetail`).
+    var edgeDetail = BuildingExtrusionMeshBuilder.EdgeDetail.full
     /// The quarter of its tile the footprint was cut to (`TileQuarters`),
     /// nil for a tile kept whole.
     var quarter: Int? = nil
@@ -32,10 +35,12 @@ struct BuildingExtrusionCandidate {
     var modelID: String? = nil
 }
 
-/// A building's vertical extent in tile units at the tile's zoom, and the
-/// radius its edges are rounded by in the same units.
+/// A building's vertical extent in tile units at the tile's zoom, the
+/// radius its edges are rounded by in the same units, zero where the tile's
+/// zoom has no rounding, and how much of the rounding is built.
 struct BuildingExtrusionHeights {
     let base: Float
     let top: Float
     var edgeRadius: Float = 0
+    var edgeDetail = BuildingExtrusionMeshBuilder.EdgeDetail.full
 }

@@ -851,15 +851,31 @@ public struct ProtomapsBasemapTheme: Equatable, Sendable {
         /// sharp boxes. Zero keeps the boxes. Baked into the prepared
         /// tiles, so a change re-parses them.
         public var buildingEdgeRadius: Float
+        /// The tile zooms an extruded building's edges are rounded at, and
+        /// how much of the rounding a tile of each zoom is built with
+        /// (`ExtrusionStyle.edgeDetailByTileZoom`). A building's tiles are
+        /// of zooms 13 to 16, the finest under the eye and a zoom coarser
+        /// for each doubling of the distance, so the rounding can be kept
+        /// for the near buildings, where it is seen, and left out of the
+        /// far ones, where it is most of their triangles. The detail of a
+        /// zoom is 1, the rim of the roof alone (about 4 triangles to a
+        /// footprint edge, where a sharp box has 2), 2, the rim and a bevel
+        /// down every corner (about 7), or 3, those and the walls widening
+        /// to the footprint on the ground (about 10). A zoom left out keeps
+        /// the sharp boxes, and so does a detail of 0. Baked into the
+        /// prepared tiles, so a change re-parses them.
+        public var buildingEdgeDetailByTileZoom: [Int: Int]
 
         public init(buildingFillColor: ImmersiveMapRGBACurve,
                     buildingExtrusion: Bool,
                     labelsStandOnRoofs: Bool,
-                    buildingEdgeRadius: Float) {
+                    buildingEdgeRadius: Float,
+                    buildingEdgeDetailByTileZoom: [Int: Int]) {
             self.buildingFillColor = buildingFillColor
             self.buildingExtrusion = buildingExtrusion
             self.labelsStandOnRoofs = labelsStandOnRoofs
             self.buildingEdgeRadius = buildingEdgeRadius
+            self.buildingEdgeDetailByTileZoom = buildingEdgeDetailByTileZoom
         }
     }
 
@@ -1004,6 +1020,11 @@ public struct ProtomapsBasemapTheme: Equatable, Sendable {
         out.append(features.buildingExtrusion ? 1 : 0)
         out.append(features.labelsStandOnRoofs ? 1 : 0)
         out.append(features.buildingEdgeRadius)
+        // The count first, so no two tables read as one run of numbers.
+        out.append(Float(features.buildingEdgeDetailByTileZoom.count))
+        for (zoom, detail) in features.buildingEdgeDetailByTileZoom.sorted(by: { $0.key < $1.key }) {
+            out.append(contentsOf: [Float(zoom), Float(detail)])
+        }
         add(labels.city); add(labels.town); add(labels.district); add(labels.country); add(labels.region)
         add(labels.poi); add(labels.water); add(labels.road)
         // The labels' colours, the POIs' plates and the house numbers' are

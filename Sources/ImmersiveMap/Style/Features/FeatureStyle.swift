@@ -464,18 +464,28 @@ public struct ExtrusionStyle: Sendable {
     /// building too small or too low for the radius takes a smaller one.
     /// Baked into the prepared tiles with the rest of the style.
     public var edgeRadius: Float
+    /// The tile zooms the edges are rounded at, and how much of the
+    /// rounding a tile of each zoom is built with: 1 is the rim of the roof
+    /// alone, 2 the rim and a bevel down every corner, 3 those and the
+    /// walls widening to the footprint on the ground. A zoom left out
+    /// keeps the sharp box, and so does a detail of 0. The far buildings
+    /// come from tiles of coarser zooms, so leaving those out spends the
+    /// rounding's triangles on the near buildings alone.
+    public var edgeDetailByTileZoom: [Int: Int]
     public init(key: UInt8,
                 color: ImmersiveMapColorID,
                 heightScale: Float = 1.0,
                 anchorZoom: Int = 16,
                 fallbackHeight: Float = 0,
-                edgeRadius: Float = 0) {
+                edgeRadius: Float = 0,
+                edgeDetailByTileZoom: [Int: Int] = [:]) {
         self.key = key
         self.color = color
         self.heightScale = heightScale
         self.anchorZoom = anchorZoom
         self.fallbackHeight = fallbackHeight
         self.edgeRadius = edgeRadius
+        self.edgeDetailByTileZoom = edgeDetailByTileZoom
     }
 }
 
@@ -671,20 +681,23 @@ public extension FeatureStyle {
     /// states for it (`ImmersiveMapFeatureFacts.building`). `heightScale`,
     /// `anchorZoom` and `fallbackHeight` say how metres become tile units
     /// and what a building without a height gets, `edgeRadius` how round
-    /// its edges are, in metres. A feature the reading found to be no
-    /// building stays a flat fill.
+    /// its edges are, in metres, and `edgeDetailByTileZoom` at which tile
+    /// zooms they are rounded and how much. A feature the reading found to
+    /// be no building stays a flat fill.
     static func extrudedPolygon(key: UInt8,
                                 color: ImmersiveMapColorID,
                                 heightScale: Float = 1.0,
                                 anchorZoom: Int = 16,
                                 fallbackHeight: Float = 0,
-                                edgeRadius: Float = 0) -> FeatureStyle {
+                                edgeRadius: Float = 0,
+                                edgeDetailByTileZoom: [Int: Int] = [:]) -> FeatureStyle {
         .extrusion(ExtrusionStyle(key: key,
                                   color: color,
                                   heightScale: heightScale,
                                   anchorZoom: anchorZoom,
                                   fallbackHeight: fallbackHeight,
-                                  edgeRadius: edgeRadius))
+                                  edgeRadius: edgeRadius,
+                                  edgeDetailByTileZoom: edgeDetailByTileZoom))
     }
 
     /// A point label. The text is the name the schema reading states, in

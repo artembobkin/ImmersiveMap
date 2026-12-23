@@ -131,6 +131,7 @@ struct BuildingFeatureReader {
                                           baseHeight: heights.base,
                                           topHeight: heights.top,
                                           edgeRadius: heights.edgeRadius,
+                                          edgeDetail: heights.edgeDetail,
                                           quarter: quarter,
                                           modelID: extrusion.modelID)
     }
@@ -161,6 +162,7 @@ struct BuildingFeatureReader {
                                                                      baseHeight: candidate.baseHeight,
                                                                      topHeight: candidate.topHeight,
                                                                      edgeRadius: candidate.edgeRadius,
+                                                                     edgeDetail: candidate.edgeDetail,
                                                                      tileExtent: Float(tileExtent),
                                                                      quarter: candidate.quarter) {
                 extrudedMesh.modelID = candidate.modelID
@@ -194,8 +196,12 @@ struct BuildingFeatureReader {
         let base = max(0, min(scaledMinHeight, scaledHeight))
         let top = max(scaledHeight, base)
         // The radius in the units the heights take, which are the
-        // footprint's: metres scaled as a height is.
+        // footprint's: metres scaled as a height is. None where the style
+        // rounds nothing at the tile's zoom.
+        guard let edgeDetail = BuildingExtrusionMeshBuilder.EdgeDetail(style.edgeDetailByTileZoom[tileZoom] ?? 0) else {
+            return BuildingExtrusionHeights(base: base, top: top)
+        }
         let edgeRadius = max(0, style.edgeRadius) * style.heightScale * zoomScale
-        return BuildingExtrusionHeights(base: base, top: top, edgeRadius: edgeRadius)
+        return BuildingExtrusionHeights(base: base, top: top, edgeRadius: edgeRadius, edgeDetail: edgeDetail)
     }
 }

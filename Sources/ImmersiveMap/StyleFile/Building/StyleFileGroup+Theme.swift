@@ -168,7 +168,8 @@ extension StyleFileGroup {
         ProtomapsBasemapTheme.FeatureStyles(buildingFillColor: try value("buildingFillColor"),
                                             buildingExtrusion: try value("buildingExtrusion"),
                                             labelsStandOnRoofs: try value("labelsStandOnRoofs"),
-                                            buildingEdgeRadius: try value("buildingEdgeRadius"))
+                                            buildingEdgeRadius: try value("buildingEdgeRadius"),
+                                            buildingEdgeDetailByTileZoom: try value("buildingEdgeDetailByTileZoom"))
     }
 
     func theme() throws -> ProtomapsBasemapTheme {

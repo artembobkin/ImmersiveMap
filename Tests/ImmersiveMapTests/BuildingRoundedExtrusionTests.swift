@@ -22,14 +22,33 @@ final class BuildingRoundedExtrusionTests: XCTestCase {
     private func mesh(_ exterior: [SIMD2<Float>],
                       interiors: [[SIMD2<Float>]] = [],
                       top: Float = 80,
-                      radius: Float) -> ParsedExtrudedMesh? {
+                      radius: Float,
+                      detail: BuildingExtrusionMeshBuilder.EdgeDetail = .full) -> ParsedExtrudedMesh? {
         BuildingExtrusionMeshBuilder.build(clippedExterior: exterior,
                                            clippedInteriors: interiors,
                                            roof: ParsedPolygon(vertices: exterior, indices: [0, 1, 2, 0, 2, 3]),
                                            baseHeight: 0,
                                            topHeight: top,
                                            edgeRadius: radius,
+                                           edgeDetail: detail,
                                            tileExtent: 4096)
+    }
+
+    /// A sharp box's square has 2 triangles of a lid and 2 to a wall. The
+    /// rim adds 2 to a wall, the corners 3 each, the foot 2 to a wall and 1
+    /// to a corner.
+    func testEachStepOfTheDetailAddsItsTriangles() throws {
+        let sharp = try XCTUnwrap(mesh(Self.square, radius: 0))
+        XCTAssertEqual(sharp.indices.count / 3, 2 + 4 * 2)
+        for (detail, perEdge) in [(BuildingExtrusionMeshBuilder.EdgeDetail.rim, 4), (.corners, 7), (.full, 10)] {
+            let rounded = try XCTUnwrap(mesh(Self.square, radius: 10, detail: detail))
+            XCTAssertEqual(rounded.indices.count / 3, 2 + 4 * perEdge, "\(detail)")
+        }
+    }
+
+    func testANumberNamesAStepOfTheDetail() {
+        XCTAssertEqual([-1, 0, 1, 2, 3, 9].map { BuildingExtrusionMeshBuilder.EdgeDetail($0) },
+                       [nil, nil, .rim, .corners, .full, .full])
     }
 
     func testNoRadiusIsTheSharpBox() throws {

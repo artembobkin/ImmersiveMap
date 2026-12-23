@@ -32,6 +32,30 @@ import simd
 /// the next tile or quarter. A corner where the footprint turns back on
 /// itself stays sharp: it has no outward side to round toward.
 extension BuildingExtrusionMeshBuilder {
+    /// How much of the rounding a building is built with
+    /// (`ExtrusionStyle.edgeDetailByTileZoom`), each step the one before
+    /// and more: the triangles to a footprint edge are about 4, 7 and 10,
+    /// where a sharp box has 2.
+    enum EdgeDetail: Int, Comparable {
+        /// The band from the walls' top up to the roof's rim, drawn in.
+        /// The corners stay sharp down the walls.
+        case rim = 1
+        /// And a bevel down every corner, from the ground up.
+        case corners = 2
+        /// And the walls widening to the footprint's corners over the
+        /// ground, so the building stands on its footprint.
+        case full = 3
+
+        /// The detail a style's number names, nil for none: the sharp box.
+        /// A number past the last step is the last step.
+        init?(_ number: Int) {
+            guard number >= 1 else { return nil }
+            self = EdgeDetail(rawValue: number) ?? .full
+        }
+
+        static func < (lhs: EdgeDetail, rhs: EdgeDetail) -> Bool { lhs.rawValue < rhs.rawValue }
+    }
+
     /// The smallest radius worth drawing, in tile units: under it the
     /// bevel is lost to the vertex quantization (`ExtrudedVertexIn`).
     static let minimumEdgeRadius: Float = 0.5
@@ -61,6 +85,7 @@ extension BuildingExtrusionMeshBuilder {
                              baseHeight: Float,
                              topHeight: Float,
                              edgeRadius: Float,
+                             detail: EdgeDetail = .full,
                              cutSquare: ParsePolygon.ClipSquare) -> ParsedExtrudedMesh? {
         // Exterior clockwise, holes counter-clockwise, as the sharp build
         // winds them: every wall's left normal faces out of the material.
@@ -96,14 +121,19 @@ extension BuildingExtrusionMeshBuilder {
         let roofIndices = Earcut.tessellate(data: coordinates, holeIndices: holeIndices)
         guard roofIndices.count >= 3 else { return nil }
 
-        let rings = ([exterior] + interiors).map { roundedRing($0, radius: radius, cutSquare: cutSquare) }
+        let rings = ([exterior] + interiors).map {
+            roundedRing($0, radius: radius, bevelsCorners: detail >= .corners, cutSquare: cutSquare)
+        }
+        // Whether the walls widen to the footprint over the ground. Without
+        // it a corner's bevel runs down to the ground.
+        let widens = detail >= .full
 
         var builder = MeshBuilder()
         let up = SIMD3<Float>(0, 0, 1)
         let wallTop = topHeight - radius
         // Where the corners are rounded from: under it the walls widen to
         // the footprint's corners, so the building stands on its footprint.
-        let bevelBottom = baseHeight + radius
+        let bevelBottom = widens ? baseHeight + radius : baseHeight
 
         // The roof, drawn in.
         let roofPoints = rings.flatMap(\.roofPoint)
@@ -141,10 +171,12 @@ extension BuildingExtrusionMeshBuilder {
                                                  SIMD3(to.x, to.y, wallTop), SIMD3(from.x, from.y, wallTop)],
                                        normals: [incomingNormal, outgoingNormal, outgoingNormal, incomingNormal],
                                        outward: bevelOutward)
-                    builder.appendTriangle(positions: [SIMD3(point.x, point.y, baseHeight),
-                                                       SIMD3(to.x, to.y, bevelBottom), SIMD3(from.x, from.y, bevelBottom)],
-                                           normals: [bevelOutward, outgoingNormal, incomingNormal],
-                                           outward: simd_normalize(bevelOutward + up))
+                    if widens {
+                        builder.appendTriangle(positions: [SIMD3(point.x, point.y, baseHeight),
+                                                           SIMD3(to.x, to.y, bevelBottom), SIMD3(from.x, from.y, bevelBottom)],
+                                               normals: [bevelOutward, outgoingNormal, incomingNormal],
+                                               outward: simd_normalize(bevelOutward + up))
+                    }
                     let roofPoint = ring.roofPoint[index]
                     builder.appendTriangle(positions: [SIMD3(from.x, from.y, wallTop), SIMD3(to.x, to.y, wallTop),
                                                        SIMD3(roofPoint.x, roofPoint.y, topHeight)],
@@ -161,7 +193,7 @@ extension BuildingExtrusionMeshBuilder {
                 let start = point + direction * ring.drawBack[index]
                 let end = ring.points[next] - direction * ring.drawBack[next]
                 let footprintEnd = ring.points[next]
-                if ring.drawBack[index] > 0 || ring.drawBack[next] > 0 {
+                if widens, ring.drawBack[index] > 0 || ring.drawBack[next] > 0 {
                     // From the footprint's corners on the ground to the
                     // drawn-back ends a radius over it, then straight up.
                     builder.appendQuad(corners: [SIMD3(point.x, point.y, baseHeight),
@@ -193,7 +225,12 @@ extension BuildingExtrusionMeshBuilder {
     }
 
     /// What every corner of a ring does under the radius.
-    private static func roundedRing(_ points: [SIMD2<Float>], radius: Float, cutSquare: ParsePolygon.ClipSquare) -> RoundedRing {
+    /// Without `bevelsCorners` no wall draws back, and the roof's rim is
+    /// drawn in all the same.
+    private static func roundedRing(_ points: [SIMD2<Float>],
+                                    radius: Float,
+                                    bevelsCorners: Bool,
+                                    cutSquare: ParsePolygon.ClipSquare) -> RoundedRing {
         let count = points.count
         let isWall = (0 ..< count).map { index in
             isBoundaryEdge(points[index], points[(index + 1) % count], cutSquare: cutSquare) == false
@@ -228,7 +265,7 @@ extension BuildingExtrusionMeshBuilder {
             let cosine = min(max(simd_dot(incoming, outgoing), -1), 1)
             let tangentOfHalfTurn = ((1 - cosine) / max(1 + cosine, 1e-4)).squareRoot()
             let back = min(radius * tangentOfHalfTurn, shortest / 3)
-            drawBack[index] = back >= minimumEdgeRadius * 0.5 ? back : 0
+            drawBack[index] = bevelsCorners && back >= minimumEdgeRadius * 0.5 ? back : 0
 
             // The roof's rim drawn in along the corner's bisector, by the
             // radius from both edges, at most four radii.
