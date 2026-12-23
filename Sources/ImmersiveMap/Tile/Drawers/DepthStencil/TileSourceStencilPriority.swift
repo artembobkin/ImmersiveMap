@@ -24,10 +24,15 @@ enum TileSourceStencilPriority {
         UInt32(min(max(sourceZoom, 0), 16) + 1)
     }
 
-    /// The bits the priority lives in, six: the prepass writes and every
+    /// The bits the priority lives in, five: the prepass writes and every
     /// tile pass reads the stencil through this mask, so the flags above
     /// stay out of its way.
-    static let priorityMask: UInt32 = 0x3F
+    static let priorityMask: UInt32 = 0x1F
+
+    /// The buildings lying flat raise it in place of the surface mask bit:
+    /// the tiles' ground and roads do not paint over them, and the layers
+    /// of the app's data do, since such a building is ground to a layer.
+    static let flatSurfaceBit: UInt32 = 0x20
 
     /// The ground hole of a scene model that cuts into the ground
     /// (`ImmersiveMapSceneModel.cutsIntoGround`): raised over the model's
@@ -45,4 +50,8 @@ enum TileSourceStencilPriority {
     /// far ground's haze at that row. A building keeps its own colour and
     /// the ground beside it is veiled.
     static let surfaceMaskBit: UInt32 = 0x80
+
+    /// Both bits, what a tile's ground and roads and the horizon's haze
+    /// keep off: a building, whether it stands or lies flat.
+    static let coveredMask: UInt32 = surfaceMaskBit | flatSurfaceBit
 }

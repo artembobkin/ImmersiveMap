@@ -18,8 +18,9 @@ import simd
 ///     ])
 ///
 /// A layer lies on the ground, over the map's fills and roads and under its
-/// names and buildings, on the globe, on the flat map and through the morph
-/// between them. Every shape draws in the layer's style for its kind unless
+/// names and its standing buildings (a building the map draws flat lies
+/// under the layer, as the ground does), on the globe, on the flat map and
+/// through the morph between them. Every shape draws in the layer's style for its kind unless
 /// it carries its own. Several layers can draw one source, each its own
 /// way. A layer is a small value: making the same layers again on every
 /// view update redraws nothing.

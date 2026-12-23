@@ -17,6 +17,21 @@ final class SceneModelGroundCutContractTests: XCTestCase {
         XCTAssertLessThanOrEqual(bit, 0xFF, "the stencil is eight bits")
     }
 
+    /// A building lying flat marks a bit of its own, which the app's layers
+    /// draw over and the ground and the roads keep off.
+    func testTheFlatSurfaceBitIsItsOwnAndEveryPriorityFitsUnderIt() {
+        let flat = TileSourceStencilPriority.flatSurfaceBit
+        XCTAssertEqual(flat.nonzeroBitCount, 1)
+        XCTAssertEqual(flat & TileSourceStencilPriority.priorityMask, 0)
+        XCTAssertEqual(flat & TileSourceStencilPriority.groundHoleBit, 0)
+        XCTAssertEqual(flat & TileSourceStencilPriority.surfaceMaskBit, 0)
+        XCTAssertEqual(TileSourceStencilPriority.coveredMask, flat | TileSourceStencilPriority.surfaceMaskBit)
+        for zoom in 0...20 {
+            let reference = TileSourceStencilPriority.reference(sourceZoom: zoom)
+            XCTAssertEqual(reference & TileSourceStencilPriority.priorityMask, reference)
+        }
+    }
+
     func testSwiftAndMetalGroundPlanesAgree() throws {
         // Two float3 fields, each 16 bytes in a constant buffer.
         XCTAssertEqual(MemoryLayout<SceneModelGroundPlane>.stride, 32)

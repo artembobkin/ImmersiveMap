@@ -28,9 +28,11 @@ final class LayerPipeline {
     /// depth (`overGround`) or against it, so the relief nearer the camera
     /// hides it (`behindTerrain`, `ImmersiveMapLayer.hidesBehindTerrain`).
     /// Both test the surface mask bit the buildings, the models and the
-    /// trees raise where they stand (`TileSourceStencilPriority`), as the
-    /// roads do, so whatever stands in front of a layer covers it, and
-    /// neither writes depth or stencil. The reference is zero.
+    /// trees raise where they stand (`TileSourceStencilPriority`), so
+    /// whatever stands in front of a layer covers it, and neither writes
+    /// depth or stencil. A building lying flat raises another bit, which a
+    /// layer does not test: it is ground to the layer. The reference is
+    /// zero.
     let overGroundState: MTLDepthStencilState
     let behindTerrainState: MTLDepthStencilState
 
@@ -116,7 +118,7 @@ struct LayerDrawUniform {
 /// Where the layers sit in the ground's far-plane depth band: a step
 /// behind the labels painted on the map (`SurfaceLabelDepth`), which draw
 /// over them, and nearer than the ground and the roads, so a layer lies
-/// over those and every building and model stays in front of it.
+/// over those and every standing building and model stays in front of it.
 enum LayerDepth {
     static let depth: Float = 1 - GlobeSurfaceDepthRank.appLayersRank * GlobeSurfaceDepthRank.layerDepthStep
 }

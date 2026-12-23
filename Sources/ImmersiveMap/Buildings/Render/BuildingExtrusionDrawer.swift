@@ -99,10 +99,14 @@ enum BuildingExtrusionDrawer {
             let buildingTile = item.placement.buildingTile
             renderEncoder.setVertexBuffer(buildingTile.styles.buffer, offset: buildingTile.styles.offset, index: 2)
             // The surface mask bit the state writes where the building
-            // lands. The priority below it is not tested, it only keeps the
-            // reference shaped like every other tile pass's.
+            // lands, the flat surface bit for one lying on the ground, which
+            // the app's layers draw over. The priority below it is not
+            // tested, it only keeps the reference shaped like every other
+            // tile pass's.
             renderEncoder.setStencilReferenceValue(TileSourceStencilPriority.reference(sourceZoom: buildingTile.tile.z)
-                                                   | TileSourceStencilPriority.surfaceMaskBit)
+                                                   | (item.isFlat
+                                                       ? TileSourceStencilPriority.flatSurfaceBit
+                                                       : TileSourceStencilPriority.surfaceMaskBit))
             drawGeometry(of: item,
                          heightScale: item.heightScale,
                          indexBuffers: indexBuffers,

@@ -65,14 +65,16 @@ struct TilePriorityDepthStates: SharedGPUResources {
         stencil.depthStencilPassOperation = .keep
         stencil.readMask = opaque
             ? TileSourceStencilPriority.priorityMask
-            : TileSourceStencilPriority.priorityMask | TileSourceStencilPriority.surfaceMaskBit
+            : TileSourceStencilPriority.priorityMask | TileSourceStencilPriority.coveredMask
         stencil.writeMask = 0
         return stencil
     }
 
     /// The surface mask (TileSourceStencilPriority.surfaceMaskBit): a
-    /// standing surface raises the bit wherever it passes both tests, and
-    /// nothing else in the stencil changes.
+    /// standing surface raises the bit wherever it passes both tests, or
+    /// the flat surface bit, as the draw's reference says. Both are
+    /// written, so the nearest surface of a pixel is the one that marks
+    /// it, and nothing else in the stencil changes.
     static func surfaceMaskWriteStencil(compare: MTLCompareFunction) -> MTLStencilDescriptor {
         let stencil = MTLStencilDescriptor()
         stencil.stencilCompareFunction = compare
@@ -80,7 +82,7 @@ struct TilePriorityDepthStates: SharedGPUResources {
         stencil.depthFailureOperation = .keep
         stencil.depthStencilPassOperation = .replace
         stencil.readMask = TileSourceStencilPriority.priorityMask
-        stencil.writeMask = TileSourceStencilPriority.surfaceMaskBit
+        stencil.writeMask = TileSourceStencilPriority.coveredMask
         return stencil
     }
 

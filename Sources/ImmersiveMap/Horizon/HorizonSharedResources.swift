@@ -32,15 +32,16 @@ struct HorizonSharedResources: SharedGPUResources {
         let descriptor = MTLDepthStencilDescriptor()
         descriptor.depthCompareFunction = .greater
         descriptor.isDepthWriteEnabled = false
-        // And not where a standing surface raised the mask bit: the haze is
-        // the ground's, and a wall crossing the horizon row keeps its own
-        // colour. Reference 0 through a mask of the bit alone.
+        // And not where a building raised its bit, standing or lying flat,
+        // as before the flat ones had a bit of their own: the haze is the
+        // ground's, and a wall crossing the horizon row keeps its own
+        // colour. Reference 0 through a mask of the two bits alone.
         let stencil = MTLStencilDescriptor()
         stencil.stencilCompareFunction = .equal
         stencil.stencilFailureOperation = .keep
         stencil.depthFailureOperation = .keep
         stencil.depthStencilPassOperation = .keep
-        stencil.readMask = TileSourceStencilPriority.surfaceMaskBit
+        stencil.readMask = TileSourceStencilPriority.coveredMask
         stencil.writeMask = 0
         descriptor.frontFaceStencil = stencil
         descriptor.backFaceStencil = stencil
