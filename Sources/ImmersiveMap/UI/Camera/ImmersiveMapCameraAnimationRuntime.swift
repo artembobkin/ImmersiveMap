@@ -26,6 +26,10 @@ package final class ImmersiveMapCameraAnimationRuntime {
     )
     private lazy var globeCameraPanInertia = GlobeCameraPanInertia(configuration: makeGlobeCameraPanInertiaConfiguration())
     private var globeCameraPanInertiaIsActive = false
+    private lazy var pinchZoomInertia = PinchZoomInertia(configuration: makeGlobeCameraPanInertiaConfiguration())
+    private var pinchZoomInertiaIsActive = false
+    /// Where the pinch was as the fingers lifted: the ground there stays put while the zoom glides on.
+    private var pinchZoomInertiaAnchorPoint: CGPoint?
     private lazy var cameraPitchFollow = CameraPitchFollow(configuration: makeCameraPitchFollowConfiguration())
     private var cameraPitchFollowIsActive = false
     private lazy var cameraBearingFollow = CameraBearingFollow(configuration: makeCameraBearingFollowConfiguration())
@@ -53,6 +57,7 @@ package final class ImmersiveMapCameraAnimationRuntime {
 
     func updateSettings() {
         globeCameraPanInertiaIsActive = globeCameraPanInertia.updateConfiguration(makeGlobeCameraPanInertiaConfiguration())
+        pinchZoomInertiaIsActive = pinchZoomInertia.updateConfiguration(makeGlobeCameraPanInertiaConfiguration())
         cameraPitchFollowIsActive = cameraPitchFollow.updateConfiguration(makeCameraPitchFollowConfiguration())
         cameraBearingFollowIsActive = cameraBearingFollow.updateConfiguration(makeCameraBearingFollowConfiguration())
         refreshRenderingState()
@@ -71,6 +76,18 @@ package final class ImmersiveMapCameraAnimationRuntime {
 
         setBearingTarget(bearing, currentTime: currentTime)
         setPitchTarget(pitch, currentTime: currentTime)
+    }
+
+    /// A drag tilts the camera by `delta` more. The step is added to the
+    /// pitch the camera is on its way to, not to the one it has reached:
+    /// a drag reports many times within the easing's half-life, and steps
+    /// counted from the eased pitch would each throw away what the easing
+    /// had not yet covered of the ones before.
+    func movePitchTarget(by delta: Float, currentTime: CFTimeInterval = CACurrentMediaTime()) {
+        guard let pitch = cameraPitchFollow.pendingTarget ?? cameraRuntime.currentPitch else {
+            return
+        }
+        setPitchTarget(pitch + delta, currentTime: currentTime)
     }
 
     /// Accepts a target pitch. Instead of applying instantly, it sets a goal toward which the actual
@@ -167,11 +184,6 @@ package final class ImmersiveMapCameraAnimationRuntime {
 
     func startGlobeCameraPanInertiaIfNeeded(initialVelocity: CGPoint,
                                             currentTime: CFTimeInterval = CACurrentMediaTime()) {
-        guard cameraRuntime.isSphericalRenderSurfaceActive() else {
-            cancelGlobeCameraPanInertia()
-            return
-        }
-
         let didStart = globeCameraPanInertia.start(initialVelocity: initialVelocity,
                                                    currentTime: currentTime)
         globeCameraPanInertiaIsActive = didStart
@@ -187,8 +199,46 @@ package final class ImmersiveMapCameraAnimationRuntime {
         refreshRenderingState()
     }
 
+    /// The fingers of a pinch lifted `fingerDistance` points apart, parting
+    /// at `spreadVelocity` points a second: the zoom glides on when that is
+    /// fast enough (`PinchZoomInertia`).
+    func startPinchZoomInertiaIfNeeded(spreadVelocity: Double,
+                                       fingerDistance: Double,
+                                       anchorPoint: CGPoint,
+                                       currentTime: CFTimeInterval = CACurrentMediaTime()) {
+        let didStart = pinchZoomInertia.start(spreadVelocity: spreadVelocity,
+                                              fingerDistance: fingerDistance,
+                                              currentTime: currentTime)
+        pinchZoomInertiaIsActive = didStart
+        pinchZoomInertiaAnchorPoint = didStart ? anchorPoint : nil
+        refreshRenderingState()
+        if didStart {
+            renderRuntime.requestFrame()
+        }
+    }
+
+    func cancelPinchZoomInertia() {
+        pinchZoomInertia.cancel()
+        pinchZoomInertiaIsActive = false
+        pinchZoomInertiaAnchorPoint = nil
+        refreshRenderingState()
+    }
+
+    /// A finger came down on the map: the glides a drag and a pinch left
+    /// behind stop under it. Whether there was one to stop.
+    @discardableResult
+    func stopGlides() -> Bool {
+        let wasGliding = globeCameraPanInertiaIsActive || pinchZoomInertiaIsActive
+        if wasGliding {
+            cancelGlobeCameraPanInertia()
+            cancelPinchZoomInertia()
+        }
+        return wasGliding
+    }
+
     package func cancelAnimations() {
         cancelGlobeCameraPanInertia()
+        cancelPinchZoomInertia()
         cancelCameraPitchFollow()
         cancelCameraBearingFollow()
         // The follow goes last: its completion runs synchronously, and a camera
@@ -202,6 +252,7 @@ package final class ImmersiveMapCameraAnimationRuntime {
         advanceCameraPitchFollowIfNeeded(currentTime: currentTime)
         advanceCameraBearingFollowIfNeeded(currentTime: currentTime)
         advanceGlobeCameraPanInertiaIfNeeded(currentTime: currentTime)
+        advancePinchZoomInertiaIfNeeded(currentTime: currentTime)
         pathFollowController.advanceIfNeeded(currentTime: currentTime)
         flightController.advanceIfNeeded(currentTime: currentTime)
         // Last, so the pulls act on the camera every other animation left
@@ -299,8 +350,7 @@ package final class ImmersiveMapCameraAnimationRuntime {
             return
         }
 
-        guard interactionRuntime.hasActiveUserInteraction == false,
-              cameraRuntime.isSphericalRenderSurfaceActive() else {
+        guard interactionRuntime.hasActiveUserInteraction == false else {
             cancelGlobeCameraPanInertia()
             return
         }
@@ -315,6 +365,27 @@ package final class ImmersiveMapCameraAnimationRuntime {
 
         if step.isActive == false {
             refreshRenderingState()
+        }
+    }
+
+    private func advancePinchZoomInertiaIfNeeded(currentTime: CFTimeInterval) {
+        guard pinchZoomInertiaIsActive else {
+            return
+        }
+
+        guard interactionRuntime.hasActiveUserInteraction == false else {
+            cancelPinchZoomInertia()
+            return
+        }
+
+        let step = pinchZoomInertia.advance(currentTime: currentTime)
+        if step.zoomDelta != 0 {
+            cameraRuntime.zoomCamera(delta: step.zoomDelta,
+                                     anchorPoint: pinchZoomInertiaAnchorPoint)
+        }
+
+        if step.isActive == false {
+            cancelPinchZoomInertia()
         }
     }
 
@@ -398,6 +469,7 @@ package final class ImmersiveMapCameraAnimationRuntime {
 
     func refreshRenderingState() {
         renderRuntime.setCameraAnimationRenderingActive(globeCameraPanInertiaIsActive
+                                                        || pinchZoomInertiaIsActive
                                                         || flightController.isActive
                                                         || pathFollowController.isActive
                                                         || cameraPitchFollowIsActive

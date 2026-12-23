@@ -131,6 +131,13 @@ public class ImmersiveMapUIView: UIView {
 
     // MARK: - Layout
 
+    /// A finger coming down stops the map where it glides, as a list stops
+    /// under a finger. The recognizers see the touch as ever.
+    public override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        gestureController.touchCameDown()
+        super.touchesBegan(touches, with: event)
+    }
+
     public override func layoutSubviews() {
         super.layoutSubviews()
 

@@ -49,6 +49,12 @@ final class MapGestureController: NSObject, UIGestureRecognizerDelegate {
     /// Whether a finger of the touch lifted while it tilted: the tilt is
     /// over until all the fingers are up.
     private var isTiltSpent = false
+    /// The touch under way stopped a glide: lifted in place it is no tap,
+    /// since it was meant for the glide and not for what lay under it.
+    private var touchStoppedGlide = false
+    /// Where the pinch last was and how far apart its fingers were, in
+    /// points: what the zoom glides on from as they lift.
+    private var lastPinch: (anchorPoint: CGPoint, fingerDistance: Double)?
 
     init(mapView: ImmersiveMapUIView) {
         self.mapView = mapView
@@ -163,8 +169,13 @@ final class MapGestureController: NSObject, UIGestureRecognizerDelegate {
         mapView.addGestureRecognizer(tiltGesture)
     }
 
+    /// A finger came down on the map (`ImmersiveMapUIView.touchesBegan`).
+    func touchCameDown() {
+        touchStoppedGlide = mapView?.cameraAnimationRuntime.stopGlides() ?? false
+    }
+
     @objc private func handleTap(_ gesture: UITapGestureRecognizer) {
-        guard let mapView else { return }
+        guard let mapView, touchStoppedGlide == false else { return }
 
         mapView.tapHandler.handleMapTap(at: gesture.location(in: mapView))
     }
@@ -214,12 +225,12 @@ final class MapGestureController: NSObject, UIGestureRecognizerDelegate {
         case .began, .changed:
             observeTwoFingers(gesture, in: mapView)
             switch twoFingers.mode {
-            case .zoomRotate, .idle:
+            case .rotate, .idle:
                 activateTwoFingerGesture(.rotation)
                 let settings = mapView.cameraRuntime.currentSettings.camera
                 mapView.cameraRuntime.rotateCameraYaw(delta: Float(gesture.rotation) * settings.rotationGestureSensitivity)
                 gesture.rotation = 0
-            case .tilt:
+            case .zoom, .tilt:
                 gesture.rotation = 0
             case .undecided:
                 // Held: the turn so far is applied if the touch turns out a turn.
@@ -272,13 +283,19 @@ final class MapGestureController: NSObject, UIGestureRecognizerDelegate {
         case .began, .changed:
             observeTwoFingers(gesture, in: mapView)
             switch twoFingers.mode {
-            case .zoomRotate, .idle:
+            case .zoom, .idle:
                 activateTwoFingerGesture(.pinch)
+                let anchorPoint = gesture.location(in: mapView)
                 mapView.cameraRuntime.zoomCamera(scale: gesture.scale,
                                                  velocity: gesture.velocity,
-                                                 anchorPoint: gesture.location(in: mapView))
+                                                 anchorPoint: anchorPoint)
                 gesture.scale = 1.0
-            case .tilt:
+                if gesture.numberOfTouches >= 2 {
+                    let first = gesture.location(ofTouch: 0, in: mapView)
+                    let second = gesture.location(ofTouch: 1, in: mapView)
+                    lastPinch = (anchorPoint, hypot(Double(second.x - first.x), Double(second.y - first.y)))
+                }
+            case .rotate, .tilt:
                 gesture.scale = 1.0
             case .undecided:
                 // Held: the spread so far is applied if the touch turns out a pinch.
@@ -287,7 +304,16 @@ final class MapGestureController: NSObject, UIGestureRecognizerDelegate {
         case .possible:
             break
         default:
+            let lifted = gesture.state == .ended && activeTwoFingerKinds.contains(.pinch) ? lastPinch : nil
+            lastPinch = nil
             endTwoFingerGesture(.pinch)
+            // The scale starts over at 1 with every change, so its velocity
+            // is the fingers' parting speed over how far apart they are.
+            if let lifted {
+                mapView.cameraAnimationRuntime.startPinchZoomInertiaIfNeeded(spreadVelocity: Double(gesture.velocity) * lifted.fingerDistance,
+                                                                             fingerDistance: lifted.fingerDistance,
+                                                                             anchorPoint: lifted.anchorPoint)
+            }
         }
     }
 
@@ -340,16 +366,12 @@ final class MapGestureController: NSObject, UIGestureRecognizerDelegate {
                                       in mapView: ImmersiveMapUIView) {
         let translation = gesture.translation(in: mapView)
         gesture.setTranslation(.zero, in: mapView)
-        guard let currentPitch = mapView.cameraRuntime.currentPitch else {
-            return
-        }
-
         let settings = mapView.cameraRuntime.currentSettings.camera
         let pitchDelta = TwoFingerTiltGestureMath.pitchDelta(forVerticalTranslation: translation.y,
                                                              viewHeight: mapView.bounds.height,
                                                              maximumPitch: mapView.cameraRuntime.currentMaximumPitch(),
                                                              sensitivity: settings.tiltGestureSensitivity)
-        mapView.cameraAnimationRuntime.setPitchTarget(currentPitch + pitchDelta)
+        mapView.cameraAnimationRuntime.movePitchTarget(by: pitchDelta)
     }
 
     /// Tells the arbiter where the two fingers are: the first of the three

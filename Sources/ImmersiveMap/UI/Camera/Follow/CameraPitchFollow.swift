@@ -36,6 +36,11 @@ final class CameraPitchFollow {
         isActive
     }
 
+    /// The pitch being eased toward, while there is one.
+    var pendingTarget: Float? {
+        isActive ? target : nil
+    }
+
     @discardableResult
     func updateConfiguration(_ configuration: Configuration) -> Bool {
         self.configuration = configuration

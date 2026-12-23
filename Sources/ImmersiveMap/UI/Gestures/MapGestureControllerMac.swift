@@ -109,6 +109,10 @@ final class MapGestureController: NSObject, NSGestureRecognizerDelegate {
             CGFloat(mapView?.cameraRuntime.currentSettings.camera.tapMovementTolerancePoints ?? 4)
         }
         (panGesture as? MapPanGestureRecognizer)?.tolerance = tolerance
+        // A press stops the map where it glides, as a finger does on a phone.
+        (panGesture as? MapPanGestureRecognizer)?.pressed = { [weak mapView] in
+            mapView?.cameraAnimationRuntime.stopGlides()
+        }
         (tiltPanGesture as? MapPanGestureRecognizer)?.tolerance = tolerance
         clickObserver.tolerance = tolerance
         clickObserver.onPress = { [weak self] button, locationInWindow, time in
@@ -265,14 +269,13 @@ final class MapGestureController: NSObject, NSGestureRecognizerDelegate {
             return
         }
 
-        if translation.y != 0,
-           let currentPitch = mapView.cameraRuntime.currentPitch {
+        if translation.y != 0 {
             let settings = mapView.cameraRuntime.currentSettings.camera
             let pitchDelta = TwoFingerTiltGestureMath.pitchDelta(forVerticalTranslation: translation.y,
                                                                  viewHeight: bounds.height,
                                                                  maximumPitch: mapView.cameraRuntime.currentMaximumPitch(),
                                                                  sensitivity: settings.tiltGestureSensitivity)
-            mapView.cameraAnimationRuntime.setPitchTarget(currentPitch + pitchDelta)
+            mapView.cameraAnimationRuntime.movePitchTarget(by: pitchDelta)
         }
 
         if translation.x != 0 {

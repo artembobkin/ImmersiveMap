@@ -11,6 +11,10 @@ import Foundation
 
 /// Simulates post-pan inertia for globe camera movement.
 /// Holds decay state and returns translations for each frame until the motion stops.
+/// The glide a drag leaves behind as the finger lifts, on the globe and on
+/// the flat map alike: the map goes on by the finger's speed and slows to a
+/// stop (the camera settings' `globePanInertia*`, named so since the glide
+/// was the globe's alone).
 final class GlobeCameraPanInertia {
     struct Step {
         let translation: CGPoint
@@ -18,11 +22,11 @@ final class GlobeCameraPanInertia {
     }
 
     struct Configuration {
-        fileprivate let isEnabled: Bool
-        fileprivate let halfLife: Double
-        fileprivate let activationVelocity: Double
-        fileprivate let stopVelocity: Double
-        fileprivate let maximumInitialVelocity: Double
+        let isEnabled: Bool
+        let halfLife: Double
+        let activationVelocity: Double
+        let stopVelocity: Double
+        let maximumInitialVelocity: Double
 
         init(isEnabled: Bool,
              halfLife: Double,

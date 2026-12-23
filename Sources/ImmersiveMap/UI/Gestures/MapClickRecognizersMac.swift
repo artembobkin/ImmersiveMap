@@ -20,12 +20,16 @@ final class MapPanGestureRecognizer: NSPanGestureRecognizer {
     /// live (`CameraSettings.tapMovementTolerancePoints`).
     var tolerance: () -> CGFloat = { 4 }
 
+    /// The button went down on the map, before any drag.
+    var pressed: () -> Void = {}
+
     private var downLocation: CGPoint?
     private var hasLeft = false
 
     private func begin(_ event: NSEvent) {
         downLocation = event.locationInWindow
         hasLeft = false
+        pressed()
     }
 
     /// Whether the drag is the recognizer's yet.
