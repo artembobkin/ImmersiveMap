@@ -16,6 +16,13 @@ import PMTiles
 /// is a tile with nothing in it. A tile asked once in a session is not
 /// asked again in it, and with no network the copy on disk serves.
 ///
+/// A tile the layer holds already is asked for with the ETag it came with
+/// (`Held`), and neither the disk nor an earlier answer of the session
+/// speaks for the source then: it is `unchanged`, or it comes anew. When
+/// the source may have changed (`refresh`), what is known of it is
+/// forgotten, the archive's directory and the tiles asked for, and the disk
+/// cache stays.
+///
 /// An archive is read by the client the map's is: the header and the
 /// directory once, then one range request per tile. A tile the directory
 /// does not list costs no request. The disk cache of an archive is keyed by
@@ -33,8 +40,9 @@ import PMTiles
 /// keeps.
 ///
 /// `@unchecked Sendable`: the archive client synchronises its own state,
-/// the files are written atomically, and the one mutable property, the
-/// archive version in use, goes through `lock`.
+/// the files are written atomically, and the mutable properties, the
+/// archive version in use, the clients and the tiles confirmed, go through
+/// `lock`.
 final class VersionedTileSource: @unchecked Sendable {
     enum Outcome: Equatable {
         /// The tile's bytes, decompressed, and the file they are in when
@@ -45,6 +53,24 @@ final class VersionedTileSource: @unchecked Sendable {
         /// The source has nothing in this tile.
         case missing
         /// The source holds no tiles of this tile's zoom at all.
+        case zoomMissing
+    }
+
+    /// A tile the layer holds, by the ETag it came with, nil when the
+    /// source sent none.
+    struct Held: Equatable, Sendable {
+        let etag: String?
+    }
+
+    /// The answer for a tile, with what the layer asks for it again by.
+    enum Answer: Equatable {
+        /// As `Outcome.tile`, with the ETag the tile came with (the
+        /// archive's for a tile of an archive). `isConfirmed` is false for
+        /// a copy on disk the source could not be asked about.
+        case tile(Data, fileURL: URL?, etag: String?, isConfirmed: Bool)
+        /// The tile held is still the source's.
+        case unchanged
+        case missing
         case zoomMissing
     }
 
@@ -78,9 +104,12 @@ final class VersionedTileSource: @unchecked Sendable {
 
     private let kind: Kind
     /// The archive the tiles are read out of, nil for tiles by address.
-    private let archive: PMTilesArchiveClient?
+    private var archiveClient: PMTilesArchiveClient?
     /// Where the tiles are read by address, before an archive.
-    private let addresses: TileURLClient?
+    private var addressClient: TileURLClient?
+    /// The clients for other headers, nil for a source whose clients were
+    /// given to it.
+    private let makeClients: (@Sendable ([String: String]) -> (PMTilesArchiveClient?, TileURLClient?))?
     /// The directory of this source. The tiles of each upload of
     /// the archive are in a directory of their own under it.
     private let archiveDirectory: URL
@@ -116,16 +145,22 @@ final class VersionedTileSource: @unchecked Sendable {
         configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
         configuration.urlCache = nil
         let session = URLSession(configuration: configuration)
+        let makeClients: @Sendable ([String: String]) -> (PMTilesArchiveClient?, TileURLClient?) = { headers in
+            (archiveURL.map {
+                PMTilesArchiveClient(archiveURL: $0,
+                                     requestHeaders: headers,
+                                     session: session,
+                                     tileType: kind.archiveTileType)
+            },
+            tileURLTemplate.map {
+                TileURLClient(template: $0, requestHeaders: headers, session: session)
+            })
+        }
+        let clients = makeClients(requestHeaders)
         self.init(kind: kind,
-                  archive: archiveURL.map {
-                      PMTilesArchiveClient(archiveURL: $0,
-                                           requestHeaders: requestHeaders,
-                                           session: session,
-                                           tileType: kind.archiveTileType)
-                  },
-                  addresses: tileURLTemplate.map {
-                      TileURLClient(template: $0, requestHeaders: requestHeaders, session: session)
-                  },
+                  archive: clients.0,
+                  addresses: clients.1,
+                  makeClients: makeClients,
                   cacheKey: cacheKey,
                   diskCacheSizeInBytes: diskCacheSizeInBytes,
                   clearsDiskCache: clearsDiskCache,
@@ -137,13 +172,15 @@ final class VersionedTileSource: @unchecked Sendable {
     init(kind: Kind,
          archive: PMTilesArchiveClient? = nil,
          addresses: TileURLClient? = nil,
+         makeClients: (@Sendable ([String: String]) -> (PMTilesArchiveClient?, TileURLClient?))? = nil,
          cacheKey: String,
          diskCacheSizeInBytes: Int,
          clearsDiskCache: Bool,
          baseCachesDirectory: URL? = nil) {
         self.kind = kind
-        self.archive = archive
-        self.addresses = addresses
+        self.archiveClient = archive
+        self.addressClient = addresses
+        self.makeClients = makeClients
         self.diskCacheSizeInBytes = max(0, diskCacheSizeInBytes)
         let cachesDirectory = baseCachesDirectory
             ?? FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first!
@@ -180,12 +217,41 @@ final class VersionedTileSource: @unchecked Sendable {
         }
     }
 
+    /// The source may have changed: the tiles asked for after this are
+    /// asked of it again, by `requestHeaders` when given. The disk cache
+    /// stays, each tile on it asked for by its ETag.
+    func refresh(requestHeaders: [String: String]? = nil) {
+        let clients = requestHeaders.flatMap { headers in makeClients?(headers) }
+        lock.lock()
+        if let clients {
+            (archiveClient, addressClient) = clients
+        }
+        let archive = archiveClient
+        confirmedTiles.removeAll()
+        lock.unlock()
+        archive?.forgetIndex()
+    }
+
     /// The tile's bytes from the disk, or from the archive and then kept on
     /// the disk. Throws what the archive client throws
     /// (`PMTilesArchiveClient.Failure`) when the archive cannot answer.
     func tileBytes(_ tile: Tile) async throws -> Outcome {
+        switch try await self.tile(tile, held: nil) {
+        case .tile(let data, let fileURL, _, _):
+            return .tile(data, fileURL: fileURL)
+        case .missing, .unchanged:
+            return .missing
+        case .zoomMissing:
+            return .zoomMissing
+        }
+    }
+
+    /// The tile, from the disk or the network, the network alone for a tile
+    /// `held`.
+    func tile(_ tile: Tile, held: Held?) async throws -> Answer {
+        let (archive, addresses) = lock.withLock { (archiveClient, addressClient) }
         if let addresses {
-            return try await addressedTile(tile, addresses: addresses)
+            return try await addressedTile(tile, addresses: addresses, held: held)
         }
         guard let archive else {
             return .zoomMissing
@@ -193,13 +259,25 @@ final class VersionedTileSource: @unchecked Sendable {
         // The archive's ETag first: it says which upload the tiles on disk
         // must be of. The client reads the header once and answers from
         // memory after that. Without an answer (no network) the version
-        // remembered stands, and the disk serves what it has.
-        if let etag = try? await archive.archiveETag() {
+        // remembered stands, and the disk serves what it has. A tile held
+        // is not answered for without it.
+        var etag: String?
+        do {
+            etag = try await archive.archiveETag()
+        } catch {
+            if held != nil { throw error }
+        }
+        if let etag {
             useVersion(of: etag)
+            if let held, held.etag == etag {
+                return .unchanged
+            }
         }
         let fileURL = cacheFileURL(for: tile)
-        if let cached = cachedTile(at: fileURL) {
-            return .tile(cached, fileURL: fileURL)
+        // With no ETag to tell the uploads apart, a tile held is read out
+        // of the archive again.
+        if held == nil || etag != nil, let cached = cachedTile(at: fileURL) {
+            return .tile(cached, fileURL: fileURL, etag: etag, isConfirmed: etag != nil)
         }
         switch try await archive.tileBytes(z: tile.z, x: tile.x, y: tile.y) {
         case .tile(let data, _):
@@ -209,7 +287,7 @@ final class VersionedTileSource: @unchecked Sendable {
             store(data, at: fileURL)
             // The bytes are in memory already: they go to the GPU from
             // here, and the next session loads the file.
-            return .tile(data, fileURL: nil)
+            return .tile(data, fileURL: nil, etag: etag, isConfirmed: true)
         case .missing:
             return .missing
         case .outsideZoomRange:
@@ -219,18 +297,19 @@ final class VersionedTileSource: @unchecked Sendable {
 
     /// The tile from its address, or from the disk when the host says the
     /// copy there is its own, or cannot be asked.
-    private func addressedTile(_ tile: Tile, addresses: TileURLClient) async throws -> Outcome {
+    private func addressedTile(_ tile: Tile, addresses: TileURLClient, held: Held?) async throws -> Answer {
         guard kind.zooms.contains(tile.z) else {
             return .zoomMissing
         }
         let fileURL = cacheFileURL(for: tile)
         let etagURL = fileURL.deletingPathExtension().appendingPathExtension(Self.etagPathExtension)
         let confirmed = lock.withLock { confirmedTiles.contains(tile) }
-        let cached = cachedTile(at: fileURL)
+        let cached = held == nil ? cachedTile(at: fileURL) : nil
+        let cachedETag = cached == nil ? nil : (try? String(contentsOf: etagURL, encoding: .utf8)).flatMap { $0.isEmpty ? nil : $0 }
         if confirmed, let cached {
-            return .tile(cached, fileURL: fileURL)
+            return .tile(cached, fileURL: fileURL, etag: cachedETag, isConfirmed: true)
         }
-        let etag = cached == nil ? nil : (try? String(contentsOf: etagURL, encoding: .utf8)).flatMap { $0.isEmpty ? nil : $0 }
+        let etag = held.map(\.etag) ?? cachedETag
         let answer: TileURLClient.ConditionalOutcome
         do {
             answer = try await addresses.tileBytes(tile, ifNoneMatch: etag)
@@ -238,15 +317,17 @@ final class VersionedTileSource: @unchecked Sendable {
             // No network, or a host in trouble: the copy on disk serves
             // until the host answers.
             guard let cached else { throw error }
-            return .tile(cached, fileURL: fileURL)
+            return .tile(cached, fileURL: fileURL, etag: cachedETag, isConfirmed: false)
         }
         lock.withLock { _ = confirmedTiles.insert(tile) }
         switch answer {
         case .notModified:
+            // Asked with an ETag only for a tile held or on disk.
             guard let cached else {
+                if held != nil { return .unchanged }
                 throw PMTilesArchiveClient.Failure.http(statusCode: 304, body: Data(), retryAfter: nil)
             }
-            return .tile(cached, fileURL: fileURL)
+            return .tile(cached, fileURL: fileURL, etag: cachedETag, isConfirmed: true)
         case .tile(let data, let etag):
             guard data.isEmpty == false else {
                 discardCachedTile(tile)
@@ -260,7 +341,7 @@ final class VersionedTileSource: @unchecked Sendable {
                     try? fileManager.removeItem(at: etagURL)
                 }
             }
-            return .tile(data, fileURL: nil)
+            return .tile(data, fileURL: nil, etag: etag.flatMap { $0.isEmpty ? nil : $0 }, isConfirmed: true)
         case .missing:
             discardCachedTile(tile)
             return .missing

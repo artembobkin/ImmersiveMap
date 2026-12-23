@@ -44,6 +44,10 @@ final class ModelTileMesh: @unchecked Sendable {
     let texture: MTLTexture
     /// What the tile holds on the GPU, the cost the store budgets by.
     let costInBytes: Int
+    /// The ETag the tile came with, what it is asked for again by after a
+    /// refresh (`VersionedTileSource.Held`), nil when its source sent none.
+    /// The tag of a tile the app gave (`LocalTile.tag`).
+    let sourceETag: String?
 
     /// Whether the device samples the textures a model tile carries. ASTC
     /// is on every Apple GPU, and absent from the Intel Macs' and from
@@ -73,6 +77,7 @@ final class ModelTileMesh: @unchecked Sendable {
     static func make(contents: ModelTileContents,
                      data: Data,
                      fileURL: URL?,
+                     sourceETag: String? = nil,
                      device: MTLDevice) async throws -> ModelTileMesh {
         guard let pixelFormat = Self.pixelFormat(blockEdge: contents.texture.blockEdge) else {
             throw ModelTileFormatError.malformed("the engine has no pixel format for ASTC \(contents.texture.blockEdge)x\(contents.texture.blockEdge)")
@@ -122,16 +127,19 @@ final class ModelTileMesh: @unchecked Sendable {
                                    indices: UnsafeRawBufferPointer(start: indexBuffer.contents(),
                                                                    count: contents.indexRange.count))
         return ModelTileMesh(contents: contents,
+                             sourceETag: sourceETag,
                              vertexBuffer: vertexBuffer,
                              indexBuffer: indexBuffer,
                              texture: texture)
     }
 
     private init(contents: ModelTileContents,
+                 sourceETag: String?,
                  vertexBuffer: MTLBuffer,
                  indexBuffer: MTLBuffer,
                  texture: MTLTexture) {
         self.tile = contents.tile
+        self.sourceETag = sourceETag
         self.vertexBuffer = vertexBuffer
         self.indexBuffer = indexBuffer
         self.texture = texture

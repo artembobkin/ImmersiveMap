@@ -71,6 +71,7 @@ final class ImmersiveMapRendererBuilder {
                                      tileGridSource: tileGridRuntime,
                                      modelTileDarknessSource: darknessRuntime,
                                      hiddenModelTileModelsSource: modelTilesRuntime,
+                                     localTiles: modelTilesRuntime.localTiles,
                                      styleRuntime: styleRuntime,
                                      settings: settings,
                                      debugOverlayControls: debugOverlayControls,

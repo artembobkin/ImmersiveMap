@@ -57,7 +57,12 @@ extension VersionedTileStore where Contents == ModelTileMesh {
     /// The store of a map's settings: nil for a map without a source of
     /// models, and for a device whose GPU does not sample the textures a
     /// model tile carries, where the map keeps its own buildings.
-    static func make(settings: ImmersiveMapSettings, device: MTLDevice) -> ModelTileStore? {
+    /// `localTiles` is the model tiles the app gave the map, drawn in place
+    /// of the source's. The source comes with the store for a refresh
+    /// (`VersionedTileSource.refresh`).
+    static func make(settings: ImmersiveMapSettings,
+                     device: MTLDevice,
+                     localTiles: any LocalTilesSource = EmptyLocalTilesSource()) -> (store: ModelTileStore, source: VersionedTileSource)? {
         guard settings.modelArchive.hasSource else {
             return nil
         }
@@ -72,34 +77,77 @@ extension VersionedTileStore where Contents == ModelTileMesh {
         guard let source = VersionedTileSource.models(of: settings) else {
             return nil
         }
-        return ModelTileStore(device: device,
-                              costLimitBytes: settings.modelArchive.memoryBudgetInBytes,
-                              loadTile: { tile in try await source.tileBytes(tile) },
-                              discardCachedTile: { tile in source.discardCachedTile(tile) })
+        let store = ModelTileStore(device: device,
+                                   costLimitBytes: settings.modelArchive.memoryBudgetInBytes,
+                                   localTiles: localTiles,
+                                   answer: { tile, held in try await source.tile(tile, held: held) },
+                                   discardCachedTile: { tile in source.discardCachedTile(tile) })
+        return (store, source)
     }
 
-    /// The tile bytes from a closure: the source's, or a test's.
+    /// The tile bytes from a closure: a test's.
     convenience init(device: MTLDevice,
                      costLimitBytes: Int,
                      loadTile: @escaping @Sendable (Tile) async throws -> VersionedTileSource.Outcome,
                      discardCachedTile: @escaping @Sendable (Tile) -> Void = { _ in },
                      now: @escaping @Sendable () -> TimeInterval = { Date().timeIntervalSinceReferenceDate },
                      networkAvailability: NetworkAvailability = .shared) {
+        self.init(device: device,
+                  costLimitBytes: costLimitBytes,
+                  answer: { tile, _ in
+                      switch try await loadTile(tile) {
+                      case .tile(let data, let fileURL):
+                          return .tile(data, fileURL: fileURL, etag: nil, isConfirmed: true)
+                      case .missing:
+                          return .missing
+                      case .zoomMissing:
+                          return .zoomMissing
+                      }
+                  },
+                  discardCachedTile: discardCachedTile,
+                  now: now,
+                  networkAvailability: networkAvailability)
+    }
+
+    /// The tiles from a closure: the source's, or a test's. `held` is what
+    /// the store has of a tile it asks for again after a refresh.
+    convenience init(device: MTLDevice,
+                     costLimitBytes: Int,
+                     localTiles: any LocalTilesSource = EmptyLocalTilesSource(),
+                     answer: @escaping @Sendable (Tile, VersionedTileSource.Held?) async throws -> VersionedTileSource.Answer,
+                     discardCachedTile: @escaping @Sendable (Tile) -> Void = { _ in },
+                     now: @escaping @Sendable () -> TimeInterval = { Date().timeIntervalSinceReferenceDate },
+                     networkAvailability: NetworkAvailability = .shared) {
         self.init(costLimitBytes: costLimitBytes,
                   invalidationReason: VersionedTileSource.Kind.models.invalidationReason,
                   now: now,
-                  networkAvailability: networkAvailability) { tile in
-            try await Self.load(tile, device: device, loadTile: loadTile, discardCachedTile: discardCachedTile)
+                  networkAvailability: networkAvailability) { tile, held in
+            if let local = localTiles.tile(tile) {
+                if let held, held.sourceETag == local.tag {
+                    return .unchanged
+                }
+                guard local.data.isEmpty == false else {
+                    return .empty
+                }
+                // Not kept on disk, nor a copy there dropped for it: it is
+                // not the source's.
+                return try await Self.decode(local.data, of: tile, fileURL: nil, sourceETag: local.tag, isConfirmed: true, device: device, discardCachedTile: { _ in })
+            }
+            // The source is not asked by the tag of a tile the app gave
+            // before.
+            let heldTile = held.map { VersionedTileSource.Held(etag: LocalTile.isLocalTag($0.sourceETag) ? nil : $0.sourceETag) }
+            return try await Self.load(tile, held: heldTile, device: device, answer: answer, discardCachedTile: discardCachedTile)
         }
     }
 
     private static func load(_ tile: Tile,
+                             held: VersionedTileSource.Held?,
                              device: MTLDevice,
-                             loadTile: @Sendable (Tile) async throws -> VersionedTileSource.Outcome,
+                             answer: @Sendable (Tile, VersionedTileSource.Held?) async throws -> VersionedTileSource.Answer,
                              discardCachedTile: @Sendable (Tile) -> Void) async throws -> Loaded {
-        let outcome: VersionedTileSource.Outcome
+        let outcome: VersionedTileSource.Answer
         do {
-            outcome = try await loadTile(tile)
+            outcome = try await answer(tile, held)
         } catch PMTilesArchiveClient.Failure.archiveUnreadable(let reason) {
             // Not an archive of model tiles, not one at all, or a template
             // that makes no URL: nothing a
@@ -110,30 +158,40 @@ extension VersionedTileStore where Contents == ModelTileMesh {
             }
             throw PMTilesArchiveClient.Failure.archiveUnreadable(reason)
         }
-        let data: Data
-        let fileURL: URL?
         switch outcome {
-        case .tile(let tileData, let tileFileURL):
-            data = tileData
-            fileURL = tileFileURL
+        case .tile(let data, let fileURL, let etag, let isConfirmed):
+            return try await decode(data, of: tile, fileURL: fileURL, sourceETag: etag, isConfirmed: isConfirmed, device: device, discardCachedTile: discardCachedTile)
+        case .unchanged:
+            return .unchanged
         case .missing:
             return .empty
         case .zoomMissing:
             return .zoomMissing
         }
+    }
+
+    /// The tile's bytes decoded and put on the GPU, or word that they
+    /// cannot be.
+    private static func decode(_ data: Data,
+                               of tile: Tile,
+                               fileURL: URL?,
+                               sourceETag: String?,
+                               isConfirmed: Bool,
+                               device: MTLDevice,
+                               discardCachedTile: @Sendable (Tile) -> Void) async throws -> Loaded {
         do {
             let contents = try ModelTileContents(decoding: data)
             guard contents.tile == tile else {
                 throw ModelTileFormatError.malformed("the tile says it is \(contents.tile.z)/\(contents.tile.x)/\(contents.tile.y)")
             }
-            let mesh = try await ModelTileMesh.make(contents: contents, data: data, fileURL: fileURL, device: device)
-            return .contents(mesh, costInBytes: mesh.costInBytes)
+            let mesh = try await ModelTileMesh.make(contents: contents, data: data, fileURL: fileURL, sourceETag: sourceETag, device: device)
+            return .contents(mesh, costInBytes: mesh.costInBytes, isConfirmed: isConfirmed)
         } catch let error as ModelTileFormatError {
             // The bytes may be a cached file cut short: without it the next
             // session asks the source again.
             discardCachedTile(tile)
             ModelTileNotices.logger.warning("ImmersiveMap: model tile \(tile.z, privacy: .public)/\(tile.x, privacy: .public)/\(tile.y, privacy: .public) cannot be read (\(String(describing: error), privacy: .public)). Its models are not drawn. Check that the model tiles were baked for this version of the engine.")
-            return .empty
+            return .unreadable
         }
     }
 }

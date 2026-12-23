@@ -93,6 +93,21 @@ final class RenderFrameEngine {
 
     private(set) var currentDiagnostics: FrameDiagnostics?
 
+    // MARK: - Model and building tiles
+
+    /// The model tiles asked for again
+    /// (`ImmersiveMapModelTilesController.refresh()`).
+    func refreshModelTiles(completion: @escaping @Sendable (VersionedTileRefreshOutcome) -> Void) {
+        persistentContext.refreshModelTiles(completion: completion)
+    }
+
+    /// The app gave other tiles, or took its own back, at these addresses.
+    func localTilesDidChange(models: [Tile],
+                             buildings: [Tile],
+                             completion: @escaping @Sendable (VersionedTileRefreshOutcome) -> Void) {
+        persistentContext.localTilesDidChange(models: models, buildings: buildings, completion: completion)
+    }
+
     // MARK: - Initialization
 
     /// `@MainActor`: renderer creation resolves the process-wide
@@ -107,6 +122,7 @@ final class RenderFrameEngine {
          tileGridSource: TileGridRenderSource = EmptyTileGridRenderSource(),
          modelTileDarknessSource: ModelTileDarknessSource = EmptyModelTileDarknessSource(),
          hiddenModelTileModelsSource: HiddenModelTileModelsSource = EmptyHiddenModelTileModelsSource(),
+         localTiles: LocalTileSources = LocalTileSources(),
          styleRuntime: MapStyleRuntime,
          settings: ImmersiveMapSettings,
          debugOverlayControls: DebugOverlayControlState = DebugOverlayControlState(),
@@ -124,6 +140,7 @@ final class RenderFrameEngine {
                                                             tileGridSource: tileGridSource,
                                                             modelTileDarknessSource: modelTileDarknessSource,
                                                             hiddenModelTileModelsSource: hiddenModelTileModelsSource,
+                                                            localTiles: localTiles,
                                                             styleRuntime: styleRuntime,
                                                             config: settings,
                                                             eventSink: eventSink,

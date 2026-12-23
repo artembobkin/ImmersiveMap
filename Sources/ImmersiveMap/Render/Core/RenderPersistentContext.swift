@@ -42,6 +42,10 @@ final class RenderPersistentContext {
     /// The models of the model tiles, nil for a map without a source of
     /// them.
     private(set) var modelTileStore: ModelTileStore?
+    /// What the store reads its tiles from, told of a refresh.
+    private var modelTileSource: VersionedTileSource?
+    /// The tiles the app gave the map, read by the stores' loads.
+    private let localTiles: LocalTileSources
     /// Where the frame reads the darkness the app set for them from.
     let modelTileDarknessSource: ModelTileDarknessSource
     /// Where the frame reads the models the app has hidden from.
@@ -78,6 +82,37 @@ final class RenderPersistentContext {
 
     // MARK: - Initialization
 
+    /// The model tiles asked for again, each drawn as it is until its new
+    /// contents are on the GPU (`VersionedTileStore.refresh`). A map
+    /// without a source of them has nothing to ask for.
+    func refreshModelTiles(completion: @escaping @Sendable (VersionedTileRefreshOutcome) -> Void) {
+        guard let modelTileStore else {
+            completion(.current)
+            return
+        }
+        modelTileSource?.refresh()
+        modelTileStore.refresh(completion: completion)
+    }
+
+    /// The app gave other tiles, or took its own back, at these addresses:
+    /// they are asked for again, alone. Answers as `refreshModelTiles`
+    /// does, once those in view are drawn.
+    func localTilesDidChange(models: [Tile],
+                             buildings: [Tile],
+                             completion: @escaping @Sendable (VersionedTileRefreshOutcome) -> Void) {
+        let join = VersionedTileRefreshJoin(count: 2, completion: completion)
+        if let modelTileStore, models.isEmpty == false {
+            modelTileStore.refreshTiles(models, completion: join.finish)
+        } else {
+            join.finish(.current)
+        }
+        if let buildingTileStore, buildings.isEmpty == false {
+            buildingTileStore.refreshTiles(buildings, completion: join.finish)
+        } else {
+            join.finish(.current)
+        }
+    }
+
     @MainActor
     init(layer: CAMetalLayer,
          pinSource: PinRenderSource,
@@ -87,6 +122,7 @@ final class RenderPersistentContext {
          tileGridSource: TileGridRenderSource = EmptyTileGridRenderSource(),
          modelTileDarknessSource: ModelTileDarknessSource = EmptyModelTileDarknessSource(),
          hiddenModelTileModelsSource: HiddenModelTileModelsSource = EmptyHiddenModelTileModelsSource(),
+         localTiles: LocalTileSources = LocalTileSources(),
          styleRuntime: MapStyleRuntime,
          config: ImmersiveMapSettings,
          eventSink: RenderFrameEventSink,
@@ -135,9 +171,12 @@ final class RenderPersistentContext {
         self.sceneModelMeshStore.eventSink = eventSink
         self.modelTileDarknessSource = modelTileDarknessSource
         self.hiddenModelTileModelsSource = hiddenModelTileModelsSource
-        self.modelTileStore = ModelTileStore.make(settings: config, device: metal.device)
+        self.localTiles = localTiles
+        let models = ModelTileStore.make(settings: config, device: metal.device, localTiles: localTiles.models)
+        self.modelTileStore = models?.store
+        self.modelTileSource = models?.source
         self.modelTileStore?.eventSink = eventSink
-        self.buildingTileStore = BuildingTileStore.make(settings: config, device: metal.device)
+        self.buildingTileStore = BuildingTileStore.make(settings: config, device: metal.device, localTiles: localTiles.buildings)
         self.buildingTileStore?.eventSink = eventSink
         self.groundRelief = GroundReliefFrameState.make(settings: config,
                                                         hillshade: config.mapStyle.frameLook.hillshade,
@@ -171,12 +210,23 @@ final class RenderPersistentContext {
         // is asked only when something it is made of has changed: the
         // settings change with every move of a slider.
         // Another source of the models, or other budgets for it, is another
-        // store: the map's own tiles do not depend on the models.
+        // store: the map's own tiles do not depend on the models. Other
+        // headers alone ask the same source again, the tiles drawn staying
+        // meanwhile (`refreshModelTiles`).
         let archive = settings.modelArchive
-        if appliedSettings.modelArchive.withDrawing(of: archive) != archive {
-            let eventSink = modelTileStore?.eventSink ?? tileRenderStore.eventSink
-            modelTileStore = ModelTileStore.make(settings: settings, device: metalContext.device)
-            modelTileStore?.eventSink = eventSink
+        var applied = appliedSettings.modelArchive.withDrawing(of: archive)
+        if applied != archive {
+            applied.requestHeaders = archive.requestHeaders
+            if applied == archive, let modelTileStore, let modelTileSource {
+                modelTileSource.refresh(requestHeaders: archive.requestHeaders)
+                modelTileStore.refresh()
+            } else {
+                let eventSink = modelTileStore?.eventSink ?? tileRenderStore.eventSink
+                let models = ModelTileStore.make(settings: settings, device: metalContext.device, localTiles: localTiles.models)
+                modelTileStore = models?.store
+                modelTileSource = models?.source
+                modelTileStore?.eventSink = eventSink
+            }
         }
         // So is another source of the buildings, and another style for
         // them. Of the same source, the buildings on screen stand until the
@@ -186,7 +236,8 @@ final class RenderPersistentContext {
             let keepsSource = appliedSettings.buildingTiles.source == settings.buildingTiles.source
             buildingTileStore = BuildingTileStore.make(settings: settings,
                                                        device: metalContext.device,
-                                                       predecessor: keepsSource ? buildingTileStore : nil)
+                                                       predecessor: keepsSource ? buildingTileStore : nil,
+                                                       localTiles: localTiles.buildings)
             buildingTileStore?.eventSink = eventSink
         }
         if Self.preparesTilesAlike(appliedSettings, settings) == false {

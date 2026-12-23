@@ -26,9 +26,14 @@ import Foundation
 /// for stays left out while the model's tile draws, so the app's own model
 /// can stand there.
 ///
-/// The hidden models stay hidden through a change of the settings. A still
-/// capture and a tour's video are renderers of their own with no
-/// controller, and draw every model.
+/// The hidden models stay hidden through a change of the settings and a
+/// refresh of the tiles. A still capture and a tour's video are renderers
+/// of their own with no controller, and draw every model.
+///
+/// When the server's tiles may have changed, `refresh()` reads them again
+/// with the ones drawn staying until the new ones are in, and
+/// `setLocalTiles(models:buildings:)` draws tiles the app put together
+/// itself before the server has them.
 ///
 /// Thread-safe (`@unchecked Sendable`): all mutable state is serialized by
 /// `lock`, so the ids can be read and set from any thread.
@@ -36,6 +41,16 @@ public final class ImmersiveMapModelTilesController: @unchecked Sendable {
     private let lock = NSLock()
     private var hiddenIDs: Set<String> = []
     private var changeHandler: (() -> Void)?
+    private var refreshHandler: RefreshHandler?
+    private var localTilesHandler: LocalTilesHandler?
+    /// The tiles the app gave, the map's side of them.
+    let localModelTiles = LocalTiles()
+    let localBuildingTiles = LocalTiles()
+
+    typealias RefreshHandler = @Sendable (@escaping @Sendable (ImmersiveMapModelTilesRefreshOutcome) -> Void) -> Void
+    typealias LocalTilesHandler = @Sendable (_ models: [Tile],
+                                             _ buildings: [Tile],
+                                             @escaping @Sendable (ImmersiveMapModelTilesRefreshOutcome) -> Void) -> Void
     private weak var changeHandlerOwner: AnyObject?
 
     /// A controller that hides no model.
@@ -61,7 +76,97 @@ public final class ImmersiveMapModelTilesController: @unchecked Sendable {
         }
     }
 
+    /// Reads the model tiles again, for a server whose tiles may have
+    /// changed. The tiles in view draw as they are until their new
+    /// contents are on the GPU, and give way to them between two frames,
+    /// with no rise out of the ground. Each is asked for by its ETag, so
+    /// one that has not changed is an HTTP 304 and is not loaded again.
+    /// One the server has no more goes. The tiles out of view are let go
+    /// of and come back as the server has them.
+    ///
+    /// Other headers for the requests are set as the source is, with
+    /// `ImmersiveMapView.modelTileURLTemplate(_:headers:)` or
+    /// `modelArchive(_:headers:)`: a change of the headers alone reads the
+    /// tiles again in this way by itself.
+    ///
+    /// Returns once every model tile in view has its answer and the new
+    /// ones have been drawn: `current`, or `incomplete` when a tile could
+    /// not be read or the controller is attached to no map. A tile that
+    /// could not be read stays and is asked for again after a pause, or at
+    /// once by another call. A call during another refresh asks for the
+    /// tiles once more, and both return together. A map that draws no
+    /// frames (off screen) keeps the call waiting for them.
+    ///
+    /// A model hidden by its id is hidden in the new tiles too, so showing
+    /// it there and taking a stand-in away right after this returns is one
+    /// frame of the map:
+    ///
+    ///     sceneModels.add(standIn)
+    ///     modelTiles.setHiddenModelIDs(["way/123"])
+    ///     // The server has the new model in its tiles.
+    ///     if await modelTiles.refresh() == .current {
+    ///         modelTiles.setHiddenModelIDs([])
+    ///         sceneModels.remove(id: standIn.id)
+    ///     }
+    @discardableResult
+    public func refresh() async -> ImmersiveMapModelTilesRefreshOutcome {
+        guard let handler = lock.withLock({ refreshHandler }) else {
+            return .incomplete
+        }
+        return await withCheckedContinuation { continuation in
+            handler { continuation.resume(returning: $0) }
+        }
+    }
+
+    /// Draws tiles of the app's own in place of the ones the sources have
+    /// at the same addresses: the model tiles' and the building tiles', of
+    /// the same formats. For an app that puts a tile together itself and
+    /// shows it before its server has it.
+    ///
+    /// The tiles given take the place of all those given before, and a
+    /// layer left out has none. An address no longer given is the source's
+    /// again. What is drawn at an address stays until its new tile is on
+    /// the GPU, and no other tile is asked for. The tiles stay through a
+    /// change of the settings and a refresh, and are not kept on disk. A
+    /// map without a source of a layer draws none of that layer's.
+    ///
+    /// To go over to the server's own tiles without the old ones in
+    /// between, have them read anew first:
+    ///
+    ///     await modelTiles.setLocalTiles(models: [ImmersiveMapLocalTile(z: 16, x: x, y: y, data: data)])
+    ///     // The server has the tile now.
+    ///     await modelTiles.refresh()
+    ///     await modelTiles.setLocalTiles()
+    ///
+    /// Returns as `refresh()` does, once the tiles in view are drawn. With
+    /// no map attached the tiles are kept for the map to come, and the
+    /// answer is `incomplete`.
+    @discardableResult
+    public func setLocalTiles(models: [ImmersiveMapLocalTile] = [],
+                              buildings: [ImmersiveMapLocalTile] = []) async -> ImmersiveMapModelTilesRefreshOutcome {
+        let changedModels = localModelTiles.set(models)
+        let changedBuildings = localBuildingTiles.set(buildings)
+        if changedModels.isEmpty, changedBuildings.isEmpty {
+            return .current
+        }
+        guard let handler = lock.withLock({ localTilesHandler }) else {
+            return .incomplete
+        }
+        return await withCheckedContinuation { continuation in
+            handler(changedModels, changedBuildings) { continuation.resume(returning: $0) }
+        }
+    }
+
     // MARK: - The map view's side
+
+    /// What the map does for `refresh()` and for a change of the local
+    /// tiles, under the owner of the change handler.
+    func setTileHandlers(refresh: RefreshHandler?, localTiles: LocalTilesHandler?) {
+        lock.withLock {
+            refreshHandler = refresh
+            localTilesHandler = localTiles
+        }
+    }
 
     func setChangeHandler(_ handler: (() -> Void)?, owner: AnyObject) {
         lock.withLock {
@@ -78,7 +183,18 @@ public final class ImmersiveMapModelTilesController: @unchecked Sendable {
             if changeHandlerOwner === owner {
                 changeHandler = nil
                 changeHandlerOwner = nil
+                refreshHandler = nil
+                localTilesHandler = nil
             }
         }
     }
+}
+
+/// How a refresh of the model tiles ended
+/// (`ImmersiveMapModelTilesController.refresh()`): `current` when every
+/// model tile in view is as the server has it, and `incomplete` when some
+/// could not be read and stay as they were.
+public enum ImmersiveMapModelTilesRefreshOutcome: Sendable {
+    case current
+    case incomplete
 }

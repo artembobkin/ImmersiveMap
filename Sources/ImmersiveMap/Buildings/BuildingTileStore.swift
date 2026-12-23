@@ -34,7 +34,8 @@ extension VersionedTileStore where Contents == BuildingTile {
     /// open map, whose buildings stand until the new ones are in.
     static func make(settings: ImmersiveMapSettings,
                      device: MTLDevice,
-                     predecessor: BuildingTileStore? = nil) -> BuildingTileStore? {
+                     predecessor: BuildingTileStore? = nil,
+                     localTiles: any LocalTilesSource = EmptyLocalTilesSource()) -> BuildingTileStore? {
         let buildings = settings.buildingTiles
         let archiveURL: URL?
         let template: String?
@@ -58,6 +59,7 @@ extension VersionedTileStore where Contents == BuildingTile {
                                  parser: BuildingTileParser(mapStyle: MapStyleRuntime(settings: settings)),
                                  costLimitBytes: buildings.memoryBudgetInBytes,
                                  predecessor: predecessor,
+                                 localTiles: localTiles,
                                  loadTile: { tile in try await source.tileBytes(tile) },
                                  discardCachedTile: { tile in source.discardCachedTile(tile) })
     }
@@ -73,6 +75,7 @@ extension VersionedTileStore where Contents == BuildingTile {
                      parser: BuildingTileParser,
                      costLimitBytes: Int,
                      predecessor: BuildingTileStore? = nil,
+                     localTiles: any LocalTilesSource = EmptyLocalTilesSource(),
                      loadTile: @escaping @Sendable (Tile) async throws -> VersionedTileSource.Outcome,
                      discardCachedTile: @escaping @Sendable (Tile) -> Void = { _ in },
                      now: @escaping @Sendable () -> TimeInterval = { Date().timeIntervalSinceReferenceDate },
@@ -82,10 +85,17 @@ extension VersionedTileStore where Contents == BuildingTile {
                   maximumConcurrentLoads: Self.concurrentBuildingLoads,
                   predecessor: predecessor,
                   now: now,
-                  networkAvailability: networkAvailability) { tile in
+                  networkAvailability: networkAvailability) { tile, _ in
+            // A tile the app gave is parsed in place of the source's, and
+            // never kept on disk.
+            let local = localTiles.tile(tile)
             let outcome: VersionedTileSource.Outcome
             do {
-                outcome = try await loadTile(tile)
+                if let local {
+                    outcome = local.data.isEmpty ? .missing : .tile(local.data, fileURL: nil)
+                } else {
+                    outcome = try await loadTile(tile)
+                }
             } catch {
                 if BuildingTileNotices.loadFailed.shouldLog() {
                     BuildingTileNotices.logger.warning("ImmersiveMap: the building tiles could not be read (\(String(describing: error), privacy: .public)). The map stands without them until they are. Check that buildingTiles(_:headers:) points at building tiles.")
@@ -102,9 +112,11 @@ extension VersionedTileStore where Contents == BuildingTile {
             } catch {
                 // The bytes may be a cached file cut short: without it the
                 // next session asks the source again.
-                discardCachedTile(tile)
+                if local == nil {
+                    discardCachedTile(tile)
+                }
                 BuildingTileNotices.logger.warning("ImmersiveMap: building tile \(tile.z, privacy: .public)/\(tile.x, privacy: .public)/\(tile.y, privacy: .public) cannot be read (\(String(describing: error), privacy: .public)). Its buildings are not drawn.")
-                return .empty
+                return .unreadable
             }
             guard let parsed else { return .empty }
             guard let contents = BuildingTile(parsed: parsed, device: device) else {

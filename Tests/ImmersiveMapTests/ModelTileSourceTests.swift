@@ -335,6 +335,95 @@ final class ModelTileSourceTests: XCTestCase {
         XCTAssertEqual(host.asked.withLock { $0.last?.ifNoneMatch }, "\"t2\"", "the new ETag is kept")
     }
 
+    /// A tile the layer holds is asked for by the ETag it came with, and
+    /// the host's 304 says it is unchanged, whatever the disk has.
+    func testATileHeldThatHasNotChangedIsUnchanged() async throws {
+        let host = AddressedHost()
+        let bake = archive(holding: "bake")
+        host.tile.withLock { $0 = (bake.tileData, "\"t1\"") }
+        let source = makeSource(addressed: host)
+        let first = try await source.tile(Self.tile, held: nil)
+        XCTAssertEqual(first, .tile(bake.tileData, fileURL: nil, etag: "\"t1\"", isConfirmed: true))
+
+        let asked = host.asked.withLock { $0.count }
+        let again = try await source.tile(Self.tile, held: .init(etag: "\"t1\""))
+        XCTAssertEqual(again, .unchanged)
+        XCTAssertEqual(host.asked.withLock { $0.count }, asked + 1, "a tile held is asked of the host, answered for in the session or not")
+        XCTAssertEqual(host.asked.withLock { $0.last?.ifNoneMatch }, "\"t1\"")
+    }
+
+    /// A tile held that the host has baked again comes anew.
+    func testATileHeldThatHasChangedComesAnew() async throws {
+        let host = AddressedHost()
+        let first = archive(holding: "first-bake")
+        host.tile.withLock { $0 = (first.tileData, "\"t1\"") }
+        let source = makeSource(addressed: host)
+        _ = try await source.tile(Self.tile, held: nil)
+
+        let second = archive(holding: "second-bake")
+        host.tile.withLock { $0 = (second.tileData, "\"t2\"") }
+        let again = try await source.tile(Self.tile, held: .init(etag: "\"t1\""))
+        XCTAssertEqual(again, .tile(second.tileData, fileURL: nil, etag: "\"t2\"", isConfirmed: true))
+    }
+
+    /// With no network a tile held has no answer: the copy on disk does
+    /// not speak for the host.
+    func testATileHeldIsNotAnsweredForWithoutTheHost() async throws {
+        let host = AddressedHost()
+        let bake = archive(holding: "bake")
+        host.tile.withLock { $0 = (bake.tileData, "\"t1\"") }
+        let source = makeSource(addressed: host)
+        _ = try await source.tile(Self.tile, held: nil)
+
+        host.isReachable.withLock { $0 = false }
+        do {
+            _ = try await source.tile(Self.tile, held: .init(etag: "\"t1\""))
+            XCTFail("a tile held needs the host")
+        } catch {}
+    }
+
+    /// After a refresh the copy on disk is asked about again, and is said
+    /// not to be confirmed when the host cannot be reached.
+    func testAfterARefreshTheHostIsAskedAgain() async throws {
+        let host = AddressedHost()
+        let bake = archive(holding: "bake")
+        host.tile.withLock { $0 = (bake.tileData, "\"t1\"") }
+        let source = makeSource(addressed: host)
+        _ = try await source.tile(Self.tile, held: nil)
+        let asked = host.asked.withLock { $0.count }
+        _ = try await source.tile(Self.tile, held: nil)
+        XCTAssertEqual(host.asked.withLock { $0.count }, asked, "answered for in the session")
+
+        source.refresh()
+        let again = try await source.tile(Self.tile, held: nil)
+        XCTAssertEqual(again, .tile(bake.tileData, fileURL: source.cacheFileURL(for: Self.tile), etag: "\"t1\"", isConfirmed: true))
+        XCTAssertEqual(host.asked.withLock { $0.count }, asked + 1)
+
+        source.refresh()
+        host.isReachable.withLock { $0 = false }
+        let offline = try await source.tile(Self.tile, held: nil)
+        XCTAssertEqual(offline, .tile(bake.tileData, fileURL: source.cacheFileURL(for: Self.tile), etag: "\"t1\"", isConfirmed: false))
+    }
+
+    /// A tile of an archive is held by the archive's ETag, and a refresh
+    /// reads the archive's header again.
+    func testATileOfAnArchiveIsHeldByTheArchivesETag() async throws {
+        let host = ScriptedHost()
+        let first = archive(holding: "first-bake")
+        host.upload.withLock { $0 = (first.archive, "\"etag-1\"") }
+        let source = makeSource(host: host)
+        let outcome = try await source.tile(Self.tile, held: nil)
+        XCTAssertEqual(outcome, .tile(first.tileData, fileURL: nil, etag: "\"etag-1\"", isConfirmed: true))
+        let unchanged = try await source.tile(Self.tile, held: .init(etag: "\"etag-1\""))
+        XCTAssertEqual(unchanged, .unchanged)
+
+        let second = archive(holding: "second-bake")
+        host.upload.withLock { $0 = (second.archive, "\"etag-2\"") }
+        source.refresh()
+        let again = try await source.tile(Self.tile, held: .init(etag: "\"etag-1\""))
+        XCTAssertEqual(again, .tile(second.tileData, fileURL: nil, etag: "\"etag-2\"", isConfirmed: true))
+    }
+
     /// A tile whose models are gone since it was kept is no longer drawn.
     func testATileEmptiedSinceItWasKeptIsDropped() async throws {
         let host = AddressedHost()

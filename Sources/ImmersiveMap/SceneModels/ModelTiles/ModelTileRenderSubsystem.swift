@@ -155,7 +155,10 @@ final class ModelTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPro
         // height, at once.
         let buildings = frameContext.state[BuildingFrameState.self].standing
         rise.advance(keys: drawnTiles, time: time, seconds: riseSeconds, overlaps: Self.overlap, standingSince: { tile in
-            buildings.lazy
+            // Not a tile coming into view: the source has had something
+            // here since a refresh.
+            if store.isNewlyFilled(tile.tile) { return -.infinity }
+            return buildings.lazy
                 .filter { $0.square.worldWrap == tile.worldWrap && $0.square.tile.sharesGround(with: tile.tile) }
                 .map(\.since).min()
         })

@@ -59,6 +59,27 @@ package final class ImmersiveMapRenderRuntime {
         driver.detachRenderer()
     }
 
+    /// The model tiles asked for again, `incomplete` for a map with no
+    /// renderer.
+    func refreshModelTiles(completion: @escaping @Sendable (VersionedTileRefreshOutcome) -> Void) {
+        guard let renderer else {
+            completion(.incomplete)
+            return
+        }
+        renderer.refreshModelTiles(completion: completion)
+    }
+
+    /// The app gave other tiles, or took its own back, at these addresses.
+    func localTilesDidChange(models: [Tile],
+                             buildings: [Tile],
+                             completion: @escaping @Sendable (VersionedTileRefreshOutcome) -> Void) {
+        guard let renderer else {
+            completion(.incomplete)
+            return
+        }
+        renderer.localTilesDidChange(models: models, buildings: buildings, completion: completion)
+    }
+
     func setFrameRenderedAction(_ action: ((ImmersiveMapRenderedFrame) -> Void)?) {
         frameRenderedAction = action
     }
