@@ -82,14 +82,15 @@ struct TreeZones: Sendable {
 }
 
 /// Which of a tile's trees a draw takes: all of them, or the half whose
-/// `TreeShare.side(of:)` is the one named, chosen during compaction.
+/// `TreeShare.side(of:)` is the one named. The raw value is the shader's
+/// (`TreeTile.share` in Trees.metal).
 enum TreeShare: UInt32, Sendable {
     case all = 0
     case side0 = 1
     case side1 = 2
 
     /// Which half of a mixed tile's trees a tree belongs to, 0 or 1, from the
-    /// packed word of its instance.
+    /// packed word of its instance, as Trees.metal computes it.
     static func side(of packed: UInt32) -> UInt32 {
         (packed &* 0x9E37_79B1) >> 31
     }

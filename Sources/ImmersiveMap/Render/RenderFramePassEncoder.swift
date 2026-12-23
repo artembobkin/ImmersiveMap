@@ -47,9 +47,6 @@ final class RenderFramePassEncoder {
                                                                                        attachments: attachments,
                                                                                        target: target),
                   let renderEncoder = commandBuffer.makeRenderCommandEncoder(descriptor: descriptor) else {
-                if let slot = ShadowCascadeSlot.allCases.first(where: { $0.passName == passNode.name }) {
-                    frameContext.shadowMapReuse.invalidate(slot)
-                }
                 continue
             }
             // Names the encoder in GPU captures and Metal System Trace.

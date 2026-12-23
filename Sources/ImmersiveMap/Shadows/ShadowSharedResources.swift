@@ -7,7 +7,6 @@ import Metal
 /// mask (`GroundShadowMaskRenderSubsystem`) and the textures bound in the
 /// shadows' slots on a frame without them.
 struct ShadowSharedResources: SharedGPUResources {
-    let regionClear: ShadowRegionClear
     let groundMaskPipeline: GroundShadowMaskPipeline
     /// Bound at the shadow-map slot when the shadow pass is skipped: receiver
     /// shaders reference the texture statically and Metal validation requires a
@@ -23,7 +22,6 @@ struct ShadowSharedResources: SharedGPUResources {
 
     static func make(_ build: SharedGPUResourceBuild) -> ShadowSharedResources {
         ShadowSharedResources(
-            regionClear: ShadowRegionClear(build),
             groundMaskPipeline: GroundShadowMaskPipeline(metalDevice: build.device, library: build.library),
             shadowFallbackTexture: FallbackDepthTexture.make(device: build.device,
                                                              pixelFormat: ShadowCascadeAtlas.depthPixelFormat,
@@ -50,35 +48,5 @@ struct ShadowSharedResources: SharedGPUResources {
         var lit: UInt8 = 255
         texture.replace(region: MTLRegionMake2D(0, 0, 1, 1), mipmapLevel: 0, withBytes: &lit, bytesPerRow: 1)
         return texture
-    }
-}
-
-/// The first encoder of both caster layers. A partial pass loads the old
-/// slice, resets depth inside one scissor, then leaves that scissor in
-/// place for every caster so no neighbouring texel can change.
-final class ShadowRegionClear: RenderSubsystem {
-    let name = "ShadowRegionClear"
-    private let pipeline: MTLRenderPipelineState
-    private let depth: MTLDepthStencilState
-
-    init(_ build: SharedGPUResourceBuild) {
-        let descriptor = MTLRenderPipelineDescriptor()
-        descriptor.vertexFunction = build.library.makeFunction(name: "shadowRegionClearVertexShader")
-        descriptor.depthAttachmentPixelFormat = ShadowCascadeAtlas.depthPixelFormat
-        pipeline = try! build.device.makeRenderPipelineState(descriptor: descriptor)
-
-        let state = MTLDepthStencilDescriptor()
-        state.depthCompareFunction = .always
-        state.isDepthWriteEnabled = true
-        depth = build.device.makeDepthStencilState(descriptor: state)!
-    }
-
-    func encode(layer: RenderLayer, encoder: MTLRenderCommandEncoder, frameContext: FrameContext) {
-        guard let slot = ShadowCascadeSlot(casterLayer: layer),
-              let region = frameContext.state[ShadowRenderFrameState.self].regions[slot] else { return }
-        encoder.setScissorRect(region.scissor)
-        encoder.setRenderPipelineState(pipeline)
-        encoder.setDepthStencilState(depth)
-        encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
     }
 }

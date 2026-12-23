@@ -71,8 +71,7 @@ final class RenderPassGraph {
             let descriptor = MTLRenderPassDescriptor()
             descriptor.depthAttachment.texture = shadowMapTexture
             descriptor.depthAttachment.slice = slot.rawValue
-            let region = frameContext.state[ShadowRenderFrameState.self].regions[slot]
-            descriptor.depthAttachment.loadAction = region == nil ? .clear : .load
+            descriptor.depthAttachment.loadAction = .clear
             descriptor.depthAttachment.storeAction = .store
             descriptor.depthAttachment.clearDepth = 1.0
             return descriptor
@@ -282,7 +281,7 @@ final class RenderPassGraph {
             // windows), read by every blended ground layer of the world
             // pass instead of a lookup per layer.
             if frameContext.renderSurfaceMode == .flat,
-               attachments.ensureGroundShadowMaskTexture(drawSize: frameContext.drawSize) != nil {
+               let maskTexture = attachments.ensureGroundShadowMaskTexture(drawSize: frameContext.drawSize) {
                 nodes.append(RenderPassNode(name: .groundShadowMask,
                                             descriptorProvider: GroundShadowMaskDescriptorProvider(),
                                             layers: [.groundShadowMask]))

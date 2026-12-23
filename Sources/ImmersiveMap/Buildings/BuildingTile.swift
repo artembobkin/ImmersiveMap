@@ -50,8 +50,6 @@ final class BuildingTile: @unchecked Sendable {
     /// last, for a tile coarser than the deepest (`TileQuarters`), empty
     /// for one of the deepest zoom, kept whole.
     let quarterIndexStarts: [Int]
-    let visibility: MeshVisibility
-    let bounds: BuildingBounds
     let roofs: BuildingRoofs
     /// `ParsedBuildingTile.isFlat`.
     let isFlat: Bool
@@ -75,8 +73,6 @@ final class BuildingTile: @unchecked Sendable {
         modelRanges = mesh.modelRanges
         buildingAnchors = mesh.buildingAnchors
         quarterIndexStarts = mesh.quarterIndexStarts.map(Int.init)
-        visibility = mesh.visibility
-        bounds = mesh.bounds
         roofs = parsed.roofs
         isFlat = parsed.isFlat
         costInBytes = vertices.buffer.length + indices.buffer.length + styles.buffer.length

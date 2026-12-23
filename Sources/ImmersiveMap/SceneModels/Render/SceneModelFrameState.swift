@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: MIT
 
 import ModelTileFormat
-import simd
 
 /// One model tile that casts into the frame's shadow map: the loaded tile,
 /// the copy of the world it draws in and the step of its rise it casts at.
@@ -33,8 +32,7 @@ struct SceneModelFrameState {
     var hasMovingShadowCasters = false
     /// The casters that never move, the models of the model tiles. The
     /// shadow map is rendered again when this set changes.
-    /// Each matrix places the mesh's unit box for a local shadow update.
-    var staticShadowCasters: [StaticModelCasterKey: matrix_float4x4] = [:]
+    var staticShadowCasters: Set<StaticModelCasterKey> = []
     /// The ids of the models of the model tiles the frame draws. A
     /// building that names one (`BuildingTile.modelRanges`) is left out of
     /// the same frame, its shadow too. A model is here only once it is

@@ -17,8 +17,6 @@ enum BuildingMeshPacking {
         var unifiedExtrudedIndices: [UInt32] = []
         var modelRanges: [String: [Range<Int>]] = [:]
         var buildingAnchors: [SIMD2<Float>] = []
-        var volumes: [BuildingDrawBlocks.Volume] = []
-        var bounds = BuildingBounds()
         var extrudedVertexMerger = ExtrudedVertexMerger()
         let totalExtrudedIndexCount = meshesByStyle.values.reduce(0) { partial, meshes in
             partial + meshes.reduce(0) { meshPartial, mesh in
@@ -73,35 +71,27 @@ enum BuildingMeshPacking {
                         // vertices' bounds. Past 65535 volumes the rest share
                         // the last anchor.
                         let ordinal = UInt16(clamping: buildingAnchors.count)
-                        guard let first = extrudedMesh.vertices.first else { continue }
-                        var minimum = first.position
-                        var maximum = first.position
-                        for vertex in extrudedMesh.vertices {
-                            minimum = simd_min(minimum, vertex.position)
-                            maximum = simd_max(maximum, vertex.position)
-                        }
-                        if buildingAnchors.count <= Int(UInt16.max) {
-                            let center = (minimum + maximum) * 0.5
-                            buildingAnchors.append(SIMD2(center.x, center.y))
+                        if buildingAnchors.count <= Int(UInt16.max), extrudedMesh.vertices.isEmpty == false {
+                            var minimum = SIMD2<Float>(extrudedMesh.vertices[0].position.x, extrudedMesh.vertices[0].position.y)
+                            var maximum = minimum
+                            for vertex in extrudedMesh.vertices {
+                                let position = SIMD2<Float>(vertex.position.x, vertex.position.y)
+                                minimum = simd_min(minimum, position)
+                                maximum = simd_max(maximum, position)
+                            }
+                            buildingAnchors.append((minimum + maximum) * 0.5)
                         }
                         // A mesh is one building's volume and its indices go
                         // in as one run: what a model takes out.
                         // Its vertices go in once each (`ExtrudedVertexMerger`).
-                        let indexStart = unifiedExtrudedIndices.count
+                        let indexStart = UInt32(unifiedExtrudedIndices.count)
                         extrudedVertexMerger.append(extrudedMesh,
                                                     styleIndex: styleBufferIndex,
                                                     buildingOrdinal: ordinal,
                                                     vertices: &unifiedExtrudedVertices,
                                                     indices: &unifiedExtrudedIndices)
-                        let run = indexStart..<unifiedExtrudedIndices.count
-                        if !run.isEmpty {
-                            let volume = BuildingDrawBlocks.Volume(indices: run, minimum: minimum, maximum: maximum)
-                            volumes.append(volume)
-                            bounds.whole.include(volume)
-                            if let modelID = extrudedMesh.modelID {
-                                modelRanges[modelID, default: []].append(run)
-                                bounds.replaced[modelID, default: .init()].include(volume)
-                            }
+                        if let modelID = extrudedMesh.modelID, extrudedMesh.indices.isEmpty == false {
+                            modelRanges[modelID, default: []].append(Int(indexStart)..<Int(indexStart) + extrudedMesh.indices.count)
                         }
                     }
                 }
@@ -111,16 +101,11 @@ enum BuildingMeshPacking {
             quarterIndexStarts.append(UInt32(unifiedExtrudedIndices.count))
         }
 
-        let visibility = modelRanges.isEmpty
-            ? BuildingDrawBlocks.pack(volumes, quarterStarts: quarterIndexStarts, indices: &unifiedExtrudedIndices)
-            : MeshVisibility()
         return DrawingExtrudedBytes(vertices: unifiedExtrudedVertices,
                                     indices: unifiedExtrudedIndices,
                                     styles: extrudedStyles,
                                     modelRanges: modelRanges,
                                     buildingAnchors: buildingAnchors,
-                                    quarterIndexStarts: quarterIndexStarts,
-                                    visibility: visibility,
-                                    bounds: bounds)
+                                    quarterIndexStarts: quarterIndexStarts)
     }
 }

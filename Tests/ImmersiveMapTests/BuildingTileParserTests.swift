@@ -46,16 +46,6 @@ final class BuildingTileParserTests: XCTestCase {
         for tile in [Self.coarsest, Self.merged, Self.apart] {
             let parsed = try XCTUnwrap(parse(features, tile: tile))
             XCTAssertEqual(Set(parsed.mesh.modelRanges.keys), ["tower"], "zoom \(tile.z)")
-            let tower = try XCTUnwrap(parsed.mesh.bounds.replaced["tower"])
-            XCTAssertLessThan(tower.maximum.x, parsed.mesh.bounds.whole.maximum.x)
-            for run in parsed.mesh.modelRanges["tower"]! {
-                for index in parsed.mesh.indices[run] {
-                    let vertex = parsed.mesh.vertices[Int(index)]
-                    let point = SIMD3(Float(vertex.positionX), Float(vertex.positionY), Float(vertex.positionZ))
-                        / ExtrudedVertexIn.positionScale
-                    XCTAssertTrue(all(point .>= tower.minimum) && all(point .<= tower.maximum))
-                }
-            }
             let hidden = parsed.mesh.modelRanges["tower"]!.reduce(0) { $0 + $1.count }
             XCTAssertEqual(parsed.mesh.modelRanges["tower"]!.count, 2, "The outline's volume and the part's")
             let runs = try XCTUnwrap(BuildingTile.indexRuns(of: parsed.mesh.modelRanges,

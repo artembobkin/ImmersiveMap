@@ -190,7 +190,6 @@ final class BuildingExtrusionRenderSubsystem: RenderSubsystem {
             hiddenBuildingIndexBuffers.update(hidingModels: frameContext.state[SceneModelFrameState.self].drawnModelIDs)
             BuildingExtrusionDrawer.drawShadowCasters(renderEncoder: encoder,
                                                       lightProjectionView: lightProjectionView,
-                                                      region: frameContext.state[ShadowRenderFrameState.self].regions[slot],
                                                       items: items,
                                                       indexBuffers: hiddenBuildingIndexBuffers,
                                                       flatRenderState: flatRenderState,
