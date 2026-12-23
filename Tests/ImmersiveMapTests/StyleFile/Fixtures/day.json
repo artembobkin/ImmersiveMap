@@ -22,8 +22,8 @@
     "gesturePanTranslationScale": 0.1,
     "worldPanSensitivity": 0.05,
     "worldPanSpeed": 0.5,
-    "pinchZoomFactor": 0.4,
-    "pinchZoomVelocityFactor": 0.2,
+    "pinchZoomFactor": 1,
+    "pinchZoomVelocityFactor": 0,
     "pinchZoomVelocityLimit": 8,
     "zoomAnchorFactor": 1,
     "dragZoomFactor": 2,
@@ -2043,7 +2043,7 @@
       "0": 0
     },
     "minimumZoom": 13,
-    "distanceZoomDrop": 1
+    "distanceZoomDrop": 2
   },
   "buildingTiles": {
     "tileURLTemplate": "https://tiles.immersivemap.dev/buildings/1/{z}/{x}/{y}.mvt",
