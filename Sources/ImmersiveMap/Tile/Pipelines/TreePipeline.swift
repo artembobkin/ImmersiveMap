@@ -5,13 +5,26 @@ import MetalKit
 
 /// The trees of the flat map (Trees.metal): the tree model drawn once per
 /// instance of a tile, opaque, straight into the world pass as the
-/// buildings are, and their shadows, the same model laid on the ground along
-/// the sun's rays, written into the ground shadow mask.
+/// buildings are, the sprite a tree far from the camera draws as in its
+/// place, and their shadows, a quad on the ground with the picture of the
+/// kind's shadow, written into the ground shadow mask. The pictures are
+/// drawn from the models by the two bake pipelines (`TreeImpostor`).
 final class TreePipeline {
     let pipelineState: MTLRenderPipelineState
+    /// A tree as a quad turned to the camera, into the world pass like the
+    /// model, cut to the tree's shape by its picture.
+    let spritePipelineState: MTLRenderPipelineState
     /// The shadows, into the ground shadow mask's pass: the darker of the
     /// tree's shadow and what the mask has (a minimum blend).
     let shadowPipelineState: MTLRenderPipelineState
+    /// A sprite's picture of a model, one layer of the impostor's textures.
+    let impostorBakePipelineState: MTLRenderPipelineState
+    /// The picture of a model's shadow on the ground.
+    let shadowBakePipelineState: MTLRenderPipelineState
+    let bakeDepthState: MTLDepthStencilState
+    /// The pictures' sampler: smooth between texels and between mip levels,
+    /// since a sprite is drawn at every size below its picture's.
+    let pictureSampler: MTLSamplerState
 
     init(metalDevice: MTLDevice,
          pixelFormat: MTLPixelFormat,
@@ -43,10 +56,50 @@ final class TreePipeline {
         pipelineDescriptor.stencilAttachmentPixelFormat = .mapDepthStencil
         self.pipelineState = try! metalDevice.makeRenderPipelineState(descriptor: pipelineDescriptor)
 
+        // The quads are made in the vertex stage, from the tree alone.
+        let spriteDescriptor = MTLRenderPipelineDescriptor()
+        spriteDescriptor.vertexFunction = library.makeFunction(name: "treeSpriteVertexShader")
+        spriteDescriptor.fragmentFunction = library.makeFunction(name: "treeSpriteFragmentShader")
+        spriteDescriptor.rasterSampleCount = sampleCount
+        spriteDescriptor.colorAttachments[0].pixelFormat = pixelFormat
+        spriteDescriptor.depthAttachmentPixelFormat = .mapDepthStencil
+        spriteDescriptor.stencilAttachmentPixelFormat = .mapDepthStencil
+        self.spritePipelineState = try! metalDevice.makeRenderPipelineState(descriptor: spriteDescriptor)
+
+        let impostorBakeDescriptor = MTLRenderPipelineDescriptor()
+        impostorBakeDescriptor.vertexFunction = library.makeFunction(name: "treeImpostorBakeVertexShader")
+        impostorBakeDescriptor.fragmentFunction = library.makeFunction(name: "treeImpostorBakeFragmentShader")
+        impostorBakeDescriptor.vertexDescriptor = vertexDescriptor
+        impostorBakeDescriptor.rasterSampleCount = 1
+        impostorBakeDescriptor.colorAttachments[0].pixelFormat = TreeImpostor.normalsPixelFormat
+        impostorBakeDescriptor.colorAttachments[1].pixelFormat = TreeImpostor.shadingPixelFormat
+        impostorBakeDescriptor.depthAttachmentPixelFormat = TreeImpostor.depthPixelFormat
+        self.impostorBakePipelineState = try! metalDevice.makeRenderPipelineState(descriptor: impostorBakeDescriptor)
+
+        let shadowBakeDescriptor = MTLRenderPipelineDescriptor()
+        shadowBakeDescriptor.vertexFunction = library.makeFunction(name: "treeShadowBakeVertexShader")
+        shadowBakeDescriptor.fragmentFunction = library.makeFunction(name: "treeShadowBakeFragmentShader")
+        shadowBakeDescriptor.vertexDescriptor = vertexDescriptor
+        shadowBakeDescriptor.rasterSampleCount = 1
+        shadowBakeDescriptor.colorAttachments[0].pixelFormat = TreeImpostor.shadowPixelFormat
+        self.shadowBakePipelineState = try! metalDevice.makeRenderPipelineState(descriptor: shadowBakeDescriptor)
+
+        let depthDescriptor = MTLDepthStencilDescriptor()
+        depthDescriptor.depthCompareFunction = .less
+        depthDescriptor.isDepthWriteEnabled = true
+        self.bakeDepthState = metalDevice.makeDepthStencilState(descriptor: depthDescriptor)!
+
+        let samplerDescriptor = MTLSamplerDescriptor()
+        samplerDescriptor.minFilter = .linear
+        samplerDescriptor.magFilter = .linear
+        samplerDescriptor.mipFilter = .linear
+        samplerDescriptor.sAddressMode = .clampToEdge
+        samplerDescriptor.tAddressMode = .clampToEdge
+        self.pictureSampler = metalDevice.makeSamplerState(descriptor: samplerDescriptor)!
+
         let shadowDescriptor = MTLRenderPipelineDescriptor()
         shadowDescriptor.vertexFunction = library.makeFunction(name: "treeShadowVertexShader")
         shadowDescriptor.fragmentFunction = library.makeFunction(name: "treeShadowFragmentShader")
-        shadowDescriptor.vertexDescriptor = vertexDescriptor
         shadowDescriptor.rasterSampleCount = 1
         shadowDescriptor.colorAttachments[0].pixelFormat = GroundShadowMaskPipeline.pixelFormat
         shadowDescriptor.colorAttachments[0].isBlendingEnabled = true

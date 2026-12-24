@@ -5,19 +5,29 @@ import Metal
 import simd
 
 enum TreeDrawer {
+    /// A run of trees in a buffer: `count` of them from the byte `offset`.
+    struct Run {
+        let buffer: MTLBuffer
+        let offset: Int
+        let count: Int
+    }
+
     /// One tile's trees this frame: the placement they draw from, which
-    /// of its trees (`instanceRanges`, a prefix of each quarter drawn, a
-    /// quarter's trees being sorted by priority, or of the whole tile's),
-    /// and how far the tile has risen out of the ground (`ExtrusionRise`).
+    /// of its trees draw as their models and which as sprites
+    /// (`TreeDetailSplit`, over a prefix of each quarter drawn, a quarter's
+    /// trees being sorted by priority, or of the whole tile's), and how far
+    /// the tile has risen out of the ground (`ExtrusionRise`).
     struct Item {
         let placement: PlaceTile
         /// The trees the tile stands (`TreeZones`): one kind, or two that
         /// share its trees.
         let stands: [TreeZones.Stand]
-        /// The trees that stand: the tile's own, or the ones off the
-        /// buildings (`TreeBuildingClearance`).
-        let instances: TileBufferView
-        let instanceRanges: [Range<Int>]
+        /// The trees near the camera, of the tile's own instances, of the
+        /// ones off the buildings (`TreeBuildingClearance`) or of a copy by
+        /// detail.
+        let models: [Run]
+        /// The trees far from it.
+        let sprites: [Run]
         let riseScale: Float
 
         /// The first `share` of each run of `starts` that `quarters`
@@ -41,17 +51,21 @@ enum TreeDrawer {
         }
     }
 
-    /// One kind of tree as the frame draws it: its model and its colours.
+    /// One kind of tree as the frame draws it: its model, its colours and
+    /// its pictures, nil until they are made.
     struct Species {
         let kind: ImmersiveMapTreeKind
         let mesh: TreeModelMesh
         let palette: ImmersiveMapTreePalette
+        let impostor: TreeImpostor?
     }
 
-    /// The trees of the frame's tiles, instanced from the level `level` of
-    /// each kind's model, opaque with depth test and depth write, straight
-    /// into the world pass as the buildings are, in the kind's colours.
-    /// `lightDirection` points towards the light.
+    /// The trees of the frame's tiles, opaque with depth test and depth
+    /// write, straight into the world pass as the buildings are, in the
+    /// kind's colours: the near ones instanced from the level `level` of
+    /// each kind's model, the far ones as sprites, or from the model's last
+    /// level while the kind's pictures are not drawn. `lightDirection`
+    /// points towards the light.
     static func draw(renderEncoder: MTLRenderCommandEncoder,
                      cameraUniform: CameraUniform,
                      items: [Item],
@@ -73,32 +87,55 @@ enum TreeDrawer {
         renderEncoder.setRenderPipelineState(pipeline.pipelineState)
         renderEncoder.setDepthStencilState(stencilTestState)
         renderEncoder.setVertexBytes(&cameraUniformValue, length: MemoryLayout<CameraUniform>.stride, index: 1)
+        let setStencil: (Tile) -> Void = { tile in
+            renderEncoder.setStencilReferenceValue(TileSourceStencilPriority.reference(sourceZoom: tile.z)
+                                                   | TileSourceStencilPriority.surfaceMaskBit)
+        }
 
         for species in species {
             var frameUniform = TreeFrameUniform(species: species, zoom: zoom, lightDirection: lightDirection)
             renderEncoder.setVertexBytes(&frameUniform, length: MemoryLayout<TreeFrameUniform>.stride, index: 7)
             renderEncoder.setFragmentBytes(&frameUniform, length: MemoryLayout<TreeFrameUniform>.stride, index: 7)
-            drawModels(items: items, species: species, level: level, flatRenderState: flatRenderState, renderEncoder: renderEncoder) { tile in
-                renderEncoder.setStencilReferenceValue(TileSourceStencilPriority.reference(sourceZoom: tile.z)
-                                                       | TileSourceStencilPriority.surfaceMaskBit)
+            let hasSprites = species.impostor?.canDrawSprites == true
+            drawModels(items: items, runs: \.models, species: species, level: level,
+                       flatRenderState: flatRenderState, renderEncoder: renderEncoder, willDraw: setStencil)
+            if hasSprites == false {
+                drawModels(items: items, runs: \.sprites, species: species, level: Int.max,
+                           flatRenderState: flatRenderState, renderEncoder: renderEncoder, willDraw: setStencil)
             }
         }
 
+        // The sprites after every model, so the pipeline changes once.
         renderEncoder.setCullMode(.none)
+        renderEncoder.setRenderPipelineState(pipeline.spritePipelineState)
+        renderEncoder.setFragmentSamplerState(pipeline.pictureSampler, index: 0)
+        for species in species {
+            guard let impostor = species.impostor, impostor.canDrawSprites else { continue }
+            var frameUniform = TreeFrameUniform(species: species, zoom: zoom, lightDirection: lightDirection)
+            var spriteUniform = TreeSpriteUniform(impostor: impostor)
+            renderEncoder.setFragmentBytes(&frameUniform, length: MemoryLayout<TreeFrameUniform>.stride, index: 7)
+            renderEncoder.setVertexBytes(&spriteUniform, length: MemoryLayout<TreeSpriteUniform>.stride, index: 8)
+            renderEncoder.setFragmentTexture(impostor.normals, index: 0)
+            renderEncoder.setFragmentTexture(impostor.shading, index: 1)
+            forEachTile(items: items, runs: \.sprites, species: species, flatRenderState: flatRenderState, renderEncoder: renderEncoder) { tile, instanceCount in
+                setStencil(tile)
+                renderEncoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: instanceCount)
+            }
+        }
+
         renderEncoder.setDepthStencilState(depthDisabledState)
     }
 
-    /// The shadows of the same trees on the ground, each the model laid flat
-    /// along the sun's rays, into the ground shadow mask's pass:
-    /// `shadowUniform` gives the strength and the fade with the distance the
-    /// shadow map gives every other shadow.
+    /// The shadows of the same trees on the ground, each a quad with the
+    /// picture of its kind's shadow (`TreeImpostor.shadow`), into the ground
+    /// shadow mask's pass: `shadowUniform` gives the strength and the fade
+    /// with the distance the shadow map gives every other shadow. A kind
+    /// whose picture is not drawn yet lays none.
     static func drawShadows(renderEncoder: MTLRenderCommandEncoder,
                             cameraUniform: CameraUniform,
                             shadowUniform: ShadowUniform,
                             items: [Item],
                             species: [Species],
-                            level: Int,
-                            zoom: Double,
                             flatRenderState: FlatRenderState,
                             lightDirection: SIMD3<Float>,
                             pipeline: TreePipeline,
@@ -112,25 +149,35 @@ enum TreeDrawer {
         renderEncoder.setDepthStencilState(depthDisabledState)
         renderEncoder.setVertexBytes(&cameraUniformValue, length: MemoryLayout<CameraUniform>.stride, index: 1)
         renderEncoder.setFragmentBytes(&shadowUniformValue, length: MemoryLayout<ShadowUniform>.stride, index: 5)
+        renderEncoder.setFragmentSamplerState(pipeline.pictureSampler, index: 0)
         for species in species {
-            var frameUniform = TreeFrameUniform(species: species, zoom: zoom, lightDirection: lightDirection)
-            renderEncoder.setVertexBytes(&frameUniform, length: MemoryLayout<TreeFrameUniform>.stride, index: 7)
-            drawModels(items: items, species: species, level: level, flatRenderState: flatRenderState, renderEncoder: renderEncoder)
+            guard let impostor = species.impostor else { continue }
+            var shape = impostor.shadowShape(lightDirection: lightDirection)
+            guard impostor.canDrawShadow(shape) else { continue }
+            renderEncoder.setVertexBytes(&shape, length: MemoryLayout<TreeShadowShape>.stride, index: 8)
+            renderEncoder.setFragmentTexture(impostor.shadow, index: 0)
+            for runs in [\Item.models, \Item.sprites] {
+                forEachTile(items: items, runs: runs, species: species, flatRenderState: flatRenderState, renderEncoder: renderEncoder) { _, instanceCount in
+                    renderEncoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: instanceCount)
+                }
+            }
         }
     }
 
-    /// The species' model, its level `level`, at every tree of the items that
-    /// stand it. `willDraw` is handed each tile before its draw.
+    /// The species' model, its level `level` or its last, at every tree of
+    /// the items' `runs` that stand it. `willDraw` is handed each tile
+    /// before its draw.
     private static func drawModels(items: [Item],
+                                   runs: KeyPath<Item, [Run]>,
                                    species: Species,
                                    level: Int,
                                    flatRenderState: FlatRenderState,
                                    renderEncoder: MTLRenderCommandEncoder,
-                                   willDraw: (Tile) -> Void = { _ in }) {
+                                   willDraw: (Tile) -> Void) {
         let mesh = species.mesh
         let levelOfDetail = mesh.contents.levels[min(max(level, 0), mesh.contents.levels.count - 1)]
         renderEncoder.setVertexBuffer(mesh.buffer, offset: levelOfDetail.vertexOffset, index: 0)
-        forEachTile(items: items, species: species, flatRenderState: flatRenderState, renderEncoder: renderEncoder) { tile, instanceCount in
+        forEachTile(items: items, runs: runs, species: species, flatRenderState: flatRenderState, renderEncoder: renderEncoder) { tile, instanceCount in
             willDraw(tile)
             renderEncoder.drawIndexedPrimitives(type: .triangle,
                                                 indexCount: levelOfDetail.indexCount,
@@ -142,18 +189,18 @@ enum TreeDrawer {
     }
 
     /// Binds each item's tile that stands the species (its matrix and its
-    /// share of the trees at vertex buffer 3) and, for each of its instance
-    /// ranges, the trees of the range at vertex buffer 4, and hands the tile
-    /// to `draw` with the range's count.
+    /// share of the trees at vertex buffer 3) and, for each of its `runs`,
+    /// the trees of the run at vertex buffer 4, and hands the tile to `draw`
+    /// with the run's count.
     private static func forEachTile(items: [Item],
+                                    runs: KeyPath<Item, [Run]>,
                                     species: Species,
                                     flatRenderState: FlatRenderState,
                                     renderEncoder: MTLRenderCommandEncoder,
                                     _ draw: (Tile, Int) -> Void) {
-        for item in items where item.instanceRanges.isEmpty == false {
+        for item in items where item[keyPath: runs].isEmpty == false {
             guard let stand = item.stands.first(where: { $0.kind == species.kind }) else { continue }
             let metalTile = item.placement.metalTile
-            let trees = item.instances
             let tile = metalTile.tile
             let placeIn = item.placement.placeIn
             let originAndSize = ImmersiveMapProjection.flatTileOriginAndSize(x: tile.x,
@@ -169,13 +216,9 @@ enum TreeDrawer {
                 heightScale: item.riseScale / species.mesh.contents.heightMetres,
                 share: stand.share)
             renderEncoder.setVertexBytes(&tileUniform, length: MemoryLayout<TreeTileUniform>.stride, index: 3)
-            for range in item.instanceRanges {
-                let clamped = range.clamped(to: 0..<trees.count)
-                guard clamped.isEmpty == false else { continue }
-                renderEncoder.setVertexBuffer(trees.buffer,
-                                              offset: trees.offset + clamped.lowerBound * MemoryLayout<TreeInstance>.stride,
-                                              index: 4)
-                draw(tile, clamped.count)
+            for run in item[keyPath: runs] {
+                renderEncoder.setVertexBuffer(run.buffer, offset: run.offset, index: 4)
+                draw(tile, run.count)
             }
         }
     }
@@ -194,6 +237,18 @@ struct TreeTileUniform {
         self.modelMatrix = modelMatrix
         self.heightScale = heightScale
         self.share = share.rawValue
+    }
+}
+
+/// Mirror of `TreeSprite` in Trees.metal (vertex buffer 8): the model's
+/// size, in its metres, and the pictures there are of it.
+struct TreeSpriteUniform {
+    var shape: SIMD4<Float>
+    var views: SIMD4<Float>
+
+    init(impostor: TreeImpostor) {
+        shape = SIMD4<Float>(impostor.radiusMetres, impostor.heightMetres, impostor.centreHeightMetres, 0)
+        views = SIMD4<Float>(Float(TreeImpostor.elevationCount), Float(TreeImpostor.azimuthCount), 0, 0)
     }
 }
 

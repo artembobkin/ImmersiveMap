@@ -21,12 +21,6 @@ enum FlatMapSurfaceDrawer {
         case roads
     }
 
-    /// The share of a road's alpha its edge lines draw with: a line is one
-    /// pixel wide and lands on the pixels the body's edge passes through
-    /// without covering, so half the road's colour there softens the
-    /// edge's steps.
-    static let roadEdgeLineAlpha: Float = 0.5
-
     /// The view depth of the ground point under the centre of the screen,
     /// which is the clip-space w there: the depth the point-locked road
     /// widths are stated at, so a road is its style's points wide at the
@@ -337,18 +331,14 @@ enum FlatMapSurfaceDrawer {
         // - A sphere-era tile's road ribbons are baked with their feather,
         //   not deferred (`LineFeatureReader`), and draw with the blended
         //   layers through the plain line coverage.
-        // - The edge lines of every deferred road, its rim as one-pixel
-        //   line primitives, draw after all of them, blended at half the
-        //   road's alpha, tested against the ranks and writing none: a line
-        //   shows over the ground and over a lower road, and never across a
-        //   body of its own rank. That softens the steps of the hard edge.
+        // The ground part draws none of them and builds no list.
         enum RoadLayerPass {
             case opaque
             case blended
             case baked
         }
         var roadDraws: [(source: Int, layer: TileBuffers.GeometryLayer, band: Int, pass: RoadLayerPass)] = []
-        for entry in RoadRankDepth.layersNearestFirst {
+        for entry in RoadRankDepth.layersNearestFirst where part == .roads {
             for (sourceIndex, source) in linedSources.enumerated() {
                 let layer = source.metalTile.tileBuffers.roads.bucket(for: entry.structureKind).layer(for: entry.role)
                 guard layer.indicesCount > 0 else { continue }
@@ -366,18 +356,9 @@ enum FlatMapSurfaceDrawer {
             }
         }
         func drawRoad(_ roadDraw: (source: Int, layer: TileBuffers.GeometryLayer, band: Int, pass: RoadLayerPass),
-                      pipeline: GroundPipeline,
-                      indexRange: Range<Int>,
-                      primitiveType: MTLPrimitiveType = .triangle) {
+                      pipeline: GroundPipeline) {
             let source = linedSources[roadDraw.source]
             selectPipeline(pipeline, for: source)
-            if pipeline == .roadBlended {
-                // The blended road variant's alpha scale (Tile.metal,
-                // buffer 11): one for a body, the edge lines' share for
-                // them.
-                var alphaScale: Float = primitiveType == .line ? roadEdgeLineAlpha : 1
-                renderEncoder.setFragmentBytes(&alphaScale, length: MemoryLayout<Float>.stride, index: 11)
-            }
             drawFlatGeometryLayer(renderEncoder: renderEncoder,
                                   buffers: roadDraw.layer,
                                   tile: source.metalTile.tile,
@@ -388,32 +369,18 @@ enum FlatMapSurfaceDrawer {
                                   drawableHeightPx: drawableSizePx.y,
                                   overviewFade: overviewFadeUniform,
                                   bandOffset: RoadRankDepth.depthOffset(band: roadDraw.band),
-                                  indexRange: indexRange,
-                                  primitiveType: primitiveType)
-        }
-        // A deferred layer's indices are its bodies, as triangles, then its
-        // edge lines, as line segments.
-        func edgeLineIndexStart(_ layer: TileBuffers.GeometryLayer) -> Int {
-            min(max(layer.roadEdgeLineIndexStart ?? layer.indicesCount, 0), layer.indicesCount)
+                                  indexRange: 0 ..< roadDraw.layer.indicesCount)
         }
         func drawRoads(opaque: Bool) {
             for roadDraw in roadDraws where (roadDraw.pass == .opaque) == opaque {
                 switch roadDraw.pass {
                 case .opaque:
-                    drawRoad(roadDraw, pipeline: .roadOpaque, indexRange: 0 ..< edgeLineIndexStart(roadDraw.layer))
+                    drawRoad(roadDraw, pipeline: .roadOpaque)
                 case .blended:
-                    drawRoad(roadDraw, pipeline: .roadBlended, indexRange: 0 ..< edgeLineIndexStart(roadDraw.layer))
+                    drawRoad(roadDraw, pipeline: .roadBlended)
                 case .baked:
-                    drawRoad(roadDraw, pipeline: .lines, indexRange: 0 ..< roadDraw.layer.indicesCount)
+                    drawRoad(roadDraw, pipeline: .lines)
                 }
-            }
-        }
-        func drawRoadEdgeLines() {
-            for roadDraw in roadDraws where roadDraw.pass != .baked {
-                drawRoad(roadDraw,
-                         pipeline: .roadBlended,
-                         indexRange: edgeLineIndexStart(roadDraw.layer) ..< roadDraw.layer.indicesCount,
-                         primitiveType: .line)
             }
         }
 
@@ -426,14 +393,11 @@ enum FlatMapSurfaceDrawer {
             renderEncoder.pushDebugGroup("roads.blended")
             drawRoads(opaque: false)
             renderEncoder.popDebugGroup()
-            renderEncoder.pushDebugGroup("roads.edgeLines")
-            renderEncoder.setDepthStencilState(tileStencilTestState)
-            drawRoadEdgeLines()
-            renderEncoder.popDebugGroup()
             // The bridge overlay is plain ground geometry laid over the
             // roads: tested against the ranks the roads wrote, in its own
             // band, and writing none.
             renderEncoder.pushDebugGroup("roads.bridgeOverlay")
+            renderEncoder.setDepthStencilState(tileStencilTestState)
             drawLayer(\.bridgeOverlay,
                       pipeline: .lines,
                       bandOffset: RoadRankDepth.depthOffset(band: RoadRankDepth.bridgeOverlayBand),
@@ -468,8 +432,7 @@ enum FlatMapSurfaceDrawer {
                                               bandOffset: Float,
                                               rankStep: Float = GlobeSurfaceDepthRank.layerDepthStep,
                                               runFilter: ((GroundStyleRun) -> Bool)? = nil,
-                                              indexRange: Range<Int>? = nil,
-                                              primitiveType: MTLPrimitiveType = .triangle) {
+                                              indexRange: Range<Int>? = nil) {
         let originAndSize = ImmersiveMapProjection.flatTileOriginAndSize(x: tile.x,
                                                                          y: tile.y,
                                                                          z: tile.z,
@@ -483,8 +446,7 @@ enum FlatMapSurfaceDrawer {
         // buckets do not and draw whole), so its invisible runs
         // are skipped, the class filter picks the pass's runs, and the
         // visible spans coalesce, before any binding.
-        // A road layer draws a part of its indices at a time instead: its
-        // bodies, or its edge lines.
+        // A road layer states its range itself.
         let visibleSpans: [(start: Int, count: Int)]
         if let indexRange {
             visibleSpans = indexRange.isEmpty ? [] : [(indexRange.lowerBound, indexRange.count)]
@@ -541,7 +503,7 @@ enum FlatMapSurfaceDrawer {
         // full extent and paints the ground marked for it.
         renderEncoder.setStencilReferenceValue(stencilReference)
         for span in visibleSpans {
-            renderEncoder.drawIndexedPrimitives(type: primitiveType,
+            renderEncoder.drawIndexedPrimitives(type: .triangle,
                                                 indexCount: span.count,
                                                 indexType: buffers.indexType,
                                                 indexBuffer: indices.buffer,

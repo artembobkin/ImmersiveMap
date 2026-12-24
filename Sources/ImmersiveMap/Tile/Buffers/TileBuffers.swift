@@ -61,11 +61,6 @@ struct TileBuffers {
         /// The road buckets only: what the layer's styles say about the
         /// pass it draws in. Empty elsewhere.
         let roadStyles: RoadLayerStyles
-        /// The road buckets only: the index element the layer's edge lines
-        /// start at, the bodies of its roads lying before it
-        /// (`PreparedTileCPU.GeometryLayer.edgeLineIndexStart`). Nil
-        /// elsewhere.
-        let roadEdgeLineIndexStart: Int?
 
         init(vertices: TileBufferView?,
              indices: TileBufferView?,
@@ -74,8 +69,7 @@ struct TileBuffers {
              lineStyles: TileBufferView?,
              indexType: MTLIndexType,
              styleRuns: [GroundStyleRun] = [],
-             roadStyles: RoadLayerStyles = .empty,
-             roadEdgeLineIndexStart: Int? = nil) {
+             roadStyles: RoadLayerStyles = .empty) {
             self.vertices = vertices
             self.indices = indices
             self.styles = styles
@@ -84,7 +78,6 @@ struct TileBuffers {
             self.indexType = indexType
             self.styleRuns = styleRuns
             self.roadStyles = roadStyles
-            self.roadEdgeLineIndexStart = roadEdgeLineIndexStart
         }
 
         var indicesCount: Int {

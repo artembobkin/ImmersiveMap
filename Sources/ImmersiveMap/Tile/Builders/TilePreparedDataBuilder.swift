@@ -42,8 +42,7 @@ final class TilePreparedDataBuilder {
                                                  indices: phase.drawing.indices,
                                                  styles: phase.styles,
                                                  styleZoomFades: phase.styleZoomFades,
-                                                 lineStyles: phase.lineStyles,
-                                                 edgeLineIndexStart: phase.drawing.edgeLineIndexStart)
+                                                 lineStyles: phase.lineStyles)
                 }
             },
             bridgeOverlay: PreparedTileCPU.GeometryLayer(vertices: parsedTile.drawingBridgePolygon.vertices,

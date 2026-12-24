@@ -2,12 +2,15 @@
 // SPDX-License-Identifier: MIT
 
 import Metal
+import simd
 
 /// Draws the trees of the flat map's woods and parks: the engine's tree
 /// models (`TreeModelStore`), instanced over each tile's trees
 /// (`TreeInstance`, placed by the parser), opaque into the world pass
-/// with the buildings. Which model a tile's trees are drawn from follows the
-/// land it is in (`TreeZones`). The trees draw from the map's tiles
+/// with the buildings, the ones too low on the screen for their model to
+/// show as sprites of four vertices (`TreeImpostor`, `TreeDetailSplit`,
+/// `TreeSettings.spriteScreenHeight`). Which model a tile's trees are drawn
+/// from follows the land it is in (`TreeZones`). The trees draw from the map's tiles
 /// (`TreeCoveragePlanner`), off the ground the frame's buildings stand on
 /// (`TreeBuildingClearance`), from the camera zoom the settings name (`TreeSettings.minimumZoom`), and rise
 /// out of the ground with the buildings (`ExtrusionRise`). Below
@@ -16,8 +19,9 @@ import Metal
 /// distance and a far zoom's trees are among a near zoom's. The trees
 /// stand on the plane: at their zooms the ground relief is not drawn.
 ///
-/// Their shadows are not the shadow map's: each tree's model is laid flat on
-/// the ground along the sun's rays and drawn into the ground shadow mask
+/// Their shadows are not the shadow map's: each tree lays a quad with the
+/// picture of its kind's shadow, the model laid flat on the ground along the
+/// sun's rays (`TreeImpostor.shadow`), into the ground shadow mask
 /// (Trees.metal), which the ground and the roads read, with the shadow map's
 /// strength and fade, and not at all while the shadows are off. Runs after
 /// `GroundShadowMaskRenderSubsystem`, which fills the mask first.
@@ -37,6 +41,8 @@ final class TreeRenderSubsystem: RenderSubsystem {
     private var items: [TreeDrawer.Item] = []
     private var level = 0
     private let buildingClearance = TreeBuildingClearance()
+    private let detailSplit = TreeDetailSplit()
+    private let impostors = TreeImpostorStore()
 
     init(modelStore: TreeModelStore,
          pipeline: TreePipeline,
@@ -78,6 +84,17 @@ final class TreeRenderSubsystem: RenderSubsystem {
         level = zoom >= settings.nearDetailZoom ? 0 : 1
 
         let roofs = frameContext.state[BuildingFrameState.self].roofs
+        // How many times its distance from the eye a tree's height must be
+        // for the tree to stand `spriteScreenHeight` of the view's height
+        // tall: the projection's vertical scale is the view's half height
+        // at a distance of one.
+        let projection = frameContext.cameraMatrices.projectionView * frameContext.cameraMatrices.view.inverse
+        let verticalScale = abs(projection.columns.1.y)
+        let detailRatio = verticalScale.isFinite && verticalScale > 0
+            ? Float(max(settings.spriteScreenHeight, 0)) * 2 / verticalScale
+            : 0
+        let flatRenderState = frameContext.resolvedPresentation.flatRenderState
+        let eye = frameContext.cameraEye
         items.removeAll(keepingCapacity: true)
         for (index, placement) in placements.enumerated() {
             guard let key = drawnKeys[index] else { continue }
@@ -88,10 +105,25 @@ final class TreeRenderSubsystem: RenderSubsystem {
                                                         starts: trees.quarterStarts,
                                                         quarters: placement.quarters,
                                                         share: share)
+            // The eye in the tile's own space, where its trees are.
+            let tile = placement.metalTile.tile
+            let originAndSize = ImmersiveMapProjection.flatTileOriginAndSize(x: tile.x,
+                                                                             y: tile.y,
+                                                                             z: tile.z,
+                                                                             worldWrap: placement.placeIn.worldWrap,
+                                                                             flatRenderPan: flatRenderState.pan,
+                                                                             renderMapSize: flatRenderState.renderMapSize)
+            let unit = originAndSize.z / Float(TileCoordinateSpace.tileExtent)
+            let tileEye = SIMD3<Float>(eye.x - originAndSize.x, eye.y - originAndSize.y, eye.z) / unit
+            let runs = detailSplit.runs(of: placement.metalTile,
+                                        instances: trees.instances,
+                                        ranges: ranges,
+                                        eye: tileEye,
+                                        ratio: detailRatio)
             items.append(TreeDrawer.Item(placement: placement,
-                                         stands: zones?.stands(in: placement.metalTile.tile)
+                                         stands: zones?.stands(in: tile)
                                              ?? [TreeZones.Stand(kind: .broadleaf, share: .all)],
-                                         instances: trees.instances, instanceRanges: ranges, riseScale: scale))
+                                         models: runs.models, sprites: runs.sprites, riseScale: scale))
         }
         frameContext.state[ExtrusionRiseFrameState.self].isRising = frameContext.state[ExtrusionRiseFrameState.self].isRising || rise.isAnimating
     }
@@ -102,6 +134,23 @@ final class TreeRenderSubsystem: RenderSubsystem {
         guard lhs.worldWrap == rhs.worldWrap else { return false }
         let (coarse, fine) = lhs.z <= rhs.z ? (lhs, rhs) : (rhs, lhs)
         return fine.tile.findParentTile(atZoom: coarse.z) == coarse.tile
+    }
+
+    /// The pictures the frame's trees draw by, ahead of its passes.
+    func prepareGPU(frameContext: FrameContext) {
+        guard frameContext.renderSurfaceMode == .flat,
+              items.isEmpty == false,
+              let commandBuffer = frameContext.commandBuffer else {
+            return
+        }
+        impostors.prepare(meshes: modelStore.meshes,
+                          lightDirection: frameContext.services.settings.scene.light.direction,
+                          commandBuffer: commandBuffer,
+                          pipeline: pipeline)
+    }
+
+    func frameCommitted() {
+        impostors.frameCommitted()
     }
 
     func encode(layer: RenderLayer, encoder: MTLRenderCommandEncoder, frameContext: FrameContext) {
@@ -115,7 +164,11 @@ final class TreeRenderSubsystem: RenderSubsystem {
         let meshes = modelStore.meshes
         let palettes = frameContext.services.settings.mapStyle.frameLook.treePalettes
         let species = ImmersiveMapTreeKind.allCases.compactMap { kind in
-            meshes[kind].map { TreeDrawer.Species(kind: kind, mesh: $0, palette: palettes[kind.rawValue]) }
+            meshes[kind].map { mesh in
+                let impostor = impostors.impostor(of: kind)
+                return TreeDrawer.Species(kind: kind, mesh: mesh, palette: palettes[kind.rawValue],
+                                          impostor: impostor?.mesh === mesh ? impostor : nil)
+            }
         }
         switch layer {
         case .buildingExtrusion:
@@ -138,8 +191,6 @@ final class TreeRenderSubsystem: RenderSubsystem {
                                    shadowUniform: shadowState.shadowUniform,
                                    items: items,
                                    species: species,
-                                   level: level,
-                                   zoom: frameContext.planningZoom,
                                    flatRenderState: frameContext.resolvedPresentation.flatRenderState,
                                    lightDirection: lightDirection,
                                    pipeline: pipeline,

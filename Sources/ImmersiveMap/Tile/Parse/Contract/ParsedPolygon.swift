@@ -25,12 +25,6 @@ struct ParsedPolygon {
     /// join's or a cap's hub). Empty for pre-extruded ribbons and fills,
     /// whose vertices are final. Lockstep with `vertices` when non-empty.
     var lineNormals: [SIMD2<Int8>] = []
-    /// A deferred ribbon's edge lines: the rim as a list of line segments,
-    /// two indices each, over the rim vertices `indices` reads too. The
-    /// road buckets draw them apart from the body, as one-pixel lines at
-    /// half the road's alpha that soften its hard edge
-    /// (`TileUnificationStage`). Empty for everything else.
-    var edgeLineIndices: [UInt32] = []
     /// A fill kept as its outline for the flattening (`GroundFlattening`):
     /// where each ring starts in `vertices`, the exterior first and its
     /// holes after it, every ring closed implicitly and in render space,

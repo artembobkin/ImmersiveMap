@@ -1609,6 +1609,11 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         /// contour on the true edge whatever the width; only the ramp around
         /// it gets longer.
         ///
+        /// The far window's shadows on the walls, the roofs and the models
+        /// take one compare and none of this softness: a texel of that
+        /// window is a pixel or two of the screen there. The ground has it in
+        /// both windows.
+        ///
         /// What it is not is a way to sharpen a stepped edge. The steps in a
         /// shadow's outline are one texel of the shadow map, and a wider
         /// kernel rounds their corners rather than removing them; the texel is
@@ -1858,7 +1863,7 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
     /// ground a drawn building covers, and rise out of the ground as the
     /// buildings do (`ExtrusionSettings.riseSeconds`). They stand on the plane, since
     /// at their zooms the ground relief is not drawn. Each throws the
-    /// shadow of its own shape on the ground, trunk and crown, with the
+    /// shadow of its kind's shape on the ground, trunk and crown, with the
     /// darkening of `ShadowSettings` and none while the shadows
     /// are off. On in the engine's style files.
     public struct TreeSettings: Equatable, Sendable {
@@ -1884,17 +1889,27 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         /// wood never costs more than this many per tile. Part of the
         /// prepared tiles' identity. 4000 in the engine's style files.
         public var maximumPerTile: Int
+        /// How tall on the screen a tree must be to draw as its model, as a
+        /// share of the view's height. A tree lower than this draws as a
+        /// flat picture of its model turned to the camera, four vertices for
+        /// the model's hundreds, so a wood far from the camera costs little.
+        /// 0 draws every tree as its model. 0.02 in the engine's style
+        /// files: raise it on a map whose woods cost too much, lower it
+        /// where the change from the picture to the model shows.
+        public var spriteScreenHeight: Double
 
         public init(isEnabled: Bool,
                     minimumZoom: Double,
                     fullDensityZoom: Double,
                     nearDetailZoom: Double,
-                    maximumPerTile: Int) {
+                    maximumPerTile: Int,
+                    spriteScreenHeight: Double) {
             self.isEnabled = isEnabled
             self.minimumZoom = minimumZoom
             self.fullDensityZoom = fullDensityZoom
             self.nearDetailZoom = nearDetailZoom
             self.maximumPerTile = max(maximumPerTile, 0)
+            self.spriteScreenHeight = min(max(spriteScreenHeight, 0), 1)
         }
     }
 
@@ -3614,13 +3629,15 @@ public extension ImmersiveMapSettings {
                minimumZoom: Double? = nil,
                fullDensityZoom: Double? = nil,
                nearDetailZoom: Double? = nil,
-               maximumPerTile: Int? = nil) -> ImmersiveMapSettings {
+               maximumPerTile: Int? = nil,
+               spriteScreenHeight: Double? = nil) -> ImmersiveMapSettings {
         var settings = self
         if let isEnabled { settings.scene.trees.isEnabled = isEnabled }
         if let minimumZoom { settings.scene.trees.minimumZoom = minimumZoom }
         if let fullDensityZoom { settings.scene.trees.fullDensityZoom = fullDensityZoom }
         if let nearDetailZoom { settings.scene.trees.nearDetailZoom = nearDetailZoom }
         if let maximumPerTile { settings.scene.trees.maximumPerTile = max(maximumPerTile, 0) }
+        if let spriteScreenHeight { settings.scene.trees.spriteScreenHeight = min(max(spriteScreenHeight, 0), 1) }
         return settings
     }
 

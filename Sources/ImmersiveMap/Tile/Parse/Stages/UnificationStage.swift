@@ -184,12 +184,6 @@ enum TileUnificationStage {
     /// `layer` no longer orders it against another class: a depth rank per
     /// style cannot state it.
     ///
-    /// The index stream is two segments: the bodies of every road as
-    /// triangles, then the edge lines of every road as line segments
-    /// (`ParsedPolygon.edgeLineIndices`), each nearest first. The drawer
-    /// draws the two apart, at the boundary recorded in
-    /// `DrawingPolygonBytes.edgeLineIndexStart`.
-    ///
     /// Expects the polygons already sorted by `OrderedRoadPolygon.sort`; the
     /// caller buckets and sorts once per structure/pass combination.
     static func unifyOrderedRoadLayer(sortedRoadPolygons: [OrderedRoadPolygon],
@@ -205,7 +199,7 @@ enum TileUnificationStage {
             partial + polygon.polygon.vertices.count
         }
         let totalPolygonIndexCount = sortedRoadPolygons.reduce(0) { partial, polygon in
-            partial + polygon.polygon.indices.count + polygon.polygon.edgeLineIndices.count
+            partial + polygon.polygon.indices.count
         }
 
         var priorityByKey: [UInt8: Int] = [:]
@@ -244,7 +238,6 @@ enum TileUnificationStage {
         }.map(\.element)
 
         var unifiedIndices: [UInt32] = []
-        var edgeLineIndexStart = 0
         let unifiedVertices = [TileVertexIn](
             unsafeUninitializedCapacity: totalPolygonVertexCount
         ) { vertexBuffer, initializedVertexCount in
@@ -253,10 +246,7 @@ enum TileUnificationStage {
             ) { indexBuffer, initializedIndexCount in
                 var vertexCount = 0
                 var indexCount = 0
-                var vertexOffsets: [UInt32] = []
-                vertexOffsets.reserveCapacity(nearestFirstPolygons.count)
                 for orderedPolygon in nearestFirstPolygons {
-                    vertexOffsets.append(UInt32(vertexCount))
                     Self.appendPolygon(orderedPolygon.polygon,
                                        styleBufferIndex: styleIndexByKey[orderedPolygon.styleKey] ?? 0,
                                        vertices: &vertexBuffer,
@@ -264,21 +254,13 @@ enum TileUnificationStage {
                                        vertexCount: &vertexCount,
                                        indexCount: &indexCount)
                 }
-                edgeLineIndexStart = indexCount
-                for (orderedPolygon, vertexOffset) in zip(nearestFirstPolygons, vertexOffsets) {
-                    for index in orderedPolygon.polygon.edgeLineIndices {
-                        indexBuffer.initializeElement(at: indexCount, to: index &+ vertexOffset)
-                        indexCount += 1
-                    }
-                }
                 initializedVertexCount = vertexCount
                 initializedIndexCount = indexCount
             }
         }
 
         return (drawing: DrawingPolygonBytes(vertices: unifiedVertices,
-                                             indices: unifiedIndices,
-                                             edgeLineIndexStart: edgeLineIndexStart),
+                                             indices: unifiedIndices),
                 styles: styles,
                 styleZoomFades: styleZoomFades,
                 lineStyles: lineStyles)

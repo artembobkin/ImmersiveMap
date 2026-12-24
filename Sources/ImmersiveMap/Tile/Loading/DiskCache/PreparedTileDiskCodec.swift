@@ -332,9 +332,6 @@ enum PreparedTileDiskCodec {
         /// per-style runs in paint order.
         let groundStyleRuns: Data
         let groundStyleRunCount: UInt32
-        /// Where the edge lines start in each road layer's indices, in the
-        /// arena's layer order (`PreparedTileCPU.roadEdgeLineIndexStarts`).
-        let roadEdgeLineIndexStarts: [UInt32]
         /// Where each quarter's trees start
         /// (`PreparedTileCPU.treeQuarterStarts`), empty for a tile kept
         /// whole.
@@ -796,7 +793,6 @@ enum PreparedTileDiskCodec {
             fileBlobChecksum: fileBlob.map(PreparedTileBlobChecksum.checksum),
             groundStyleRuns: encodePODArray(groundStyleRuns),
             groundStyleRunCount: encodeUInt32(groundStyleRuns.count, field: "Ground.styleRuns.count"),
-            roadEdgeLineIndexStarts: preparedTile.roadEdgeLineIndexStarts,
             treeQuarterStarts: preparedTile.treeQuarterStarts,
             text: TextLabelSetMetaValue(preparedTile.textLabels),
             roadPathInputs: encodePODArray(preparedTile.roadLabels.pathInputs),
@@ -930,7 +926,6 @@ enum PreparedTileDiskCodec {
             ),
             blob: blob,
             surfaceLabels: try entry.surfaceLabels.map { try $0.runtimeValue() },
-            roadEdgeLineIndexStarts: entry.roadEdgeLineIndexStarts,
             treeQuarterStarts: entry.treeQuarterStarts,
             glyphFaces: try entry.glyphFaces.map { try $0.runtimeValue() }
         )

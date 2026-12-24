@@ -175,7 +175,8 @@ static inline bool shadowWindowContains(constant ShadowCascade& cascade, float3 
 // The tent gives the same ~2-texel ramp in EVERY orientation, so the edge
 // stops carrying the grid's signature. Every receiver reads through here, the
 // ground mask included, so there is one kernel in the frame rather than a
-// smooth ground next to a stepped wall.
+// smooth ground next to a stepped wall. The one exception is the far window
+// on a wall, a roof or a model (shadowWindowPlainVisibility).
 //
 // `tentSpread` lengthens that ramp: the four taps are pushed away from the
 // sample point, which costs nothing (the same four compares) and cannot move
@@ -252,20 +253,41 @@ static inline float shadowWindowVisibility(constant ShadowCascade& cascade,
     return visibility * (1.0 / 16.0);
 }
 
+// One hardware bilinear compare in place of the tent's four: the edge's ramp
+// is one texel and steps on the diagonals, which shows only where a texel of
+// the map is large on the screen. For the far window on a wall or a roof,
+// where it is not (shadowMapVisibility).
+static inline float shadowWindowPlainVisibility(constant ShadowCascade& cascade,
+                                                depth2d_array<float> shadowMap,
+                                                uint slice,
+                                                float3 uvz) {
+    constexpr sampler shadowSampler(coord::normalized,
+                                    filter::linear,
+                                    mip_filter::none,
+                                    address::clamp_to_edge,
+                                    compare_func::less_equal);
+    return shadowMap.sample_compare(shadowSampler, uvz.xy, slice, uvz.z - cascade.depthBias);
+}
+
 // One window's visibility at a point: the receiver stepped off its surface
 // by the window's normal offset (`normal` zero for the ground), projected
-// into the window's slice, lit outside its sampling rectangle.
+// into the window's slice, lit outside its sampling rectangle. `isPlain`
+// takes one compare for the tent's four.
 static inline float shadowCascadeVisibility(constant ShadowCascade& cascade,
                                             depth2d_array<float> shadowMap,
                                             uint slice,
                                             float3 worldPos,
-                                            float3 normal) {
+                                            float3 normal,
+                                            bool isPlain) {
     float3 position = worldPos + normal * cascade.normalOffsetWorld;
     // The light projection is orthographic, so w is 1 and no divide is needed.
     float3 uvz = (cascade.worldToShadowTexture * float4(position, 1.0)).xyz;
-    return shadowWindowContains(cascade, uvz)
-        ? shadowWindowVisibility(cascade, shadowMap, slice, uvz)
-        : 1.0;
+    if (!shadowWindowContains(cascade, uvz)) {
+        return 1.0;
+    }
+    return isPlain
+        ? shadowWindowPlainVisibility(cascade, shadowMap, slice, uvz)
+        : shadowWindowVisibility(cascade, shadowMap, slice, uvz);
 }
 
 // The map's visibility at a point, 1 = fully lit: the near window where it
@@ -273,21 +295,29 @@ static inline float shadowCascadeVisibility(constant ShadowCascade& cascade,
 // fade band, where a point costs both lookups. Without a far window the near
 // window alone, and the band is then the fade of the shadows themselves
 // (`blend.fade`), applied by the caller.
+//
+// `isFarPlain` reads the far window by one compare, not four. The walls and
+// the roofs ask for it: they fill half a tilted street view, each pixel of
+// them pays for its own lookup, and a far window's texel on them is a pixel
+// or two of the screen, where the tent's softness is not seen. The ground
+// keeps the tent in both windows: its shadows lie open to the eye, and it
+// pays once a pixel at the mask's size.
 static inline float shadowMapVisibility(constant Shadow& shadow,
                                         depth2d_array<float> shadowMap,
                                         float3 worldPos,
                                         float3 normal,
-                                        ShadowCascadeBlend blend) {
+                                        ShadowCascadeBlend blend,
+                                        bool isFarPlain) {
     float nearVisibility = 1.0;
     if (blend.nearWeight > 0.0) {
-        nearVisibility = shadowCascadeVisibility(shadow.near, shadowMap, kShadowNearSlice, worldPos, normal);
+        nearVisibility = shadowCascadeVisibility(shadow.near, shadowMap, kShadowNearSlice, worldPos, normal, false);
     }
     if (!blend.hasFar) {
         return nearVisibility;
     }
     float farVisibility = 1.0;
     if (blend.nearWeight < 1.0) {
-        farVisibility = shadowCascadeVisibility(shadow.far, shadowMap, kShadowFarSlice, worldPos, normal);
+        farVisibility = shadowCascadeVisibility(shadow.far, shadowMap, kShadowFarSlice, worldPos, normal, isFarPlain);
     }
     return mix(farVisibility, nearVisibility, blend.nearWeight);
 }
@@ -361,7 +391,8 @@ static inline float sampleShadowFactor(constant Shadow& shadow,
         return 1.0 - selfShadowStrengthFraction * shadow.strength * fade;
     }
 
-    float mapVisibility = shadowMapVisibility(shadow, shadowMap, worldPos, normal, blend);
+    // A receiver with a normal is a wall, a roof or a model.
+    float mapVisibility = shadowMapVisibility(shadow, shadowMap, worldPos, normal, blend, hasNormal > 0.0);
 
     float selfShadowAmount = (1.0 - geometricVisibility) * selfShadowStrengthFraction;
     float castShadowAmount = geometricVisibility * (1.0 - mapVisibility);

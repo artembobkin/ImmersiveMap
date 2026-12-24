@@ -1757,7 +1757,8 @@
       "minimumZoom": 14,
       "fullDensityZoom": 14,
       "nearDetailZoom": 16.5,
-      "maximumPerTile": 4000
+      "maximumPerTile": 4000,
+      "spriteScreenHeight": 0.02
     },
     "modelLighting": {
       "darkness": 0,

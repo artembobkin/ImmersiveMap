@@ -17,8 +17,8 @@ struct TilePriorityDepthStates: SharedGPUResources {
     /// The sphere's ribbon cores: the rank depth written under a strict
     /// test (`sphereRibbonOwnerDescriptor`).
     let sphereRibbonOwner: MTLDepthStencilState
-    /// The non-owning test for the translucent fills, the ribbons, the
-    /// flat road edge lines and the bridge overlay of either surface.
+    /// The non-owning test for the translucent fills, the ribbons and the
+    /// bridge overlay of either surface.
     let tileStencilTest: MTLDepthStencilState
     /// The flat ground's opaque pass: the ground depth written, so a pixel
     /// is shaded once by its topmost opaque layer, under the tile-priority
@@ -144,7 +144,7 @@ struct TilePriorityDepthStates: SharedGPUResources {
     }
 
     /// The non-owning tile passes of either surface (translucent fills,
-    /// ribbons, the flat road edge lines and the bridge overlay): the
+    /// ribbons and the bridge overlay): the
     /// ground depth test plus the tile-priority test, no writes.
     private static func tileStencilTestDescriptor() -> MTLDepthStencilDescriptor {
         let descriptor = CommonDepthStates.groundDescriptor()

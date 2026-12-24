@@ -262,7 +262,8 @@ extension StyleFileGroup {
                                           minimumZoom: try value("minimumZoom"),
                                           fullDensityZoom: try value("fullDensityZoom"),
                                           nearDetailZoom: try value("nearDetailZoom"),
-                                          maximumPerTile: try value("maximumPerTile"))
+                                          maximumPerTile: try value("maximumPerTile"),
+                                          spriteScreenHeight: try value("spriteScreenHeight"))
     }
 
     func modelLightingSettings() throws -> ImmersiveMapSettings.ModelLightingSettings {

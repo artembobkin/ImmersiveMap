@@ -476,17 +476,7 @@ fragment half4 tileFragmentShader(FragmentIn in [[stage_in]],
 //   where two pieces of it overlap. The drawer draws these nearest first,
 //   so the pixel belongs to the highest road that covers it. The gaps of a
 //   dash pattern are discarded and claim nothing.
-// - The edge lines of every road, its rim as one-pixel line primitives
-//   over the same rim vertices, draw last through the blended variant at a
-//   share of the road's alpha (the draw's alpha scale), tested against the
-//   ranks and writing none. A line is one pixel wide and lands on the
-//   pixels the body's edge passes through without covering.
-//   An equal rank fails the test, so a line shows only on the pixels
-//   beside the body, where it softens the steps of the hard edge, and
-//   never across the body of its own road or of another road of its
-//   style, which is what keeps a junction free of seams.
 static inline half4 tileRoadFragmentColor(FragmentIn in,
-                                          constant float& alphaScale,
                                           constant Shadow& shadow,
                                           constant LineDashUniform& lineDash,
                                           constant LineStyle* lineStyles,
@@ -495,7 +485,6 @@ static inline half4 tileRoadFragmentColor(FragmentIn in,
     half4 color = in.color;
     float shadowFactor = tileGroundShadowFactor(in, shadow, shadowMap, groundShadowMask);
     if (kTileRoadBlended) {
-        color.a *= half(alphaScale);
         // The derivative is taken before the discard: fwidth needs the
         // whole 2x2 quad.
         float parameterSpan = fwidth(in.lineParameterRaw);
@@ -521,13 +510,12 @@ static inline half4 tileRoadFragmentColor(FragmentIn in,
 
 fragment half4 tileRoadFragmentShader(FragmentIn in [[stage_in]],
                                       constant GroundFog& groundFog [[buffer(kGroundFogBufferIndex)]],
-                                      constant float& alphaScale [[buffer(11), function_constant(kTileRoadBlended)]],
                                       constant Shadow& shadow [[buffer(3)]],
                                       constant LineDashUniform& lineDash [[buffer(4), function_constant(kTileRoadBlended)]],
                                       constant LineStyle* lineStyles [[buffer(7), function_constant(kTileRoadBlended)]],
                                       depth2d_array<float> shadowMap [[texture(0), function_constant(kSamplesShadowCascades)]],
                                       texture2d<half> groundShadowMask [[texture(1), function_constant(kGroundShadowMaskEnabled)]]) {
-    half4 color = tileRoadFragmentColor(in, alphaScale, shadow, lineDash, lineStyles, shadowMap, groundShadowMask);
+    half4 color = tileRoadFragmentColor(in, shadow, lineDash, lineStyles, shadowMap, groundShadowMask);
     color.rgb = applyGroundFog(color.rgb, in.worldPos, groundFog);
     return color;
 }

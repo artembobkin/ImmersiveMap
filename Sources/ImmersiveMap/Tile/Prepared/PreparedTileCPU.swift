@@ -21,11 +21,6 @@ struct PreparedTileCPU: Sendable {
         /// in ascending style order (`unifyPolygonLayer(splitLinesClass:)`).
         /// Layers that are not class-split keep the whole range as fills.
         let fillsIndexCount: Int
-        /// The boundary of a road bucket: indices below it are the bodies
-        /// of the roads, as triangles, indices from it on are their edge
-        /// lines, as line segments (`unifyOrderedRoadLayer`). A layer
-        /// without edge lines keeps the whole range as bodies.
-        let edgeLineIndexStart: Int
         /// The ground bucket only: whether its fills are one flattened
         /// layer that does not overlap (`GroundFlattening`), drawn at one
         /// depth. The fill runs carry it (`GroundStyleRun.flattenedFlag`).
@@ -37,7 +32,6 @@ struct PreparedTileCPU: Sendable {
              styleZoomFades: [SIMD2<Float>],
              lineStyles: [TileLineStyle]? = nil,
              fillsIndexCount: Int? = nil,
-             edgeLineIndexStart: Int? = nil,
              isFlattened: Bool = false) {
             self.isFlattened = isFlattened
             self.vertices = vertices
@@ -48,7 +42,6 @@ struct PreparedTileCPU: Sendable {
             // lockstep with `styles`: the vertex shader indexes it per style.
             self.lineStyles = lineStyles ?? Array(repeating: .polygon, count: styles.count)
             self.fillsIndexCount = fillsIndexCount ?? indices.count
-            self.edgeLineIndexStart = edgeLineIndexStart ?? indices.count
         }
     }
 
@@ -132,17 +125,6 @@ struct PreparedTileCPU: Sendable {
     /// (`ReadingStageResult.treeQuarterStarts`), empty for a tile kept
     /// whole.
     var treeQuarterStarts: [UInt32] = []
-
-    /// Where the edge lines start in each road layer's indices
-    /// (`GeometryLayer.edgeLineIndexStart`), in the arena's layer order:
-    /// the structures in draw order, in each the roles in draw order. What
-    /// the prepared tile stores beside its spans, since the index span
-    /// itself does not say where its triangles end.
-    var roadEdgeLineIndexStarts: [UInt32] {
-        roads.drawOrderBuckets.flatMap { bucket in
-            bucket.drawOrderLayers.map { UInt32(clamping: $0.edgeLineIndexStart) }
-        }
-    }
 }
 
 /// One label painted on the map: what draws it and where its glyph quads

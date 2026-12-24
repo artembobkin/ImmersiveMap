@@ -89,6 +89,6 @@ fragment half groundShadowMaskFragmentShader(GroundShadowMaskVertexOut in [[stag
         return 1.0h;
     }
 
-    float mapVisibility = shadowMapVisibility(shadow, shadowMap, worldPosition, float3(0.0), blend);
+    float mapVisibility = shadowMapVisibility(shadow, shadowMap, worldPosition, float3(0.0), blend, false);
     return half(1.0 - (1.0 - mapVisibility) * shadow.strength * blend.fade);
 }

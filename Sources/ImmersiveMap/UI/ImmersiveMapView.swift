@@ -1762,8 +1762,10 @@ public extension ImmersiveMapView {
     /// (`ImmersiveMapSettings.TreeSettings`): whether they draw, the
     /// camera zoom they draw from, the zoom from which every tree of a
     /// tile draws (thinned below it), the zoom from which they draw in
-    /// their near detail, and the most a tile keeps. An omitted value is
-    /// left as configured:
+    /// their near detail, the most a tile keeps, and how tall on the screen,
+    /// as a share of the view's height, a tree must be to draw as its model
+    /// and not as a flat picture of it. An omitted value is left as
+    /// configured:
     ///
     ///     ImmersiveMapView()
     ///         .trees(minimumZoom: 14, fullDensityZoom: 17)   // thinned until zoom 17
@@ -1775,13 +1777,15 @@ public extension ImmersiveMapView {
                minimumZoom: Double? = nil,
                fullDensityZoom: Double? = nil,
                nearDetailZoom: Double? = nil,
-               maximumPerTile: Int? = nil) -> ImmersiveMapView {
+               maximumPerTile: Int? = nil,
+               spriteScreenHeight: Double? = nil) -> ImmersiveMapView {
         var view = self
         view.settings = view.settings?.trees(isEnabled: isEnabled,
                                             minimumZoom: minimumZoom,
                                             fullDensityZoom: fullDensityZoom,
                                             nearDetailZoom: nearDetailZoom,
-                                            maximumPerTile: maximumPerTile)
+                                            maximumPerTile: maximumPerTile,
+                                            spriteScreenHeight: spriteScreenHeight)
         return view
     }
 

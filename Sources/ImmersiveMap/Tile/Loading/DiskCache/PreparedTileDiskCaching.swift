@@ -1088,7 +1088,11 @@ final class PreparedTileDiskCaching {
     // 174: the names along the lines come in runs of one look
     // (`RoadLabelStyleRun`), the rivers' beside the streets'. A v173 tile
     // holds one style for all of them.
-    static let preparedFormatVersion: UInt32 = 174
+    // 175: a road has no edge lines: a road layer's indices are the bodies
+    // of its roads alone, and the entry stores no boundary. A v174 layer
+    // carries the rims as line segments after its bodies, which would draw
+    // as triangles.
+    static let preparedFormatVersion: UInt32 = 175
 
     private let cacheDirectory: URL
     private let cacheIdentity: PreparedTileCacheIdentity
