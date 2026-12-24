@@ -99,14 +99,14 @@ final class TileClipDistanceContractTests: XCTestCase {
                       "Pixels beyond the shadow fade exit before sampling")
         XCTAssertTrue(mask.contains("shadowCascadeBlend(shadow, worldPosition.xy)"),
                       "The fade is radial from the windows' centre, not from the eye, the blend every receiver takes")
-        XCTAssertTrue(mask.contains("shadowMapVisibility(shadow, shadowMap, worldPosition, float3(0.0), blend)"),
+        XCTAssertTrue(mask.contains("shadowMapVisibility(shadow, shadowMap, worldPosition, float3(0.0), blend, false)"),
                       "The mask reads the shared sampler, the same one every receiver reads")
-        // One kernel for the whole frame. A tent on the ground next to a
-        // single tap on a wall reads as two different shadow systems in one
-        // picture, which is worse than either on its own.
+        // One kernel wherever the shadows are near: the tent, on the ground
+        // and on a wall alike. The far window alone takes one compare on a
+        // wall, a roof or a model, and the ground keeps the tent there too.
         let uniforms = try shaderSource("Render/Shaders/Shared/RenderUniforms.h")
-        XCTAssertEqual(uniforms.components(separatedBy: "sample_compare(").count - 1, 4,
-                       "The tent is four taps, and it is the only place that samples the shadow map")
+        XCTAssertEqual(uniforms.components(separatedBy: "sample_compare(").count - 1, 5,
+                       "The tent's four taps and the far window's one are the only places that sample the shadow map")
         XCTAssertNil(mask.range(of: "sample_compare("),
                      "The mask must not grow a kernel of its own")
         let extruded = try shaderSource("Tile/Shaders/TileExtruded.metal")

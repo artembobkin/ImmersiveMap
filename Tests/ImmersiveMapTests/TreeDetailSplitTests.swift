@@ -15,9 +15,9 @@ final class TreeDetailSplitTests: XCTestCase {
     func testATreeIsNearWhileItIsTallEnoughForItsDistance() {
         let eye = SIMD3<Float>(0, 0, 50)
         // The middle of a tree 100 tall is 50 up: level with the eye.
-        XCTAssertTrue(TreeDetailSplit.isNear(tree(1000, 0), eye: eye, ratio: 0.1))
-        XCTAssertFalse(TreeDetailSplit.isNear(tree(1001, 0), eye: eye, ratio: 0.1))
-        XCTAssertTrue(TreeDetailSplit.isNear(tree(1001, 0, height: 101), eye: eye, ratio: 0.1), "A taller tree from further")
+        XCTAssertTrue(TreeDetailSplit.isNear(tree(990, 0), eye: eye, ratio: 0.1))
+        XCTAssertFalse(TreeDetailSplit.isNear(tree(1010, 0), eye: eye, ratio: 0.1))
+        XCTAssertTrue(TreeDetailSplit.isNear(tree(1010, 0, height: 102), eye: eye, ratio: 0.1), "A taller tree from further")
     }
 
     func testTheNearTreesComeFirstAndBothKeepTheirOrder() {

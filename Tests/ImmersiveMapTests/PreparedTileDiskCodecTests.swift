@@ -8,7 +8,7 @@ final class PreparedTileDiskCodecTests: XCTestCase {
     private static let testBlobURL = URL(fileURLWithPath: "/nonexistent/test.ptgeo")
 
     func testPreparedTileCacheFormatVersionIncludesArenaImageRevision() {
-        XCTAssertEqual(PreparedTileDiskCaching.preparedFormatVersion, 174)
+        XCTAssertEqual(PreparedTileDiskCaching.preparedFormatVersion, 175)
     }
 
     /// The faces a tile's label glyphs name travel with the entry, beside
