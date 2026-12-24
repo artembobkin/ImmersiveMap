@@ -34,6 +34,9 @@ public class ImmersiveMapUIView: UIView {
         metalLayer.isOpaque = isTransparent == false
     }
 
+    /// The touches lying on the map (`trackTouches`).
+    private var touchesDown: Set<ObjectIdentifier> = []
+
     // MARK: - Controllers
 
     var runtimeGraph: ImmersiveMapRuntimeGraph { hostRuntime.runtimeGraph }
@@ -132,10 +135,36 @@ public class ImmersiveMapUIView: UIView {
     // MARK: - Layout
 
     /// A finger coming down stops the map where it glides, as a list stops
-    /// under a finger. The recognizers see the touch as ever.
+    /// under a finger, and keeps the frames coming while it lies on the map
+    /// (`RenderLoopPacing.Activity.touchDown`). The recognizers see the touch
+    /// as ever.
     public override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         gestureController.touchCameDown()
+        trackTouches(touches, areDown: true)
         super.touchesBegan(touches, with: event)
+    }
+
+    public override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        trackTouches(touches, areDown: false)
+        super.touchesEnded(touches, with: event)
+    }
+
+    /// A recognizer that takes the touch cancels it here, and the gesture
+    /// keeps the frames coming from then on.
+    public override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+        trackTouches(touches, areDown: false)
+        super.touchesCancelled(touches, with: event)
+    }
+
+    private func trackTouches(_ touches: Set<UITouch>, areDown: Bool) {
+        for touch in touches {
+            if areDown {
+                touchesDown.insert(ObjectIdentifier(touch))
+            } else {
+                touchesDown.remove(ObjectIdentifier(touch))
+            }
+        }
+        renderRuntime.setTouchDownRenderingActive(touchesDown.isEmpty == false)
     }
 
     public override func layoutSubviews() {
@@ -219,6 +248,8 @@ public class ImmersiveMapUIView: UIView {
         // the render loop is gated off so the display link stays paused no
         // matter what invalidations arrive.
         interactionRuntime.resetForParking()
+        touchesDown.removeAll()
+        renderRuntime.setTouchDownRenderingActive(false)
         cameraRuntime.clearAppliedCameraPositionForReuse()
         renderRuntime.setParked(true)
         ImmersiveMapHostViewPool.shared.park(self, timeToLive: viewReuse.parkedTimeToLive)

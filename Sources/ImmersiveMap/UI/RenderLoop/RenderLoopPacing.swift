@@ -24,6 +24,11 @@ final class RenderLoopPacing {
         /// does, instead of pausing it after each one-shot frame and
         /// resuming it on the next jump, which loses vsyncs.
         case externalCameraDrive = "external camera drive"
+        /// A finger lies on the map. The frames come while it does, so the
+        /// display link is already running at its rate when a gesture moves
+        /// the camera: a link woken by the gesture itself loses the first
+        /// frames of the movement.
+        case touchDown = "touch down"
 
         var usesInteractionFrameRate: Bool {
             switch self {
@@ -33,7 +38,8 @@ final class RenderLoopPacing {
                  .sceneModelAnimation,
                  .extrusionRise,
                  .animatedZoom,
-                 .externalCameraDrive:
+                 .externalCameraDrive,
+                 .touchDown:
                 return true
             case .labelFade:
                 return false

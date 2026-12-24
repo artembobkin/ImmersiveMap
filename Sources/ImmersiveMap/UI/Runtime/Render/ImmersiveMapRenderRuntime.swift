@@ -141,6 +141,12 @@ package final class ImmersiveMapRenderRuntime {
                            active: isActive)
     }
 
+    /// See `RenderLoopPacing.Activity.touchDown`.
+    func setTouchDownRenderingActive(_ isActive: Bool) {
+        driver.setActivity(.touchDown,
+                           active: isActive)
+    }
+
     /// See `ImmersiveMapRenderDriver.noteExternalCameraDrive`.
     func noteExternalCameraDrive() {
         driver.noteExternalCameraDrive()
