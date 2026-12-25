@@ -10,18 +10,25 @@ enum ModelTileMeshError: Error, Equatable {
     case allocationFailed
 }
 
-/// A model tile on the GPU: one vertex buffer, one index buffer and one
-/// texture array for every model of the tile. The vertices are in the
-/// tile's space, so the frame binds each once, sets the tile's matrix, and
-/// draws the tile in one call.
+/// A model tile on the GPU: one vertex buffer, one index buffer and, for a
+/// tile of version 6 of the format, one texture array for every model of
+/// the tile. The vertices are in the tile's space, so the frame binds each
+/// once, sets the tile's matrix, and draws the tile in one call.
+///
+/// A tile of version 7 (`CompactModelTile`, `isCompact`) has its colours in
+/// its vertices and no texture, and its 16-bit indices count from their
+/// model's first vertex, so it is drawn a model a call.
 ///
 /// Immutable after creation, so it is shared between the load that makes it
 /// and the frames that draw it (`@unchecked Sendable`: Metal objects are
 /// safe to use from any thread, and nothing here changes).
 final class ModelTileMesh: @unchecked Sendable {
     let tile: Tile
-    /// Every index of the tile: what one draw of the tile takes.
+    /// Every index of the tile.
     let indexCount: Int
+    /// What a draw of the whole tile takes: one run for a tile of version
+    /// 6, a run a model for one of version 7.
+    let runs: [ModelTileRun]
     /// The ids of the tile's models: a building tile names the model that
     /// stands in for a building by its id.
     let modelIDs: Set<String>
@@ -40,14 +47,23 @@ final class ModelTileMesh: @unchecked Sendable {
     let positionMatrix: matrix_float4x4
     let vertexBuffer: MTLBuffer
     let indexBuffer: MTLBuffer
-    /// The array of the tile's textures, one layer per source atlas.
-    let texture: MTLTexture
+    /// The array of the tile's textures, one layer per source atlas, nil
+    /// for a tile of version 7.
+    let texture: MTLTexture?
     /// What the tile holds on the GPU, the cost the store budgets by.
     let costInBytes: Int
     /// The ETag the tile came with, what it is asked for again by after a
     /// refresh (`VersionedTileSource.Held`), nil when its source sent none.
     /// The tag of a tile the app gave (`LocalTile.tag`).
     let sourceETag: String?
+
+    /// Whether the tile is of version 7 of the format: which vertices,
+    /// indices and pipelines it draws with.
+    var isCompact: Bool { texture == nil }
+
+    var indexType: MTLIndexType { isCompact ? .uint16 : .uint32 }
+
+    var vertexStride: Int { isCompact ? CompactModelTile.vertexStride : ModelTileContents.vertexStride }
 
     /// Whether the device samples the textures a model tile carries. ASTC
     /// is on every Apple GPU, and absent from the Intel Macs' and from
@@ -133,6 +149,51 @@ final class ModelTileMesh: @unchecked Sendable {
                              texture: texture)
     }
 
+    /// Puts a decoded tile of version 7 on the GPU. Its columns were made
+    /// vertices and indices, and checked, as it was decoded, so nothing of
+    /// its file is the GPU's to load.
+    static func make(compact contents: CompactModelTile,
+                     sourceETag: String? = nil,
+                     device: MTLDevice) throws -> ModelTileMesh {
+        guard contents.vertices.isEmpty == false,
+              contents.indices.isEmpty == false,
+              let vertexBuffer = contents.vertices.withUnsafeBytes({ bytes in
+                  bytes.baseAddress.flatMap { device.makeBuffer(bytes: $0, length: bytes.count, options: .storageModeShared) }
+              }),
+              let indexBuffer = contents.indices.withUnsafeBytes({ bytes in
+                  bytes.baseAddress.flatMap { device.makeBuffer(bytes: $0, length: bytes.count, options: .storageModeShared) }
+              }) else {
+            throw ModelTileMeshError.allocationFailed
+        }
+        let name = "ModelTile \(contents.tile.z)/\(contents.tile.x)/\(contents.tile.y)"
+        vertexBuffer.label = "\(name) vertices"
+        indexBuffer.label = "\(name) indices"
+        return ModelTileMesh(contents: contents,
+                             sourceETag: sourceETag,
+                             vertexBuffer: vertexBuffer,
+                             indexBuffer: indexBuffer)
+    }
+
+    private init(contents: CompactModelTile,
+                 sourceETag: String?,
+                 vertexBuffer: MTLBuffer,
+                 indexBuffer: MTLBuffer) {
+        self.tile = contents.tile
+        self.sourceETag = sourceETag
+        self.vertexBuffer = vertexBuffer
+        self.indexBuffer = indexBuffer
+        self.texture = nil
+        self.costInBytes = vertexBuffer.length + indexBuffer.length
+        self.indexCount = contents.indices.count
+        self.boundsMinimum = contents.boundsMinimum
+        self.boundsMaximum = contents.boundsMaximum
+        self.positionMatrix = contents.positionMatrix
+        self.modelIDs = Set(contents.models.map(\.id))
+        self.models = Self.modelRanges(of: contents.models.map { ($0.id, $0.firstIndex, $0.indexCount, $0.firstVertex) },
+                                       indexCount: contents.indices.count)
+        self.runs = ModelTileCut.runs(of: self.models, without: [])
+    }
+
     private init(contents: ModelTileContents,
                  sourceETag: String?,
                  vertexBuffer: MTLBuffer,
@@ -149,13 +210,14 @@ final class ModelTileMesh: @unchecked Sendable {
         self.boundsMaximum = contents.boundsMaximum
         self.positionMatrix = contents.positionMatrix
         self.modelIDs = Set(contents.models.map(\.id))
-        self.models = Self.modelRanges(of: contents.models.map { ($0.id, $0.firstIndex, $0.indexCount) },
-                                        indexCount: contents.indexCount)
+        self.models = Self.modelRanges(of: contents.models.map { ($0.id, $0.firstIndex, $0.indexCount, 0) },
+                                       indexCount: contents.indexCount)
+        self.runs = [ModelTileRun(indices: 0..<contents.indexCount)]
     }
 
     /// The models as ranges of the index buffer, in its order, or none when
     /// one of them does not hold whole triangles inside the buffer.
-    static func modelRanges(of models: [(id: String, firstIndex: Int, indexCount: Int)],
+    static func modelRanges(of models: [(id: String, firstIndex: Int, indexCount: Int, firstVertex: Int)],
                             indexCount: Int) -> [ModelTileModelRange] {
         let isWhole = models.allSatisfy { model in
             model.firstIndex >= 0 && model.indexCount >= 0 && model.firstIndex % 3 == 0 && model.indexCount % 3 == 0
@@ -163,7 +225,11 @@ final class ModelTileMesh: @unchecked Sendable {
         }
         guard isWhole else { return [] }
         return models.sorted { $0.firstIndex < $1.firstIndex }
-            .map { ModelTileModelRange(id: $0.id, indices: $0.firstIndex..<($0.firstIndex + $0.indexCount)) }
+            .map {
+                ModelTileModelRange(id: $0.id,
+                                    indices: $0.firstIndex..<($0.firstIndex + $0.indexCount),
+                                    firstVertex: $0.firstVertex)
+            }
     }
 
     /// Each texture layer of each mip level with its place in the tile's

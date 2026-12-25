@@ -13,3 +13,10 @@ extension ModelTileContents {
         Tile(x: x, y: y, z: zoom)
     }
 }
+
+extension CompactModelTile {
+    /// The map tile the models' origins lie in.
+    var tile: Tile {
+        Tile(x: x, y: y, z: zoom)
+    }
+}

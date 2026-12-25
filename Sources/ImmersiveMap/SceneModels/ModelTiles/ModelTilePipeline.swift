@@ -7,13 +7,18 @@ import ModelTileFormat
 /// The pipelines the models of the model tiles draw with (ModelTile.metal):
 /// the opaque world-pass pipeline, its variant that drops the fragments
 /// below the ground for a tile coming up out of it, and the shadow caster
-/// pipeline, over the vertex a model tile carries, in the tile's space.
+/// pipeline, over the vertex a model tile carries, in the tile's space. The
+/// tiles of version 7 of the format, whose vertices carry their colours,
+/// draw by a world-pass pair of their own.
 final class ModelTilePipeline {
     let pipelineState: MTLRenderPipelineState
     /// The opaque pipeline with `kModelTileClipsBelowGround` on: the draw
     /// of a tile still rising out of the ground (`ExtrusionRise`).
     let belowGroundClippedPipelineState: MTLRenderPipelineState
-    /// Depth-only replay into the shadow map.
+    /// The same two for the tiles of version 7 (`CompactModelTile`).
+    let compactPipelineState: MTLRenderPipelineState
+    let compactBelowGroundClippedPipelineState: MTLRenderPipelineState
+    /// Depth-only replay into the shadow map, of the tiles of version 6.
     let shadowPipelineState: MTLRenderPipelineState
     let baseColorSampler: MTLSamplerState
 
@@ -40,20 +45,40 @@ final class ModelTilePipeline {
         vertexDescriptor.layouts[0].stride = ModelTileContents.vertexStride
         vertexDescriptor.layouts[0].stepFunction = .perVertex
 
-        let vertexFunction = library.makeFunction(name: "modelTileVertexShader")
+        // The vertex of a tile of version 7, as the decoder makes it: the
+        // position as above, the normal on the octahedron, the colour and
+        // the light.
+        let compactVertexDescriptor = MTLVertexDescriptor()
+        compactVertexDescriptor.attributes[0].format = .ushort3Normalized
+        compactVertexDescriptor.attributes[0].offset = 0
+        compactVertexDescriptor.attributes[0].bufferIndex = 0
+        compactVertexDescriptor.attributes[1].format = .char2Normalized
+        compactVertexDescriptor.attributes[1].offset = CompactModelTile.normalOffset
+        compactVertexDescriptor.attributes[1].bufferIndex = 0
+        compactVertexDescriptor.attributes[2].format = .uchar3Normalized
+        compactVertexDescriptor.attributes[2].offset = CompactModelTile.colorOffset
+        compactVertexDescriptor.attributes[2].bufferIndex = 0
+        compactVertexDescriptor.attributes[3].format = .uchar
+        compactVertexDescriptor.attributes[3].offset = CompactModelTile.lightOffset
+        compactVertexDescriptor.attributes[3].bufferIndex = 0
+        compactVertexDescriptor.layouts[0].stride = CompactModelTile.vertexStride
+        compactVertexDescriptor.layouts[0].stepFunction = .perVertex
 
-        func makeFragmentFunction(clipsBelowGround: Bool) -> MTLFunction {
+        func makeFragmentFunction(isCompact: Bool, clipsBelowGround: Bool) -> MTLFunction {
             let constants = MTLFunctionConstantValues()
             var clips = clipsBelowGround
             constants.setConstantValue(&clips, type: .bool, index: 0)
-            return try! library.makeFunction(name: "modelTileFragmentShader", constantValues: constants)
+            return try! library.makeFunction(name: isCompact ? "compactModelTileFragmentShader" : "modelTileFragmentShader",
+                                             constantValues: constants)
         }
 
-        func makeMainDescriptor(clipsBelowGround: Bool) -> MTLRenderPipelineDescriptor {
+        func makeMainDescriptor(isCompact: Bool = false, clipsBelowGround: Bool) -> MTLRenderPipelineDescriptor {
             let pipelineDescriptor = MTLRenderPipelineDescriptor()
-            pipelineDescriptor.vertexFunction = vertexFunction
-            pipelineDescriptor.fragmentFunction = makeFragmentFunction(clipsBelowGround: clipsBelowGround)
-            pipelineDescriptor.vertexDescriptor = vertexDescriptor
+            pipelineDescriptor.vertexFunction = library.makeFunction(
+                name: isCompact ? "compactModelTileVertexShader" : "modelTileVertexShader")
+            pipelineDescriptor.fragmentFunction = makeFragmentFunction(isCompact: isCompact,
+                                                                       clipsBelowGround: clipsBelowGround)
+            pipelineDescriptor.vertexDescriptor = isCompact ? compactVertexDescriptor : vertexDescriptor
             pipelineDescriptor.rasterSampleCount = sampleCount
             pipelineDescriptor.colorAttachments[0].pixelFormat = pixelFormat
             pipelineDescriptor.depthAttachmentPixelFormat = .mapDepthStencil
@@ -65,6 +90,10 @@ final class ModelTilePipeline {
             descriptor: makeMainDescriptor(clipsBelowGround: false))
         self.belowGroundClippedPipelineState = try! metalDevice.makeRenderPipelineState(
             descriptor: makeMainDescriptor(clipsBelowGround: true))
+        self.compactPipelineState = try! metalDevice.makeRenderPipelineState(
+            descriptor: makeMainDescriptor(isCompact: true, clipsBelowGround: false))
+        self.compactBelowGroundClippedPipelineState = try! metalDevice.makeRenderPipelineState(
+            descriptor: makeMainDescriptor(isCompact: true, clipsBelowGround: true))
 
         let shadowDescriptor = MTLRenderPipelineDescriptor()
         shadowDescriptor.vertexFunction = library.makeFunction(name: "modelTileShadowVertexShader")
@@ -87,6 +116,15 @@ final class ModelTilePipeline {
         // A facade is seen at a slant more often than head on.
         samplerDescriptor.maxAnisotropy = 4
         self.baseColorSampler = metalDevice.makeSamplerState(descriptor: samplerDescriptor)!
+    }
+
+    /// The world-pass pipeline of a tile: of its version of the format, and
+    /// standing or still coming up out of the ground.
+    func state(isCompact: Bool, clipsBelowGround: Bool) -> MTLRenderPipelineState {
+        if isCompact {
+            return clipsBelowGround ? compactBelowGroundClippedPipelineState : compactPipelineState
+        }
+        return clipsBelowGround ? belowGroundClippedPipelineState : pipelineState
     }
 }
 

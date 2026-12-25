@@ -27,6 +27,10 @@ using namespace metal;
 // model and reaches a little out of it. A building standing well in front
 // of the model is nearer than the share takes the model, and still covers
 // it. The shadow and the ground hole take a vertex where it stands.
+//
+// A tile of version 7 of the format (CompactModelTile) has no texture: a
+// vertex carries its color, already shaded, and the light it burns by. It
+// draws by the compact functions, everything else the same.
 
 // The clipped variant of the fragment function: the fragments below the
 // ground, the plane Z = 0, are dropped. A tile coming up out of the ground
@@ -94,12 +98,62 @@ vertex ModelTileVertexOut modelTileVertexShader(ModelTileVertexIn vertexIn [[sta
     return out;
 }
 
+// The 12-byte vertex of a tile of version 7.
+struct CompactModelTileVertexIn {
+    // As in ModelTileVertexIn.
+    float3 position [[attribute(0)]];
+    // Signed normalized bytes, a place on the octahedron.
+    float2 normal [[attribute(1)]];
+    float3 color [[attribute(2)]];
+    // The code of the vertex's light, 255 for none.
+    uint light [[attribute(3)]];
+};
+
+struct CompactModelTileVertexOut {
+    float4 position [[position]];
+    float3 worldPosition;
+    float3 worldNormal;
+    float3 color;
+    // The corners of a triangle are of one light.
+    uint light [[flat]];
+};
+
+// A direction out of its place on the octahedron |x| + |y| + |z| = 1 seen
+// from above, whose lower half is folded out over the corners. Not of unit
+// length.
+static inline float3 octahedralNormal(float2 stored) {
+    float z = 1.0 - abs(stored.x) - abs(stored.y);
+    float fold = max(-z, 0.0);
+    return float3(stored + select(float2(fold), float2(-fold), stored >= 0.0), z);
+}
+
+vertex CompactModelTileVertexOut compactModelTileVertexShader(CompactModelTileVertexIn vertexIn [[stage_in]],
+                                                              constant Camera& camera [[buffer(1)]],
+                                                              constant float4x4& modelMatrix [[buffer(2)]],
+                                                              constant float& depthBias [[buffer(3)]]) {
+    float4 worldPosition = modelMatrix * float4(vertexIn.position, 1.0);
+    float3 drawnPosition = worldPosition.xyz + (camera.eye - worldPosition.xyz) * depthBias;
+
+    CompactModelTileVertexOut out;
+    out.position = camera.matrix * float4(drawnPosition, 1.0);
+    out.worldPosition = worldPosition.xyz;
+    out.worldNormal = normalize(octahedralNormal(vertexIn.normal));
+    out.color = vertexIn.color;
+    out.light = vertexIn.light;
+    return out;
+}
+
 // Depth-only vertex of the shadow map pass: no fragment function, the
 // rasterizer writes bare depth.
 vertex float4 modelTileShadowVertexShader(ModelTileVertexIn vertexIn [[stage_in]],
                                           constant ShadowCasterMatrices& casters [[buffer(1)]],
                                           constant float4x4& modelMatrix [[buffer(2)]]) {
     return casters.lightProjectionView * (modelMatrix * float4(vertexIn.position, 1.0));
+}
+
+// The light of a code, unlit for one past the lights.
+static inline float4 lightOfCode(constant ModelTileLighting& lighting, uint code) {
+    return code < kModelTileLightCount ? lighting.lights[code] : float4(0.0);
 }
 
 // The light a texel names, unlit for none. The code is read from the finest
@@ -112,8 +166,7 @@ static inline float4 modelTileLight(constant ModelTileLighting& lighting,
     float2 size = float2(textures.get_width(), textures.get_height());
     uint2 texel = uint2(clamp(uv * size, float2(0.0), size - 1.0));
     float alpha = float(textures.read(texel, layer, 0).a);
-    uint code = uint(alpha * 255.0 / 10.0);
-    return code < kModelTileLightCount ? lighting.lights[code] : float4(0.0);
+    return lightOfCode(lighting, uint(alpha * 255.0 / 10.0));
 }
 
 // No analytic lighting, matching the building extrusion and the scene
@@ -141,6 +194,27 @@ fragment half4 modelTileFragmentShader(ModelTileVertexOut in [[stage_in]],
         float4 light = modelTileLight(lighting, baseColorTextures, in.lightUV, in.layer);
         if (light.w > 0.0) {
             color = light.w > 1.5 ? base.rgb * half3(light.xyz) : half3(light.xyz);
+        }
+    }
+    return half4(applyGroundFog(color, in.worldPosition, groundFog), 1.0h);
+}
+
+// The same for a tile of version 7, its color and light the vertices'.
+fragment half4 compactModelTileFragmentShader(CompactModelTileVertexOut in [[stage_in]],
+                                              constant Shadow& shadow [[buffer(4)]],
+                                              constant ModelTileLighting& lighting [[buffer(5)]],
+                                              constant GroundFog& groundFog [[buffer(kGroundFogBufferIndex)]],
+                                              depth2d_array<float> shadowMap [[texture(1)]]) {
+    if (kModelTileClipsBelowGround && in.worldPosition.z < 0.0) {
+        discard_fragment();
+    }
+    half3 base = half3(in.color);
+    half shadowFactor = half(sampleShadowFactor(shadow, shadowMap, in.worldPosition, in.worldNormal));
+    half3 color = base * shadowColorMultiplier(shadow, shadowFactor) * half3(lighting.wall.xyz);
+    if (lighting.wall.w > 0.0) {
+        float4 light = lightOfCode(lighting, in.light);
+        if (light.w > 0.0) {
+            color = light.w > 1.5 ? base * half3(light.xyz) : half3(light.xyz);
         }
     }
     return half4(applyGroundFog(color, in.worldPosition, groundFog), 1.0h);

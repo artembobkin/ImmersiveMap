@@ -10,8 +10,9 @@ import simd
 /// ones the store has on the GPU, and draws each in the scene models' layer.
 /// The models cast no shadow of their own: the buildings they stand in for
 /// cast it, as plain boxes. A tile's models are one mesh in the tile's
-/// space, so a tile is one draw under the matrix the map's own buildings of
-/// that tile take, and the models lie on the flat map as the buildings do.
+/// space, so a tile is one draw, or a draw a model for one of version 7 of
+/// the format, under the matrix the map's own buildings of that tile take,
+/// and the models lie on the flat map as the buildings do.
 /// Like the buildings, they draw on the flat map only.
 ///
 /// Which tiles those are is the map's own answer: the rings the map draws
@@ -234,7 +235,7 @@ final class ModelTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPro
     private static func drawItem(mesh: ModelTileMesh,
                                  placement: (origin: SIMD3<Float>, scale: Float, modelMatrix: matrix_float4x4),
                                  heightScale: Float,
-                                 runs: [Range<Int>]?) -> ModelTileDrawItem {
+                                 runs: [ModelTileRun]?) -> ModelTileDrawItem {
         let depth = loweredDepth(mesh: mesh, placement: placement, heightScale: heightScale)
         return ModelTileDrawItem(mesh: mesh,
                                  modelMatrix: Matrix.translationMatrix(x: 0, y: 0, z: -depth) * placement.modelMatrix

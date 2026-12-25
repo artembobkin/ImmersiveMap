@@ -15,10 +15,10 @@ struct ModelTileDrawItem {
     /// Whether the tile is still partly under the ground, coming up: what
     /// is below the ground is not drawn.
     var isRising = false
-    /// The runs of the tile's indices the frame draws, nil for every one:
-    /// what is left of a tile some of whose models the app has hidden
-    /// (`ModelTileCut`).
-    var runs: [Range<Int>]?
+    /// The runs of the tile's indices the frame draws, nil for every one
+    /// (`ModelTileMesh.runs`): what is left of a tile some of whose models
+    /// the app has hidden (`ModelTileCut`).
+    var runs: [ModelTileRun]?
 }
 
 enum ModelTileDrawer {
@@ -27,9 +27,10 @@ enum ModelTileDrawer {
     /// passes them by. They are drawn nearer in depth than they stand by
     /// `depthBias`, a share of their distance from the eye
     /// (`ModelArchiveSettings.depthBias`), and lit by `lighting`, the
-    /// frame's hour. A tile binds its buffer and its
-    /// texture array once and draws every model it holds in one call, or
-    /// one call a run of what is left of it.
+    /// frame's hour. A tile binds its buffer and its texture array, if it
+    /// has one, once and draws a call a run: every model it holds in one
+    /// for a whole tile of version 6 of the format, a model a call for one
+    /// of version 7.
     static func draw(renderEncoder: MTLRenderCommandEncoder,
                      cameraUniform: CameraUniform,
                      shadowBinding: ShadowReceiverBinding,
@@ -57,21 +58,18 @@ enum ModelTileDrawer {
         renderEncoder.setFragmentTexture(shadowBinding.texture, index: 1)
         renderEncoder.setFragmentSamplerState(pipeline.baseColorSampler, index: 0)
 
-        // Every standing tile under one pipeline and one state: one draw
-        // a tile.
-        renderEncoder.setRenderPipelineState(pipeline.pipelineState)
         renderEncoder.setDepthStencilState(surfaceMaskState)
         renderEncoder.setStencilReferenceValue(TileSourceStencilPriority.surfaceMaskBit)
-        for item in items where item.mesh.indexCount > 0 && item.isRising == false {
-            bind(item, renderEncoder: renderEncoder, withTextures: true)
-            drawIndices(of: item, renderEncoder: renderEncoder)
-        }
-
-        // A tile coming up out of the ground, with what is still below the
-        // ground dropped.
-        if items.contains(where: \.isRising) {
-            renderEncoder.setRenderPipelineState(pipeline.belowGroundClippedPipelineState)
-            for item in items where item.isRising && item.mesh.indexCount > 0 {
+        // The tiles of a pipeline together: the standing ones, then the
+        // ones coming up out of the ground, with what is still below the
+        // ground dropped, the two versions of the format apart in each.
+        for (isRising, isCompact) in [(false, false), (false, true), (true, false), (true, true)] {
+            let drawn = items.filter {
+                $0.mesh.indexCount > 0 && $0.isRising == isRising && $0.mesh.isCompact == isCompact
+            }
+            guard drawn.isEmpty == false else { continue }
+            renderEncoder.setRenderPipelineState(pipeline.state(isCompact: isCompact, clipsBelowGround: isRising))
+            for item in drawn {
                 bind(item, renderEncoder: renderEncoder, withTextures: true)
                 drawIndices(of: item, renderEncoder: renderEncoder)
             }
@@ -100,7 +98,8 @@ enum ModelTileDrawer {
         var castersValue = ShadowCasterUniform(lightProjectionView: lightProjectionView)
         renderEncoder.setVertexBytes(&castersValue, length: MemoryLayout<ShadowCasterUniform>.stride, index: 1)
 
-        for item in items {
+        // The caster pipeline takes the vertex of version 6 alone.
+        for item in items where item.mesh.isCompact == false {
             bind(item, renderEncoder: renderEncoder, withTextures: false)
             drawIndices(of: item, renderEncoder: renderEncoder)
         }
@@ -108,27 +107,37 @@ enum ModelTileDrawer {
         renderEncoder.setDepthClipMode(.clip)
     }
 
-    /// The tile's indices, every one or the runs left of it.
+    /// The tile's indices, every one or the runs left of it. A run whose
+    /// indices count from another vertex than the last one's moves the
+    /// vertex buffer to it, which every GPU takes.
     private static func drawIndices(of item: ModelTileDrawItem, renderEncoder: MTLRenderCommandEncoder) {
-        for run in item.runs ?? [0..<item.mesh.indexCount] where run.isEmpty == false {
+        let mesh = item.mesh
+        let indexStride = mesh.indexType == .uint16 ? MemoryLayout<UInt16>.stride : MemoryLayout<UInt32>.stride
+        // `bind` sets the buffer from the tile's first vertex.
+        var firstVertex = 0
+        for run in item.runs ?? mesh.runs where run.indices.isEmpty == false {
+            if run.firstVertex != firstVertex {
+                firstVertex = run.firstVertex
+                renderEncoder.setVertexBufferOffset(firstVertex * mesh.vertexStride, index: 0)
+            }
             renderEncoder.drawIndexedPrimitives(type: .triangle,
-                                                indexCount: run.count,
-                                                indexType: .uint32,
-                                                indexBuffer: item.mesh.indexBuffer,
-                                                indexBufferOffset: run.lowerBound * MemoryLayout<UInt32>.stride)
+                                                indexCount: run.indices.count,
+                                                indexType: mesh.indexType,
+                                                indexBuffer: mesh.indexBuffer,
+                                                indexBufferOffset: run.indices.lowerBound * indexStride)
         }
     }
 
     /// A tile's vertex buffer and matrix, and its texture array for a
-    /// colour pass.
+    /// colour pass, none for a tile of version 7.
     private static func bind(_ item: ModelTileDrawItem,
                              renderEncoder: MTLRenderCommandEncoder,
                              withTextures: Bool) {
         var modelMatrix = item.modelMatrix
         renderEncoder.setVertexBuffer(item.mesh.vertexBuffer, offset: 0, index: 0)
         renderEncoder.setVertexBytes(&modelMatrix, length: MemoryLayout<matrix_float4x4>.stride, index: 2)
-        if withTextures {
-            renderEncoder.setFragmentTexture(item.mesh.texture, index: 0)
+        if withTextures, let texture = item.mesh.texture {
+            renderEncoder.setFragmentTexture(texture, index: 0)
         }
     }
 }

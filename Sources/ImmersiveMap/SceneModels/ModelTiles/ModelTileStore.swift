@@ -13,10 +13,12 @@ import PMTiles
 /// draws one in place of a tile still on its way holds it. Ground in a zoom
 /// the source lacks has no models.
 ///
-/// What the disk keeps of a model tile is the tile in the form the GPU
-/// takes (`ModelTileContents`): a tile seen before is uploaded with no
-/// network and no decoding, its blocks loaded from the file straight into
-/// the GPU's buffers and texture (`ModelTileMesh`).
+/// The disk keeps a model tile as its source sent it, inflated. A tile of
+/// version 6 is then in the form the GPU takes (`ModelTileContents`): one
+/// seen before is uploaded with no network and no decoding, its blocks
+/// loaded from the file straight into the GPU's buffers and texture
+/// (`ModelTileMesh`). A tile of version 7 (`CompactModelTile`) is decoded
+/// from the file each time it loads.
 typealias ModelTileStore = VersionedTileStore<ModelTileMesh>
 
 extension VersionedTileSource.Kind {
@@ -179,12 +181,22 @@ extension VersionedTileStore where Contents == ModelTileMesh {
                                isConfirmed: Bool,
                                device: MTLDevice,
                                discardCachedTile: @Sendable (Tile) -> Void) async throws -> Loaded {
-        do {
-            let contents = try ModelTileContents(decoding: data)
-            guard contents.tile == tile else {
-                throw ModelTileFormatError.malformed("the tile says it is \(contents.tile.z)/\(contents.tile.x)/\(contents.tile.y)")
+        func checkPlace(_ decoded: Tile) throws {
+            guard decoded == tile else {
+                throw ModelTileFormatError.malformed("the tile says it is \(decoded.z)/\(decoded.x)/\(decoded.y)")
             }
-            let mesh = try await ModelTileMesh.make(contents: contents, data: data, fileURL: fileURL, sourceETag: sourceETag, device: device)
+        }
+        do {
+            let mesh: ModelTileMesh
+            if ModelTileContents.formatVersion(of: data) == CompactModelTile.version {
+                let contents = try CompactModelTile(decoding: data)
+                try checkPlace(contents.tile)
+                mesh = try ModelTileMesh.make(compact: contents, sourceETag: sourceETag, device: device)
+            } else {
+                let contents = try ModelTileContents(decoding: data)
+                try checkPlace(contents.tile)
+                mesh = try await ModelTileMesh.make(contents: contents, data: data, fileURL: fileURL, sourceETag: sourceETag, device: device)
+            }
             return .contents(mesh, costInBytes: mesh.costInBytes, isConfirmed: isConfirmed)
         } catch let error as ModelTileFormatError {
             // The bytes may be a cached file cut short: without it the next

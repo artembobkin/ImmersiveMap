@@ -21,12 +21,23 @@ final class EmptyHiddenModelTileModelsSource: HiddenModelTileModelsSource {
 struct ModelTileModelRange: Equatable {
     let id: String
     let indices: Range<Int>
+    /// The vertex the model's indices count from: its own first in a tile
+    /// of version 7, the tile's in one of version 6.
+    var firstVertex = 0
+}
+
+/// A run of a tile's indices, one draw.
+struct ModelTileRun: Equatable {
+    var indices: Range<Int>
+    /// The vertex the indices count from.
+    var firstVertex = 0
 }
 
 /// What is left of a tile some of whose models are hidden.
 struct ModelTileCut: Equatable {
-    /// Every index left, in runs: a model after another is one run.
-    let runs: [Range<Int>]
+    /// Every index left, in runs: a model after another is one run where
+    /// their indices count from one vertex.
+    let runs: [ModelTileRun]
     /// Another number for another cut of the tile, never 0, which is the
     /// whole tile's: part of the tile's identity as a caster
     /// (`StaticModelCasterKey.cut`), so the shadow map is rendered again
@@ -35,13 +46,15 @@ struct ModelTileCut: Equatable {
 
     /// The runs of the models of `models` that are not in `hidden`, in the
     /// order of `models`, which is the index buffer's.
-    static func runs(of models: [ModelTileModelRange], without hidden: Set<String>) -> [Range<Int>] {
-        var runs: [Range<Int>] = []
+    static func runs(of models: [ModelTileModelRange], without hidden: Set<String>) -> [ModelTileRun] {
+        var runs: [ModelTileRun] = []
         for model in models where hidden.contains(model.id) == false && model.indices.isEmpty == false {
-            if let last = runs.last, last.upperBound == model.indices.lowerBound {
-                runs[runs.count - 1] = last.lowerBound..<model.indices.upperBound
+            if let last = runs.last,
+               last.indices.upperBound == model.indices.lowerBound,
+               last.firstVertex == model.firstVertex {
+                runs[runs.count - 1].indices = last.indices.lowerBound..<model.indices.upperBound
             } else {
-                runs.append(model.indices)
+                runs.append(ModelTileRun(indices: model.indices, firstVertex: model.firstVertex))
             }
         }
         return runs

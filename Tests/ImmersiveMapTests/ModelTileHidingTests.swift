@@ -19,27 +19,36 @@ final class ModelTileHidingTests: XCTestCase {
                           ModelTileModelRange(id: "a", indices: 90..<120)]
 
     func testAHiddenModelLeavesTheRunsOfTheOthers() {
-        XCTAssertEqual(ModelTileCut.runs(of: models, without: []), [0..<120])
-        XCTAssertEqual(ModelTileCut.runs(of: models, without: ["b"]), [0..<30, 60..<120])
-        XCTAssertEqual(ModelTileCut.runs(of: models, without: ["c", "elsewhere"]), [0..<60, 90..<120])
+        XCTAssertEqual(ModelTileCut.runs(of: models, without: []), [ModelTileRun(indices: 0..<120)])
+        XCTAssertEqual(ModelTileCut.runs(of: models, without: ["b"]), [ModelTileRun(indices: 0..<30), ModelTileRun(indices: 60..<120)])
+        XCTAssertEqual(ModelTileCut.runs(of: models, without: ["c", "elsewhere"]), [ModelTileRun(indices: 0..<60), ModelTileRun(indices: 90..<120)])
+    }
+
+    /// The models of a tile of version 7 count from a vertex each, so each
+    /// is a draw, one with no triangle none.
+    func testModelsThatCountFromTheirOwnVerticesAreRunsApart() {
+        let models = ModelTileMesh.modelRanges(of: [("a", 0, 30, 0), ("b", 30, 0, 20), ("c", 30, 30, 24)], indexCount: 60)
+        XCTAssertEqual(ModelTileCut.runs(of: models, without: []),
+                       [ModelTileRun(indices: 0..<30), ModelTileRun(indices: 30..<60, firstVertex: 24)])
+        XCTAssertEqual(ModelTileCut.runs(of: models, without: ["a"]), [ModelTileRun(indices: 30..<60, firstVertex: 24)])
     }
 
     func testEveryModelOfAnIdGoesAndATileOfHiddenModelsAloneDrawsNothing() {
-        XCTAssertEqual(ModelTileCut.runs(of: models, without: ["a"]), [30..<90])
+        XCTAssertEqual(ModelTileCut.runs(of: models, without: ["a"]), [ModelTileRun(indices: 30..<90)])
         XCTAssertEqual(ModelTileCut.runs(of: models, without: ["a", "b", "c"]), [])
     }
 
     func testTheModelsAreRangesInTheOrderOfTheIndexBuffer() {
-        let ranges = ModelTileMesh.modelRanges(of: [("b", 30, 60), ("a", 0, 30)], indexCount: 90)
+        let ranges = ModelTileMesh.modelRanges(of: [("b", 30, 60, 0), ("a", 0, 30, 0)], indexCount: 90)
         XCTAssertEqual(ranges, [ModelTileModelRange(id: "a", indices: 0..<30),
                                 ModelTileModelRange(id: "b", indices: 30..<90)])
     }
 
     /// The format does not promise whole triangles: such a tile draws whole.
     func testATableThatCutsATriangleOrLeavesTheBufferGivesNoRanges() {
-        XCTAssertEqual(ModelTileMesh.modelRanges(of: [("a", 0, 31)], indexCount: 90), [])
-        XCTAssertEqual(ModelTileMesh.modelRanges(of: [("a", 1, 30)], indexCount: 90), [])
-        XCTAssertEqual(ModelTileMesh.modelRanges(of: [("a", 60, 60)], indexCount: 90), [])
+        XCTAssertEqual(ModelTileMesh.modelRanges(of: [("a", 0, 31, 0)], indexCount: 90), [])
+        XCTAssertEqual(ModelTileMesh.modelRanges(of: [("a", 1, 30, 0)], indexCount: 90), [])
+        XCTAssertEqual(ModelTileMesh.modelRanges(of: [("a", 60, 60, 0)], indexCount: 90), [])
     }
 
     func testOnlyAnotherSetAsksForAFrame() {

@@ -86,10 +86,61 @@ final class ModelTileStoreTests: XCTestCase {
         XCTAssertEqual(mesh.indexCount, 6, "one draw takes every index of both models")
         XCTAssertEqual(mesh.boundsMaximum, SIMD3(10, 20, 0))
         XCTAssertEqual(mesh.modelIDs, ["bolshoi", "okhotny-ryad"], "The buildings naming either are left out")
-        XCTAssertEqual(mesh.texture.textureType, .type2DArray)
-        XCTAssertEqual(mesh.texture.pixelFormat, .astc_8x8_ldr)
-        XCTAssertEqual(mesh.texture.mipmapLevelCount, 5)
+        XCTAssertFalse(mesh.isCompact)
+        let texture = try XCTUnwrap(mesh.texture)
+        XCTAssertEqual(texture.textureType, .type2DArray)
+        XCTAssertEqual(texture.pixelFormat, .astc_8x8_ldr)
+        XCTAssertEqual(texture.mipmapLevelCount, 5)
+        XCTAssertEqual(mesh.runs, [ModelTileRun(indices: 0..<6)])
         XCTAssertEqual(store.residentCostInBytes, mesh.costInBytes)
+    }
+
+    /// A tile of version 7 has no texture, and its models are a draw each,
+    /// their indices counted from their own first vertex.
+    func testATileOfVersionSevenLoadsWithNoTexture() async throws {
+        let device = try makeDevice()
+        let sink = CountingEventSink()
+        let store = ModelTileStore(device: device,
+                                   costLimitBytes: 1 << 20,
+                                   loadTile: { _ in .tile(CompactModelTileFixture.tile, fileURL: nil) })
+        store.eventSink = sink
+
+        _ = store.contents(for: [Self.tileA])
+        try await waitForInvalidations(1, sink: sink)
+        let mesh = try XCTUnwrap(store.contents(for: [Self.tileA]).ready.first)
+        XCTAssertEqual(mesh.tile, Self.tileA)
+        XCTAssertTrue(mesh.isCompact)
+        XCTAssertNil(mesh.texture)
+        XCTAssertEqual(mesh.modelIDs, ["west", "east"])
+        XCTAssertEqual(mesh.indexCount, 18)
+        XCTAssertEqual(mesh.runs, [ModelTileRun(indices: 0..<9), ModelTileRun(indices: 9..<18, firstVertex: 7)])
+        XCTAssertEqual(ModelTileCut.runs(of: mesh.models, without: ["west"]),
+                       [ModelTileRun(indices: 9..<18, firstVertex: 7)])
+        XCTAssertEqual(mesh.costInBytes, 14 * 12 + 18 * 2)
+        XCTAssertEqual(store.residentCostInBytes, mesh.costInBytes)
+        XCTAssertEqual(Data(bytes: mesh.vertexBuffer.contents(), count: mesh.vertexBuffer.length),
+                       CompactModelTileFixture.vertices)
+    }
+
+    func testADamagedTileOfVersionSevenIsDroppedAndNotAskedForAgain() async throws {
+        let device = try makeDevice()
+        // Cut short, and whole but another tile's.
+        for (data, wanted) in [(CompactModelTileFixture.tile.dropLast(), Self.tileA),
+                               (CompactModelTileFixture.tile, Self.tileB)] {
+            let sink = CountingEventSink()
+            let discarded = Locked<[Tile]>([])
+            let store = ModelTileStore(device: device,
+                                       costLimitBytes: 1 << 20,
+                                       loadTile: { _ in .tile(data, fileURL: nil) },
+                                       discardCachedTile: { tile in discarded.withLock { $0.append(tile) } })
+            store.eventSink = sink
+
+            _ = store.contents(for: [wanted])
+            try await waitForInvalidations(1, sink: sink)
+            let answer = store.contents(for: [wanted])
+            XCTAssertTrue(answer.ready.isEmpty && answer.pending.isEmpty)
+            XCTAssertEqual(discarded.withLock { $0 }, [wanted])
+        }
     }
 
     /// Most of the map has no models: a tile the archive does not hold is
@@ -391,19 +442,20 @@ final class ModelTileStoreTests: XCTestCase {
                        tile.subdata(in: file.contents.vertexRange))
         XCTAssertEqual(Data(bytes: mesh.indexBuffer.contents(), count: file.contents.indexRange.count),
                        tile.subdata(in: file.contents.indexRange))
+        let meshTexture = try XCTUnwrap(mesh.texture)
         var texture = Data()
         for level in 0..<file.contents.texture.mipLevelCount {
             let byteCount = file.contents.texture.layerByteCount(level: level)
             for layer in 0..<file.contents.texture.layerCount {
                 var bytes = [UInt8](repeating: 0, count: byteCount)
-                mesh.texture.getBytes(&bytes,
-                                      bytesPerRow: file.contents.texture.bytesPerRow(level: level),
-                                      bytesPerImage: byteCount,
-                                      from: MTLRegionMake2D(0, 0,
-                                                            max(1, file.contents.texture.width >> level),
-                                                            max(1, file.contents.texture.height >> level)),
-                                      mipmapLevel: level,
-                                      slice: layer)
+                meshTexture.getBytes(&bytes,
+                                     bytesPerRow: file.contents.texture.bytesPerRow(level: level),
+                                     bytesPerImage: byteCount,
+                                     from: MTLRegionMake2D(0, 0,
+                                                           max(1, file.contents.texture.width >> level),
+                                                           max(1, file.contents.texture.height >> level)),
+                                     mipmapLevel: level,
+                                     slice: layer)
                 texture.append(contentsOf: bytes)
             }
         }

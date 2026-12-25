@@ -7,7 +7,9 @@ import simd
 // The `ModelTileFormat` module: the model tile as bytes, read
 // (`ModelTileContents`) and written (`ModelTile`, `ModelTileVertex`), one
 // place for the layout, its version and its reference, which the engine
-// and the baker of the archives both link. It knows nothing of the engine,
+// and the baker of the archives both link. A tile of version 7, for models
+// of plain colours, is read by `CompactModelTile`, and
+// `ModelTileContents.formatVersion(of:)` tells the versions apart. It knows nothing of the engine,
 // of Metal or of where a model comes from: Foundation and simd alone.
 
 /// What can be wrong with the bytes of a model tile. Every case names the
@@ -247,11 +249,26 @@ public struct ModelTileContents: Equatable, Sendable {
     /// it after the tile's own matrix, so the vertices stay as the tile
     /// wrote them.
     public var positionMatrix: matrix_float4x4 {
+        Self.positionMatrix(boundsMinimum: boundsMinimum, boundsMaximum: boundsMaximum)
+    }
+
+    /// The matrix of a tile's bounding box, the same in every version.
+    static func positionMatrix(boundsMinimum: SIMD3<Float>, boundsMaximum: SIMD3<Float>) -> matrix_float4x4 {
         let size = boundsMaximum - boundsMinimum
         return matrix_float4x4(columns: (SIMD4<Float>(size.x, 0, 0, 0),
                                          SIMD4<Float>(0, size.y, 0, 0),
                                          SIMD4<Float>(0, 0, size.z, 0),
                                          SIMD4<Float>(boundsMinimum.x, boundsMinimum.y, boundsMinimum.z, 1)))
+    }
+
+    /// The version a tile's bytes say they are of, nil for bytes that are
+    /// no model tile: `version` is read by this type, and
+    /// `CompactModelTile.version` by that one.
+    public static func formatVersion(of data: Data) -> UInt32? {
+        guard data.count >= 8, data.prefix(4).elementsEqual(magic) else {
+            return nil
+        }
+        return data.withUnsafeBytes { UInt32(littleEndian: $0.loadUnaligned(fromByteOffset: 4, as: UInt32.self)) }
     }
 
     /// Reads a tile's header and tables and checks what they say: the
