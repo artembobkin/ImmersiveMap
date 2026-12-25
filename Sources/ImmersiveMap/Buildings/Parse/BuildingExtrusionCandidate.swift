@@ -27,7 +27,7 @@ struct BuildingExtrusionCandidate {
     var edgeRadius: Float = 0
     /// How much of the rounding it is built with
     /// (`BuildingExtrusionMeshBuilder.EdgeDetail`).
-    var edgeDetail = BuildingExtrusionMeshBuilder.EdgeDetail.full
+    var edgeDetail = BuildingExtrusionMeshBuilder.EdgeDetail.corners
     /// The quarter of its tile the footprint was cut to (`TileQuarters`),
     /// nil for a tile kept whole.
     var quarter: Int? = nil
@@ -42,5 +42,5 @@ struct BuildingExtrusionHeights {
     let base: Float
     let top: Float
     var edgeRadius: Float = 0
-    var edgeDetail = BuildingExtrusionMeshBuilder.EdgeDetail.full
+    var edgeDetail = BuildingExtrusionMeshBuilder.EdgeDetail.corners
 }

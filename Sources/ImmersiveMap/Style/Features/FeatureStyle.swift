@@ -466,8 +466,8 @@ public struct ExtrusionStyle: Sendable {
     public var edgeRadius: Float
     /// The tile zooms the edges are rounded at, and how much of the
     /// rounding a tile of each zoom is built with: 1 is the rim of the roof
-    /// alone, 2 the rim and a bevel down every corner, 3 those and the
-    /// walls widening to the footprint on the ground. A zoom left out
+    /// alone, 2 the rim and a bevel down every corner. A greater number
+    /// is 2. A zoom left out
     /// keeps the sharp box, and so does a detail of 0. The far buildings
     /// come from tiles of coarser zooms, so leaving those out spends the
     /// rounding's triangles on the near buildings alone.

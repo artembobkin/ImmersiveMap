@@ -17,7 +17,7 @@ enum BuildingExtrusionMeshBuilder {
         baseHeight: Float,
         topHeight: Float,
         edgeRadius: Float = 0,
-        edgeDetail: EdgeDetail = .full,
+        edgeDetail: EdgeDetail = .corners,
         tileExtent: Float,
         quarter: Int? = nil
     ) -> ParsedExtrudedMesh? {

@@ -859,9 +859,9 @@ public struct ProtomapsBasemapTheme: Equatable, Sendable {
         /// for the near buildings, where it is seen, and left out of the
         /// far ones, where it is most of their triangles. The detail of a
         /// zoom is 1, the rim of the roof alone (about 4 triangles to a
-        /// footprint edge, where a sharp box has 2), 2, the rim and a bevel
-        /// down every corner (about 7), or 3, those and the walls widening
-        /// to the footprint on the ground (about 10). A zoom left out keeps
+        /// footprint edge, where a sharp box has 2), or 2, the rim and a bevel
+        /// down every corner (about 7). A greater number is 2: the style
+        /// files' 3 was a step that is no more. A zoom left out keeps
         /// the sharp boxes, and so does a detail of 0. Baked into the
         /// prepared tiles, so a change re-parses them.
         public var buildingEdgeDetailByTileZoom: [Int: Int]

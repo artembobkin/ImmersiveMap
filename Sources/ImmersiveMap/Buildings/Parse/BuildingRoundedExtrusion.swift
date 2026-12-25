@@ -7,20 +7,18 @@ import simd
 
 /// A building with rounded edges (`ExtrusionStyle.edgeRadius`): the box
 /// with a narrow bevel along every vertical corner and around the rim of
-/// its roof, the way the commercial engines round theirs. On the ground it
-/// stands on its footprint as it is: the corners are sharp there. Not an arc of
+/// its roof, the way the commercial engines round theirs. The corners'
+/// bevels run down to the ground. Not an arc of
 /// many segments: one bevel face per edge, whose vertices take the normals
 /// of the two faces it joins. The shading reads the interpolated normal,
 /// so the tone runs from one face into the next across the bevel and the
 /// eye reads a round edge. The silhouette is cut by the bevel too.
 ///
 /// Per footprint edge that stands as a wall, the wall itself (its top
-/// lowered by the radius, its ends drawn back from the corners from a
-/// radius over the ground up, and reaching the corners on the ground),
-/// then the band from its top up to the roof's rim. Per rounded corner,
-/// the vertical bevel between the two walls, the triangle that closes it
-/// under the roof, and the one that takes it down to the sharp corner of
-/// the footprint. The roof is the footprint drawn in by the radius, and
+/// lowered by the radius, its ends drawn back from the corners), then the
+/// band from its top up to the roof's rim. Per rounded corner, the
+/// vertical bevel between the two walls and the triangle that closes it
+/// under the roof. The roof is the footprint drawn in by the radius, and
 /// triangulated from the footprint as it was, so the inset never breaks
 /// the triangulation however the footprint bends.
 ///
@@ -34,7 +32,7 @@ import simd
 extension BuildingExtrusionMeshBuilder {
     /// How much of the rounding a building is built with
     /// (`ExtrusionStyle.edgeDetailByTileZoom`), each step the one before
-    /// and more: the triangles to a footprint edge are about 4, 7 and 10,
+    /// and more: the triangles to a footprint edge are about 4 and 7,
     /// where a sharp box has 2.
     enum EdgeDetail: Int, Comparable {
         /// The band from the walls' top up to the roof's rim, drawn in.
@@ -42,15 +40,14 @@ extension BuildingExtrusionMeshBuilder {
         case rim = 1
         /// And a bevel down every corner, from the ground up.
         case corners = 2
-        /// And the walls widening to the footprint's corners over the
-        /// ground, so the building stands on its footprint.
-        case full = 3
 
         /// The detail a style's number names, nil for none: the sharp box.
-        /// A number past the last step is the last step.
+        /// A number past the last step is the last step: a style file's 3,
+        /// which once widened the walls to the footprint over the ground,
+        /// is the corners.
         init?(_ number: Int) {
             guard number >= 1 else { return nil }
-            self = EdgeDetail(rawValue: number) ?? .full
+            self = EdgeDetail(rawValue: number) ?? .corners
         }
 
         static func < (lhs: EdgeDetail, rhs: EdgeDetail) -> Bool { lhs.rawValue < rhs.rawValue }
@@ -85,7 +82,7 @@ extension BuildingExtrusionMeshBuilder {
                              baseHeight: Float,
                              topHeight: Float,
                              edgeRadius: Float,
-                             detail: EdgeDetail = .full,
+                             detail: EdgeDetail = .corners,
                              cutSquare: ParsePolygon.ClipSquare) -> ParsedExtrudedMesh? {
         // Exterior clockwise, holes counter-clockwise, as the sharp build
         // winds them: every wall's left normal faces out of the material.
@@ -124,16 +121,9 @@ extension BuildingExtrusionMeshBuilder {
         let rings = ([exterior] + interiors).map {
             roundedRing($0, radius: radius, bevelsCorners: detail >= .corners, cutSquare: cutSquare)
         }
-        // Whether the walls widen to the footprint over the ground. Without
-        // it a corner's bevel runs down to the ground.
-        let widens = detail >= .full
-
         var builder = MeshBuilder()
         let up = SIMD3<Float>(0, 0, 1)
         let wallTop = topHeight - radius
-        // Where the corners are rounded from: under it the walls widen to
-        // the footprint's corners, so the building stands on its footprint.
-        let bevelBottom = widens ? baseHeight + radius : baseHeight
 
         // The roof, drawn in.
         let roofPoints = rings.flatMap(\.roofPoint)
@@ -167,16 +157,10 @@ extension BuildingExtrusionMeshBuilder {
                     let from = point - incoming * drawBack
                     let to = point + outgoing * drawBack
                     let bevelOutward = simd_normalize(incomingNormal + outgoingNormal)
-                    builder.appendQuad(corners: [SIMD3(from.x, from.y, bevelBottom), SIMD3(to.x, to.y, bevelBottom),
+                    builder.appendQuad(corners: [SIMD3(from.x, from.y, baseHeight), SIMD3(to.x, to.y, baseHeight),
                                                  SIMD3(to.x, to.y, wallTop), SIMD3(from.x, from.y, wallTop)],
                                        normals: [incomingNormal, outgoingNormal, outgoingNormal, incomingNormal],
                                        outward: bevelOutward)
-                    if widens {
-                        builder.appendTriangle(positions: [SIMD3(point.x, point.y, baseHeight),
-                                                           SIMD3(to.x, to.y, bevelBottom), SIMD3(from.x, from.y, bevelBottom)],
-                                               normals: [bevelOutward, outgoingNormal, incomingNormal],
-                                               outward: simd_normalize(bevelOutward + up))
-                    }
                     let roofPoint = ring.roofPoint[index]
                     builder.appendTriangle(positions: [SIMD3(from.x, from.y, wallTop), SIMD3(to.x, to.y, wallTop),
                                                        SIMD3(roofPoint.x, roofPoint.y, topHeight)],
@@ -192,25 +176,10 @@ extension BuildingExtrusionMeshBuilder {
                 let normal = leftNormal(direction)
                 let start = point + direction * ring.drawBack[index]
                 let end = ring.points[next] - direction * ring.drawBack[next]
-                let footprintEnd = ring.points[next]
-                if widens, ring.drawBack[index] > 0 || ring.drawBack[next] > 0 {
-                    // From the footprint's corners on the ground to the
-                    // drawn-back ends a radius over it, then straight up.
-                    builder.appendQuad(corners: [SIMD3(point.x, point.y, baseHeight),
-                                                 SIMD3(footprintEnd.x, footprintEnd.y, baseHeight),
-                                                 SIMD3(end.x, end.y, bevelBottom), SIMD3(start.x, start.y, bevelBottom)],
-                                       normals: [normal, normal, normal, normal],
-                                       outward: normal)
-                    builder.appendQuad(corners: [SIMD3(start.x, start.y, bevelBottom), SIMD3(end.x, end.y, bevelBottom),
-                                                 SIMD3(end.x, end.y, wallTop), SIMD3(start.x, start.y, wallTop)],
-                                       normals: [normal, normal, normal, normal],
-                                       outward: normal)
-                } else {
-                    builder.appendQuad(corners: [SIMD3(start.x, start.y, baseHeight), SIMD3(end.x, end.y, baseHeight),
-                                                 SIMD3(end.x, end.y, wallTop), SIMD3(start.x, start.y, wallTop)],
-                                       normals: [normal, normal, normal, normal],
-                                       outward: normal)
-                }
+                builder.appendQuad(corners: [SIMD3(start.x, start.y, baseHeight), SIMD3(end.x, end.y, baseHeight),
+                                             SIMD3(end.x, end.y, wallTop), SIMD3(start.x, start.y, wallTop)],
+                                   normals: [normal, normal, normal, normal],
+                                   outward: normal)
                 let roofStartPoint = ring.roofPoint[index]
                 let roofEndPoint = ring.roofPoint[next]
                 builder.appendQuad(corners: [SIMD3(start.x, start.y, wallTop), SIMD3(end.x, end.y, wallTop),

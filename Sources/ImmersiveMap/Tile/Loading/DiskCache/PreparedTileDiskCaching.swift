@@ -1092,7 +1092,10 @@ final class PreparedTileDiskCaching {
     // of its roads alone, and the entry stores no boundary. A v174 layer
     // carries the rims as line segments after its bodies, which would draw
     // as triangles.
-    static let preparedFormatVersion: UInt32 = 175
+    // 176: a rounded building's bevels run down to the ground. A v175
+    // building of the full detail widens its walls to the footprint's
+    // corners over the ground, which is built no more.
+    static let preparedFormatVersion: UInt32 = 176
 
     private let cacheDirectory: URL
     private let cacheIdentity: PreparedTileCacheIdentity

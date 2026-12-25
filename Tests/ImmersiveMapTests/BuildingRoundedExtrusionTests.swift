@@ -23,7 +23,7 @@ final class BuildingRoundedExtrusionTests: XCTestCase {
                       interiors: [[SIMD2<Float>]] = [],
                       top: Float = 80,
                       radius: Float,
-                      detail: BuildingExtrusionMeshBuilder.EdgeDetail = .full) -> ParsedExtrudedMesh? {
+                      detail: BuildingExtrusionMeshBuilder.EdgeDetail = .corners) -> ParsedExtrudedMesh? {
         BuildingExtrusionMeshBuilder.build(clippedExterior: exterior,
                                            clippedInteriors: interiors,
                                            roof: ParsedPolygon(vertices: exterior, indices: [0, 1, 2, 0, 2, 3]),
@@ -35,12 +35,11 @@ final class BuildingRoundedExtrusionTests: XCTestCase {
     }
 
     /// A sharp box's square has 2 triangles of a lid and 2 to a wall. The
-    /// rim adds 2 to a wall, the corners 3 each, the foot 2 to a wall and 1
-    /// to a corner.
+    /// rim adds 2 to a wall, the corners 3 each.
     func testEachStepOfTheDetailAddsItsTriangles() throws {
         let sharp = try XCTUnwrap(mesh(Self.square, radius: 0))
         XCTAssertEqual(sharp.indices.count / 3, 2 + 4 * 2)
-        for (detail, perEdge) in [(BuildingExtrusionMeshBuilder.EdgeDetail.rim, 4), (.corners, 7), (.full, 10)] {
+        for (detail, perEdge) in [(BuildingExtrusionMeshBuilder.EdgeDetail.rim, 4), (.corners, 7)] {
             let rounded = try XCTUnwrap(mesh(Self.square, radius: 10, detail: detail))
             XCTAssertEqual(rounded.indices.count / 3, 2 + 4 * perEdge, "\(detail)")
         }
@@ -48,7 +47,7 @@ final class BuildingRoundedExtrusionTests: XCTestCase {
 
     func testANumberNamesAStepOfTheDetail() {
         XCTAssertEqual([-1, 0, 1, 2, 3, 9].map { BuildingExtrusionMeshBuilder.EdgeDetail($0) },
-                       [nil, nil, .rim, .corners, .full, .full])
+                       [nil, nil, .rim, .corners, .corners, .corners])
     }
 
     func testNoRadiusIsTheSharpBox() throws {
@@ -108,14 +107,15 @@ final class BuildingRoundedExtrusionTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(wallTops), 70, accuracy: 1e-3, "the walls stop a radius under the roof")
     }
 
-    /// On the ground the building stands on its footprint: the bevels
-    /// begin a radius over it, and the ground edges run corner to corner.
-    func testTheBuildingStandsOnItsSharpFootprint() throws {
+    /// The bevels run down to the ground: no footprint corner touches it,
+    /// and nothing of the building lies between the ground and the walls' top.
+    func testTheBevelsRunDownToTheGround() throws {
         let rounded = try XCTUnwrap(mesh(Self.square, radius: 10))
         let onTheGround = Set(rounded.vertices.filter { $0.position.z == 0 }.map { SIMD2($0.position.x, $0.position.y) })
-        XCTAssertEqual(onTheGround, Set(Self.square), "only the footprint's corners touch the ground")
+        XCTAssertFalse(onTheGround.isEmpty)
+        XCTAssertTrue(onTheGround.isDisjoint(with: Set(Self.square)), "the corners are cut on the ground too")
         let lowestOverTheGround = rounded.vertices.map(\.position.z).filter { $0 > 0 }.min()
-        XCTAssertEqual(try XCTUnwrap(lowestOverTheGround), 10, accuracy: 1e-3, "the bevels begin a radius over the ground")
+        XCTAssertEqual(try XCTUnwrap(lowestOverTheGround), 70, accuracy: 1e-3, "the walls and the bevels are one span from the ground to their top")
     }
 
     /// The radius is held under half the height and a quarter of the
