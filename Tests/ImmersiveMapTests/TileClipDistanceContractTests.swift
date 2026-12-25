@@ -17,14 +17,20 @@ final class TileClipDistanceContractTests: XCTestCase {
     func testGroundShaderClipsWithClipDistancesAndNeverDiscards() throws {
         let source = try shaderSource("Tile/Shaders/Tile.metal")
         // The ground never discards: it would block hidden surface removal
-        // for every ground draw. The one discard is the road ribbons',
-        // for the gaps of a dash pattern, inside their own colour function.
+        // for every ground draw. The two discards are the blended road
+        // ribbons', inside their own colour function: the gaps of a dash
+        // pattern, and what lies past the road's own tile, where the
+        // neighbour draws the same road.
         let roadColor = try XCTUnwrap(source.range(of: "static inline half4 tileRoadFragmentColor("))
         let roadColorEnd = try XCTUnwrap(source.range(of: "\nfragment ", range: roadColor.upperBound ..< source.endIndex))
-        XCTAssertEqual(source.components(separatedBy: "discard_fragment").count - 1, 1,
-                       "One discard in the tile shaders, the dash gaps' of the road ribbons")
-        XCTAssertNotNil(source.range(of: "discard_fragment", range: roadColor.upperBound ..< roadColorEnd.lowerBound),
-                        "The discard is the road ribbons' alone")
+        XCTAssertEqual(source.components(separatedBy: "discard_fragment").count - 1, 2,
+                       "Two discards in the tile shaders, the blended road ribbons' dash gaps and tile seam")
+        let roadColorSource = String(source[roadColor.upperBound ..< roadColorEnd.lowerBound])
+        XCTAssertEqual(roadColorSource.components(separatedBy: "discard_fragment").count - 1, 2,
+                       "The discards are the road ribbons' alone")
+        let blended = try XCTUnwrap(roadColorSource.range(of: "if (kTileRoadBlended) {"))
+        XCTAssertNil(roadColorSource.range(of: "discard_fragment", range: roadColorSource.startIndex ..< blended.lowerBound),
+                     "An opaque road discards nothing")
         // The flat tiles carry NO slot clip distances any more: a retained
         // substitute draws at full extent and the tile-priority stencil
         // rejects it wherever a finer tile painted, exactly like the
