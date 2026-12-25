@@ -17,19 +17,37 @@ enum TreeModelError: Error, Equatable {
 /// (`TreeModelMesh`). This comment is the format's reference.
 ///
 /// The file is little-endian. A 24-byte header: the magic `IMTR`, the
-/// format version (1), the count of levels of detail, the model's height
+/// format version (2), the count of levels of detail, the model's height
 /// and its radius about the trunk in metres (two floats), and a reserved
 /// word. Then one 16-byte entry per level, the near level first: the byte
 /// offset and count of its vertices, the byte offset and count of its
 /// indices, every offset from the file's start and 256-byte aligned, the
 /// alignment a buffer offset needs on every GPU family (`blockAlignment`). The
 /// geometry follows. A vertex is 20 bytes (`vertexStride`): the position
-/// in metres, z up, the trunk's foot at the origin (three floats), the
-/// unit normal as three signed bytes and a padding byte, and four bytes
-/// of shading: how far up its part the point lies (0 at the crown's
-/// underside or the trunk's foot, 255 at the top), whether the point is
-/// on the trunk (255) or in the crown (0), and two reserved. The model
-/// carries no colour: the frame colours it from the style
+/// in metres, z up, the trunk's foot at the origin (three floats), four
+/// signed normal bytes and four unsigned shading bytes. Except on branches
+/// with an outline and palm fronds, shading starts with the height within
+/// the part and the trunk flag (255 for wood).
+///
+/// A regular vertex stores its normal in xyz. A normal.w byte of 127 marks
+/// a textured surface, with brush UV in shading.zw. With normal.w zero,
+/// a nonzero shading.z describes a cap facing the eye or the sun. Position
+/// is its centre, normal.xy the point in the unit disc, normal.z the
+/// fraction of its height to flatten. Shading.z is the horizontal radius
+/// in units of four metres, shading.w the vertical radius in crown heights.
+///
+/// A normal.w byte from 1 to 126 marks a branch with a minimum angular
+/// radius, in hundredths of a milliradian. Shading.x is the wood gradient.
+/// The y byte is the minimum sprite radius in thousandths of tree height,
+/// the z byte limits widening in model centimetres, and w is the original
+/// radius in metres after normalizing the byte to 0...1.
+///
+/// A negative normal.w marks a palm frond. Its magnitude orders the fronds
+/// from back to front. Position is the head of the trunk. The side outline
+/// in normal.xy spans ±3.35 by ±2.40 metres and the top outline in shading.xy
+/// spans ±3.35 metres on both axes, centred at (0.5, 0.5). Normal.z is the
+/// crown gradient and shading.zw the brush UV shared by both outlines.
+/// The model carries no colour: the frame colours it from the style
 /// (`ImmersiveMapTreePalette`). The indices are 16-bit, three per
 /// triangle, wound counter-clockwise seen from outside.
 struct TreeModelContents: Sendable, Equatable {
@@ -41,7 +59,7 @@ struct TreeModelContents: Sendable, Equatable {
     }
 
     static let magic: [UInt8] = Array("IMTR".utf8)
-    static let formatVersion: UInt32 = 1
+    static let formatVersion: UInt32 = 2
     static let headerByteCount = 24
     static let levelEntryByteCount = 16
     static let vertexStride = 20

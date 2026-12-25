@@ -136,6 +136,7 @@ final class TreeImpostor {
     func encodeMissing(lightDirection: SIMD3<Float>,
                        commandBuffer: MTLCommandBuffer,
                        pipeline: TreePipeline,
+                       brush: MTLTexture?,
                        depthTexture: MTLTexture) {
         pendingPictures = false
         pendingShadow = nil
@@ -177,6 +178,7 @@ final class TreeImpostor {
                     var uniform = TreeImpostorBakeUniform(shape: SIMD4<Float>(radiusMetres, heightMetres, 0, 0),
                                                           angles: SIMD4<Float>(sin(elevation), cos(elevation), sin(turn), cos(turn)))
                     encoder.setRenderPipelineState(pipeline.impostorBakePipelineState)
+                    encoder.setFragmentTexture(brush, index: 0)
                     encoder.setDepthStencilState(pipeline.bakeDepthState)
                     encoder.setVertexBytes(&uniform, length: MemoryLayout<TreeImpostorBakeUniform>.stride, index: 1)
                     drawModel(encoder)
@@ -264,6 +266,7 @@ final class TreeImpostorStore {
             impostors[kind]?.encodeMissing(lightDirection: lightDirection,
                                            commandBuffer: commandBuffer,
                                            pipeline: pipeline,
+                                           brush: pipeline.brushes[kind],
                                            depthTexture: depthTexture)
         }
     }

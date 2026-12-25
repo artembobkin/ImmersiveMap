@@ -131,13 +131,19 @@ let package = Package(
                 // (`OverviewTileSource`): copied whole, a PMTiles archive.
                 .copy("Tile/Overview/Resources/overview.pmtiles"),
                 // The tree models the woods and the parks stand
-                // (`TreeModelContents`): copied whole, as the GPU reads them.
+                // (`TreeModelContents`): copied whole, as the GPU reads them,
+                // each with the brush its crown is painted with (`TreePipeline`).
                 // And where each stands (`TreeZones`).
                 .copy("Tile/Trees/Resources/tree_broadleaf.immtree"),
+                .copy("Tile/Trees/Resources/tree_broadleaf_brush.ktx"),
                 .copy("Tile/Trees/Resources/tree_palm.immtree"),
+                .copy("Tile/Trees/Resources/tree_palm_brush.ktx"),
                 .copy("Tile/Trees/Resources/tree_conifer.immtree"),
+                .copy("Tile/Trees/Resources/tree_conifer_brush.ktx"),
                 .copy("Tile/Trees/Resources/tree_umbrella_pine.immtree"),
+                .copy("Tile/Trees/Resources/tree_umbrella_pine_brush.ktx"),
                 .copy("Tile/Trees/Resources/tree_acacia.immtree"),
+                .copy("Tile/Trees/Resources/tree_acacia_brush.ktx"),
                 .copy("Tile/Trees/Resources/tree_zones.imtz"),
                 // The .imstyle schema's table, ImmersiveMapCore's
                 // (`StyleFileSchema`), written by Tools/StyleFile.

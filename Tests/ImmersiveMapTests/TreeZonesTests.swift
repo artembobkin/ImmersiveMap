@@ -11,11 +11,16 @@ final class TreeZonesTests: XCTestCase {
     /// README records these digests), so a copy that drifted fails here.
     func testTheFilesAreTheOnesImmersiveMapCoreRecords() throws {
         for (name, fileExtension, digest) in [
-            ("tree_broadleaf", "immtree", "20bef50b94cd5184a3095eca360a717a9c7922fbe7731d8e9c4f805cf596192d"),
-            ("tree_palm", "immtree", "a62f1982bb2af7aeba31c96762c8fbc6ffd098ee40687268706a024f6e191458"),
-            ("tree_conifer", "immtree", "80b92513fcc1c554f25dffccd9960715812b3c77a0d44a613e27068dfed42c35"),
-            ("tree_umbrella_pine", "immtree", "08dc9fc3c8f5348fea4fd85b1a7e64264e60c4e9ed423095276301ada343ec02"),
-            ("tree_acacia", "immtree", "93a4620a2ae8ae77819e887417a4047f2a92ec4078529a20f7161125468a2dce"),
+            ("tree_broadleaf", "immtree", "880400138f79cb1b0a756595b524275487acf5fce90f5dee3da672f0d6c67d7d"),
+            ("tree_palm", "immtree", "9bbf5d3e49d6bf01edb6049318affd86df3c328ffacef12c1630626c5e93438f"),
+            ("tree_conifer", "immtree", "562876ef985a031b492069eb40ec3a9153601d66c293011dee585f56847f3763"),
+            ("tree_umbrella_pine", "immtree", "be99aac9caf93d65a44c3b9e11782d54e903e2f1b8af014c23d6bebb8bd485b5"),
+            ("tree_acacia", "immtree", "cb2d6872b9820c8ea57d53908aac6ce749958a3c822337b81c35df8241b767f1"),
+            ("tree_broadleaf_brush", "ktx", "9f2519e7da3f237f53e02fc794d4bb2b646498c601d9c93246c0714ae719a9b6"),
+            ("tree_palm_brush", "ktx", "af3cb9f1cf15fb966f61ca5c9abfc429e92d3485e4d8aa596a790685878cab28"),
+            ("tree_conifer_brush", "ktx", "4aebbbcaf352858a5981803dc17eee1826fc86f75694a87584f7d02091d8441e"),
+            ("tree_umbrella_pine_brush", "ktx", "e3790939a3864e200a526cea1dab29d0be1828b290472de18e832e7faea65cc4"),
+            ("tree_acacia_brush", "ktx", "a40027714a508f761bf402dc28ea950f557a6f74aa38118028e4490c93c4d7ff"),
             ("tree_zones", "imtz", "37fdd2863523d42dc3d2dc1f61a70adaaffb4100fad87fde29280bc8fe2cb3f8"),
         ] {
             let url = try XCTUnwrap(ImmersiveMapResourceBundle.bundle().url(forResource: name, withExtension: fileExtension))

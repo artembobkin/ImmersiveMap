@@ -80,10 +80,13 @@ enum TreeDrawer {
         guard items.isEmpty == false else { return }
         var cameraUniformValue = cameraUniform
 
-        // The models' triangles are wound counter-clockwise seen from
-        // outside; the ground is declared the same in this encoder.
+        // Clip W decreases by the cosine of pitch per unit of height.
+        // Fade out the overhead correction by the time the vertical
+        // through the camera reaches the edge of the view.
+        let overhead = smoothstep(edge0: cos(RenderCamera.verticalFovRadians * 0.5),
+                                  edge1: 1, x: -cameraUniform.matrix.columns.2.w)
+
         renderEncoder.setFrontFacing(.counterClockwise)
-        renderEncoder.setCullMode(.back)
         renderEncoder.setRenderPipelineState(pipeline.pipelineState)
         renderEncoder.setDepthStencilState(stencilTestState)
         renderEncoder.setVertexBytes(&cameraUniformValue, length: MemoryLayout<CameraUniform>.stride, index: 1)
@@ -93,15 +96,18 @@ enum TreeDrawer {
         }
 
         for species in species {
+            // A frond can change winding between its side and top outlines.
+            renderEncoder.setCullMode(species.kind == .palm ? .none : .back)
+            renderEncoder.setFragmentTexture(pipeline.brushes[species.kind], index: 0)
             var frameUniform = TreeFrameUniform(species: species, zoom: zoom, lightDirection: lightDirection)
             renderEncoder.setVertexBytes(&frameUniform, length: MemoryLayout<TreeFrameUniform>.stride, index: 7)
             renderEncoder.setFragmentBytes(&frameUniform, length: MemoryLayout<TreeFrameUniform>.stride, index: 7)
             let hasSprites = species.impostor?.canDrawSprites == true
             drawModels(items: items, runs: \.models, species: species, level: level,
-                       flatRenderState: flatRenderState, renderEncoder: renderEncoder, willDraw: setStencil)
+                       overhead: overhead, flatRenderState: flatRenderState, renderEncoder: renderEncoder, willDraw: setStencil)
             if hasSprites == false {
                 drawModels(items: items, runs: \.sprites, species: species, level: Int.max,
-                           flatRenderState: flatRenderState, renderEncoder: renderEncoder, willDraw: setStencil)
+                           overhead: overhead, flatRenderState: flatRenderState, renderEncoder: renderEncoder, willDraw: setStencil)
             }
         }
 
@@ -117,7 +123,7 @@ enum TreeDrawer {
             renderEncoder.setVertexBytes(&spriteUniform, length: MemoryLayout<TreeSpriteUniform>.stride, index: 8)
             renderEncoder.setFragmentTexture(impostor.normals, index: 0)
             renderEncoder.setFragmentTexture(impostor.shading, index: 1)
-            forEachTile(items: items, runs: \.sprites, species: species, flatRenderState: flatRenderState, renderEncoder: renderEncoder) { tile, instanceCount in
+            forEachTile(items: items, runs: \.sprites, species: species, overhead: overhead, flatRenderState: flatRenderState, renderEncoder: renderEncoder) { tile, instanceCount in
                 setStencil(tile)
                 renderEncoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: instanceCount)
             }
@@ -171,13 +177,14 @@ enum TreeDrawer {
                                    runs: KeyPath<Item, [Run]>,
                                    species: Species,
                                    level: Int,
+                                   overhead: Float,
                                    flatRenderState: FlatRenderState,
                                    renderEncoder: MTLRenderCommandEncoder,
                                    willDraw: (Tile) -> Void) {
         let mesh = species.mesh
         let levelOfDetail = mesh.contents.levels[min(max(level, 0), mesh.contents.levels.count - 1)]
         renderEncoder.setVertexBuffer(mesh.buffer, offset: levelOfDetail.vertexOffset, index: 0)
-        forEachTile(items: items, runs: runs, species: species, flatRenderState: flatRenderState, renderEncoder: renderEncoder) { tile, instanceCount in
+        forEachTile(items: items, runs: runs, species: species, overhead: overhead, flatRenderState: flatRenderState, renderEncoder: renderEncoder) { tile, instanceCount in
             willDraw(tile)
             renderEncoder.drawIndexedPrimitives(type: .triangle,
                                                 indexCount: levelOfDetail.indexCount,
@@ -195,6 +202,7 @@ enum TreeDrawer {
     private static func forEachTile(items: [Item],
                                     runs: KeyPath<Item, [Run]>,
                                     species: Species,
+                                    overhead: Float = 0,
                                     flatRenderState: FlatRenderState,
                                     renderEncoder: MTLRenderCommandEncoder,
                                     _ draw: (Tile, Int) -> Void) {
@@ -215,6 +223,7 @@ enum TreeDrawer {
                     * Matrix.scaleMatrix(sx: scale, sy: scale, sz: scale),
                 heightScale: item.riseScale / species.mesh.contents.heightMetres,
                 share: stand.share)
+            tileUniform.overhead = overhead
             renderEncoder.setVertexBytes(&tileUniform, length: MemoryLayout<TreeTileUniform>.stride, index: 3)
             for run in item[keyPath: runs] {
                 renderEncoder.setVertexBuffer(run.buffer, offset: run.offset, index: 4)
@@ -231,7 +240,9 @@ struct TreeTileUniform {
     var modelMatrix: matrix_float4x4
     var heightScale: Float
     var share: UInt32
-    var padding: SIMD2<Float> = .zero
+    /// How far to blend the model and its sprite into a vertical view.
+    var overhead: Float = 0
+    var padding: Float = 0
 
     init(modelMatrix: matrix_float4x4, heightScale: Float, share: TreeShare) {
         self.modelMatrix = modelMatrix

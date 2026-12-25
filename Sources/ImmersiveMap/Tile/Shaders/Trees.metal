@@ -45,7 +45,8 @@ struct TreeTile {
     /// Which of the tile's trees the draw takes: 0 all of them, else 1 plus
     /// the half it takes (TreeShare).
     uint share;
-    float2 padding;
+    float overhead;
+    float padding;
 };
 
 // Mirror of TreeFrameUniform in TreeDrawer.swift (vertex and fragment
@@ -58,10 +59,15 @@ struct TreeFrame {
     float4 trunkColor;
 };
 
-// The model's vertex (TreeModelContents): `shading.x` is how far up the
-// crown the point lies, 0 at the underside and 1 at the top (the trunk's
-// from its foot to its top), `shading.y` is 1 on the trunk and 0 on the
-// crown.
+// The model's vertex (TreeModelContents). Except on a frond or a branch,
+// shading.xy holds the height within the part and the trunk flag.
+// A frond uses these bytes for its outline from above and normal.z
+// for its place in the crown gradient.
+//
+// Palm fronds and conifer tiers carry their brush UVs in shading.zw.
+// On a cap these are the horizontal radius in units of kTreeCapRadiusUnit
+// and the vertical radius in crown heights. Its vertices share one centre,
+// normal.xy gives the place on the disc and normal.z how much to flatten it.
 struct TreeVertexIn {
     float3 position [[attribute(0)]];
     float4 normal [[attribute(1)]];
@@ -72,7 +78,10 @@ struct TreeVertexOut {
     float4 position [[position]];
     float3 worldPosition;
     half3 worldNormal;
-    half4 color;
+    /// How far up its part the point lies, and whether it is of the trunk.
+    float2 part;
+    float2 leaf;
+    float tint [[flat]];
 };
 
 // Whether the draw leaves a tree to the other kind its tile stands. Which
@@ -87,6 +96,153 @@ static inline float2 turned(float2 point, float sinTurn, float cosTurn) {
                   point.x * sinTurn + point.y * cosTurn);
 }
 
+// How a tree differs from its model: how much wider and how much taller it
+// stands, by its own chance, so a wood is not one tree many times. The model,
+// the sprite and the shadow are all stretched by the same two numbers.
+static inline float2 treeStretch(uint packed) {
+    uint chance = packed * 0x85EBCA6Bu;
+    float slender = float((chance >> 8) & 0xFFu) / 255.0;
+    float size = mix(0.85, 1.15, float((chance >> 20) & 0xFFu) / 255.0);
+    return size * float2(mix(1.2, 0.85, slender), mix(0.85, 1.2, slender));
+}
+
+static inline bool treeIsCap(TreeVertexIn vertexIn) {
+    return vertexIn.normal.w == 0.0 && vertexIn.shading.z > 0.0;
+}
+
+static inline bool treeIsFrond(TreeVertexIn vertexIn) {
+    return vertexIn.normal.w < 0.0;
+}
+
+// Branches carry their outline in the model. The angle is in hundredths
+// of a milliradian, the sprite radius in thousandths of the tree height
+// and the maximum radius in centimetres. Shading.w is in model metres.
+static inline bool treeIsBranch(TreeVertexIn vertexIn) {
+    return vertexIn.normal.w > 0.0 && vertexIn.normal.w < 1.0;
+}
+
+/// How far a brush's lightest and darkest strokes move a point along its
+/// part's gradient, in gradients.
+constant float kTreeBrushStrength = 1.09;
+
+// The brush changes the crown gradient or the brightness of the trunk,
+// never coverage. Plain trunks have no brush coordinates. The palm stem
+// uses a narrow strip beside the leaflets in the same texture.
+static inline float treePaintedHeight(float2 part, float2 uv, texture2d<half> brush) {
+    if (is_null_texture(brush) || (part.y > 0.5 && uv.x == 0.0)) {
+        return part.x;
+    }
+    constexpr sampler strokes(coord::normalized, address::repeat, filter::linear, mip_filter::linear);
+    float paint = float(brush.sample(strokes, uv).r) - 0.5;
+    return saturate(part.x + kTreeBrushStrength * paint);
+}
+
+/// The radius a cap's `shading.z` counts in, in the model's metres.
+constant float kTreeCapRadiusUnit = 4.0;
+/// How far a cap's middle stands out towards the viewer, in its radii, so
+/// two caps that cross trade places along a curve and not at once.
+constant float kTreeCapBulge = 0.5;
+
+// A vertex of a cap, stood about the cap's centre for a viewer in the unit
+// direction `toward`: where it lies from the centre in the cap's radii, where
+// it faces and how far up the crown it is. It faces away from the crown's
+// middle (`fromCrownMiddle`, the cap's centre from there in the cap's radii
+// and the viewer's space), so the light falls on the crown as on one body and
+// the caps do not read as balls apart.
+struct TreeCapPoint {
+    float3 offset;
+    float3 normal;
+    float crownHeight;
+    /// Position in the viewer's plane, in crown heights from its centre.
+    float2 leaf;
+};
+
+// A cap's centre from the middle of the crown, in the cap's radii and the
+// model's space. The crown height follows from the vertical radius.
+static inline float3 treeCapFromCrownMiddle(TreeVertexIn vertexIn) {
+    float radius = vertexIn.shading.z * kTreeCapRadiusUnit;
+    float height = (vertexIn.shading.x - 0.5) / max(vertexIn.shading.w, 1e-3);
+    return float3(vertexIn.position.xy / radius, height * (1.0 - vertexIn.normal.z));
+}
+
+static inline TreeCapPoint treeCapPoint(TreeVertexIn vertexIn, float3 toward, float3 fromCrownMiddle) {
+    // Face the eye in the space where the cap is round. Compress the
+    // result along the trunk, so a flat crown still looks full from above.
+    float aspect = 1.0 - vertexIn.normal.z;
+    toward = normalize(float3(toward.xy * aspect, toward.z));
+    fromCrownMiddle.z /= aspect;
+
+    // Rotate the horizontal plane from +Z to the view along the shortest
+    // arc. A horizontal bearing would spin the brush at the overhead view.
+    float3 bisector = toward + float3(0.0, 0.0, 1.0);
+    float3 right = bisector.z > 1e-4 ? float3(1.0, 0.0, 0.0) - bisector * (toward.x / bisector.z)
+                                     : float3(1.0, 0.0, 0.0);
+    float3 up = cross(toward, right);
+    float2 rim = vertexIn.normal.xy;
+    bool isMiddle = dot(rim, rim) < 0.25;
+    float3 across = right * rim.x + up * rim.y;
+
+    TreeCapPoint point;
+    point.offset = isMiddle ? toward * kTreeCapBulge : across;
+    point.offset.z *= aspect;
+    float3 onBall = isMiddle ? toward : across;
+    point.normal = normalize(fromCrownMiddle + onBall);
+    point.crownHeight = saturate(vertexIn.shading.x + onBall.z * vertexIn.shading.w);
+    // Project all caps onto the same plane so a stroke continues across a seam.
+    float2 centre = float2(dot(fromCrownMiddle, right), dot(fromCrownMiddle, up));
+    point.leaf = (centre + rim) * vertexIn.shading.w * float2(1.15, -1.15);
+    return point;
+}
+
+/// What a frond's outlines count in, in the model's metres: the one seen
+/// from the side across and up, the one seen from above both ways. The
+/// model's format fixes them (TreeModelContents).
+constant float2 kTreeFrondSideUnit = float2(3.35, 2.40);
+constant float kTreeFrondTopUnit = 3.35;
+
+struct TreeFrondPoint {
+    float3 offset;
+    float3 normal;
+};
+
+// Each frond has two outlines with the same brush coordinates. Interpolate
+// them in the viewer's plane so even a leaf seen edge-on keeps its width.
+// The model, the sprite and the shadow all use the same pair of outlines.
+static inline TreeFrondPoint treeFrondPoint(TreeVertexIn vertexIn, float3 toward, float3 right, float sinTurn) {
+    float3 up = cross(toward, right);
+    float overhead = smoothstep(0.15, 0.96, toward.z);
+    // Decode the two offsets from the head of the trunk in model metres.
+    float2 side = vertexIn.normal.xy * kTreeFrondSideUnit;
+    float2 top = (vertexIn.shading.xy * 2.0 - 1.0) * kTreeFrondTopUnit;
+    float2 point = mix(side, top, overhead);
+
+    // All vertices of one frond share a depth and tilt. Vary its reach
+    // with the tree's turn, keeping the base anchored at the trunk.
+    float layer = -vertexIn.normal.w;
+    float lean = sin(layer * 14.7 + sinTurn * 4.0);
+    point.x += lean * 0.10 * point.y;
+    point.y += lean * 0.116 * point.x;
+    point *= 1.0 + 0.083 * lean;
+    float angle = mix(0.155, 0.67, overhead) * sinTurn;
+    point = turned(point, sin(angle), cos(angle));
+
+    TreeFrondPoint frond;
+    frond.offset = right * point.x + up * point.y + toward * (0.15 + 0.26 * layer);
+    frond.normal = normalize(toward * 0.78 + right * point.x * 0.26 + up * (0.54 + point.y * 0.34));
+    return frond;
+}
+
+// Perspective separates the crown and the foot at the edges of the map
+// even at zero pitch. Move each point along the horizontal towards the eye
+// in proportion to its height. At full correction a vertical line projects
+// to its foot, while ground contact and the depth of the tree are preserved.
+static inline float3 treeOverheadPosition(float3 point, float3 eye, float overhead) {
+    if (overhead > 0.0) {
+        point.xy += (eye.xy - point.xy) * (overhead * point.z / max(eye.z, 1e-6));
+    }
+    return point;
+}
+
 vertex TreeVertexOut treeVertexShader(TreeVertexIn vertexIn [[stage_in]],
                                       uint instanceID [[instance_id]],
                                       constant Camera& camera [[buffer(1)]],
@@ -99,27 +255,67 @@ vertex TreeVertexOut treeVertexShader(TreeVertexIn vertexIn [[stage_in]],
     float sinTurn = sin(turn);
     float cosTurn = cos(turn);
     float scale = instance.height * tile.heightScale;
+    float2 stretch = treeStretch(instance.packed);
 
-    float3 local = vertexIn.position * scale;
+    float3 local = vertexIn.position * scale * float3(stretch.x, stretch.x, stretch.y);
     float3 placed = float3(turned(local.xy, sinTurn, cosTurn) + instance.position, local.z);
     float4 worldPosition = tile.modelMatrix * float4(placed, 1.0);
 
     float3 normal = vertexIn.normal.xyz;
     float3 turnedNormal = float3(turned(normal.xy, sinTurn, cosTurn), normal.z);
     float3x3 normalMatrix = float3x3(tile.modelMatrix[0].xyz, tile.modelMatrix[1].xyz, tile.modelMatrix[2].xyz);
+    float3 worldNormal = normalize(normalMatrix * turnedNormal);
+    float2 part = vertexIn.shading.xy;
+    float2 leaf = vertexIn.shading.zw;
+    if (treeIsBranch(vertexIn)) {
+        // Keep the fork continuous as it recedes. Expand along the ring's
+        // normal only once the projected radius drops below its outline.
+        float3 toward = -float3(camera.matrix[0].w, camera.matrix[1].w, camera.matrix[2].w);
+        float depth = dot(camera.eye - worldPosition.xyz, toward);
+        float worldScale = scale * length(tile.modelMatrix[0].xyz);
+        float radius = vertexIn.shading.w * worldScale * stretch.x;
+        float angularRadius = vertexIn.normal.w * (127.0 * 1e-5);
+        float limit = vertexIn.shading.z * (255.0 * 0.01) * worldScale;
+        worldPosition.xyz += worldNormal * max(0.0, min(depth * angularRadius, limit) - radius);
+        part.y = 1.0;
+        leaf = float2(0.0);
+    } else if (treeIsFrond(vertexIn)) {
+        // Use the camera axes even at zero pitch, where the bearing to
+        // a tree directly below the eye is undefined.
+        float3 right = normalize(float3(camera.matrix[0].x, camera.matrix[1].x, 0.0));
+        float3 toward = normalize(-float3(camera.matrix[0].w, camera.matrix[1].w, camera.matrix[2].w));
+        TreeFrondPoint frond = treeFrondPoint(vertexIn, toward, right, sinTurn);
+        float worldScale = scale * length(tile.modelMatrix[0].xyz);
+        worldPosition.xyz += frond.offset * float3(stretch.x, stretch.x, stretch.y) * worldScale;
+        worldNormal = frond.normal;
+        part = float2(vertexIn.normal.z, 0.0);
+    } else if (treeIsCap(vertexIn)) {
+        // Use one view direction for the whole crown, including trees directly
+        // under the camera. Express the stretched centres in the caps' radii.
+        float3 fromMiddle = treeCapFromCrownMiddle(vertexIn);
+        float capScale = sqrt(stretch.x * stretch.y);
+        float worldScale = length(tile.modelMatrix[0].xyz);
+        float radius = vertexIn.shading.z * kTreeCapRadiusUnit * scale * worldScale * capScale;
+        fromMiddle *= float3(stretch.x, stretch.x, stretch.y) / capScale;
+        fromMiddle = normalMatrix * float3(turned(fromMiddle.xy, sinTurn, cosTurn), fromMiddle.z) / worldScale;
+        float3 toEye = camera.eye - worldPosition.xyz + fromMiddle * radius;
+        toEye.xy *= 1.0 - tile.overhead;
+        TreeCapPoint cap = treeCapPoint(vertexIn, toEye, fromMiddle);
+        worldPosition.xyz += cap.offset * radius;
+        worldNormal = cap.normal;
+        part.x = cap.crownHeight;
+        leaf = cap.leaf + (float(instance.packed & 0xFFu) / 32.0) * float2(0.73, 0.37);
+    }
 
+    worldPosition.xyz = treeOverheadPosition(worldPosition.xyz, camera.eye, tile.overhead);
     TreeVertexOut out;
     // Every vertex at one point: nothing is rasterised.
     out.position = isOfOtherKind(instance.packed, tile) ? float4(0.0, 0.0, 0.0, 1.0) : camera.matrix * worldPosition;
     out.worldPosition = worldPosition.xyz;
-    out.worldNormal = half3(normalize(normalMatrix * turnedNormal));
-    // The palette's colours by the point's part and depth in the crown.
-    // The tint runs from a shade darker to a shade lighter, so a wood is
-    // not one green.
-    float3 crown = mix(frame.crownShadeColor.rgb, frame.crownColor.rgb, vertexIn.shading.x);
-    float3 trunk = frame.trunkColor.rgb * (0.85 + 0.2 * vertexIn.shading.x);
-    float3 color = vertexIn.shading.y > 0.5 ? trunk : crown;
-    out.color = half4(half3(color * (0.86 + 0.28 * tint)), 1.0h);
+    out.worldNormal = half3(worldNormal);
+    out.part = part;
+    out.leaf = leaf;
+    out.tint = tint;
     return out;
 }
 
@@ -128,12 +324,20 @@ vertex TreeVertexOut treeVertexShader(TreeVertexIn vertexIn [[stage_in]],
 // reads as a volume and its underside keeps its green. No shadow map: the
 // trees are not in it, and shade the ground through its mask instead.
 fragment half4 treeFragmentShader(TreeVertexOut in [[stage_in]],
+                                  texture2d<half> brush [[texture(0)]],
                                   constant TreeFrame& frame [[buffer(7)]],
                                   constant GroundFog& groundFog [[buffer(kGroundFogBufferIndex)]]) {
     half3 normal = normalize(in.worldNormal);
     half diffuse = max(dot(normal, half3(frame.lightDirection.xyz)), 0.0h);
     half shade = 0.68h + 0.26h * diffuse + 0.06h * saturate(normal.z);
-    half4 color = half4(in.color.rgb * shade, 1.0h);
+    // The palette's colours by the point's part and depth in the crown.
+    // The tint runs from a shade darker to a shade lighter, so a wood is
+    // not one green.
+    float height = treePaintedHeight(in.part, in.leaf, brush);
+    float3 crown = mix(frame.crownShadeColor.rgb, frame.crownColor.rgb, height);
+    float3 trunk = frame.trunkColor.rgb * (0.85 + 0.2 * height);
+    float3 base = (in.part.y > 0.5 ? trunk : crown) * (0.86 + 0.28 * in.tint);
+    half4 color = half4(half3(base) * shade, 1.0h);
     color.rgb = applyGroundFog(color.rgb, in.worldPosition, groundFog);
     return color;
 }
@@ -184,12 +388,12 @@ vertex TreeSpriteVertexOut treeSpriteVertexShader(uint vertexID [[vertex_id]],
     float scale = instance.height * tile.heightScale * length(tile.modelMatrix[0].xyz);
     float3 foot = (tile.modelMatrix * float4(instance.position, 0.0, 1.0)).xyz;
 
-    float3 toTree = foot + float3(0.0, 0.0, centreHeight * scale) - camera.eye;
+    float3 toTree = foot + float3(0.0, 0.0, centreHeight * scale * treeStretch(instance.packed).y) - camera.eye;
     float distance = length(toTree.xy);
     float2 ahead = distance > 1e-6 ? toTree.xy / distance : float2(0.0, 1.0);
     float chance = float((instance.packed * 0x9E3779B1u) >> 24) / 256.0;
     float lastElevation = sprite.views.x - 1.0;
-    float step = clamp(atan2(-toTree.z, distance) / (0.5 * M_PI_F), 0.0, 1.0) * lastElevation;
+    float step = clamp(atan2(-toTree.z, distance * (1.0 - tile.overhead)) / (0.5 * M_PI_F), 0.0, 1.0) * lastElevation;
     float elevationIndex = min(floor(step + chance), lastElevation);
     float elevation = lastElevation > 0.0 ? elevationIndex / lastElevation * 0.5 * M_PI_F : 0.0;
     float sinElevation = sin(elevation);
@@ -205,10 +409,14 @@ vertex TreeSpriteVertexOut treeSpriteVertexShader(uint vertexID [[vertex_id]],
     float3 up = float3(ahead * sinElevation, cosElevation);
     float3 away = float3(ahead * cosElevation, -sinElevation);
     float2 corner = quadCorner(vertexID);
-    float across = (corner.x * 2.0 - 1.0) * radius;
-    float along = mix(-radius * sinElevation, radius * sinElevation + height * cosElevation, corner.y);
-    float3 worldPosition = foot + scale * (right * across + up * along - away * (centreHeight * sinElevation));
+    float2 stretch = treeStretch(instance.packed);
+    float across = (corner.x * 2.0 - 1.0) * radius * stretch.x;
+    float along = mix(-radius * stretch.x * sinElevation,
+                      radius * stretch.x * sinElevation + height * stretch.y * cosElevation,
+                      corner.y);
+    float3 worldPosition = foot + scale * (right * across + up * along - away * (centreHeight * stretch.y * sinElevation));
 
+    worldPosition = treeOverheadPosition(worldPosition, camera.eye, tile.overhead);
     TreeSpriteVertexOut out;
     out.position = isOfOtherKind(instance.packed, tile) ? float4(0.0, 0.0, 0.0, 1.0) : camera.matrix * float4(worldPosition, 1.0);
     out.worldPosition = worldPosition;
@@ -263,6 +471,7 @@ struct TreeImpostorBakeVertexOut {
     float4 position [[position]];
     float3 normal;
     float2 part;
+    float2 leaf;
 };
 
 struct TreeImpostorBakeFragmentOut {
@@ -281,6 +490,32 @@ vertex TreeImpostorBakeVertexOut treeImpostorBakeVertexShader(TreeVertexIn verte
     float cosElevation = bake.angles.y;
     float3 point = float3(turned(vertexIn.position.xy, bake.angles.z, bake.angles.w), vertexIn.position.z);
     float3 normal = float3(turned(vertexIn.normal.xy, bake.angles.z, bake.angles.w), vertexIn.normal.z);
+    float2 part = vertexIn.shading.xy;
+    float2 leaf = vertexIn.shading.zw;
+    float3 toward = float3(0.0, -cosElevation, sinElevation);
+    if (treeIsBranch(vertexIn)) {
+        // A sprite has no camera distance at bake time. Use the branch's
+        // minimum radius in the picture instead.
+        float spriteRadius = vertexIn.shading.y * (255.0 * 0.001) * height;
+        point += normal * max(0.0, spriteRadius - vertexIn.shading.w);
+        part.y = 1.0;
+        leaf = float2(0.0);
+    } else if (treeIsFrond(vertexIn)) {
+        TreeFrondPoint frond = treeFrondPoint(vertexIn, toward, float3(1.0, 0.0, 0.0), bake.angles.z);
+        point += frond.offset;
+        normal = frond.normal;
+        part = float2(vertexIn.normal.z, 0.0);
+    } else if (treeIsCap(vertexIn)) {
+        // A cap turns to the picture's camera, which looks along y of the
+        // turned model, down by its height over the horizon.
+        float3 fromMiddle = treeCapFromCrownMiddle(vertexIn);
+        fromMiddle = float3(turned(fromMiddle.xy, bake.angles.z, bake.angles.w), fromMiddle.z);
+        TreeCapPoint cap = treeCapPoint(vertexIn, toward, fromMiddle);
+        point += cap.offset * (vertexIn.shading.z * kTreeCapRadiusUnit);
+        normal = cap.normal;
+        part.x = cap.crownHeight;
+        leaf = cap.leaf;
+    }
     float along = point.y * sinElevation + point.z * cosElevation;
     float away = point.y * cosElevation - point.z * sinElevation;
     float lowest = -radius * sinElevation;
@@ -294,14 +529,17 @@ vertex TreeImpostorBakeVertexOut treeImpostorBakeVertexShader(TreeVertexIn verte
     out.normal = float3(normal.x,
                         normal.y * sinElevation + normal.z * cosElevation,
                         -(normal.y * cosElevation - normal.z * sinElevation));
-    out.part = vertexIn.shading.xy;
+    out.part = part;
+    out.leaf = leaf;
     return out;
 }
 
-fragment TreeImpostorBakeFragmentOut treeImpostorBakeFragmentShader(TreeImpostorBakeVertexOut in [[stage_in]]) {
+fragment TreeImpostorBakeFragmentOut treeImpostorBakeFragmentShader(TreeImpostorBakeVertexOut in [[stage_in]],
+                                                                     texture2d<half> brush [[texture(0)]]) {
     TreeImpostorBakeFragmentOut out;
     out.facing = half4(half3(normalize(in.normal) * 0.5 + 0.5), 1.0h);
-    out.part = half4(half2(in.part), 0.0h, 1.0h);
+    // The leaves' pattern is in the picture, so a sprite has it as the model does.
+    out.part = half4(half(treePaintedHeight(in.part, in.leaf, brush)), half(in.part.y), 0.0h, 1.0h);
     return out;
 }
 
@@ -334,8 +572,9 @@ vertex TreeShadowVertexOut treeShadowVertexShader(uint vertexID [[vertex_id]],
     float2 fall = shape.axis.xy;
     float radius = shape.extent.x;
     float2 corner = quadCorner(vertexID);
-    float2 local = fall * mix(-radius, radius + shape.extent.y, corner.y)
-        + float2(-fall.y, fall.x) * ((corner.x * 2.0 - 1.0) * radius);
+    float2 stretch = treeStretch(instance.packed);
+    float2 local = fall * mix(-radius * stretch.x, radius * stretch.x + shape.extent.y * stretch.y, corner.y)
+        + float2(-fall.y, fall.x) * ((corner.x * 2.0 - 1.0) * radius * stretch.x);
     float2 point = instance.position + local * (instance.height * tile.heightScale);
     float4 worldPosition = tile.modelMatrix * float4(point, 0.0, 1.0);
 
@@ -367,7 +606,18 @@ vertex TreeShadowBakeVertexOut treeShadowBakeVertexShader(TreeVertexIn vertexIn 
                                                           constant TreeShadowShape& shape [[buffer(1)]]) {
     float2 fall = shape.axis.xy;
     float radius = shape.extent.x;
-    float2 ground = vertexIn.position.xy - shape.axis.zw * vertexIn.position.z;
+    float3 point = vertexIn.position;
+    if (treeIsFrond(vertexIn)) {
+        float3 sun = normalize(float3(shape.axis.zw, 1.0));
+        float3 right = float3(fall.y, -fall.x, 0.0);
+        point += treeFrondPoint(vertexIn, sun, right, 0.0).offset;
+    } else if (treeIsCap(vertexIn)) {
+        // Project the same silhouette from the direction of the sun.
+        TreeCapPoint cap = treeCapPoint(vertexIn, float3(shape.axis.zw, 1.0), float3(0.0));
+        bool isRim = dot(vertexIn.normal.xy, vertexIn.normal.xy) >= 0.25;
+        point += cap.offset * (isRim ? vertexIn.shading.z * kTreeCapRadiusUnit : 0.0);
+    }
+    float2 ground = point.xy - shape.axis.zw * point.z;
     float along = dot(ground, fall);
     float across = dot(ground, float2(-fall.y, fall.x));
 

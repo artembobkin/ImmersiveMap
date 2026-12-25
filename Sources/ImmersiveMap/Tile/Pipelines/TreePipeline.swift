@@ -26,13 +26,26 @@ final class TreePipeline {
     /// since a sprite is drawn at every size below its picture's.
     let pictureSampler: MTLSamplerState
 
+    /// One single-channel pattern per kind, shared by the models and their sprite bake.
+    let brushes: [ImmersiveMapTreeKind: MTLTexture]
+
     init(metalDevice: MTLDevice,
+         resourceBundle: Bundle,
          pixelFormat: MTLPixelFormat,
          library: MTLLibrary,
          sampleCount: Int = 1) {
+        // Keep the authored mips. A missing brush leaves the palette gradient intact.
+        let loader = MTKTextureLoader(device: metalDevice)
+        var brushes: [ImmersiveMapTreeKind: MTLTexture] = [:]
+        for kind in ImmersiveMapTreeKind.allCases {
+            guard let url = resourceBundle.url(forResource: kind.resourceName + "_brush", withExtension: "ktx") else { continue }
+            brushes[kind] = try? loader.newTexture(URL: url, options: [.SRGB: false])
+        }
+        self.brushes = brushes
+
         // The 20-byte vertex of the model file (`TreeModelContents`): the
-        // position in metres, the normal as signed bytes with a padding
-        // byte, the shading as four bytes.
+        // position in metres, four signed normal bytes including the
+        // surface type, and four unsigned shading bytes.
         let vertexDescriptor = MTLVertexDescriptor()
         vertexDescriptor.attributes[0].format = .float3
         vertexDescriptor.attributes[0].offset = 0
@@ -114,6 +127,7 @@ final class TreePipeline {
 extension TreePipeline: SharedGPUResources {
     static func make(_ build: SharedGPUResourceBuild) -> TreePipeline {
         TreePipeline(metalDevice: build.device,
+                     resourceBundle: build.resourceBundle,
                      pixelFormat: build.pixelFormat,
                      library: build.library,
                      sampleCount: build.sampleCount)
