@@ -116,7 +116,7 @@ final class ModelTileStoreTests: XCTestCase {
         XCTAssertEqual(mesh.runs, [ModelTileRun(indices: 0..<9), ModelTileRun(indices: 9..<18, firstVertex: 7)])
         XCTAssertEqual(ModelTileCut.runs(of: mesh.models, without: ["west"]),
                        [ModelTileRun(indices: 9..<18, firstVertex: 7)])
-        XCTAssertEqual(mesh.costInBytes, 14 * 12 + 18 * 2)
+        XCTAssertEqual(mesh.costInBytes, 14 * CompactModelTile.vertexStride + 18 * 2)
         XCTAssertEqual(store.residentCostInBytes, mesh.costInBytes)
         XCTAssertEqual(Data(bytes: mesh.vertexBuffer.contents(), count: mesh.vertexBuffer.length),
                        CompactModelTileFixture.vertices)

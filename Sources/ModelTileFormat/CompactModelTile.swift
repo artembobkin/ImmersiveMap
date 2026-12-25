@@ -38,7 +38,8 @@ import simd
 ///     48  u32      vertex count, 65535 at most
 ///     52  u32      index count, a multiple of three
 ///     56  u16      byte count of the id
-///     58  u16      colour count, 256 at most
+///     58  u16      colour count, 256 at most, in the low fifteen bits. The
+///                  top bit says the vertices have the windows' columns
 ///     60  u32      replaced building count
 ///     64           the id, UTF-8
 ///                  the replaced buildings: u64 element, u32 map tile zoom
@@ -72,6 +73,28 @@ import simd
 /// first time: a u16 column, its low bytes and then its high ones.
 ///
 /// The corners of a triangle are of one light.
+///
+/// The windows of a wall may be drawn, not modelled: the face is plain, and
+/// its vertices say where on it they stand, counted in windows. A piece that
+/// has such a face has seven more columns after the light's, and says so in
+/// the top bit of its colour count:
+///
+///     u16  the bay: how many windows along the wall the vertex stands, in
+///          256ths of one (a column of u16, as a position's)
+///     u16  the storey: how many rows of windows up, in 256ths of one
+///     u8   the window, 0 for a face with none: in its low four bits how
+///          wide it is in sixteenths of a bay (1 to 15), in the next three
+///          how tall, `(2 + n) / 10` of a storey, and in the top bit
+///          whether its head is an arch
+///     u8 x 3  the glass, red, green, blue: three columns
+///
+/// The bay and the storey run evenly between the corners of a face, so a
+/// fragment knows which window's cell it is in and where in the cell, and a
+/// window stands in the middle of its cell. A face need not start or end at
+/// a cell's edge, and which of a wall's windows are lit at night is told by
+/// the cells' whole numbers. The light of such a face is its windows', the
+/// row they burn by: the wall itself never burns, and the face's colour is
+/// the wall's between the windows.
 public struct CompactModelTile: Equatable, Sendable {
     public static let version: UInt32 = 7
     public static let headerByteCount = 24
@@ -80,12 +103,21 @@ public struct CompactModelTile: Equatable, Sendable {
     public static let replacedBuildingEntryByteCount = 12
     /// The bytes a vertex takes in a piece, and an index.
     public static let packedVertexByteCount = 11
+    /// The same in a piece with the windows' columns.
+    public static let packedWindowedVertexByteCount = 19
+    /// The bit of a piece's colour count that says it has them.
+    public static let windowsFlag: UInt16 = 0x8000
     public static let packedIndexByteCount = 2
     /// The bytes of a decoded vertex, and the byte offsets inside it.
-    public static let vertexStride = 12
+    public static let vertexStride = 20
     public static let normalOffset = 6
     public static let colorOffset = 8
     public static let lightOffset = 11
+    public static let wallOffset = 12
+    public static let windowOffset = 16
+    public static let glassOffset = 17
+    /// The steps of a window's cell a wall's coordinate counts in.
+    public static let wallSteps: Float = 256
     public static let maximumVertexCount = 65_535
     public static let maximumColorCount = 256
     /// The rows of the map's lights.
@@ -128,6 +160,13 @@ public struct CompactModelTile: Equatable, Sendable {
     ///     6   i8 x 2   normal, signed normalized, octahedral
     ///     8   u8 x 3   colour, shaded
     ///     11  u8       light, 255 for none
+    ///     12  u16 x 2  the bay and the storey of a wall with drawn windows,
+    ///                  in 256ths of a window's cell
+    ///     16  u8       the drawn window, 0 for none
+    ///     17  u8 x 3   the drawn window's glass
+    ///
+    /// The last eight bytes are zero in a vertex of a piece without the
+    /// windows' columns.
     public var vertices: [UInt8]
     /// A model's indices count from its first vertex.
     public var indices: [UInt16]
@@ -237,6 +276,8 @@ public struct CompactModelTile: Equatable, Sendable {
         let indexCount: Int
         let replacedBuildings: [ModelTileContents.ReplacedBuilding]
         let colorCount: Int
+        /// Whether the vertices have the windows' columns.
+        let isWindowed: Bool
         let colors: UnsafeRawBufferPointer
         let vertexColumns: UnsafeRawBufferPointer
         let indexColumns: UnsafeRawBufferPointer
@@ -252,7 +293,9 @@ public struct CompactModelTile: Equatable, Sendable {
             vertexCount = Int(try reader.uint32())
             indexCount = Int(try reader.uint32())
             let idByteCount = Int(try reader.uint16())
-            colorCount = Int(try reader.uint16())
+            let colorField = try reader.uint16()
+            isWindowed = colorField & CompactModelTile.windowsFlag != 0
+            colorCount = Int(colorField & ~CompactModelTile.windowsFlag)
             let replacedCount = Int(try reader.uint32())
             guard let id = String(validating: try reader.bytes(idByteCount), as: UTF8.self) else {
                 throw ModelTileFormatError.malformed("a model's id is not text")
@@ -287,7 +330,9 @@ public struct CompactModelTile: Equatable, Sendable {
             }
             self.replacedBuildings = replacedBuildings
             colors = try reader.bytes(colorCount * 3)
-            vertexColumns = try reader.bytes(vertexCount * CompactModelTile.packedVertexByteCount)
+            vertexColumns = try reader.bytes(vertexCount * (isWindowed
+                ? CompactModelTile.packedWindowedVertexByteCount
+                : CompactModelTile.packedVertexByteCount))
             indexColumns = try reader.bytes(indexCount * CompactModelTile.packedIndexByteCount)
             guard reader.isAtEnd else {
                 throw ModelTileFormatError.malformed("model \(id): bytes follow its indices")
@@ -348,6 +393,30 @@ public struct CompactModelTile: Equatable, Sendable {
                     out[at + CompactModelTile.colorOffset + channel] = UInt8((base * UInt32(shade) + 127) / 255)
                 }
                 out[at + CompactModelTile.lightOffset] = light
+            }
+            // A piece without the columns leaves the eight bytes as they
+            // came, zero.
+            guard isWindowed else { return }
+            for axis in 0..<2 {
+                let low = (11 + axis * 2) * count
+                let high = low + count
+                var value: UInt16 = 0
+                for vertex in 0..<count {
+                    let coded = UInt16(vertexColumns[low + vertex]) | UInt16(vertexColumns[high + vertex]) << 8
+                    value &+= Self.unzigzag(coded)
+                    let at = vertex * stride + CompactModelTile.wallOffset + axis * 2
+                    out[at] = UInt8(truncatingIfNeeded: value)
+                    out[at + 1] = UInt8(truncatingIfNeeded: value >> 8)
+                }
+            }
+            // The window and its glass's three.
+            for component in 0..<4 {
+                let column = (15 + component) * count
+                var value: UInt8 = 0
+                for vertex in 0..<count {
+                    value &+= Self.unzigzag(vertexColumns[column + vertex])
+                    out[vertex * stride + CompactModelTile.windowOffset + component] = value
+                }
             }
         }
 

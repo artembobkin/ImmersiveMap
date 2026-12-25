@@ -31,6 +31,12 @@ using namespace metal;
 // A tile of version 7 of the format (CompactModelTile) has no texture: a
 // vertex carries its color, already shaded, and the light it burns by. It
 // draws by the compact functions, everything else the same.
+//
+// A wall of such a tile may have its windows drawn here, not modelled: its
+// vertices say where on the wall they stand, counted in windows, and the
+// fragment draws the window of its cell (drawnWindowCoverage). The drawing
+// is a port of ImmersiveMapCore's model-tile.wgsl, which the other engines
+// share, and a change to it is made there first.
 
 // The clipped variant of the fragment function: the fragments below the
 // ground, the plane Z = 0, are dropped. A tile coming up out of the ground
@@ -98,7 +104,7 @@ vertex ModelTileVertexOut modelTileVertexShader(ModelTileVertexIn vertexIn [[sta
     return out;
 }
 
-// The 12-byte vertex of a tile of version 7.
+// The 20-byte vertex of a tile of version 7.
 struct CompactModelTileVertexIn {
     // As in ModelTileVertexIn.
     float3 position [[attribute(0)]];
@@ -107,6 +113,11 @@ struct CompactModelTileVertexIn {
     float3 color [[attribute(2)]];
     // The code of the vertex's light, 255 for none.
     uint light [[attribute(3)]];
+    // The bay and the storey the vertex stands at on a wall with drawn
+    // windows, two shorts, in 256ths of a window's cell.
+    uint2 cell [[attribute(4)]];
+    // The drawn window and its glass, four bytes.
+    uint4 windowAndGlass [[attribute(5)]];
 };
 
 struct CompactModelTileVertexOut {
@@ -116,6 +127,12 @@ struct CompactModelTileVertexOut {
     float3 color;
     // The corners of a triangle are of one light.
     uint light [[flat]];
+    // Where on a wall with drawn windows the fragment is: x in bays, y in
+    // storeys.
+    float2 cell;
+    // The window in the low byte and its glass's RGB in the next three.
+    // 0 is ordinary paint. A zero-width special case carries wall lighting.
+    uint window [[flat]];
 };
 
 // A direction out of its place on the octahedron |x| + |y| + |z| = 1 seen
@@ -140,6 +157,9 @@ vertex CompactModelTileVertexOut compactModelTileVertexShader(CompactModelTileVe
     out.worldNormal = normalize(octahedralNormal(vertexIn.normal));
     out.color = vertexIn.color;
     out.light = vertexIn.light;
+    out.cell = float2(vertexIn.cell) / 256.0;
+    out.window = vertexIn.windowAndGlass.x | (vertexIn.windowAndGlass.y << 8) | (vertexIn.windowAndGlass.z << 16)
+        | (vertexIn.windowAndGlass.w << 24);
     return out;
 }
 
@@ -169,10 +189,24 @@ static inline float4 modelTileLight(constant ModelTileLighting& lighting,
     return lightOfCode(lighting, uint(alpha * 255.0 / 10.0));
 }
 
-// No analytic lighting, matching the building extrusion and the scene
-// models: the texture's color darkens only where the shadow map says the
-// sun is occluded. The channel values are sampled raw, with no sRGB decode,
-// as every model texture is.
+// How bright a face is by how it is turned, before any shadow: an even light
+// from all around, more on what faces the sun and a little more on what
+// faces up, so a roof, a wall in the sun and a wall beside it are three
+// tones and a round form reads as round. The numbers are the ones the
+// models are made under, the light of the landmarks editor's own viewer,
+// whose palettes are tuned to it. A roof under the default sun comes out
+// at about 1, as the roof of the map's own building beside it does.
+constant float kModelLightAmbient = 0.74;
+constant float kModelLightSun = 0.26;
+constant float kModelLightUp = 0.05;
+
+static inline float modelTileFaceLight(float3 normal, float3 lightDirection) {
+    return kModelLightAmbient + kModelLightSun * max(dot(normal, lightDirection), 0.0) + kModelLightUp * normal.z;
+}
+
+// The color takes the face's light, and darkens where the shadow map says
+// the sun is occluded. The channel values are sampled raw, with no sRGB
+// decode, as every model texture is.
 //
 // Toward the night the walls darken by the frame's factor, and a texel whose
 // light burns shows the light in its place, darkened by neither the shadow
@@ -188,8 +222,10 @@ fragment half4 modelTileFragmentShader(ModelTileVertexOut in [[stage_in]],
         discard_fragment();
     }
     half4 base = baseColorTextures.sample(baseColorSampler, in.uv, in.layer);
-    half shadowFactor = half(sampleShadowFactor(shadow, shadowMap, in.worldPosition, in.worldNormal));
-    half3 color = base.rgb * shadowColorMultiplier(shadow, shadowFactor) * half3(lighting.wall.xyz);
+    float3 normal = normalize(in.worldNormal);
+    half shadowFactor = half(sampleShadowFactor(shadow, shadowMap, in.worldPosition, normal));
+    half faceLight = half(modelTileFaceLight(normal, shadow.lightDirection));
+    half3 color = base.rgb * faceLight * shadowColorMultiplier(shadow, shadowFactor) * half3(lighting.wall.xyz);
     if (lighting.wall.w > 0.0) {
         float4 light = modelTileLight(lighting, baseColorTextures, in.lightUV, in.layer);
         if (light.w > 0.0) {
@@ -199,23 +235,282 @@ fragment half4 modelTileFragmentShader(ModelTileVertexOut in [[stage_in]],
     return half4(applyGroundFog(color, in.worldPosition, groundFog), 1.0h);
 }
 
-// The same for a tile of version 7, its color and light the vertices'.
+// The windows drawn on a wall. A window's byte: in its low four bits how
+// wide it is in sixteenths of a bay, in the next three how tall, (2 + n) / 10
+// of a storey, in the top bit whether its head is an arch.
+
+// A wall's light is the first of its building's lights, and each window
+// takes one of the building's own, or none: not every room has its light on.
+// The lights' rows are the landmarks editor's lamps: a home's are the twelve
+// from row 0, which light 385 rooms of 1000 between them, an office's the
+// four from row 12, half of its rooms. Any other row is that one light on
+// every window.
+constant uint kDrawnWindowHomeFirst = 0;
+constant uint kDrawnWindowHomeCount = 12;
+constant float kDrawnWindowHomeShare = 0.385;
+constant uint kDrawnWindowOfficeFirst = 12;
+constant uint kDrawnWindowOfficeCount = 4;
+constant float kDrawnWindowOfficeShare = 0.5;
+// An office's lights are on by the room, which is a few windows of a storey
+// side by side: runs of one to this many.
+constant float kDrawnWindowOfficeRun = 4.0;
+
+// Flush glass and measured curtain frames: 14 or 15 sixteenths wide, 9/10 high.
+static inline bool isCurtainWindow(uint window) {
+    return (window & 254) == 126;
+}
+
+// The generator's b.uplight. The window encoder always gives real panes
+// a positive width. On this solid face RGB is the strength-scaled tint and
+// the vertical coordinate is in 64ths of the wash height (cells use 256).
+constant uint kUplight = 16;
+
+static inline float3 wallUplight(float3 base, float3 tint, float height, float dark) {
+    float fade = saturate(1.0 - height * 4.0);
+    return base + (float3(1.0) - base) * tint * smoothstep(0.025, 0.7, dark) * fade * fade;
+}
+
+// By day one window is a little lighter or darker than the next, by this
+// much either way: a wall of glass is no flat paint.
+constant float kDrawnWindowTone = 0.09;
+// At night a window with no light on still has the sky in it: this much of
+// its own color, and a little of the night's blue.
+constant float kDrawnWindowNightGlass = 0.22;
+constant float3 kDrawnWindowNightSky = float3(0.004, 0.012, 0.035);
+// How much darker the glass is under the window's head than at its sill, the
+// shade of the wall's own thickness over it.
+constant float kDrawnWindowHeadShade = 0.22;
+// A cell this many pixels across, and narrower, shows no single window: the
+// wall takes the windows' share of the glass evenly. Wider than the second,
+// every window is drawn.
+constant float kDrawnWindowFadeStartPixels = 1.2;
+constant float kDrawnWindowFadeEndPixels = 3.5;
+
+static inline float3 drawnWindowGlass(uint window) {
+    return float3(float((window >> 8) & 255), float((window >> 16) & 255), float(window >> 24)) / 255.0;
+}
+
+// Resolve the style's own-color flag before averaging adjacent office lights.
+static inline float4 officeLamp(constant ModelTileLighting& lighting, uint code, uint window) {
+    float4 lamp = lightOfCode(lighting, code);
+    if (lamp.w > 1.5) {
+        return float4(drawnWindowGlass(window) * lamp.rgb, 1.0);
+    }
+    return lamp;
+}
+
+// Two numbers from 0 to 1 a window, the same at every zoom and from every side.
+static inline float2 drawnWindowHash(float2 cell, uint window) {
+    uint2 at = as_type<uint2>(int2(floor(cell)));
+    uint h = (window & 255) ^ (at.x * 0x9e3779b9u) ^ (at.y * 0x85ebca6bu);
+    h = (h ^ (h >> 16)) * 0x7feb352du;
+    h = (h ^ (h >> 15)) * 0x846ca68bu;
+    h = h ^ (h >> 16);
+    return float2(float(h & 0xffffu), float(h >> 16)) / 65535.0;
+}
+
+// The light of a window of a wall whose light is the row `first`, unlit for
+// a room with its light off.
+static float4 drawnWindowLight(constant ModelTileLighting& lighting, uint first, float2 cell, uint window) {
+    uint count = 1;
+    float share = 1.0;
+    if (first == kDrawnWindowHomeFirst) {
+        count = kDrawnWindowHomeCount;
+        share = kDrawnWindowHomeShare;
+    } else if (first == kDrawnWindowOfficeFirst) {
+        count = kDrawnWindowOfficeCount;
+        share = kDrawnWindowOfficeShare;
+    }
+    float2 room = floor(cell);
+    bool curtain = first == kDrawnWindowOfficeFirst && isCurtainWindow(window);
+    if (first == kDrawnWindowOfficeFirst) {
+        // The storey's rooms: each as many windows wide as the storey's own
+        // number says, begun where it says.
+        float2 storey = drawnWindowHash(float2(-7.0, room.y), window);
+        float run = (curtain ? 2.0 : 1.0) + floor(storey.x * kDrawnWindowOfficeRun * 0.999);
+        if (curtain) {
+            share *= 0.45 + 1.1 * storey.y;
+        }
+        room.x = floor((room.x + floor(storey.y * run)) / run);
+    }
+    float2 hash = drawnWindowHash(room, window);
+    if (hash.x >= share) {
+        return float4(0.0);
+    }
+    if (curtain) {
+        // Busy and quiet floors. Two of five offices use the overnight
+        // lamp, the others follow the style's three evening switches.
+        uint code = first + min(uint(hash.y * 5.0), count - 1);
+        float4 lamp = officeLamp(lighting, code, window);
+        if (lamp.w == 0.0) {
+            return lamp;
+        }
+        float2 tint = drawnWindowHash(room + float2(41.0, 11.0), window);
+        float3 cool = mix(float3(0.47, 0.85, 1.26), float3(0.99, 1.07, 1.2), smoothstep(0.12, 0.78, tint.x));
+        float3 tone = tint.x > 0.85 ? float3(1.10, 1.0, 0.82) : cool;
+        return float4(lamp.rgb * tone * (0.92 + 0.82 * tint.y), 1.0);
+    }
+    uint code = first + min(uint(hash.y * float(count)), count - 1);
+    if (first == kDrawnWindowOfficeFirst) {
+        return officeLamp(lighting, code, window);
+    }
+    return lightOfCode(lighting, code);
+}
+
+// Area of a periodic row of panes from zero to x, independently per axis.
+// A narrow bay may be subpixel while the next storey is still many pixels away.
+static inline float2 paneArea(float2 x, float2 size) {
+    return floor(x) * size + clamp(fract(x) - 0.5 * (1.0 - size), float2(0.0), size);
+}
+
+// A box filter over the adjacent rooms. Interpolate their emitted light,
+// never their lamp codes. A full-size pane usually needs just one lookup.
+static float4 officeLight(constant ModelTileLighting& lighting, float2 cell, uint window, float2 footprint) {
+    float2 local = fract(cell) - 0.5;
+    float2 pixel = clamp(footprint, float2(0.0001), float2(1.0));
+    float2 next = sign(local);
+    float2 overlap = saturate(0.5 - (0.5 - abs(local)) / pixel);
+    float4 light = drawnWindowLight(lighting, kDrawnWindowOfficeFirst, cell, window);
+    if (overlap.x > 0.0) {
+        light = mix(light, drawnWindowLight(lighting, kDrawnWindowOfficeFirst, cell + float2(next.x, 0.0), window), overlap.x);
+    }
+    if (overlap.y > 0.0) {
+        float4 other = drawnWindowLight(lighting, kDrawnWindowOfficeFirst, cell + float2(0.0, next.y), window);
+        if (overlap.x > 0.0) {
+            other = mix(other, drawnWindowLight(lighting, kDrawnWindowOfficeFirst, cell + next, window), overlap.x);
+        }
+        light = mix(light, other, overlap.y);
+    }
+    // Once whole floors fall within one pixel, converge to the mean of
+    // the active lamps. A disabled lamp contributes neither light nor alpha.
+    float far = smoothstep(0.7, 2.5, max(footprint.x * 0.32, footprint.y));
+    if (far > 0.0) {
+        uint first = kDrawnWindowOfficeFirst;
+        float4 others = officeLamp(lighting, first, window) + officeLamp(lighting, first + 1, window)
+            + officeLamp(lighting, first + 2, window);
+        float4 overnight = officeLamp(lighting, first + 3, window);
+        float4 warm = (others + overnight) * (kDrawnWindowOfficeShare / 4.0);
+        float4 cool = (others + 2.0 * overnight) * (kDrawnWindowOfficeShare / 5.0) * float4(1.0, 1.26, 1.48, 1.0);
+        light = mix(light, isCurtainWindow(window) ? cool : warm, far);
+    }
+    return light;
+}
+
+// How much of the pixel is glass, 0 to 1, and in y how far up the window the
+// pixel is, 0 at the sill and 1 at the head. `cellWidth` is how much of a
+// cell a pixel covers on each axis, and `aspect` how many storeys wide a bay
+// is on the wall, both taken by the caller before any discard.
+static float3 drawnWindowCoverage(float2 cell, uint window, float2 cellWidth, float aspect) {
+    float wide = float(window & 15) / 16.0;
+    float tall = (2.0 + float((window >> 4) & 7)) / 10.0;
+    float2 local = fract(cell) - 0.5;
+    float2 width = max(cellWidth, float2(1.0e-5));
+    // A non-arched pane is a rectangle, including a thick masonry frame.
+    // A foreshortened bay must not erase the floors along the other axis.
+    if ((window & 128) == 0) {
+        float2 size = float2(wide, tall);
+        float2 p = local + 0.5;
+        float2 area = saturate((paneArea(p + 0.5 * width, size) - paneArea(p - 0.5 * width, size)) / width);
+        float detail = 1.0 - smoothstep(0.25, 1.0, max(width.x, width.y));
+        return float3(area.x * area.y, saturate(local.y / tall + 0.5), detail);
+    }
+    // The distance to the window's edge in pixels, inside above zero.
+    float2 inside = (float2(wide, tall) * 0.5 - abs(local)) / width;
+    float edge = min(inside.x, inside.y);
+    // An arched head: a half circle as wide as the window, in the wall's own
+    // measure, where a bay and a storey are not of one size.
+    float halfWide = wide * 0.5 * aspect;
+    float headFrom = tall * 0.5 - halfWide;
+    if (headFrom > -tall * 0.5 && local.y > headFrom) {
+        float fromCenter = length(float2(local.x * aspect, local.y - headFrom));
+        edge = min(edge, (halfWide - fromCenter) / max(width.y, width.x * aspect));
+    }
+    float drawn = saturate(edge + 0.5);
+    // From afar the windows are their share of the wall.
+    float pixelsACell = 1.0 / max(width.x, width.y);
+    float detail = smoothstep(kDrawnWindowFadeStartPixels, kDrawnWindowFadeEndPixels, pixelsACell);
+    return float3(mix(wide * tall, drawn, detail), saturate(local.y / tall + 0.5), detail);
+}
+
+// How many storeys wide a bay is on the wall, from how the wall's place and
+// its cells change across the screen: the cells run evenly over a flat face,
+// so each has one size in the world.
+static inline float drawnWindowAspect(float3 dPdx, float3 dPdy, float2 dCdx, float2 dCdy) {
+    float aa = dot(dPdx, dPdx);
+    float ab = dot(dPdx, dPdy);
+    float bb = dot(dPdy, dPdy);
+    float determinant = aa * bb - ab * ab;
+    if (determinant <= 1.0e-20) {
+        return 1.0;
+    }
+    // The squared length of a cell coordinate's gradient over the wall.
+    float bay = (bb * dCdx.x * dCdx.x - 2.0 * ab * dCdx.x * dCdy.x + aa * dCdy.x * dCdy.x) / determinant;
+    float storey = (bb * dCdx.y * dCdx.y - 2.0 * ab * dCdx.y * dCdy.y + aa * dCdy.y * dCdy.y) / determinant;
+    if (bay <= 1.0e-20 || storey <= 1.0e-20) {
+        return 1.0;
+    }
+    return clamp(sqrt(storey / bay), 0.05, 20.0);
+}
+
+// The same for a tile of version 7, its color and light the vertices'. A
+// wall with drawn windows is the wall's color and the glass by the window's
+// coverage, and at night its light is its windows', a share of them.
 fragment half4 compactModelTileFragmentShader(CompactModelTileVertexOut in [[stage_in]],
                                               constant Shadow& shadow [[buffer(4)]],
                                               constant ModelTileLighting& lighting [[buffer(5)]],
                                               constant GroundFog& groundFog [[buffer(kGroundFogBufferIndex)]],
                                               depth2d_array<float> shadowMap [[texture(1)]]) {
+    // Taken before the discard.
+    float2 cellDx = dfdx(in.cell);
+    float2 cellDy = dfdy(in.cell);
+    float3 placeDx = dfdx(in.worldPosition);
+    float3 placeDy = dfdy(in.worldPosition);
     if (kModelTileClipsBelowGround && in.worldPosition.z < 0.0) {
         discard_fragment();
     }
-    half3 base = half3(in.color);
-    half shadowFactor = half(sampleShadowFactor(shadow, shadowMap, in.worldPosition, in.worldNormal));
-    half3 color = base * shadowColorMultiplier(shadow, shadowFactor) * half3(lighting.wall.xyz);
+    float3 normal = normalize(in.worldNormal);
+    float shadowFactor = sampleShadowFactor(shadow, shadowMap, in.worldPosition, normal);
+    float faceLight = modelTileFaceLight(normal, shadow.lightDirection);
+    float3 lit = faceLight * shadowColorMultiplier(shadow, shadowFactor) * lighting.wall.xyz;
+    uint shape = in.window & 255;
+    bool drawsWindows = (shape & 15) != 0;
+    float3 base = in.color;
+    float glassShare = 0.0;
+    if (drawsWindows) {
+        float3 cover = drawnWindowCoverage(in.cell, in.window, abs(cellDx) + abs(cellDy),
+                                           drawnWindowAspect(placeDx, placeDy, cellDx, cellDy));
+        glassShare = cover.x;
+        // Its own tone, told only where the windows are told apart.
+        float tone = 1.0 + kDrawnWindowTone * (drawnWindowHash(in.cell, in.window).y * 2.0 - 1.0) * cover.z;
+        float3 glass = drawnWindowGlass(in.window) * tone
+            * (1.0 - kDrawnWindowHeadShade * smoothstep(0.55, 1.0, cover.y) * cover.z);
+        base = mix(in.color, glass, glassShare);
+    }
+    float3 color = base * lit;
     if (lighting.wall.w > 0.0) {
-        float4 light = lightOfCode(lighting, in.light);
-        if (light.w > 0.0) {
-            color = light.w > 1.5 ? base * half3(light.xyz) : half3(light.xyz);
+        float dark = saturate(1.0 - max(lighting.wall.x, max(lighting.wall.y, lighting.wall.z)));
+        if (shape == kUplight) {
+            color = wallUplight(color, drawnWindowGlass(in.window), in.cell.y, dark);
+        } else if (drawsWindows) {
+            // The wall does not burn: its windows do, each by its own light,
+            // and the others keep a little of the night sky.
+            color += (drawnWindowGlass(in.window) * kDrawnWindowNightGlass + kDrawnWindowNightSky) * glassShare * dark;
+            if (in.light == kDrawnWindowOfficeFirst) {
+                float4 glow = officeLight(lighting, in.cell, in.window, abs(cellDx) + abs(cellDy));
+                color += (glow.rgb - color * glow.a) * glassShare;
+            } else {
+                float4 light = drawnWindowLight(lighting, in.light, in.cell, in.window);
+                if (light.w > 0.0) {
+                    float3 burning = light.w > 1.5 ? drawnWindowGlass(in.window) * light.xyz : light.xyz;
+                    color = mix(color, burning, glassShare);
+                }
+            }
+        } else {
+            float4 light = lightOfCode(lighting, in.light);
+            if (light.w > 0.0) {
+                color = light.w > 1.5 ? in.color * light.xyz : light.xyz;
+            }
         }
     }
-    return half4(applyGroundFog(color, in.worldPosition, groundFog), 1.0h);
+    return half4(applyGroundFog(half3(color), in.worldPosition, groundFog), 1.0h);
 }

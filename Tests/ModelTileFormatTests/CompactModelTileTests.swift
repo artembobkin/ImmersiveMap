@@ -122,6 +122,90 @@ final class CompactModelTileTests: XCTestCase {
         assertRefused(tile(changing: columns + 11 * count, to: 1), "a vertex there is not")
     }
 
+    /// A wall's drawn windows come back as the core reads them, beside a
+    /// piece that has none of their columns.
+    func testAWallWithDrawnWindowsReadsBesideAPieceWithoutThem() throws {
+        let tile = try CompactModelTile(decoding: Fixture.windowedTile)
+
+        XCTAssertEqual(CompactModelTile.vertexStride, 20)
+        XCTAssertEqual(Data(tile.vertices), Fixture.windowedVertices)
+        XCTAssertEqual(tile.indices, Fixture.indices)
+        XCTAssertEqual(tile.models.map(\.id), ["plain", "walled"])
+        XCTAssertEqual(tile.models.map { [$0.firstVertex, $0.vertexCount, $0.firstIndex, $0.indexCount] },
+                       [[0, 7, 0, 9], [7, 7, 9, 9]])
+
+        struct Windows: Equatable {
+            var light: UInt8
+            var wall: [UInt16]
+            var window: UInt8
+            var glass: [UInt8]
+        }
+        func windows(_ vertex: Int) -> Windows {
+            let at = vertex * CompactModelTile.vertexStride
+            func short(_ offset: Int) -> UInt16 {
+                UInt16(tile.vertices[at + offset]) | UInt16(tile.vertices[at + offset + 1]) << 8
+            }
+            return Windows(light: tile.vertices[at + CompactModelTile.lightOffset],
+                           wall: [short(CompactModelTile.wallOffset), short(CompactModelTile.wallOffset + 2)],
+                           window: tile.vertices[at + CompactModelTile.windowOffset],
+                           glass: Array(tile.vertices[(at + CompactModelTile.glassOffset)..<(at + CompactModelTile.vertexStride)]))
+        }
+        func none(light: UInt8) -> Windows {
+            Windows(light: light, wall: [0, 0], window: 0, glass: [0, 0, 0])
+        }
+        // The plain model's vertices have no windows.
+        XCTAssertEqual((0..<4).map(windows), Array(repeating: none(light: CompactModelTile.unlit), count: 4))
+        XCTAssertEqual((4..<7).map(windows), Array(repeating: none(light: 3), count: 3))
+        // The wall's two triangles, corner by corner.
+        let first = tile.models[1].firstVertex
+        let corners = tile.indices[9..<15].map { windows(first + Int($0)) }
+        XCTAssertEqual(corners, [[64, 0], [1344, 0], [1344, 768], [64, 0], [1344, 768], [64, 768]].map {
+            Windows(light: 2, wall: $0, window: Fixture.windowedWindow, glass: Fixture.windowedGlass)
+        })
+        // The other face of the model has none.
+        XCTAssertEqual(tile.indices[15..<18].map { windows(first + Int($0)) },
+                       Array(repeating: none(light: 3), count: 3))
+    }
+
+    /// The mark of the windows' columns is the top bit of the colour count,
+    /// and the count is the rest of it.
+    func testTheWindowsColumnsAreCountedByTheirMark() throws {
+        let piece = CompactModelTile.headerByteCount + Fixture.windowedPieceOffset - 24
+        let columns = piece + Fixture.windowedVertexColumnsOffset
+        let count = Fixture.vertexCount
+        XCTAssertEqual([Fixture.windowedTile[piece + 58], Fixture.windowedTile[piece + 59]], [2, 0x80])
+        XCTAssertEqual(CompactModelTile.windowsFlag, 0x8000)
+        XCTAssertEqual(CompactModelTile.packedWindowedVertexByteCount - CompactModelTile.packedVertexByteCount, 8)
+
+        // Without its mark the piece is eight bytes a vertex too long, and
+        // a plain piece with the mark too short.
+        var unmarked = Fixture.windowedTile
+        unmarked[piece + 59] = 0
+        assertRefused(unmarked, "bytes follow its indices")
+        var marked = Fixture.tile
+        marked[CompactModelTile.headerByteCount + 59] = 0x80
+        XCTAssertThrowsError(try CompactModelTile(decoding: marked))
+
+        // The colours are still counted under the mark.
+        var colours = Fixture.windowedTile
+        colours[piece + 59] = 0x81
+        assertRefused(colours, "counts are not a model's")
+        var colour = Fixture.windowedTile
+        colour[columns + 8 * count] = 4
+        assertRefused(colour, "a colour there is not")
+        var light = Fixture.windowedTile
+        light[columns + 10 * count] = 48
+        assertRefused(light, "a light there is not")
+        // The first index follows the nineteen columns.
+        var index = Fixture.windowedTile
+        index[columns + 19 * count] = 1
+        assertRefused(index, "a vertex there is not")
+
+        for cut in 0..<Fixture.windowedTile.count {
+            XCTAssertThrowsError(try CompactModelTile(decoding: Fixture.windowedTile.prefix(cut)), "cut to \(cut)")
+        }
+    }
+
     func testASliceOfALargerBufferDecodes() throws {
         let buffer = Data(repeating: 0xAA, count: 101) + Fixture.tile
         XCTAssertEqual(ModelTileContents.formatVersion(of: buffer[101...]), CompactModelTile.version)
