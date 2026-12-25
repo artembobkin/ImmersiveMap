@@ -128,6 +128,15 @@ constant float kTileRoadMinimumHalfWidthPx = 0.5;
 // The style ranks of one road band (RoadRankDepth.ranksPerBand, pinned by
 // RoadRankDepthContractTests): a style past the last rank shares it.
 constant float kTileRoadBandRanks = 12.0;
+// The side of a tile's square in its own units (TileCoordinateSpace).
+constant float kTileExtent = 4096.0;
+// How far past its tile's square a blended road is still drawn
+// (tileRoadFragmentColor), in tile units and in pixels, added: enough that
+// no pixel on the seam of two tiles is left to neither, each finding the
+// seam through its own matrix a thousandth of a unit apart, and little
+// enough that a pixel's centre seldom falls where both draw.
+constant float kTileRoadSeamOverlapUnits = 1.0 / 256.0;
+constant float kTileRoadSeamOverlapPx = 1.0 / 1024.0;
 
 // lineStyle packs the per-style constants (edge threshold, width points,
 // dash points, gap points); constant per primitive, so half is exact enough.
@@ -159,6 +168,9 @@ struct VertexOut {
     float2 widthAxis [[function_constant(kTileCoverageFields)]];
     // The point's place in the terrain texture, for the slopes' shading.
     float2 reliefUV [[function_constant(kTileGroundReliefShade)]];
+    // The point's place in its tile, in tile units: a blended road is cut
+    // at its tile's square by it (tileRoadFragmentColor).
+    float2 tilePosition [[function_constant(kTileRoadBlended)]];
     // No near cut: the depth is the projection's, so the hardware clips
     // at the near plane. The one distance cuts a road ribbon invisible
     // this frame whole.
@@ -177,6 +189,7 @@ struct FragmentIn {
     float deferredEdgePx [[flat, function_constant(kTileCoverageFields)]];
     float2 widthAxis [[function_constant(kTileCoverageFields)]];
     float2 reliefUV [[function_constant(kTileGroundReliefShade)]];
+    float2 tilePosition [[function_constant(kTileRoadBlended)]];
 };
 
 vertex VertexOut tileVertexShader(VertexIn vertexIn [[stage_in]],
@@ -329,6 +342,9 @@ vertex VertexOut tileVertexShader(VertexIn vertexIn [[stage_in]],
     if (kTileGroundReliefShade) {
         out.reliefUV = groundReliefShadingUV(localPosition, relief);
     }
+    if (kTileRoadBlended) {
+        out.tilePosition = localPosition;
+    }
     // Nothing cut: the hardware clips at the near plane.
     out.clipDistance[0] = 1.0;
     if (kTileStyleIndexField) {
@@ -476,6 +492,16 @@ fragment half4 tileFragmentShader(FragmentIn in [[stage_in]],
 //   where two pieces of it overlap. The drawer draws these nearest first,
 //   so the pixel belongs to the highest road that covers it. The gaps of a
 //   dash pattern are discarded and claim nothing.
+//
+// A road runs past its tile's square, so that two tiles overlap and show no
+// seam (tile-parse, the separate-road path), and the neighbour draws the
+// same road there at the same rank. The depth test cannot tell the two
+// apart: each tile's depth comes through its own matrix, so the second is
+// now a hair nearer and now a hair farther, and a blended road was painted
+// twice in patches that moved with the camera. So a blended road is drawn
+// inside its tile's square alone, where the neighbour's copy is cut the
+// same way. An opaque road keeps its overlap: painted twice, it is the
+// same colour.
 static inline half4 tileRoadFragmentColor(FragmentIn in,
                                           constant Shadow& shadow,
                                           constant LineDashUniform& lineDash,
@@ -488,6 +514,10 @@ static inline half4 tileRoadFragmentColor(FragmentIn in,
         // The derivative is taken before the discard: fwidth needs the
         // whole 2x2 quad.
         float parameterSpan = fwidth(in.lineParameterRaw);
+        float2 seamReach = fwidth(in.tilePosition) * kTileRoadSeamOverlapPx + kTileRoadSeamOverlapUnits;
+        if (any(in.tilePosition < -seamReach) || any(in.tilePosition > float2(kTileExtent) + seamReach)) {
+            discard_fragment();
+        }
         LineStyle lineStyle = lineStyles[in.styleIndex];
         // A vanishing gradient is a saturated parameter (a decoration
         // sharing the style), not an arc: no pattern there.
