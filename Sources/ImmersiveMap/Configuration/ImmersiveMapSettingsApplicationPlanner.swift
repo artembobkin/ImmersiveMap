@@ -206,8 +206,8 @@ public enum ImmersiveMapSettingsApplicationPlanner {
         if oldValue.controls != newValue.controls {
             mark(.controls, actions: [.liveApply])
         }
-        // FXAA is a pass-plan flag read per frame; the sample count is baked
-        // into every pipeline state, so it rebuilds the renderer.
+        // FXAA and the glow are pass-plan flags read per frame. The sample
+        // count is baked into every pipeline state, so it rebuilds the renderer.
         if oldValue.postProcessing != newValue.postProcessing {
             if oldValue.postProcessing.multisampleCount == newValue.postProcessing.multisampleCount {
                 mark(.postProcessing, actions: [.liveApply])

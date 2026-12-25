@@ -155,6 +155,9 @@ final class RenderFrameEngine {
                                                               postProcessingInputTextureProvider: { [attachments] in
                                                                   attachments.currentPostProcessingInputTexture
                                                               },
+                                                              bloomTexturesProvider: { [attachments] in
+                                                                  attachments.currentBloomTextures
+                                                              },
                                                               shadowMapTextureProvider: { [attachments] in
                                                                   attachments.currentShadowMapTexture
                                                               },

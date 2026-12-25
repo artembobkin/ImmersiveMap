@@ -24,6 +24,7 @@ enum RenderGraphFactory {
             GlobeVectorSurfaceSharedResources.self,
             SurfaceLabelPipeline.self,
             FXAAPipeline.self,
+            BloomPipeline.self,
             StarfieldPipeline.self,
             HorizonSharedResources.self,
             SceneModelSharedResources.self,
@@ -47,6 +48,7 @@ enum RenderGraphFactory {
                                  settings: ImmersiveMapSettings,
                                  debugOverlayControls: DebugOverlayControlState,
                                  postProcessingInputTextureProvider: @escaping () -> MTLTexture?,
+                                 bloomTexturesProvider: @escaping () -> BloomTextures?,
                                  shadowMapTextureProvider: @escaping () -> MTLTexture?,
                                  groundShadowMaskTextureProvider: @escaping () -> MTLTexture?) -> RenderGraph {
         // The sets of the process, each read once and handed to the
@@ -174,7 +176,9 @@ enum RenderGraphFactory {
                                                       groundDepthState: horizon.groundDepthState,
                                                       depthDisabledState: depth.disabled)
         let postProcessingSubsystem = PostProcessingRenderSubsystem(fxaaPipeline: shared.get(FXAAPipeline.self),
-                                                                    inputTextureProvider: postProcessingInputTextureProvider)
+                                                                    bloomPipeline: shared.get(BloomPipeline.self),
+                                                                    inputTextureProvider: postProcessingInputTextureProvider,
+                                                                    bloomTexturesProvider: bloomTexturesProvider)
         let globeVectorSurfaceSubsystem = GlobeVectorSurfaceRenderSubsystem(pipeline: shared.get(GlobeVectorSurfaceSharedResources.self).pipeline,
                                                                             depthDisabledState: depth.disabled,
                                                                             opaqueDepthState: tileDepth.sphereOpaqueOwner,

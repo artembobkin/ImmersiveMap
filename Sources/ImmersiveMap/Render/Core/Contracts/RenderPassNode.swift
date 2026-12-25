@@ -9,7 +9,8 @@ enum RenderPassName: String, CaseIterable {
     case farShadowMap
     case groundShadowMask
     case world
-    case postProcessing
+    /// One of the glow's own passes (`BloomStep`), five a frame.
+    case bloom
     case overlay
 }
 

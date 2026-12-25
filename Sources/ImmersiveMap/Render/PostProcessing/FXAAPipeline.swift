@@ -19,6 +19,10 @@ final class FXAAPipeline {
         descriptor.vertexFunction = library.makeFunction(name: "postProcessingVertexShader")
         descriptor.fragmentFunction = library.makeFunction(name: "fxaaFragmentShader")
         descriptor.colorAttachments[0].pixelFormat = pixelFormat
+        // It draws first in the overlay pass, over its depth, which it
+        // neither tests nor writes (`RenderPassGraph`).
+        descriptor.depthAttachmentPixelFormat = .mapDepthStencil
+        descriptor.stencilAttachmentPixelFormat = .mapDepthStencil
         pipelineState = try! metalDevice.makeRenderPipelineState(descriptor: descriptor)
     }
 

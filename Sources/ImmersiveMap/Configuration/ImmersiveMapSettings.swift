@@ -2219,11 +2219,39 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         /// Every pipeline state depends on it, so changing it recreates the
         /// renderer.
         public var multisampleCount: Int
+        /// A glow around the bright parts of the world: lit windows, lamps,
+        /// illuminated spires. Off in the engine's style files. The pixels
+        /// brighter than `bloomThreshold` are blurred at a quarter, an
+        /// eighth and a sixteenth of the frame and added back over the
+        /// world, under the labels, which stay sharp. It costs five passes
+        /// over those small textures and one over the whole frame, which
+        /// FXAA shares when both are on.
+        public var bloomEnabled: Bool
+        /// How bright a pixel must be to glow, by its brightest channel,
+        /// 0 to 1: nothing glows at the threshold, and a pixel of full
+        /// brightness glows with its whole colour. Lower it and more of the
+        /// map glows, the pale roads and roofs of a day included.
+        public var bloomThreshold: Double
+        /// How much of the glow is added to the frame: 0 adds none, 1 the
+        /// blurred brightness as it is.
+        public var bloomIntensity: Double
+        /// How far the glow spreads, 0 to 1: the share of each wider blur
+        /// in the mix with the narrower one under it. 0 keeps a tight halo
+        /// around each light, 1 only the widest haze.
+        public var bloomScatter: Double
 
         public init(fxaaEnabled: Bool,
-                    multisampleCount: Int) {
+                    multisampleCount: Int,
+                    bloomEnabled: Bool,
+                    bloomThreshold: Double,
+                    bloomIntensity: Double,
+                    bloomScatter: Double) {
             self.fxaaEnabled = fxaaEnabled
             self.multisampleCount = multisampleCount
+            self.bloomEnabled = bloomEnabled
+            self.bloomThreshold = bloomThreshold
+            self.bloomIntensity = bloomIntensity
+            self.bloomScatter = bloomScatter
         }
     }
 
@@ -3917,6 +3945,21 @@ public extension ImmersiveMapSettings {
     func fxaa(isEnabled: Bool = true) -> ImmersiveMapSettings {
         var settings = self
         settings.postProcessing.fxaaEnabled = isEnabled
+        return settings
+    }
+
+    /// A glow around the bright parts of the world, with the values given
+    /// and the rest as configured. Off in the engine's style files; see
+    /// `PostProcessingSettings.bloomEnabled`.
+    func bloom(isEnabled: Bool = true,
+               threshold: Double? = nil,
+               intensity: Double? = nil,
+               scatter: Double? = nil) -> ImmersiveMapSettings {
+        var settings = self
+        settings.postProcessing.bloomEnabled = isEnabled
+        if let threshold { settings.postProcessing.bloomThreshold = threshold }
+        if let intensity { settings.postProcessing.bloomIntensity = intensity }
+        if let scatter { settings.postProcessing.bloomScatter = scatter }
         return settings
     }
 

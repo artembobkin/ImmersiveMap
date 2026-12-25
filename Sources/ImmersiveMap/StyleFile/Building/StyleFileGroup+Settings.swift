@@ -330,7 +330,11 @@ extension StyleFileGroup {
 
     func postProcessingSettings() throws -> ImmersiveMapSettings.PostProcessingSettings {
         ImmersiveMapSettings.PostProcessingSettings(fxaaEnabled: try value("fxaaEnabled"),
-                                                    multisampleCount: try value("multisampleCount"))
+                                                    multisampleCount: try value("multisampleCount"),
+                                                    bloomEnabled: try value("bloomEnabled"),
+                                                    bloomThreshold: try value("bloomThreshold"),
+                                                    bloomIntensity: try value("bloomIntensity"),
+                                                    bloomScatter: try value("bloomScatter"))
     }
 
     func attributionSettings() throws -> ImmersiveMapSettings.AttributionSettings {

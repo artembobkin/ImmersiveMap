@@ -2178,6 +2178,25 @@ public extension ImmersiveMapView {
         return view
     }
 
+    /// A glow around the bright parts of the world: lit windows, lamps,
+    /// illuminated spires. Off in the engine's style files. `threshold` is
+    /// how bright a pixel must be to glow (0 to 1), `intensity` how much of
+    /// the glow is added, `scatter` how far it spreads (0 a tight halo, 1
+    /// the widest haze), and an omitted value stays as configured. The
+    /// labels stay sharp over it. It costs five passes over small textures
+    /// and one over the whole frame, which FXAA shares when both are on.
+    func bloom(isEnabled: Bool = true,
+               threshold: Double? = nil,
+               intensity: Double? = nil,
+               scatter: Double? = nil) -> ImmersiveMapView {
+        var view = self
+        view.settings = view.settings?.bloom(isEnabled: isEnabled,
+                                             threshold: threshold,
+                                             intensity: intensity,
+                                             scatter: scatter)
+        return view
+    }
+
     /// MSAA 4x on the world pass. Off in the engine's style files: four depth and colour
     /// samples per pixel clean geometry silhouettes (buildings, models most
     /// visibly) at a real cost in memory bandwidth, while the map's own

@@ -11,7 +11,7 @@ final class RenderPassGraph {
              .placementStencil, .flatMapSurface, .flatMapRoads, .appLayers, .surfaceLabels, .buildingExtrusion,
              .sceneModels, .horizon:
             return true
-        case .shadowCasters, .farShadowCasters, .groundShadowMask, .postProcessing,
+        case .shadowCasters, .farShadowCasters, .groundShadowMask, .bloom, .postProcessing,
              .labels, .tileGrid, .pins, .debugOverlay:
             return false
         }
@@ -23,7 +23,7 @@ final class RenderPassGraph {
             return true
         case .shadowCasters, .farShadowCasters, .groundShadowMask, .starfield,
              .globeVectorSurface, .globeCap, .placementStencil, .flatMapSurface, .flatMapRoads, .appLayers,
-             .surfaceLabels, .buildingExtrusion, .sceneModels, .horizon, .postProcessing:
+             .surfaceLabels, .buildingExtrusion, .sceneModels, .horizon, .bloom, .postProcessing:
             return false
         }
     }
@@ -182,16 +182,26 @@ final class RenderPassGraph {
         }
     }
 
-    private final class PostProcessingDescriptorProvider: RenderPassDescriptorProvider {
-        func makeRenderPassDescriptor(frameContext _: FrameContext,
-                                      attachments _: FrameAttachmentStore,
-                                      target: FrameRenderTarget?) -> MTLRenderPassDescriptor? {
-            guard let target else {
+    /// One of the glow's passes: into the small texture its step names,
+    /// every texel written, stored for the next step to read. It tells the
+    /// frame which step it is, for the subsystem that draws it.
+    private final class BloomDescriptorProvider: RenderPassDescriptorProvider {
+        private let step: BloomStep
+
+        init(step: BloomStep) {
+            self.step = step
+        }
+
+        func makeRenderPassDescriptor(frameContext: FrameContext,
+                                      attachments: FrameAttachmentStore,
+                                      target _: FrameRenderTarget?) -> MTLRenderPassDescriptor? {
+            guard let textures = attachments.ensureBloomTextures(drawSize: frameContext.drawSize) else {
                 return nil
             }
+            frameContext.state[BloomFrameState.self].step = step
 
             let descriptor = MTLRenderPassDescriptor()
-            descriptor.colorAttachments[0].texture = target.texture
+            descriptor.colorAttachments[0].texture = step.target(in: textures)
             descriptor.colorAttachments[0].loadAction = .dontCare
             descriptor.colorAttachments[0].storeAction = .store
             return descriptor
@@ -199,6 +209,15 @@ final class RenderPassGraph {
     }
 
     private final class OverlayDescriptorProvider: RenderPassDescriptorProvider {
+        /// False when the pass begins with the post-processing layer, which
+        /// writes every pixel of the target: what the target held is not
+        /// read, so the world's colour is stored once and never loaded back.
+        private let loadsColor: Bool
+
+        init(loadsColor: Bool) {
+            self.loadsColor = loadsColor
+        }
+
         func makeRenderPassDescriptor(frameContext: FrameContext,
                                       attachments: FrameAttachmentStore,
                                       target: FrameRenderTarget?) -> MTLRenderPassDescriptor? {
@@ -209,7 +228,7 @@ final class RenderPassGraph {
 
             let descriptor = MTLRenderPassDescriptor()
             descriptor.colorAttachments[0].texture = target.texture
-            descriptor.colorAttachments[0].loadAction = .load
+            descriptor.colorAttachments[0].loadAction = loadsColor ? .load : .dontCare
             descriptor.colorAttachments[0].storeAction = .store
             descriptor.depthAttachment.texture = depthTexture
             descriptor.depthAttachment.loadAction = .clear
@@ -291,6 +310,8 @@ final class RenderPassGraph {
         let overlayLayers = layerPlan.filter(Self.isOverlayLayer)
         let outputPlan = RenderFrameOutputPlanner.plan(
             fxaaEnabled: settings.postProcessing.fxaaEnabled,
+            // A glow of no intensity adds nothing, so its passes are not run.
+            bloomEnabled: settings.postProcessing.bloomEnabled && settings.postProcessing.bloomIntensity > 0,
             renderSampleCount: attachments.sampleCount
         )
 
@@ -300,20 +321,31 @@ final class RenderPassGraph {
                                                                                 sceneDepthTexture: sceneDepthTexture,
                                                                                 outputPlan: outputPlan),
                                     layers: worldLayers))
-        if outputPlan.includesPostProcessingPass {
-            nodes.append(RenderPassNode(name: .postProcessing,
-                                        descriptorProvider: PostProcessingDescriptorProvider(),
-                                        layers: [.postProcessing]))
+        if outputPlan.includesBloomPasses {
+            for step in BloomStep.allCases {
+                nodes.append(RenderPassNode(name: .bloom,
+                                            descriptorProvider: BloomDescriptorProvider(step: step),
+                                            layers: [.bloom]))
+            }
+        } else {
+            attachments.releaseBloomTextures()
         }
         // The overlay always keeps its own pass over its own cleared depth:
         // the labels draw fill and halo in one pass and use that depth to
         // keep a later glyph's halo off an earlier glyph's fill
         // (TextShader.metal), which the world pass's depth, full of the
         // ground's layer ranks and the buildings, cannot host.
-        if overlayLayers.isEmpty == false {
+        //
+        // With post-processing the pass begins by carrying the finished
+        // world from the post-processing input into the target (FXAA, the
+        // glow), in place of loading the target. So the post-processing
+        // has no pass of its own, and the pass runs for it in a frame with
+        // no overlay.
+        let postProcessingLayers: [RenderLayer] = outputPlan.includesPostProcessingPass ? [.postProcessing] : []
+        if overlayLayers.isEmpty == false || postProcessingLayers.isEmpty == false {
             nodes.append(RenderPassNode(name: .overlay,
-                                        descriptorProvider: OverlayDescriptorProvider(),
-                                        layers: overlayLayers))
+                                        descriptorProvider: OverlayDescriptorProvider(loadsColor: postProcessingLayers.isEmpty),
+                                        layers: postProcessingLayers + overlayLayers))
         }
         return nodes
     }

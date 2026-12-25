@@ -59,6 +59,14 @@ enum RenderLayer: String, CaseIterable {
     /// band, and their handover through the morph. Two depth-split
     /// fullscreen draws, see `HorizonRenderSubsystem`.
     case horizon
+    /// The glow around the bright parts of the world, in passes of its own
+    /// after the world pass, each into a small texture (`BloomStep`). The
+    /// post-processing layer adds their result.
+    case bloom
+    /// The finished world carried from the post-processing input into the
+    /// target, through FXAA, with the glow, or both: the first draws of
+    /// the overlay pass, in a frame that has either
+    /// (`PostProcessingRenderSubsystem`).
     case postProcessing
     case labels
     /// The grid of tiles an app's user picks tiles on, in the overlay pass:

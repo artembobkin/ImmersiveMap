@@ -1889,7 +1889,11 @@
   },
   "postProcessing": {
     "fxaaEnabled": false,
-    "multisampleCount": 1
+    "multisampleCount": 1,
+    "bloomEnabled": false,
+    "bloomThreshold": 0.6,
+    "bloomIntensity": 0.8,
+    "bloomScatter": 0.6
   },
   "viewReuse": {
     "isEnabled": true,
