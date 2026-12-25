@@ -156,7 +156,11 @@ final class TilePipeline {
                 opaqueVertex: roadFunction("tileVertexShader", blended: false),
                 opaqueFragment: roadFunction("tileRoadFragmentShader", blended: false),
                 blendedVertex: roadFunction("tileVertexShader", blended: true),
-                blendedFragment: roadFunction("tileRoadFragmentShader", blended: true)
+                // On the plane a blended road writes the plane's depth at
+                // its pixel, so two fragments of one rank carry one depth
+                // and a pixel takes one of them. On the relief the ground
+                // is no plane, and the road keeps its triangle's depth.
+                blendedFragment: roadFunction("tileRoadBlendedFragmentShader", blended: true)
             )
         case .sphere:
             func sphereFunction(_ name: String, fog: Bool, lineFields: Bool,

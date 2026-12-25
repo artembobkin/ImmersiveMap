@@ -56,6 +56,9 @@ constant bool kSamplesShadowCascades = !kGroundShadowMaskEnabled;
 /// opaque fills of a flattened tile whose terrain is in. The vertex rises
 /// by the terrain's height under it, read from the relief texture.
 constant bool kTileGroundRelief [[function_constant(6)]];
+/// A blended road on the plane carries the plane's depth as a function of
+/// the pixel (tileRoadPlaneDepth). On the relief the ground is no plane.
+constant bool kTileRoadPlaneDepth = kTileRoadBlended && !kTileGroundRelief;
 /// The fills on the relief shade their slopes (groundReliefHillshade): the
 /// fragment stage reads the terrain at the point's place in the terrain
 /// texture, which the vertex stage passes on.
@@ -171,6 +174,9 @@ struct VertexOut {
     // The point's place in its tile, in tile units: a blended road is cut
     // at its tile's square by it (tileRoadFragmentColor).
     float2 tilePosition [[function_constant(kTileRoadBlended)]];
+    // The depth of a blended road on the plane, as a function of the pixel
+    // (tileRoadPlaneDepth): the same for every vertex of its rank.
+    float3 planeDepth [[flat, function_constant(kTileRoadPlaneDepth)]];
     // No near cut: the depth is the projection's, so the hardware clips
     // at the near plane. The one distance cuts a road ribbon invisible
     // this frame whole.
@@ -190,7 +196,38 @@ struct FragmentIn {
     float2 widthAxis [[function_constant(kTileCoverageFields)]];
     float2 reliefUV [[function_constant(kTileGroundReliefShade)]];
     float2 tilePosition [[function_constant(kTileRoadBlended)]];
+    float3 planeDepth [[flat, function_constant(kTileRoadPlaneDepth)]];
 };
+
+// The depth of the ground's plane at a pixel, scaled by a layer's rank: the
+// three numbers `depth = dot(planeDepth, float3(ndc, 1.0))` reads it by.
+//
+// The depth of a plane is linear across the screen, so it can be told from
+// the pixel alone. A blended road writes this in place of the depth its
+// triangle interpolates (tileRoadBlendedFragmentShader): two triangles of
+// one rank over one pixel then carry the same depth to the last bit,
+// whatever tile and whatever road each belongs to, and the test that fails
+// an equal depth lets one of them through. The interpolated depths of two
+// such triangles differ by a rounding, now one way and now the other.
+//
+// The plane's points map to the clip space by the camera's columns of the
+// two ground axes and of the origin: `(x, y, w) = A * (X, Y, 1)` and
+// `z = dot(zRow, (X, Y, 1))`, so
+// `z / w = dot(transpose(inverse(A)) * zRow, (x / w, y / w, 1))`.
+static inline float3 tileRoadPlaneDepth(float4x4 cameraMatrix, float planeZ, float depthScale) {
+    float4 c0 = cameraMatrix[0];
+    float4 c1 = cameraMatrix[1];
+    float4 c3 = cameraMatrix[3] + cameraMatrix[2] * planeZ;
+    float3 a0 = float3(c0.x, c0.y, c0.w);
+    float3 a1 = float3(c1.x, c1.y, c1.w);
+    float3 a2 = float3(c3.x, c3.y, c3.w);
+    float3 zRow = float3(c0.z, c1.z, c3.z);
+    float3 b0 = cross(a1, a2);
+    float3 b1 = cross(a2, a0);
+    float3 b2 = cross(a0, a1);
+    float determinant = dot(a0, b0);
+    return (b0 * zRow.x + b1 * zRow.y + b2 * zRow.z) * (depthScale / determinant);
+}
 
 vertex VertexOut tileVertexShader(VertexIn vertexIn [[stage_in]],
                                   constant Camera& camera [[buffer(1)]],
@@ -344,6 +381,9 @@ vertex VertexOut tileVertexShader(VertexIn vertexIn [[stage_in]],
     }
     if (kTileRoadBlended) {
         out.tilePosition = localPosition;
+    }
+    if (kTileRoadPlaneDepth) {
+        out.planeDepth = tileRoadPlaneDepth(camera.matrix, worldPosition.z, layerDepthScale / kFlatRealDepthScale);
     }
     // Nothing cut: the hardware clips at the near plane.
     out.clipDistance[0] = 1.0;
@@ -548,4 +588,31 @@ fragment half4 tileRoadFragmentShader(FragmentIn in [[stage_in]],
     half4 color = tileRoadFragmentColor(in, shadow, lineDash, lineStyles, shadowMap, groundShadowMask);
     color.rgb = applyGroundFog(color.rgb, in.worldPos, groundFog);
     return color;
+}
+
+struct RoadBlendedOut {
+    half4 color [[color(0)]];
+    float depth [[depth(any)]];
+};
+
+// The blended road ribbons on the plane: the colour, and the depth of the
+// plane at the pixel in place of the triangle's (tileRoadPlaneDepth), so
+// that a pixel takes one fragment of a rank. On the relief the ground is no
+// plane, and the blended roads draw by tileRoadFragmentShader.
+fragment RoadBlendedOut tileRoadBlendedFragmentShader(FragmentIn in [[stage_in]],
+                                                      constant OverviewFadeUniform& overviewFade [[buffer(0)]],
+                                                      constant GroundFog& groundFog [[buffer(kGroundFogBufferIndex)]],
+                                                      constant Shadow& shadow [[buffer(3)]],
+                                                      constant LineDashUniform& lineDash [[buffer(4)]],
+                                                      constant LineStyle* lineStyles [[buffer(7)]],
+                                                      depth2d_array<float> shadowMap [[texture(0), function_constant(kSamplesShadowCascades)]],
+                                                      texture2d<half> groundShadowMask [[texture(1), function_constant(kGroundShadowMaskEnabled)]]) {
+    // The pixel's place on screen in NDC, y up.
+    float2 ndc = in.position.xy / max(overviewFade.viewportSizePx, float2(1.0)) * float2(2.0, -2.0)
+        + float2(-1.0, 1.0);
+    RoadBlendedOut out;
+    out.color = tileRoadFragmentColor(in, shadow, lineDash, lineStyles, shadowMap, groundShadowMask);
+    out.color.rgb = applyGroundFog(out.color.rgb, in.worldPos, groundFog);
+    out.depth = clamp(dot(in.planeDepth, float3(ndc, 1.0)), 0.0, 1.0);
+    return out;
 }

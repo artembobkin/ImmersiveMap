@@ -57,11 +57,20 @@ final class TileClipDistanceContractTests: XCTestCase {
         // mirrored by GlobeSurfaceDepthRank.
         XCTAssertTrue(source.contains("constant float kFlatTileLayerDepthStep = 3.2e-6;"))
         XCTAssertTrue(source.contains("constant FlatDepthBand& depthBand [[buffer(7)]]"))
-        // One depth path: the rank rides in the vertex z and no fragment
-        // entry writes a depth, so every ground draw keeps the early depth
-        // test. The band holds a level past the tiles' zoom
-        // (FlatGroundStreetTiltOffscreenRenderTests).
-        XCTAssertNil(source.range(of: "[[depth("), "No fragment entry writes a depth")
+        // The rank rides in the vertex z and no fragment entry of the
+        // ground or of an opaque road writes a depth, so those draws keep
+        // the early depth test. The band holds a level past the tiles'
+        // zoom (FlatGroundStreetTiltOffscreenRenderTests). The one entry
+        // that writes a depth is the blended roads' on the plane, which
+        // discards already: it writes the plane's depth at the pixel, the
+        // same for every fragment of a rank, so a pixel takes one of them.
+        XCTAssertEqual(source.components(separatedBy: "[[depth(").count - 1, 1,
+                       "One fragment entry writes a depth, the blended roads' on the plane")
+        let blendedOut = try XCTUnwrap(source.range(of: "struct RoadBlendedOut {"))
+        XCTAssertNotNil(source.range(of: "float depth [[depth(any)]];", range: blendedOut.upperBound ..< source.endIndex))
+        XCTAssertTrue(source.contains("fragment RoadBlendedOut tileRoadBlendedFragmentShader("))
+        XCTAssertTrue(source.contains("constant bool kTileRoadPlaneDepth = kTileRoadBlended && !kTileGroundRelief;"),
+                      "On the relief the ground is no plane")
         XCTAssertNil(source.range(of: "ExactRankDepth"))
         XCTAssertTrue(source.contains("fragment half4 tileFragmentShader("))
         XCTAssertTrue(source.contains("fragment half4 tileRoadFragmentShader("))
