@@ -52,6 +52,58 @@ final class CompactModelTileTests: XCTestCase {
         XCTAssertEqual(tile.positionMatrix * SIMD4<Float>(1, 1, 1, 1), SIMD4<Float>(110, 5, 20, 1))
     }
 
+    func testAModelThatStandsInForNoBuildingCastsByItsShadowMesh() throws {
+        let tile = try CompactModelTile(decoding: Fixture.shadowTile)
+
+        XCTAssertEqual(tile.models.map(\.id), ["house", "bridge", "statue"])
+        // A piece with an empty list of replaced buildings is a model as
+        // any other.
+        XCTAssertEqual(tile.models.map(\.replacedBuildings.count), [1, 0, 0])
+        XCTAssertEqual(tile.boundsMaximum, SIMD3(410, 5, 40))
+        XCTAssertEqual(tile.models[1].boundsMaximum, SIMD3(230, 5, 40), "the box holds the shadow mesh")
+        // The house casts nothing itself, the bridge by the mesh it
+        // carries, and the statue, whose shadow mesh is empty, by the mesh
+        // it is drawn by.
+        XCTAssertEqual(tile.models.map { [$0.firstShadowIndex, $0.shadowIndexCount] }, [[0, 0], [0, 6], [6, 9]])
+        XCTAssertEqual(Data(tile.shadowVertices), Fixture.shadowVertices)
+        XCTAssertEqual(tile.shadowIndices, Fixture.shadowIndices)
+        // What is drawn is as it was.
+        XCTAssertEqual(tile.models.map { [$0.firstVertex, $0.vertexCount, $0.firstIndex, $0.indexCount] },
+                       [[0, 7, 0, 9], [7, 7, 9, 9], [14, 7, 18, 9]])
+        let statue = tile.models[2]
+        for index in 0..<statue.indexCount {
+            let drawn = (statue.firstVertex + Int(tile.indices[statue.firstIndex + index])) * CompactModelTile.vertexStride
+            let cast = Int(tile.shadowIndices[statue.firstShadowIndex + index]) * CompactModelTile.shadowVertexStride
+            XCTAssertEqual(tile.vertices[drawn..<(drawn + 6)].map { $0 }, tile.shadowVertices[cast..<(cast + 6)].map { $0 })
+        }
+    }
+
+    func testATileWithNoShadowMeshCastsNone() throws {
+        let tile = try CompactModelTile(decoding: Fixture.tile)
+
+        XCTAssertTrue(tile.shadowVertices.isEmpty)
+        XCTAssertTrue(tile.shadowIndices.isEmpty)
+        XCTAssertEqual(tile.models.map { [$0.firstShadowIndex, $0.shadowIndexCount] }, [[0, 0], [0, 0]])
+    }
+
+    func testAShadowMeshThatIsNotOneIsRefused() {
+        let mesh = Fixture.shadowPieceOffset + Fixture.shadowMeshOffset
+        // Five indices are not whole triangles.
+        var tile = Fixture.shadowTile
+        tile[mesh + 4] = 5
+        assertRefused(tile, "its shadow's counts are not a mesh's")
+        // The first index of a mesh names its first vertex, and none before it.
+        tile = Fixture.shadowTile
+        tile[mesh + 8 + 3 * 6] = 1
+        assertRefused(tile, "an index names a vertex there is not")
+        // A piece that says it has a shadow mesh and ends before it.
+        tile = Fixture.tile
+        tile[CompactModelTile.headerByteCount + 59] |= 0x40
+        XCTAssertThrowsError(try CompactModelTile(decoding: tile)) { error in
+            XCTAssertEqual(error as? ModelTileFormatError, .truncated)
+        }
+    }
+
     func testTheVersionTellsTheTwoFormatsApart() {
         XCTAssertEqual(ModelTileContents.formatVersion(of: Fixture.tile), CompactModelTile.version)
         XCTAssertEqual(ModelTileContents.formatVersion(of: ModelTileFixture().serialized()), ModelTileContents.version)

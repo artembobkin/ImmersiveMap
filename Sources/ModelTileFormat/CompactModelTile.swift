@@ -38,14 +38,17 @@ import simd
 ///     48  u32      vertex count, 65535 at most
 ///     52  u32      index count, a multiple of three
 ///     56  u16      byte count of the id
-///     58  u16      colour count, 256 at most, in the low fifteen bits. The
-///                  top bit says the vertices have the windows' columns
+///     58  u16      colour count, 256 at most, in the low fourteen bits.
+///                  The top bit says the vertices have the windows' columns,
+///                  the next (0x4000) that the model casts a shadow of its
+///                  own and the piece ends with its shadow mesh
 ///     60  u32      replaced building count
 ///     64           the id, UTF-8
 ///                  the replaced buildings: u64 element, u32 map tile zoom
 ///                  the colours: u8 x 3 each, red, green, blue
 ///                  the vertices' columns
 ///                  the indices' columns
+///                  the shadow mesh, in a piece that says it has one
 ///
 /// A replaced building's element is as in version 6.
 ///
@@ -95,6 +98,21 @@ import simd
 /// the cells' whole numbers. The light of such a face is its windows', the
 /// row they burn by: the wall itself never burns, and the face's colour is
 /// the wall's between the windows.
+///
+/// A model that stands in for no building casts a shadow of its own: no box
+/// of a building is there to cast it. Such a piece says so in the bit 0x4000
+/// of its colour count, and after its indices comes the mesh it casts by,
+/// positions alone:
+///
+///     0   u32      shadow vertex count, 65535 at most
+///     4   u32      shadow index count, a multiple of three
+///     8            the shadow vertices' columns: u16 position x, y and z,
+///                  across the model's box and written as the positions above
+///                  the shadow indices' columns, written as the indices above
+///
+/// The model's box holds the shadow mesh too. Both counts 0 say the model
+/// casts by the mesh it is drawn by. A model with no such bit casts nothing
+/// itself: the buildings it stands in for do.
 public struct CompactModelTile: Equatable, Sendable {
     public static let version: UInt32 = 7
     public static let headerByteCount = 24
@@ -107,6 +125,12 @@ public struct CompactModelTile: Equatable, Sendable {
     public static let packedWindowedVertexByteCount = 19
     /// The bit of a piece's colour count that says it has them.
     public static let windowsFlag: UInt16 = 0x8000
+    /// The bit of a piece's colour count that says the model casts a shadow
+    /// of its own, and the piece ends with its shadow mesh.
+    public static let shadowFlag: UInt16 = 0x4000
+    /// The bytes a shadow vertex takes in a piece, and a decoded one.
+    public static let packedShadowVertexByteCount = 6
+    public static let shadowVertexStride = 8
     public static let packedIndexByteCount = 2
     /// The bytes of a decoded vertex, and the byte offsets inside it.
     public static let vertexStride = 20
@@ -143,6 +167,10 @@ public struct CompactModelTile: Equatable, Sendable {
         /// In tile space.
         public var boundsMinimum: SIMD3<Float>
         public var boundsMaximum: SIMD3<Float>
+        /// The model's part of the tile's shadow indices: none for a model
+        /// that casts no shadow of its own.
+        public var firstShadowIndex: Int
+        public var shadowIndexCount: Int
     }
 
     /// The map tile the models' origins lie in.
@@ -170,6 +198,13 @@ public struct CompactModelTile: Equatable, Sendable {
     public var vertices: [UInt8]
     /// A model's indices count from its first vertex.
     public var indices: [UInt16]
+    /// The vertices of the meshes the tile's models cast their own shadows
+    /// by, `shadowVertexStride` bytes each: the position as a vertex has
+    /// it, and two bytes of zero.
+    public var shadowVertices: [UInt8]
+    /// The shadow meshes' indices, a triangle list counted from the tile's
+    /// first shadow vertex, so the models' shadows draw in one call.
+    public var shadowIndices: [UInt32]
 
     /// A stored position into tile space (`ModelTileContents.positionMatrix`).
     public var positionMatrix: matrix_float4x4 {
@@ -225,6 +260,8 @@ public struct CompactModelTile: Equatable, Sendable {
         models.reserveCapacity(pieces.count)
         var vertices = [UInt8](repeating: 0, count: vertexCount * Self.vertexStride)
         var indices = [UInt16](repeating: 0, count: indexCount)
+        var shadowVertices: [UInt8] = []
+        var shadowIndices: [UInt32] = []
         try vertices.withUnsafeMutableBufferPointer { vertices in
             try indices.withUnsafeMutableBufferPointer { indices in
                 var firstVertex = 0
@@ -232,10 +269,18 @@ public struct CompactModelTile: Equatable, Sendable {
                 for piece in pieces {
                     let start = firstVertex * Self.vertexStride
                     let end = start + piece.vertexCount * Self.vertexStride
-                    try piece.writeVertices(tileMinimum: minimum, tileMaximum: maximum,
-                                            to: UnsafeMutableBufferPointer(rebasing: vertices[start..<end]))
-                    try piece.writeIndices(
-                        to: UnsafeMutableBufferPointer(rebasing: indices[firstIndex..<(firstIndex + piece.indexCount)]))
+                    let pieceVertices = UnsafeMutableBufferPointer(rebasing: vertices[start..<end])
+                    let pieceIndices = UnsafeMutableBufferPointer(
+                        rebasing: indices[firstIndex..<(firstIndex + piece.indexCount)])
+                    try piece.writeVertices(tileMinimum: minimum, tileMaximum: maximum, to: pieceVertices)
+                    try piece.writeIndices(to: pieceIndices)
+                    let firstShadowIndex = shadowIndices.count
+                    try piece.appendShadow(tileMinimum: minimum,
+                                           tileMaximum: maximum,
+                                           drawnVertices: pieceVertices,
+                                           drawnIndices: pieceIndices,
+                                           vertices: &shadowVertices,
+                                           indices: &shadowIndices)
                     models.append(Model(id: piece.id,
                                         latitude: piece.latitude,
                                         longitude: piece.longitude,
@@ -246,7 +291,9 @@ public struct CompactModelTile: Equatable, Sendable {
                                         firstIndex: firstIndex,
                                         indexCount: piece.indexCount,
                                         boundsMinimum: piece.minimum,
-                                        boundsMaximum: piece.maximum))
+                                        boundsMaximum: piece.maximum,
+                                        firstShadowIndex: firstShadowIndex,
+                                        shadowIndexCount: shadowIndices.count - firstShadowIndex))
                     firstVertex += piece.vertexCount
                     firstIndex += piece.indexCount
                 }
@@ -261,6 +308,8 @@ public struct CompactModelTile: Equatable, Sendable {
         self.boundsMaximum = maximum
         self.vertices = vertices
         self.indices = indices
+        self.shadowVertices = shadowVertices
+        self.shadowIndices = shadowIndices
     }
 
     /// A piece's description read and checked, its columns still as
@@ -281,6 +330,11 @@ public struct CompactModelTile: Equatable, Sendable {
         let colors: UnsafeRawBufferPointer
         let vertexColumns: UnsafeRawBufferPointer
         let indexColumns: UnsafeRawBufferPointer
+        /// The mesh the model casts its own shadow by, if it casts one: its
+        /// columns still as written. No vertex and no index says the model
+        /// casts by the mesh it is drawn by.
+        let shadow: (vertexCount: Int, indexCount: Int,
+                     vertexColumns: UnsafeRawBufferPointer, indexColumns: UnsafeRawBufferPointer)?
 
         init(reading data: UnsafeRawBufferPointer) throws {
             var reader = Reader(data: data)
@@ -295,7 +349,8 @@ public struct CompactModelTile: Equatable, Sendable {
             let idByteCount = Int(try reader.uint16())
             let colorField = try reader.uint16()
             isWindowed = colorField & CompactModelTile.windowsFlag != 0
-            colorCount = Int(colorField & ~CompactModelTile.windowsFlag)
+            let casts = colorField & CompactModelTile.shadowFlag != 0
+            colorCount = Int(colorField & ~(CompactModelTile.windowsFlag | CompactModelTile.shadowFlag))
             let replacedCount = Int(try reader.uint32())
             guard let id = String(validating: try reader.bytes(idByteCount), as: UTF8.self) else {
                 throw ModelTileFormatError.malformed("a model's id is not text")
@@ -334,18 +389,74 @@ public struct CompactModelTile: Equatable, Sendable {
                 ? CompactModelTile.packedWindowedVertexByteCount
                 : CompactModelTile.packedVertexByteCount))
             indexColumns = try reader.bytes(indexCount * CompactModelTile.packedIndexByteCount)
+            if casts {
+                let shadowVertexCount = Int(try reader.uint32())
+                let shadowIndexCount = Int(try reader.uint32())
+                guard shadowVertexCount <= CompactModelTile.maximumVertexCount, shadowIndexCount % 3 == 0 else {
+                    throw ModelTileFormatError.malformed("model \(id): its shadow's counts are not a mesh's")
+                }
+                shadow = (shadowVertexCount,
+                          shadowIndexCount,
+                          try reader.bytes(shadowVertexCount * CompactModelTile.packedShadowVertexByteCount),
+                          try reader.bytes(shadowIndexCount * CompactModelTile.packedIndexByteCount))
+            } else {
+                shadow = nil
+            }
             guard reader.isAtEnd else {
                 throw ModelTileFormatError.malformed("model \(id): bytes follow its indices")
             }
         }
 
-        /// The vertices as the GPU draws them, their positions shares of
-        /// the tile's box.
-        func writeVertices(tileMinimum: SIMD3<Float>,
-                           tileMaximum: SIMD3<Float>,
-                           to out: UnsafeMutableBufferPointer<UInt8>) throws {
-            let count = vertexCount
-            let stride = CompactModelTile.vertexStride
+        /// The model's shadow mesh after the tile's: its own, or the mesh it
+        /// is drawn by for a piece whose shadow mesh is empty. Nothing for
+        /// a piece without one.
+        func appendShadow(tileMinimum: SIMD3<Float>,
+                          tileMaximum: SIMD3<Float>,
+                          drawnVertices: UnsafeMutableBufferPointer<UInt8>,
+                          drawnIndices: UnsafeMutableBufferPointer<UInt16>,
+                          vertices: inout [UInt8],
+                          indices: inout [UInt32]) throws {
+            guard let shadow else { return }
+            let stride = CompactModelTile.shadowVertexStride
+            let first = vertices.count / stride
+            guard shadow.indexCount > 0 else {
+                vertices.reserveCapacity(vertices.count + vertexCount * stride)
+                for vertex in 0..<vertexCount {
+                    let at = vertex * CompactModelTile.vertexStride
+                    vertices.append(contentsOf: drawnVertices[at..<(at + 6)])
+                    vertices.append(contentsOf: [0, 0])
+                }
+                indices.append(contentsOf: drawnIndices.lazy.map { UInt32(first) + UInt32($0) })
+                return
+            }
+            vertices.append(contentsOf: repeatElement(0, count: shadow.vertexCount * stride))
+            vertices.withUnsafeMutableBufferPointer { vertices in
+                writePositions(columns: shadow.vertexColumns,
+                               count: shadow.vertexCount,
+                               stride: stride,
+                               tileMinimum: tileMinimum,
+                               tileMaximum: tileMaximum,
+                               to: UnsafeMutableBufferPointer(rebasing: vertices[(first * stride)...]))
+            }
+            var own = [UInt16](repeating: 0, count: shadow.indexCount)
+            try own.withUnsafeMutableBufferPointer { own in
+                try Self.readIndices(id: id,
+                                     columns: shadow.indexColumns,
+                                     count: shadow.indexCount,
+                                     vertexCount: shadow.vertexCount,
+                                     to: own)
+            }
+            indices.append(contentsOf: own.lazy.map { UInt32(first) + UInt32($0) })
+        }
+
+        /// The positions of `count` vertices from their six columns, each a
+        /// share of the tile's box, at the start of every `stride` bytes.
+        private func writePositions(columns: UnsafeRawBufferPointer,
+                                    count: Int,
+                                    stride: Int,
+                                    tileMinimum: SIMD3<Float>,
+                                    tileMaximum: SIMD3<Float>,
+                                    to out: UnsafeMutableBufferPointer<UInt8>) {
             for axis in 0..<3 {
                 let tileSize = Double(tileMaximum[axis]) - Double(tileMinimum[axis])
                 let size = Double(maximum[axis]) - Double(minimum[axis])
@@ -357,7 +468,7 @@ public struct CompactModelTile: Equatable, Sendable {
                 let high = low + count
                 var value: UInt16 = 0
                 for vertex in 0..<count {
-                    let coded = UInt16(vertexColumns[low + vertex]) | UInt16(vertexColumns[high + vertex]) << 8
+                    let coded = UInt16(columns[low + vertex]) | UInt16(columns[high + vertex]) << 8
                     value &+= Self.unzigzag(coded)
                     // Neither term is negative, so adding a half and
                     // cutting rounds.
@@ -366,6 +477,21 @@ public struct CompactModelTile: Equatable, Sendable {
                     out[vertex * stride + axis * 2 + 1] = UInt8(truncatingIfNeeded: place >> 8)
                 }
             }
+        }
+
+        /// The vertices as the GPU draws them, their positions shares of
+        /// the tile's box.
+        func writeVertices(tileMinimum: SIMD3<Float>,
+                           tileMaximum: SIMD3<Float>,
+                           to out: UnsafeMutableBufferPointer<UInt8>) throws {
+            let count = vertexCount
+            let stride = CompactModelTile.vertexStride
+            writePositions(columns: vertexColumns,
+                           count: count,
+                           stride: stride,
+                           tileMinimum: tileMinimum,
+                           tileMaximum: tileMaximum,
+                           to: out)
             for component in 0..<2 {
                 let column = (6 + component) * count
                 var value: UInt8 = 0
@@ -422,9 +548,19 @@ public struct CompactModelTile: Equatable, Sendable {
 
         /// The indices, counted from the model's first vertex.
         func writeIndices(to out: UnsafeMutableBufferPointer<UInt16>) throws {
+            try Self.readIndices(id: id, columns: indexColumns, count: indexCount, vertexCount: vertexCount, to: out)
+        }
+
+        /// `count` indices of a mesh of `vertexCount` vertices from their
+        /// two columns, counted from the mesh's first vertex.
+        private static func readIndices(id: String,
+                                        columns: UnsafeRawBufferPointer,
+                                        count: Int,
+                                        vertexCount: Int,
+                                        to out: UnsafeMutableBufferPointer<UInt16>) throws {
             var next = 0
-            for index in 0..<indexCount {
-                let step = Int(indexColumns[index]) | Int(indexColumns[indexCount + index]) << 8
+            for index in 0..<count {
+                let step = Int(columns[index]) | Int(columns[count + index]) << 8
                 guard step <= next, step != 0 || next < vertexCount else {
                     throw ModelTileFormatError.malformed("model \(id): an index names a vertex there is not")
                 }

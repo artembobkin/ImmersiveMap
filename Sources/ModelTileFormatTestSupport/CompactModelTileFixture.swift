@@ -91,6 +91,43 @@ package enum CompactModelTileFixture {
     package static let windowedPieceOffset = 24 + 182
     package static let windowedVertexColumnsOffset = 64 + 6 + 12 + 6
 
+    /// The tile of the core's own test of the models that stand in for no
+    /// building: "house", the model above, which casts nothing itself, and
+    /// two that replace no building and cast shadows of their own, 200 and
+    /// 400 units on. "bridge" carries its shadow mesh, two triangles of
+    /// three corners that reach out of what is drawn, and "statue" an empty
+    /// one, so it casts by the mesh it is drawn by.
+    package static let shadowTile = data("""
+        494d4d54070000000e000000b02600000114000003000000b60000000000000000e04b408fc2f5285ccf42400000c03f\
+        000000000000000000000000000020410000a0400000a04107000000090000000500020001000000686f7573654d0000\
+        00000000200f000000c864320a141e000100020100020000000000000000000000010000000000000000000000010000\
+        02000000000000000000000000000000fd000000000000000000000200000100fdfe0000000100000008000000000003\
+        0100000000000000000000000000d10000000000000000e04b408fc2f5285ccf42400000c03f00004843000000000000\
+        0000000066430000a0400000204207000000090000000600024000000000627269646765c864320a141e00aa00a9aa00\
+        a900aa00aaaa00aa00000000010000000000000000000000ff0000ff000000ff0000ff0000000000000000fd00000000\
+        0000000000000200000100fdfe0000000100000008000000000003010000000000000000000000000003000000060000\
+        00000100000000000000000000000001000000000000030102000000000000b30000000000000000e04b408fc2f5285c\
+        cf42400000c03f0000c84300000000000000000000cd430000a0400000a0410700000009000000060002400000000073\
+        7461747565c864320a141e00010002010002000000000000000000000001000000000000000000000001000002000000\
+        000000000000000000000000fd000000000000000000000200000100fdfe000000010000000800000000000301000000\
+        000000000000000000000000000000000000
+        """)
+
+    /// What the core's decoder makes of the shadow meshes of `shadowTile`,
+    /// 8 bytes a vertex: the bridge's three and the statue's seven.
+    package static let shadowVertices = data("""
+        e07c0000000000009c8f0000000000009c8f0000ffff0000c1f9000000000000ffff000000000000ffff000000800000\
+        c1f9000000800000ffffffff00800000ffffffff00000000c1f9ffff00000000
+        """)
+
+    package static let shadowIndices: [UInt32] = [0, 1, 2, 0, 2, 1, 3, 4, 5, 3, 5, 6, 7, 8, 9]
+
+    /// Where the piece of "bridge" starts in `shadowTile`, and its shadow
+    /// mesh in it: the two counts, six bytes a vertex and two an index end
+    /// the piece of 209 bytes.
+    package static let shadowPieceOffset = 24 + 182
+    package static let shadowMeshOffset = 209 - (8 + 3 * 6 + 6 * 2)
+
     private static func data(_ hex: String) -> Data {
         let digits = hex.compactMap { $0.hexDigitValue.map(UInt8.init) }
         return Data(stride(from: 0, to: digits.count, by: 2).map { digits[$0] << 4 | digits[$0 + 1] })

@@ -122,6 +122,28 @@ final class ModelTileStoreTests: XCTestCase {
                        CompactModelTileFixture.vertices)
     }
 
+    /// The models that stand in for no building come with the meshes they
+    /// cast their own shadows by, and a tile of none comes with nothing.
+    func testATileOfVersionSevenComesWithItsShadowMeshes() throws {
+        let device = try makeDevice()
+        let plain = try ModelTileMesh.make(compact: CompactModelTile(decoding: CompactModelTileFixture.tile), device: device)
+        XCTAssertNil(plain.shadow)
+
+        let mesh = try ModelTileMesh.make(compact: CompactModelTile(decoding: CompactModelTileFixture.shadowTile),
+                                          device: device)
+        let shadow = try XCTUnwrap(mesh.shadow)
+        XCTAssertEqual(mesh.modelIDs, ["house", "bridge", "statue"])
+        XCTAssertEqual(shadow.models, [ModelTileModelRange(id: "bridge", indices: 0..<6),
+                                       ModelTileModelRange(id: "statue", indices: 6..<15)])
+        XCTAssertEqual(shadow.runs, [ModelTileRun(indices: 0..<15)])
+        XCTAssertEqual(ModelTileCut.runs(of: shadow.models, without: ["bridge"]), [ModelTileRun(indices: 6..<15)])
+        XCTAssertEqual(Data(bytes: shadow.vertexBuffer.contents(), count: shadow.vertexBuffer.length),
+                       CompactModelTileFixture.shadowVertices)
+        XCTAssertEqual(shadow.indexBuffer.length, 15 * 4)
+        XCTAssertEqual(mesh.costInBytes,
+                       21 * CompactModelTile.vertexStride + 27 * 2 + 10 * CompactModelTile.shadowVertexStride + 15 * 4)
+    }
+
     func testADamagedTileOfVersionSevenIsDroppedAndNotAskedForAgain() async throws {
         let device = try makeDevice()
         // Cut short, and whole but another tile's.

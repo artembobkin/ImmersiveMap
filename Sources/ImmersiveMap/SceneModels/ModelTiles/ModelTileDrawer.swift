@@ -21,6 +21,17 @@ struct ModelTileDrawItem {
     var runs: [ModelTileRun]?
 }
 
+/// The models of a tile that cast shadows of their own, placed for the
+/// frame: the tile's shadow meshes and the runs of their indices to draw.
+struct ModelTileCasterItem {
+    let shadow: ModelTileShadowMesh
+    /// As `ModelTileDrawItem.modelMatrix`, of a tile that stands.
+    let modelMatrix: matrix_float4x4
+    /// Every index of the shadow meshes, or what is left without the
+    /// models the app has hidden.
+    let runs: [ModelTileRun]
+}
+
 enum ModelTileDrawer {
     /// The models in the world pass: opaque, depth tested and written,
     /// raising the surface mask bit where they land so the horizon's haze
@@ -80,12 +91,12 @@ enum ModelTileDrawer {
         renderEncoder.setDepthStencilState(depthDisabledState)
     }
 
-    /// Depth-only replay of the tiles from the light's orthographic camera,
-    /// cull `.none`, like the scene models' casters: one draw a tile, or
-    /// one a run of what is left of it.
+    /// Depth-only draw of the tiles' shadow meshes from the light's
+    /// orthographic camera, cull `.none`, like the scene models' casters:
+    /// one draw a tile, or one a run of what is left of it.
     static func drawShadowCasters(renderEncoder: MTLRenderCommandEncoder,
                                   lightProjectionView: matrix_float4x4,
-                                  items: [ModelTileDrawItem],
+                                  items: [ModelTileCasterItem],
                                   pipeline: ModelTilePipeline,
                                   extrudedDepthState: MTLDepthStencilState) {
         guard items.isEmpty == false else { return }
@@ -98,10 +109,17 @@ enum ModelTileDrawer {
         var castersValue = ShadowCasterUniform(lightProjectionView: lightProjectionView)
         renderEncoder.setVertexBytes(&castersValue, length: MemoryLayout<ShadowCasterUniform>.stride, index: 1)
 
-        // The caster pipeline takes the vertex of version 6 alone.
-        for item in items where item.mesh.isCompact == false {
-            bind(item, renderEncoder: renderEncoder, withTextures: false)
-            drawIndices(of: item, renderEncoder: renderEncoder)
+        for item in items {
+            var modelMatrix = item.modelMatrix
+            renderEncoder.setVertexBuffer(item.shadow.vertexBuffer, offset: 0, index: 0)
+            renderEncoder.setVertexBytes(&modelMatrix, length: MemoryLayout<matrix_float4x4>.stride, index: 2)
+            for run in item.runs where run.indices.isEmpty == false {
+                renderEncoder.drawIndexedPrimitives(type: .triangle,
+                                                    indexCount: run.indices.count,
+                                                    indexType: .uint32,
+                                                    indexBuffer: item.shadow.indexBuffer,
+                                                    indexBufferOffset: run.indices.lowerBound * MemoryLayout<UInt32>.stride)
+            }
         }
 
         renderEncoder.setDepthClipMode(.clip)

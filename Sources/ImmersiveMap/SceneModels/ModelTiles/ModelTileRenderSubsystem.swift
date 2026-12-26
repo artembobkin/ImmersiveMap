@@ -59,6 +59,9 @@ final class ModelTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPro
     private let shadowMapTextureProvider: () -> MTLTexture?
     private let shadowFallbackTexture: MTLTexture
     private var drawItems: [ModelTileDrawItem] = []
+    /// The standing tiles whose models cast shadows of their own, inside
+    /// the light's windows.
+    private var casterItems: [ModelTileCasterItem] = []
     /// How many zooms past the coarsest model tiles the distance may want
     /// before the models give way to the buildings' boxes
     /// (`PyramidCoverage.isPastCoarsest`): the coarsest models still draw
@@ -108,6 +111,7 @@ final class ModelTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPro
         // The frame's settings: a change applies to the open map.
         riseSeconds = frameContext.services.settings.scene.extrusion.riseSeconds
         drawItems.removeAll(keepingCapacity: true)
+        casterItems.removeAll(keepingCapacity: true)
         guard let store else { return }
         let settings = frameContext.services.settings.modelArchive
         let isRaised = frameContext.renderSurfaceMode == .flat && frameContext.planningZoom >= settings.minimumZoom
@@ -183,6 +187,9 @@ final class ModelTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPro
 
         let flatRenderState = frameContext.resolvedPresentation.flatRenderState
         let frustum = Frustum(pv: frameContext.cameraMatrices.projectionView)
+        // The casters are culled by the light's camera, as the scene
+        // models' are.
+        let shadowFrustum = frameContext.shadowFrameState.map { Frustum(pv: $0.casterCullingProjectionView) }
         var state = frameContext.state[SceneModelFrameState.self]
         // Drawn, in view or not: their buildings go.
         let drawnMeshes = drawnTiles.compactMap { meshesByTile[$0.tile] }
@@ -207,15 +214,30 @@ final class ModelTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPro
             let radius = simd_length(mesh.boundsMaximum - mesh.boundsMinimum) * 0.5 * placement.scale
             guard radius > 0 else { continue }
 
-            // The models cast no shadow of their own: the buildings they
-            // stand in for cast it, as plain boxes
+            // A model casts no shadow of its own: the buildings it stands
+            // in for cast it, as plain boxes
             // (`BuildingExtrusionRenderSubsystem`). A model's every triangle
             // drawn again into each window of the shadow map cost more than
-            // the frame it was drawn in, each time the map was drawn.
+            // the frame it was drawn in, each time the map was drawn. A
+            // model that stands in for no building has no box, and casts
+            // by the shadow mesh its tile carries for it, once the tile
+            // stands. The tile never moves, so the map is drawn again only
+            // when the tiles that cast or what the app hides of them change.
+            if heightScale >= 1, let shadow = mesh.shadow,
+               shadowFrustum?.isSphereVisible(center: center, radius: radius) == true {
+                let runs = cut == nil ? shadow.runs : ModelTileCut.runs(of: shadow.models, without: hidden)
+                if runs.isEmpty == false {
+                    casterItems.append(ModelTileCasterItem(shadow: shadow, modelMatrix: item.modelMatrix, runs: runs))
+                    state.staticShadowCasters.insert(StaticModelCasterKey(tile: ObjectIdentifier(mesh),
+                                                                          worldWrap: worldWrap,
+                                                                          cut: cut?.revision ?? 0))
+                }
+            }
             guard frustum.isSphereVisible(center: center, radius: radius) else { continue }
             drawItems.append(item)
         }
         state.hasDrawnModels = state.hasDrawnModels || drawItems.isEmpty == false
+        state.hasShadowCasters = state.hasShadowCasters || casterItems.isEmpty == false
         frameContext.state[SceneModelFrameState.self] = state
     }
 
@@ -332,6 +354,15 @@ final class ModelTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPro
                                  pipeline: pipeline,
                                  surfaceMaskState: surfaceMaskState,
                                  depthDisabledState: depthDisabledState)
+        case .shadowCasters, .farShadowCasters:
+            guard let slot = ShadowCascadeSlot(casterLayer: layer),
+                  let lightProjectionView = frameContext.shadowFrameState?.lightProjectionView(for: slot),
+                  casterItems.isEmpty == false else { return }
+            ModelTileDrawer.drawShadowCasters(renderEncoder: encoder,
+                                              lightProjectionView: lightProjectionView,
+                                              items: casterItems,
+                                              pipeline: pipeline,
+                                              extrudedDepthState: extrudedDepthState)
         default:
             return
         }

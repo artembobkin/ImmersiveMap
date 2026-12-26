@@ -10,6 +10,27 @@ enum ModelTileMeshError: Error, Equatable {
     case allocationFailed
 }
 
+/// The meshes the models of a tile that stand in for no building cast their
+/// own shadows by, on the GPU: positions alone, `shadowVertexStride` bytes
+/// each, and 32-bit indices counted from the first of them.
+struct ModelTileShadowMesh {
+    let vertexBuffer: MTLBuffer
+    let indexBuffer: MTLBuffer
+    /// The models that cast, each with its range of the index buffer, in
+    /// its order: what a hidden model's shadow is left out by.
+    let models: [ModelTileModelRange]
+    /// What a draw of every shadow mesh takes.
+    let runs: [ModelTileRun]
+
+    /// The ranges of the shadow indices of the models that have any.
+    static func models(of contents: CompactModelTile) -> [ModelTileModelRange] {
+        ModelTileMesh.modelRanges(of: contents.models
+                                      .filter { $0.shadowIndexCount > 0 }
+                                      .map { ($0.id, $0.firstShadowIndex, $0.shadowIndexCount, 0) },
+                                  indexCount: contents.shadowIndices.count)
+    }
+}
+
 /// A model tile on the GPU: one vertex buffer, one index buffer and, for a
 /// tile of version 6 of the format, one texture array for every model of
 /// the tile. The vertices are in the tile's space, so the frame binds each
@@ -50,6 +71,10 @@ final class ModelTileMesh: @unchecked Sendable {
     /// The array of the tile's textures, one layer per source atlas, nil
     /// for a tile of version 7.
     let texture: MTLTexture?
+    /// The shadow meshes of the tile's models that cast shadows of their
+    /// own, nil for a tile that has none: a model that stands in for a
+    /// building casts nothing itself, the building's box does.
+    let shadow: ModelTileShadowMesh?
     /// What the tile holds on the GPU, the cost the store budgets by.
     let costInBytes: Int
     /// The ETag the tile came with, what it is asked for again by after a
@@ -168,22 +193,44 @@ final class ModelTileMesh: @unchecked Sendable {
         let name = "ModelTile \(contents.tile.z)/\(contents.tile.x)/\(contents.tile.y)"
         vertexBuffer.label = "\(name) vertices"
         indexBuffer.label = "\(name) indices"
+        var shadow: ModelTileShadowMesh?
+        let shadowModels = ModelTileShadowMesh.models(of: contents)
+        if shadowModels.isEmpty == false {
+            guard let shadowVertexBuffer = contents.shadowVertices.withUnsafeBytes({ bytes in
+                      bytes.baseAddress.flatMap { device.makeBuffer(bytes: $0, length: bytes.count, options: .storageModeShared) }
+                  }),
+                  let shadowIndexBuffer = contents.shadowIndices.withUnsafeBytes({ bytes in
+                      bytes.baseAddress.flatMap { device.makeBuffer(bytes: $0, length: bytes.count, options: .storageModeShared) }
+                  }) else {
+                throw ModelTileMeshError.allocationFailed
+            }
+            shadowVertexBuffer.label = "\(name) shadow vertices"
+            shadowIndexBuffer.label = "\(name) shadow indices"
+            shadow = ModelTileShadowMesh(vertexBuffer: shadowVertexBuffer,
+                                         indexBuffer: shadowIndexBuffer,
+                                         models: shadowModels,
+                                         runs: ModelTileCut.runs(of: shadowModels, without: []))
+        }
         return ModelTileMesh(contents: contents,
                              sourceETag: sourceETag,
                              vertexBuffer: vertexBuffer,
-                             indexBuffer: indexBuffer)
+                             indexBuffer: indexBuffer,
+                             shadow: shadow)
     }
 
     private init(contents: CompactModelTile,
                  sourceETag: String?,
                  vertexBuffer: MTLBuffer,
-                 indexBuffer: MTLBuffer) {
+                 indexBuffer: MTLBuffer,
+                 shadow: ModelTileShadowMesh?) {
         self.tile = contents.tile
         self.sourceETag = sourceETag
         self.vertexBuffer = vertexBuffer
         self.indexBuffer = indexBuffer
         self.texture = nil
+        self.shadow = shadow
         self.costInBytes = vertexBuffer.length + indexBuffer.length
+            + (shadow.map { $0.vertexBuffer.length + $0.indexBuffer.length } ?? 0)
         self.indexCount = contents.indices.count
         self.boundsMinimum = contents.boundsMinimum
         self.boundsMaximum = contents.boundsMaximum
@@ -204,6 +251,7 @@ final class ModelTileMesh: @unchecked Sendable {
         self.vertexBuffer = vertexBuffer
         self.indexBuffer = indexBuffer
         self.texture = texture
+        self.shadow = nil
         self.costInBytes = contents.vertexRange.count + contents.indexRange.count + contents.textureRange.count
         self.indexCount = contents.indexCount
         self.boundsMinimum = contents.boundsMinimum

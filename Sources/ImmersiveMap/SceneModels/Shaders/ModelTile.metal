@@ -163,9 +163,16 @@ vertex CompactModelTileVertexOut compactModelTileVertexShader(CompactModelTileVe
     return out;
 }
 
+// A vertex of the meshes the models that stand in for no building cast
+// their own shadows by (CompactModelTile.shadowVertices): a position alone,
+// as in ModelTileVertexIn.
+struct ModelTileShadowVertexIn {
+    float3 position [[attribute(0)]];
+};
+
 // Depth-only vertex of the shadow map pass: no fragment function, the
 // rasterizer writes bare depth.
-vertex float4 modelTileShadowVertexShader(ModelTileVertexIn vertexIn [[stage_in]],
+vertex float4 modelTileShadowVertexShader(ModelTileShadowVertexIn vertexIn [[stage_in]],
                                           constant ShadowCasterMatrices& casters [[buffer(1)]],
                                           constant float4x4& modelMatrix [[buffer(2)]]) {
     return casters.lightProjectionView * (modelMatrix * float4(vertexIn.position, 1.0));

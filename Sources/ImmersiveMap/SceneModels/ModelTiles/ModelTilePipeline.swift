@@ -6,10 +6,11 @@ import ModelTileFormat
 
 /// The pipelines the models of the model tiles draw with (ModelTile.metal):
 /// the opaque world-pass pipeline, its variant that drops the fragments
-/// below the ground for a tile coming up out of it, and the shadow caster
-/// pipeline, over the vertex a model tile carries, in the tile's space. The
-/// tiles of version 7 of the format, whose vertices carry their colours,
-/// draw by a world-pass pair of their own.
+/// below the ground for a tile coming up out of it, over the vertex a model
+/// tile carries, in the tile's space. The tiles of version 7 of the format,
+/// whose vertices carry their colours, draw by a world-pass pair of their
+/// own, and the shadow meshes of their models that stand in for no building
+/// by the shadow caster pipeline.
 final class ModelTilePipeline {
     let pipelineState: MTLRenderPipelineState
     /// The opaque pipeline with `kModelTileClipsBelowGround` on: the draw
@@ -18,7 +19,8 @@ final class ModelTilePipeline {
     /// The same two for the tiles of version 7 (`CompactModelTile`).
     let compactPipelineState: MTLRenderPipelineState
     let compactBelowGroundClippedPipelineState: MTLRenderPipelineState
-    /// Depth-only replay into the shadow map, of the tiles of version 6.
+    /// Depth-only into the shadow map, of the shadow meshes a tile of
+    /// version 7 carries (`CompactModelTile.shadowVertices`).
     let shadowPipelineState: MTLRenderPipelineState
     let baseColorSampler: MTLSamplerState
 
@@ -105,7 +107,13 @@ final class ModelTilePipeline {
         let shadowDescriptor = MTLRenderPipelineDescriptor()
         shadowDescriptor.vertexFunction = library.makeFunction(name: "modelTileShadowVertexShader")
         shadowDescriptor.fragmentFunction = nil
-        shadowDescriptor.vertexDescriptor = vertexDescriptor
+        let shadowVertexDescriptor = MTLVertexDescriptor()
+        shadowVertexDescriptor.attributes[0].format = .ushort3Normalized
+        shadowVertexDescriptor.attributes[0].offset = 0
+        shadowVertexDescriptor.attributes[0].bufferIndex = 0
+        shadowVertexDescriptor.layouts[0].stride = CompactModelTile.shadowVertexStride
+        shadowVertexDescriptor.layouts[0].stepFunction = .perVertex
+        shadowDescriptor.vertexDescriptor = shadowVertexDescriptor
         shadowDescriptor.rasterSampleCount = 1
         shadowDescriptor.depthAttachmentPixelFormat = ShadowCascadeAtlas.depthPixelFormat
         shadowDescriptor.inputPrimitiveTopology = .triangle
