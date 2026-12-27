@@ -1313,11 +1313,12 @@ public extension ImmersiveMapView {
     ///     ImmersiveMapView()
     ///         .roadArchive(URL(string: "https://tiles.example.com/roads.pmtiles")!)
     ///
-    /// The tiles are of zooms 14 to 16, in the format of ImmersiveMapCore's
+    /// The tiles are of zooms 13 to 16, in the format of ImmersiveMapCore's
     /// `road-tile` crate: bridges, flyovers and the streets under them.
-    /// While a road tile is drawn the map draws none of its own flat roads
-    /// inside its square, and where a tile is not loaded yet, or the archive
-    /// has none, the flat roads stay. `headers` are added to every request.
+    /// While a road tile of zooms 14 to 16 is drawn the map draws none of
+    /// its own flat roads inside its square, and where a tile is not loaded
+    /// yet, or the archive has none, the flat roads stay. A tile of zoom 13
+    /// holds the bridges alone, and the flat roads draw under it. `headers` are added to every request.
     /// The engine's style files name no road tiles, so a map draws its own
     /// roads until an app names a source.
     ///
@@ -1338,7 +1339,7 @@ public extension ImmersiveMapView {
     ///         .roadTileURLTemplate("https://tiles.example.com/roads/{z}/{x}/{y}.imrd")
     ///
     /// The template is a URL with `{z}`, `{x}` and `{y}` in it, in the XYZ
-    /// scheme, asked for at zooms 14 to 16. An HTTP 204 or 404 is a tile
+    /// scheme, asked for at zooms 13 to 16. An HTTP 204 or 404 is a tile
     /// with no roads, where the map draws its own. A tile is kept on disk
     /// with the ETag the host gave it, and asked for with that ETag once a
     /// session.

@@ -2821,10 +2821,12 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
     /// file of their own, which takes the place of the addresses. The style
     /// file carries these settings for every engine.
     ///
-    /// The tiles are of zooms 14 to 16 and draw on the flat map, under the
-    /// light and the shadows the buildings draw under. While a road tile is
-    /// drawn the map draws none of its own flat roads inside its square,
-    /// and a tile not loaded yet, or missing, leaves them drawn. A map with
+    /// The tiles are of zooms 13 to 16 and draw on the flat map, under the
+    /// light and the shadows the buildings draw under. While a road tile of
+    /// zooms 14 to 16 is drawn the map draws none of its own flat roads
+    /// inside its square, and a tile not loaded yet, or missing, leaves
+    /// them drawn. A tile of zoom 13 holds the bridges alone, and the flat
+    /// roads draw under it. A map with
     /// no source here, as the engine's style files are, draws its own roads
     /// everywhere.
     public struct RoadArchiveSettings: Equatable, Sendable {

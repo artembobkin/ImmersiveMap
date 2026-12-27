@@ -22,11 +22,16 @@ enum RoadTileFormatError: Error, Equatable {
 /// so what comes back may be handed to the GPU (`PreparedRoadTile`).
 struct RoadTile: Equatable {
     /// The zooms there are road tiles at, a pyramid over the same ground as
-    /// the model tiles': a road is in every zoom, lighter in the coarser
-    /// ones. A camera closer than the deepest zoom sees the deepest zoom's
-    /// tiles, and one farther than the coarsest sees the map's own flat
-    /// roads.
-    static let zooms = 14...16
+    /// the model tiles', lighter in the coarser ones. A camera closer than
+    /// the deepest zoom sees the deepest zoom's tiles, and one farther than
+    /// the coarsest sees the map's own flat roads. The core's `road-tile`
+    /// names the same zooms (`COARSEST_ZOOM`, `DEEPEST_ZOOM`).
+    static let zooms = 13...16
+
+    /// The coarsest zoom whose tiles hold every road of their square (the
+    /// core's `EVERY_ROAD_ZOOM`). A coarser tile holds the bridges of its
+    /// square alone, so the map's own flat roads draw under it.
+    static let everyRoadZoom = 14
 
     static let magic: [UInt8] = Array("IMRD".utf8)
     static let version: UInt32 = 1

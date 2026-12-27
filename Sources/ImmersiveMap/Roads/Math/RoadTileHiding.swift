@@ -2,10 +2,12 @@
 // SPDX-License-Identifier: MIT
 
 /// Where the map's own flat roads are left out: inside the square of every
-/// road tile the frame draws as a mesh, which holds every road of its
-/// square. The flat roads are drawn by the map's tiles, whose zooms are not
-/// the road tiles', so a map tile is told which of its sixteen cells, four
-/// by four, to draw no road in (Tile.metal, `kTileRoadsHidden`).
+/// road tile the frame draws as a mesh that holds every road of its square
+/// (`RoadTile.everyRoadZoom`). A coarser road tile holds the bridges alone
+/// and leaves no flat road out. The flat roads are drawn by the map's
+/// tiles, whose zooms are not the road tiles', so a map tile is told which
+/// of its sixteen cells, four by four, to draw no road in (Tile.metal,
+/// `kTileRoadsHidden`).
 ///
 /// A map tile inside a drawn road tile draws no road at all. One that road
 /// tiles one or two zooms finer lie in leaves out their cells. A road tile
@@ -20,11 +22,11 @@ enum RoadTileHiding {
     static let allCells: UInt32 = 0xffff
 
     /// The cells of the map tile `source`, drawn in the copy `worldWrap` of
-    /// the world, that the road tiles `drawn` cover: the cell `x` from the
-    /// west and `y` from the north is the bit `y * 4 + x`.
+    /// the world, that the road tiles of `drawn` with every road cover: the
+    /// cell `x` from the west and `y` from the north is the bit `y * 4 + x`.
     static func hiddenCells(of source: Tile, worldWrap: Int8, drawn: [VisibleTile]) -> UInt32 {
         var cells: UInt32 = 0
-        for road in drawn where road.worldWrap == worldWrap {
+        for road in drawn where road.worldWrap == worldWrap && road.tile.z >= RoadTile.everyRoadZoom {
             let tile = road.tile
             if tile.z <= source.z {
                 if source.findParentTile(atZoom: tile.z) == tile {
