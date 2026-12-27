@@ -130,19 +130,32 @@ struct Shadow {
 };
 
 // What a wall keeps of its light toward the ground, where the street's other
-// walls hide the sky from it: a band at its foot that halves every
-// `kWallFootMeters`, so a house of two storeys is lit to the full at its
-// eaves and no building is darker as a whole for being low. Only walls lose
-// skylight: a low roof or the level part of a plaza is not a wall at street
-// level. The buildings and the models of the model tiles shade by it alike. A port of `wallBaseShade` in
-// the core's shadow.wgsl.
-constant float kWallFootShade = 0.18;
-constant float kWallFootMeters = 2.5;
+// walls hide the sky from it. The shade is measured by the wall's own
+// building: it is at its deepest at the foot, `kWallShadeLow` on a low
+// building and `kWallShadeTall` on a tower, and halves every
+// `kWallFalloffShare` of the building's height, so a tower is shaded far up
+// its wall and a house of two storeys in a band at its foot, lit to the
+// full at its eaves. No building is darker as a whole for being low. Only
+// walls lose skylight: a low roof or the level part of a plaza is not a
+// wall at street level. `buildingMeters` is the height of the wall's top
+// over the ground. The models of the model tiles, whose vertices do not say
+// how tall their model is, shade as a tower (`kWallUnknownMeters`). A port of
+// `wallBaseShade` in the core's shadow.wgsl.
+constant float kWallShadeLow = 0.12;
+constant float kWallShadeTall = 0.36;
+constant float kWallLowMeters = 8.0;
+constant float kWallTallMeters = 70.0;
+constant float kWallFalloffShare = 0.3;
+constant float kWallFalloffMinMeters = 2.5;
+constant float kWallFalloffMaxMeters = 45.0;
+constant float kWallUnknownMeters = 150.0;
 
-static inline float wallBaseShade(float3 normal, float heightMeters) {
+static inline float wallBaseShade(float3 normal, float heightMeters, float buildingMeters) {
     float wall = saturate(1.0 - normal.z * normal.z);
     float h = max(heightMeters, 0.0);
-    float obscured = kWallFootShade * exp2(-h / kWallFootMeters);
+    float tall = saturate((buildingMeters - kWallLowMeters) / (kWallTallMeters - kWallLowMeters));
+    float falloff = clamp(buildingMeters * kWallFalloffShare, kWallFalloffMinMeters, kWallFalloffMaxMeters);
+    float obscured = mix(kWallShadeLow, kWallShadeTall, tall) * exp2(-h / falloff);
     return 1.0 - wall * obscured;
 }
 

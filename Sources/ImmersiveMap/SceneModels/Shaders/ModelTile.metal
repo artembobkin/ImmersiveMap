@@ -72,7 +72,7 @@ struct ModelTileLighting {
 // day alone: at night the walls are lit by their own lights.
 static inline float modelWallShade(constant ModelTileLighting& lighting, float3 normal, float worldZ) {
     float height = worldZ * lighting.skyAndMetersPerUnit.w;
-    return mix(1.0, wallBaseShade(normal, height), lighting.sunAndDaylight.w);
+    return mix(1.0, wallBaseShade(normal, height, kWallUnknownMeters), lighting.sunAndDaylight.w);
 }
 
 struct ModelTileVertexIn {

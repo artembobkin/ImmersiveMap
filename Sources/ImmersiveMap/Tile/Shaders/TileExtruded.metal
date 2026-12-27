@@ -59,6 +59,14 @@ struct VertexOut {
     float3 worldPosition;
     half3 worldNormal;
     half4 color;
+    // How far up its wall a point is, 0 at the ground and 1 at the wall's
+    // top: a vertex on the ground says 0 and every other 1, and a wall is
+    // one quad from the ground to its top. A part that starts above the
+    // ground says 1 throughout.
+    float rise;
+    // The world z of the ground the building stands on, its lift: the
+    // shade counts the height from it.
+    float groundZ [[flat]];
 };
 
 vertex VertexOut tileExtrudedVertexShader(VertexIn vertexIn [[stage_in]],
@@ -72,8 +80,10 @@ vertex VertexOut tileExtrudedVertexShader(VertexIn vertexIn [[stage_in]],
 
     float3 localPosition = vertexIn.position * kExtrudedPositionInverseScale;
     float4 worldPosition = modelMatrix * float4(localPosition, 1.0);
+    float groundZ = 0.0;
     if (kExtrudedRelief) {
-        worldPosition.z += buildingLiftZ(buildingLifts[vertexIn.buildingOrdinal], lift);
+        groundZ = buildingLiftZ(buildingLifts[vertexIn.buildingOrdinal], lift);
+        worldPosition.z += groundZ;
     }
     float4 clipPosition = matrix * worldPosition;
     float3x3 normalMatrix = float3x3(modelMatrix[0].xyz, modelMatrix[1].xyz, modelMatrix[2].xyz);
@@ -84,6 +94,8 @@ vertex VertexOut tileExtrudedVertexShader(VertexIn vertexIn [[stage_in]],
     out.color = tileStyleColor(styles, palette, vertexIn.styleIndex);
     out.worldPosition = worldPosition.xyz;
     out.worldNormal = half3(worldNormal);
+    out.rise = vertexIn.position.z <= 0.0 ? 0.0 : 1.0;
+    out.groundZ = groundZ;
     return out;
 }
 
@@ -100,7 +112,7 @@ vertex VertexOut tileExtrudedVertexShader(VertexIn vertexIn [[stage_in]],
 //   roof, lit wall, side wall and shaded wall are four distinct tones.
 // - Vertical gradient: walls darken toward the ground, faking the ambient
 //   occlusion of street canyons and visually grounding the buildings
-//   (short buildings also read slightly darker than tall ones).
+//   by the building's own height, so a short one is not darker as a whole.
 // Both are tonal cues, not lighting: they never exceed 1 and compose with
 // the shadow factor and the geometric self-shadow untouched.
 constant half kWallShadeBase = 0.90h;
@@ -109,7 +121,8 @@ constant half kWallShadeSunSwing = 0.07h;
 // Unit-range tonal math runs in half. The wall's shade toward the ground
 // (`wallBaseShade`, RenderUniforms.h) takes the height in float.
 static inline half extrudedDepthCueShade(half3 worldNormal,
-                                         half heightMeters,
+                                         float heightMeters,
+                                         float buildingMeters,
                                          half3 lightDirection) {
     half upness = saturate(worldNormal.z);
 
@@ -126,7 +139,7 @@ static inline half extrudedDepthCueShade(half3 worldNormal,
     half wallShade = kWallShadeBase + kWallShadeSunSwing * sunSide;
     half orientationShade = mix(wallShade, 1.0h, upness);
 
-    return orientationShade * half(wallBaseShade(float3(worldNormal), float(heightMeters)));
+    return orientationShade * half(wallBaseShade(float3(worldNormal), heightMeters, buildingMeters));
 }
 
 // No analytic lighting model: faces keep their flat base color and darken
@@ -144,9 +157,12 @@ static inline half4 shadeExtrudedFragment(VertexOut in,
 
     // The meters conversion stays float: metersToWorldZ can be tiny and the
     // guard ratio overflows half, which the saturating ramp then absorbs.
-    float heightMeters = in.worldPosition.z / max(metersToWorldZ, 1e-20);
+    float heightMeters = (in.worldPosition.z - in.groundZ) / max(metersToWorldZ, 1e-20);
+    // The height of the wall's top: the point's own height over its share of the wall.
+    float buildingMeters = min(max(heightMeters, 0.0) / max(in.rise, 1.0e-4), 1.0e4);
     half depthCueShade = extrudedDepthCueShade(in.worldNormal,
-                                               half(min(heightMeters, 1.0e4)),
+                                               min(heightMeters, 1.0e4),
+                                               buildingMeters,
                                                half3(shadow.lightDirection));
     // The cues fade out with the shadow factor: a self-shadowed or cast-shadowed
     // face keeps the pure shadow color instead of stacking darkening on
