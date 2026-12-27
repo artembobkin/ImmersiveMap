@@ -29,6 +29,7 @@ enum RenderGraphFactory {
             HorizonSharedResources.self,
             SceneModelSharedResources.self,
             ModelTilePipeline.self,
+            RoadTilePipeline.self,
             PlacementStencilSharedResources.self,
             TreePipeline.self,
             LayerPipeline.self,
@@ -108,6 +109,14 @@ enum RenderGraphFactory {
                                                           shadowMapTextureProvider: shadowMapTextureProvider,
                                                           shadowFallbackTexture: shadows.shadowFallbackTexture,
                                                           riseSeconds: settings.scene.extrusion.riseSeconds)
+        let roadTileSubsystem = RoadTileRenderSubsystem(store: context.roadTileStore,
+                                                        darknessSource: context.modelTileDarknessSource,
+                                                        pipeline: shared.get(RoadTilePipeline.self),
+                                                        extrudedDepthState: depth.scene,
+                                                        surfaceMaskState: sceneModels.surfaceMaskState,
+                                                        depthDisabledState: depth.disabled,
+                                                        shadowMapTextureProvider: shadowMapTextureProvider,
+                                                        shadowFallbackTexture: shadows.shadowFallbackTexture)
         let flatMapSurfaceSubsystem = FlatMapSurfaceRenderSubsystem(tilePipeline: shared.get(FlatGroundSharedResources.self).pipeline,
                                                                     groundOwnerState: tileDepth.groundOwner,
                                                                     tileStencilTestState: tileDepth.tileStencilTest,
@@ -211,6 +220,10 @@ enum RenderGraphFactory {
             // stand on the roofs (`BuildingFrameState`).
             buildingExtrusionSubsystem,
             modelTileSubsystem,
+            // After the model tiles, whose drawn models the roads'
+            // stand-ins join, and before the flat ground, which leaves its
+            // roads out inside the drawn road tiles (`RoadTileFrameState`).
+            roadTileSubsystem,
             baseLabelSubsystem,
             baseLabelDrawSubsystem,
             roadLabelDrawSubsystem,
@@ -252,6 +265,7 @@ enum RenderGraphFactory {
             pinSubsystem,
             sceneModelSubsystem,
             modelTileSubsystem,
+            roadTileSubsystem,
             layerSubsystem,
             tileGridSubsystem,
             starfieldSubsystem,

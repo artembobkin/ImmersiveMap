@@ -303,12 +303,13 @@ final class ModelTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPro
     /// the coverage's own order (finest first, which is nearest first), and
     /// after them the ones next to those. The neighbours end with the last
     /// ring that has model tiles, as the buildings do. `last` are the tiles
-    /// the last frame wanted.
+    /// the last frame wanted, and `zooms` the zooms the pyramid has tiles
+    /// at.
     static func wantedTiles(visibleContent: VisibleContentState,
                             cameraZoom: Double,
                             distance: PyramidCoverage.Distance,
-                            last: [VisibleTile]) -> [VisibleTile] {
-        let zooms = ModelTileContents.zooms
+                            last: [VisibleTile],
+                            zooms: ClosedRange<Int> = ModelTileContents.zooms) -> [VisibleTile] {
         let baseZoom = visibleContent.tileZoomLevel
         let squares = PyramidCoverage.squares(targets: visibleContent.visibleTiles,
                                               baseZoom: baseZoom,

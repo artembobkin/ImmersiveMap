@@ -64,6 +64,9 @@ enum FlatMapSurfaceDrawer {
     ///   pass, the depth and the priority tested and nothing written.
     /// - Parameter part: the targets' ground, the stand-ins' ground, or
     ///   what lies on the ground.
+    /// - Parameter hiddenRoads: the road tiles the frame draws as meshes
+    ///   (`RoadTileFrameState.drawnTiles`): the flat roads are left out
+    ///   inside their squares.
     static func draw(renderEncoder: MTLRenderCommandEncoder,
                      cameraUniform: CameraUniform,
                      cpuCameraMatrix: matrix_float4x4,
@@ -80,7 +83,8 @@ enum FlatMapSurfaceDrawer {
                      part: Part,
                      isWireframeEnabled: Bool,
                      groundRelief: GroundReliefFrame? = nil,
-                     pointWidthReferenceDepth: Float? = nil) {
+                     pointWidthReferenceDepth: Float? = nil,
+                     hiddenRoads: [VisibleTile] = []) {
         tilePipeline.selectPipeline(renderEncoder: renderEncoder)
         // Every tile triangle (ground, road buckets, bridge overlay) is
         // counter-clockwise in render space, the parser's contract
@@ -188,10 +192,17 @@ enum FlatMapSurfaceDrawer {
         // source's relief wants the class's relief variant, or the next
         // source the plain one.
         typealias GroundPipeline = TilePipeline.FlatClass
-        var selectedPipeline: (pipeline: GroundPipeline, relief: Bool)?
-        func selectPipeline(_ pipeline: GroundPipeline, relief: Bool = false) {
-            if let selectedPipeline, selectedPipeline.pipeline == pipeline, selectedPipeline.relief == relief { return }
-            selectedPipeline = (pipeline, relief)
+        var selectedPipeline: (pipeline: GroundPipeline, relief: Bool, hidesRoads: Bool)?
+        func selectPipeline(_ pipeline: GroundPipeline, relief: Bool = false, hidesRoads: Bool = false) {
+            if let selectedPipeline, selectedPipeline.pipeline == pipeline, selectedPipeline.relief == relief,
+               selectedPipeline.hidesRoads == hidesRoads { return }
+            selectedPipeline = (pipeline, relief, hidesRoads)
+            if hidesRoads,
+               tilePipeline.selectFlatHiddenRoadPipeline(renderEncoder: renderEncoder,
+                                                         blended: pipeline == .roadBlended,
+                                                         relief: relief) {
+                return
+            }
             if relief, tilePipeline.selectFlatReliefPipeline(pipeline, renderEncoder: renderEncoder) {
                 return
             }
@@ -225,7 +236,7 @@ enum FlatMapSurfaceDrawer {
                 renderEncoder.setDepthBias(0, slopeScale: 0, clamp: 0)
             }
         }
-        func selectPipeline(_ pipeline: GroundPipeline, for source: Source) {
+        func selectPipeline(_ pipeline: GroundPipeline, for source: Source, hidesRoads: Bool = false) {
             let relief = relief(of: source)
             let biased = relief != nil && pipeline != .opaqueFills
             if biased != depthBiased {
@@ -233,10 +244,10 @@ enum FlatMapSurfaceDrawer {
                 renderEncoder.setDepthBias(biased ? -1 : 0, slopeScale: biased ? -1 : 0, clamp: 0)
             }
             guard let relief, let groundRelief else {
-                selectPipeline(pipeline)
+                selectPipeline(pipeline, hidesRoads: hidesRoads)
                 return
             }
-            selectPipeline(pipeline, relief: true)
+            selectPipeline(pipeline, relief: true, hidesRoads: hidesRoads)
             GroundReliefUniform.bind(relief,
                                      shading: source.shading,
                                      over: source.metalTile.tile,
@@ -337,9 +348,19 @@ enum FlatMapSurfaceDrawer {
             case blended
             case baked
         }
+        // Where a road tile draws the roads as a mesh the flat ones are left
+        // out: a source inside such a square draws none, and one a road tile
+        // lies in draws none in that tile's cells.
+        let hiddenCells: [UInt32] = hiddenRoads.isEmpty || part != .roads ? [] : linedSources.map {
+            RoadTileHiding.hiddenCells(of: $0.metalTile.tile, worldWrap: $0.worldWrap, drawn: hiddenRoads)
+        }
+        func hiddenRoadCells(ofSource index: Int) -> UInt32 {
+            hiddenCells.isEmpty ? 0 : hiddenCells[index]
+        }
         var roadDraws: [(source: Int, layer: TileBuffers.GeometryLayer, band: Int, pass: RoadLayerPass)] = []
         for entry in RoadRankDepth.layersNearestFirst where part == .roads {
             for (sourceIndex, source) in linedSources.enumerated() {
+                guard hiddenRoadCells(ofSource: sourceIndex) != RoadTileHiding.allCells else { continue }
                 let layer = source.metalTile.tileBuffers.roads.bucket(for: entry.structureKind).layer(for: entry.role)
                 guard layer.indicesCount > 0 else { continue }
                 let pass: RoadLayerPass
@@ -358,7 +379,9 @@ enum FlatMapSurfaceDrawer {
         func drawRoad(_ roadDraw: (source: Int, layer: TileBuffers.GeometryLayer, band: Int, pass: RoadLayerPass),
                       pipeline: GroundPipeline) {
             let source = linedSources[roadDraw.source]
-            selectPipeline(pipeline, for: source)
+            // A baked road is the ground's picture of it, drawn whole.
+            let cells = roadDraw.pass == .baked ? 0 : hiddenRoadCells(ofSource: roadDraw.source)
+            selectPipeline(pipeline, for: source, hidesRoads: cells != 0)
             drawFlatGeometryLayer(renderEncoder: renderEncoder,
                                   buffers: roadDraw.layer,
                                   tile: source.metalTile.tile,
@@ -369,7 +392,8 @@ enum FlatMapSurfaceDrawer {
                                   drawableHeightPx: drawableSizePx.y,
                                   overviewFade: overviewFadeUniform,
                                   bandOffset: RoadRankDepth.depthOffset(band: roadDraw.band),
-                                  indexRange: 0 ..< roadDraw.layer.indicesCount)
+                                  indexRange: 0 ..< roadDraw.layer.indicesCount,
+                                  hiddenRoadCells: cells)
         }
         func drawRoads(opaque: Bool) {
             for roadDraw in roadDraws where (roadDraw.pass == .opaque) == opaque {
@@ -401,7 +425,8 @@ enum FlatMapSurfaceDrawer {
             drawLayer(\.bridgeOverlay,
                       pipeline: .lines,
                       bandOffset: RoadRankDepth.depthOffset(band: RoadRankDepth.bridgeOverlayBand),
-                      sources: linedSources)
+                      sources: linedSources.enumerated().filter { hiddenRoadCells(ofSource: $0.offset) != RoadTileHiding.allCells }
+                          .map(\.element))
             renderEncoder.popDebugGroup()
             renderEncoder.popDebugGroup()
         }
@@ -432,7 +457,8 @@ enum FlatMapSurfaceDrawer {
                                               bandOffset: Float,
                                               rankStep: Float = GlobeSurfaceDepthRank.layerDepthStep,
                                               runFilter: ((GroundStyleRun) -> Bool)? = nil,
-                                              indexRange: Range<Int>? = nil) {
+                                              indexRange: Range<Int>? = nil,
+                                              hiddenRoadCells: UInt32 = 0) {
         let originAndSize = ImmersiveMapProjection.flatTileOriginAndSize(x: tile.x,
                                                                          y: tile.y,
                                                                          z: tile.z,
@@ -483,7 +509,8 @@ enum FlatMapSurfaceDrawer {
             unitsPerPoint: pixelsPerPoint * LineDashNominalScale.unitsPerPixel(
                 sourceTileWorldSize: originAndSize.z,
                 drawableHeightPx: drawableHeightPx
-            )
+            ),
+            hiddenRoadCells: hiddenRoadCells
         )
         renderEncoder.setFragmentBytes(&lineDashUniform,
                                        length: MemoryLayout<LineDashUniform>.stride,

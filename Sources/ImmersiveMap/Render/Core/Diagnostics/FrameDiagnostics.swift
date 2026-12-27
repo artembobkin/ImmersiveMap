@@ -29,6 +29,11 @@ final class FrameDiagnostics: FrameDiagnosticsService {
         /// loads off the main thread and raises no animation activity, so
         /// a capture reads this to know the city's models are in.
         case pendingModelTiles
+        /// The road tiles the frame wants that are not loaded yet
+        /// (`RoadTileRenderSubsystem`): they load off the main thread and
+        /// raise no animation activity, so a capture reads this to know
+        /// the roads are in. Zero on a map without a source of road tiles.
+        case pendingRoadTiles
         /// The building tiles the frame wants under its view
         /// (`BuildingExtrusionRenderSubsystem`). Zero on a map without a
         /// source of buildings, on the globe and below the buildings' zoom.

@@ -44,6 +44,11 @@ final class RenderPersistentContext {
     private(set) var modelTileStore: ModelTileStore?
     /// What the store reads its tiles from, told of a refresh.
     private var modelTileSource: VersionedTileSource?
+    /// The roads of the road tiles, nil for a map without a source of them
+    /// or with the roads off.
+    private(set) var roadTileStore: RoadTileStore?
+    /// What the store reads its tiles from, told of a refresh.
+    private var roadTileSource: VersionedTileSource?
     /// The tiles the app gave the map, read by the stores' loads.
     private let localTiles: LocalTileSources
     /// Where the frame reads the darkness the app set for them from.
@@ -176,6 +181,10 @@ final class RenderPersistentContext {
         self.modelTileStore = models?.store
         self.modelTileSource = models?.source
         self.modelTileStore?.eventSink = eventSink
+        let roads = RoadTileStore.make(settings: config, device: metal.device)
+        self.roadTileStore = roads?.store
+        self.roadTileSource = roads?.source
+        self.roadTileStore?.eventSink = eventSink
         self.buildingTileStore = BuildingTileStore.make(settings: config, device: metal.device, localTiles: localTiles.buildings)
         self.buildingTileStore?.eventSink = eventSink
         self.groundRelief = GroundReliefFrameState.make(settings: config,
@@ -226,6 +235,24 @@ final class RenderPersistentContext {
                 modelTileStore = models?.store
                 modelTileSource = models?.source
                 modelTileStore?.eventSink = eventSink
+            }
+        }
+        // The roads' store the same way: another source, other budgets or
+        // the roads turned on or off is another store, and other headers
+        // alone ask the same source again.
+        let roads = settings.roadArchive
+        var appliedRoads = appliedSettings.roadArchive.withDrawing(of: roads)
+        if appliedRoads != roads {
+            appliedRoads.requestHeaders = roads.requestHeaders
+            if appliedRoads == roads, let roadTileStore, let roadTileSource {
+                roadTileSource.refresh(requestHeaders: roads.requestHeaders)
+                roadTileStore.refresh()
+            } else {
+                let eventSink = tileRenderStore.eventSink
+                let made = RoadTileStore.make(settings: settings, device: metalContext.device)
+                roadTileStore = made?.store
+                roadTileSource = made?.source
+                roadTileStore?.eventSink = eventSink
             }
         }
         // So is another source of the buildings, and another style for

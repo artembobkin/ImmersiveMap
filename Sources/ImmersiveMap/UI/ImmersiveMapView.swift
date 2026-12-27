@@ -1307,6 +1307,87 @@ public extension ImmersiveMapView {
         return view
     }
 
+    /// Draws the roads as meshes, with their markings, out of an archive of
+    /// road tiles, one PMTiles v3 file, nil for no road tiles at all:
+    ///
+    ///     ImmersiveMapView()
+    ///         .roadArchive(URL(string: "https://tiles.example.com/roads.pmtiles")!)
+    ///
+    /// The tiles are of zooms 14 to 16, in the format of ImmersiveMapCore's
+    /// `road-tile` crate: bridges, flyovers and the streets under them.
+    /// While a road tile is drawn the map draws none of its own flat roads
+    /// inside its square, and where a tile is not loaded yet, or the archive
+    /// has none, the flat roads stay. `headers` are added to every request.
+    /// The engine's style files name no road tiles, so a map draws its own
+    /// roads until an app names a source.
+    ///
+    /// The source alone: how the roads load and draw is
+    /// `roadArchiveSettings(isEnabled:minimumZoom:distanceZoomDrop:memoryBudgetInBytes:diskCacheSizeInBytes:materials:paints:)`,
+    /// whichever order the two are written in.
+    func roadArchive(_ archiveURL: URL?,
+                     headers: [String: String] = [:]) -> ImmersiveMapView {
+        var view = self
+        view.settings = view.settings?.roadArchive(archiveURL, headers: headers)
+        return view
+    }
+
+    /// Draws the roads out of road tiles by address, each at a URL of its
+    /// own, in place of an archive (`roadArchive(_:headers:)`):
+    ///
+    ///     ImmersiveMapView()
+    ///         .roadTileURLTemplate("https://tiles.example.com/roads/{z}/{x}/{y}.imrd")
+    ///
+    /// The template is a URL with `{z}`, `{x}` and `{y}` in it, in the XYZ
+    /// scheme, asked for at zooms 14 to 16. An HTTP 204 or 404 is a tile
+    /// with no roads, where the map draws its own. A tile is kept on disk
+    /// with the ETag the host gave it, and asked for with that ETag once a
+    /// session.
+    func roadTileURLTemplate(_ template: String,
+                             headers: [String: String] = [:]) -> ImmersiveMapView {
+        var view = self
+        view.settings = view.settings?.roadTileURLTemplate(template, headers: headers)
+        return view
+    }
+
+    /// Where the road tiles come from and how they load and draw, in full.
+    /// See ``ImmersiveMapSettings/RoadArchiveSettings``.
+    func roadArchiveSettings(_ roadArchive: ImmersiveMapSettings.RoadArchiveSettings) -> ImmersiveMapView {
+        var view = self
+        view.settings = view.settings?.roadArchiveSettings(roadArchive)
+        return view
+    }
+
+    /// How the road tiles load and draw. An omitted value is left as
+    /// configured, and the values hold whichever source
+    /// `roadTileURLTemplate(_:headers:)` or `roadArchive(_:headers:)`
+    /// names, before or after it.
+    ///
+    /// `isEnabled` off draws the map's own flat roads and loads no road
+    /// tile. `minimumZoom` is the camera zoom the road tiles draw from, and
+    /// `distanceZoomDrop` how many zooms coarser they are for each doubling
+    /// of their distance from the camera. Both apply live, as `materials`
+    /// and `paints` do, the colours of the roads' surfaces and of their
+    /// markings. `memoryBudgetInBytes` is the GPU memory the loaded road
+    /// tiles may hold and `diskCacheSizeInBytes` the quota of those kept on
+    /// disk. See ``ImmersiveMapSettings/RoadArchiveSettings``.
+    func roadArchiveSettings(isEnabled: Bool? = nil,
+                             minimumZoom: Double? = nil,
+                             distanceZoomDrop: Double? = nil,
+                             memoryBudgetInBytes: Int? = nil,
+                             diskCacheSizeInBytes: Int? = nil,
+                             materials: ImmersiveMapSettings.RoadArchiveSettings.Materials? = nil,
+                             paints: ImmersiveMapSettings.RoadArchiveSettings.Paints? = nil) -> ImmersiveMapView {
+        var view = self
+        view.settings = view.settings?.roadArchiveSettings(isEnabled: isEnabled,
+                                                          minimumZoom: minimumZoom,
+                                                          distanceZoomDrop: distanceZoomDrop,
+                                                          memoryBudgetInBytes: memoryBudgetInBytes,
+                                                          diskCacheSizeInBytes: diskCacheSizeInBytes,
+                                                          materials: materials,
+                                                          paints: paints)
+        return view
+    }
+
     /// Takes the map's buildings from tiles at `source`, by address or out
     /// of one PMTiles archive:
     ///

@@ -85,5 +85,8 @@ extension TileOverviewFadeUniform {
 /// display scale (see `LineDashNominalScale`).
 struct LineDashUniform {
     var unitsPerPoint: Float
+    /// The cells of the tile its roads are left out of
+    /// (`RoadTileHiding.hiddenCells`), 0 for none.
+    var hiddenRoadCells: UInt32 = 0
 }
 

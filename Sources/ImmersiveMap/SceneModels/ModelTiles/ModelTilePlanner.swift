@@ -51,13 +51,15 @@ enum ModelTilePlanner {
     /// GPU, and holds it for the frame if so (`VersionedTileStore.heldContents(of:)`):
     /// nothing is loaded for a stand-in. `shown` is what the last frame
     /// drew (`Plan.drawn`): a coarser tile does not take the place of the
-    /// finer ones on screen.
+    /// finer ones on screen. `zooms` are the zooms the pyramid has tiles
+    /// at: the model tiles', or the road tiles', which are planned the same
+    /// way (`RoadTileRenderSubsystem`).
     static func plan(wanted: [WantedTile],
                      state: (Tile) -> TileState,
                      holdIfLoaded: (Tile) -> Bool,
-                     shown: Set<WantedTile> = []) -> Plan {
+                     shown: Set<WantedTile> = [],
+                     zooms: ClosedRange<Int> = ModelTileContents.zooms) -> Plan {
         var plan = Plan()
-        let zooms = ModelTileContents.zooms
         let wantedTiles = Set(wanted)
 
         /// Whether the last frame showed a tile finer than `node` on its

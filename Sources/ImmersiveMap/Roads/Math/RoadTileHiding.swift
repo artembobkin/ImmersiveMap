@@ -1,0 +1,49 @@
+// Copyright (c) 2025-2026 Artem Bobkin.
+// SPDX-License-Identifier: MIT
+
+/// Where the map's own flat roads are left out: inside the square of every
+/// road tile the frame draws as a mesh, which holds every road of its
+/// square. The flat roads are drawn by the map's tiles, whose zooms are not
+/// the road tiles', so a map tile is told which of its sixteen cells, four
+/// by four, to draw no road in (Tile.metal, `kTileRoadsHidden`).
+///
+/// A map tile inside a drawn road tile draws no road at all. One that road
+/// tiles one or two zooms finer lie in leaves out their cells. A road tile
+/// three zooms finer or more is smaller than a cell: the flat roads stay
+/// under it.
+///
+/// The answer is worked out from the frame's drawn road tiles alone and
+/// kept nowhere: the flat roads are gone in the frame a road tile is first
+/// drawn and back in the frame it is not.
+enum RoadTileHiding {
+    /// Every cell: the tile draws no road.
+    static let allCells: UInt32 = 0xffff
+
+    /// The cells of the map tile `source`, drawn in the copy `worldWrap` of
+    /// the world, that the road tiles `drawn` cover: the cell `x` from the
+    /// west and `y` from the north is the bit `y * 4 + x`.
+    static func hiddenCells(of source: Tile, worldWrap: Int8, drawn: [VisibleTile]) -> UInt32 {
+        var cells: UInt32 = 0
+        for road in drawn where road.worldWrap == worldWrap {
+            let tile = road.tile
+            if tile.z <= source.z {
+                if source.findParentTile(atZoom: tile.z) == tile {
+                    return allCells
+                }
+                continue
+            }
+            let finer = tile.z - source.z
+            guard finer <= 2, tile.findParentTile(atZoom: source.z) == source else { continue }
+            // The road tile's square in cells of the map tile.
+            let side = 4 >> finer
+            let x = (tile.x - (source.x << finer)) * side
+            let y = (tile.y - (source.y << finer)) * side
+            for dy in 0 ..< side {
+                for dx in 0 ..< side {
+                    cells |= 1 << UInt32((y + dy) * 4 + x + dx)
+                }
+            }
+        }
+        return cells
+    }
+}

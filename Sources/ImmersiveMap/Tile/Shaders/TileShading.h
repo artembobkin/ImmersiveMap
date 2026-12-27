@@ -192,8 +192,14 @@ static inline float tilePointWidthPerspectiveScale(constant OverviewFadeUniform&
 /// display scale. A constant of the tile and the viewport, never of the live
 /// camera, so the dash pattern stays anchored to the geometry instead of
 /// crawling under camera motion (see LineDashNominalScale).
+///
+/// For the roads of a tile road tiles lie in (Tile.metal, kTileRoadsHidden)
+/// it also names the cells of the tile no road is drawn in: the tile is four
+/// cells by four, and the cell `x` from the west and `y` from the north is
+/// the bit `y * 4 + x`.
 struct LineDashUniform {
     float unitsPerPoint;
+    uint hiddenRoadCells;
 };
 
 /// The per-vertex style outputs both tile vertex stages carry to their

@@ -2819,8 +2819,14 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
     /// (the core's `road-tile`): bridges, flyovers and the streets under
     /// them, apart from the map's own tiles, by address or out of a PMTiles
     /// file of their own, which takes the place of the addresses. The style
-    /// file carries these settings for every engine. This engine holds them
-    /// and does not draw road tiles yet: the map draws its own flat roads.
+    /// file carries these settings for every engine.
+    ///
+    /// The tiles are of zooms 14 to 16 and draw on the flat map, under the
+    /// light and the shadows the buildings draw under. While a road tile is
+    /// drawn the map draws none of its own flat roads inside its square,
+    /// and a tile not loaded yet, or missing, leaves them drawn. A map with
+    /// no source here, as the engine's style files are, draws its own roads
+    /// everywhere.
     public struct RoadArchiveSettings: Equatable, Sendable {
         /// The colour of each material of a road tile, RGB in `0...1`.
         public struct Materials: Equatable, Sendable {
@@ -2912,6 +2918,21 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
             self.distanceZoomDrop = distanceZoomDrop
             self.materials = materials
             self.paints = paints
+        }
+
+        /// The settings drawing as `other` does: its zoom, the fall of its
+        /// detail with the distance and its colours, which a frame reads
+        /// from the settings. What tells a change of those alone, applied
+        /// live, from a change of the source, its budgets or whether the
+        /// roads draw at all, which makes the roads' store again in place
+        /// (`RenderPersistentContext.applySettings`).
+        func withDrawing(of other: RoadArchiveSettings) -> RoadArchiveSettings {
+            var settings = self
+            settings.minimumZoom = other.minimumZoom
+            settings.distanceZoomDrop = other.distanceZoomDrop
+            settings.materials = other.materials
+            settings.paints = other.paints
+            return settings
         }
     }
 
@@ -3255,6 +3276,72 @@ public extension ImmersiveMapSettings {
         }
         if let distanceZoomDrop {
             settings.modelArchive.distanceZoomDrop = min(max(distanceZoomDrop, 0), 8)
+        }
+        return settings
+    }
+
+    /// Points the map at an archive of road tiles, in place of tiles by
+    /// address, nil for no road tiles at all, keeping how the roads load
+    /// and draw as set. See `RoadArchiveSettings`.
+    func roadArchive(_ archiveURL: URL?,
+                     headers: [String: String] = [:]) -> ImmersiveMapSettings {
+        var settings = self
+        settings.roadArchive.tileURLTemplate = nil
+        settings.roadArchive.archiveURL = archiveURL
+        settings.roadArchive.requestHeaders = headers
+        return settings
+    }
+
+    /// Points the map at road tiles by address, such as
+    /// `https://tiles.example.com/roads/{z}/{x}/{y}.imrd`, in place of an
+    /// archive, keeping how the roads load and draw as set.
+    func roadTileURLTemplate(_ template: String,
+                             headers: [String: String] = [:]) -> ImmersiveMapSettings {
+        var settings = self
+        settings.roadArchive.tileURLTemplate = template
+        settings.roadArchive.archiveURL = nil
+        settings.roadArchive.requestHeaders = headers
+        return settings
+    }
+
+    /// Where the road tiles come from and how they load and draw, in full.
+    func roadArchiveSettings(_ roadArchive: RoadArchiveSettings) -> ImmersiveMapSettings {
+        var settings = self
+        settings.roadArchive = roadArchive
+        return settings
+    }
+
+    /// How the road tiles load and draw, a nil leaving a value as
+    /// configured. The fall of the detail with the distance is held to
+    /// 0...8.
+    func roadArchiveSettings(isEnabled: Bool? = nil,
+                             minimumZoom: Double? = nil,
+                             distanceZoomDrop: Double? = nil,
+                             memoryBudgetInBytes: Int? = nil,
+                             diskCacheSizeInBytes: Int? = nil,
+                             materials: RoadArchiveSettings.Materials? = nil,
+                             paints: RoadArchiveSettings.Paints? = nil) -> ImmersiveMapSettings {
+        var settings = self
+        if let isEnabled {
+            settings.roadArchive.isEnabled = isEnabled
+        }
+        if let minimumZoom {
+            settings.roadArchive.minimumZoom = minimumZoom
+        }
+        if let distanceZoomDrop {
+            settings.roadArchive.distanceZoomDrop = min(max(distanceZoomDrop, 0), 8)
+        }
+        if let memoryBudgetInBytes {
+            settings.roadArchive.memoryBudgetInBytes = memoryBudgetInBytes
+        }
+        if let diskCacheSizeInBytes {
+            settings.roadArchive.diskCacheSizeInBytes = diskCacheSizeInBytes
+        }
+        if let materials {
+            settings.roadArchive.materials = materials
+        }
+        if let paints {
+            settings.roadArchive.paints = paints
         }
         return settings
     }

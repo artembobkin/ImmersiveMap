@@ -315,6 +315,7 @@ final class ImmersiveMapStillRuntime {
             let hasPendingWork = requestedTilesCount > 0
                 || pendingSceneModelMeshCount > 0
                 || pendingModelTileCount > 0
+                || pendingRoadTileCount > 0
                 || pendingBuildingTileCount > 0
                 || pendingTerrainTileCount > 0
                 || pendingLayerMeshCount > 0
@@ -418,6 +419,12 @@ final class ImmersiveMapStillRuntime {
     /// taken early would show the plain buildings in the models' place.
     private var pendingModelTileCount: Int {
         engine.currentDiagnostics?.counterValue(.pendingModelTiles) ?? 0
+    }
+
+    /// Road tiles the frame wants that are not loaded yet: the map's flat
+    /// roads are drawn there until then.
+    private var pendingRoadTileCount: Int {
+        engine.currentDiagnostics?.counterValue(.pendingRoadTiles) ?? 0
     }
 
     /// Building tiles the frame wants that are not loaded yet. They load
