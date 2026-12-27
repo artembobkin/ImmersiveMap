@@ -3,8 +3,9 @@
 
 /// Where the map's own flat roads are left out: inside the square of every
 /// road tile the frame draws as a mesh that holds every road of its square
-/// (`RoadTile.everyRoadZoom`). A coarser road tile holds the bridges alone
-/// and leaves no flat road out. The flat roads are drawn by the map's
+/// (`RoadTile.everyRoadZoom`), and of a tile sent in pieces inside the cells
+/// its pieces cover (`coveredSquares`). A coarser road tile holds the
+/// bridges alone and leaves no flat road out. The flat roads are drawn by the map's
 /// tiles, whose zooms are not the road tiles', so a map tile is told which
 /// of its sixteen cells, four by four, to draw no road in (Tile.metal,
 /// `kTileRoadsHidden`).
@@ -20,6 +21,27 @@
 enum RoadTileHiding {
     /// Every cell: the tile draws no road.
     static let allCells: UInt32 = 0xffff
+
+    /// The squares a drawn road tile holds every road of: the tile itself
+    /// where its pieces cover every cell of it, and otherwise its covered
+    /// cells, each a square of the deepest zoom (`RoadTilePieces`). A tile
+    /// of the bridges alone covers none.
+    static func coveredSquares(of tile: Tile, cells: UInt16) -> [Tile] {
+        let every = RoadTilePieces.everyCell(zoom: tile.z)
+        guard every != 0, cells & every != 0 else { return [] }
+        if cells & every == every {
+            return [tile]
+        }
+        let deeper = min(max(RoadTile.zooms.upperBound - tile.z, 0), 2)
+        let side = 1 << deeper
+        var squares: [Tile] = []
+        for y in 0 ..< side {
+            for x in 0 ..< side where cells & (1 << UInt16(y * side + x)) != 0 {
+                squares.append(Tile(x: tile.x * side + x, y: tile.y * side + y, z: tile.z + deeper))
+            }
+        }
+        return squares
+    }
 
     /// The cells of the map tile `source`, drawn in the copy `worldWrap` of
     /// the world, that the road tiles of `drawn` with every road cover: the

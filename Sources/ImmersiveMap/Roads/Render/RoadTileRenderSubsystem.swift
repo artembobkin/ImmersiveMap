@@ -144,7 +144,11 @@ final class RoadTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityProv
         }
         shownTiles = seenDrawn
         guard drawnTiles.isEmpty == false else { return }
-        frameContext.state[RoadTileFrameState.self].drawnTiles = drawnTiles
+        // What the flat roads are left out in: a drawn tile, or the cells its pieces cover.
+        frameContext.state[RoadTileFrameState.self].drawnTiles = drawnTiles.flatMap { drawn in
+            (meshesByTile[drawn.tile].map { RoadTileHiding.coveredSquares(of: $0.tile, cells: $0.cells) } ?? [])
+                .map { VisibleTile(tile: $0, worldWrap: drawn.worldWrap) }
+        }
 
         let frustum = Frustum(pv: frameContext.cameraMatrices.projectionView)
         // The casters are culled by the light's camera, as the models' are.
@@ -154,28 +158,30 @@ final class RoadTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityProv
         for drawnTile in drawnTiles {
             guard let mesh = meshesByTile[drawnTile.tile] else { continue }
             drawnMeshes.append(mesh)
-            let placement = Self.placement(of: mesh.tile,
-                                           worldWrap: drawnTile.worldWrap,
-                                           flatRenderState: flatRenderState,
-                                           baseHeight: mesh.baseHeight)
-            let item = RoadTileDrawItem(mesh: mesh, modelMatrix: placement.modelMatrix)
-            // The tile's square and the sixth of it the grid runs past
-            // every edge, from its lowest height to its highest.
-            let reach = placement.size / 6
-            let low = min(mesh.baseHeight, 0) * placement.unitsPerMetre
-            let high = max(mesh.topHeight, 0) * placement.unitsPerMetre
-            let boxMinimum = SIMD4<Float>(placement.origin.x - reach, placement.origin.y - reach, low, 1)
-            let boxMaximum = SIMD4<Float>(placement.origin.x + placement.size + reach,
-                                          placement.origin.y + placement.size + reach,
-                                          high,
-                                          1)
-            if mesh.shadow != nil, shadowFrustum?.isBoxVisible(min: boxMinimum, max: boxMaximum) == true {
-                casterItems.append(item)
-                state.staticShadowCasters.insert(StaticModelCasterKey(tile: ObjectIdentifier(mesh),
-                                                                      worldWrap: drawnTile.worldWrap))
-            }
-            if frustum.isBoxVisible(min: boxMinimum, max: boxMaximum) {
-                drawItems.append(item)
+            for piece in mesh.pieces {
+                let placement = Self.placement(of: mesh.tile,
+                                               worldWrap: drawnTile.worldWrap,
+                                               flatRenderState: flatRenderState,
+                                               baseHeight: piece.baseHeight)
+                let item = RoadTileDrawItem(piece: piece, modelMatrix: placement.modelMatrix)
+                // The tile's square and the sixth of it the grid runs past
+                // every edge, from its lowest height to its highest.
+                let reach = placement.size / 6
+                let low = min(piece.baseHeight, 0) * placement.unitsPerMetre
+                let high = max(piece.topHeight, 0) * placement.unitsPerMetre
+                let boxMinimum = SIMD4<Float>(placement.origin.x - reach, placement.origin.y - reach, low, 1)
+                let boxMaximum = SIMD4<Float>(placement.origin.x + placement.size + reach,
+                                              placement.origin.y + placement.size + reach,
+                                              high,
+                                              1)
+                if piece.shadow != nil, shadowFrustum?.isBoxVisible(min: boxMinimum, max: boxMaximum) == true {
+                    casterItems.append(item)
+                    state.staticShadowCasters.insert(StaticModelCasterKey(tile: ObjectIdentifier(mesh),
+                                                                          worldWrap: drawnTile.worldWrap))
+                }
+                if frustum.isBoxVisible(min: boxMinimum, max: boxMaximum) {
+                    drawItems.append(item)
+                }
             }
         }
         // Drawn, in view or not: the buildings they stand in for go, and

@@ -87,8 +87,11 @@ extension VersionedTileStore where Contents == RoadTileMesh {
             switch outcome {
             case .tile(let data, _, let etag, let isConfirmed):
                 do {
-                    let contents = try PreparedRoadTile(decoding: data, of: tile)
-                    guard let mesh = try RoadTileMesh.make(contents, sourceETag: etag, device: device) else {
+                    // A tile bare or in pieces: one piece that does not read refuses the answer.
+                    let pieces = try RoadTilePieces.split(data, zoom: tile.z)
+                    let contents = try pieces.map { try PreparedRoadTile(decoding: $0.tile, of: tile) }
+                    let cells = RoadTilePieces.coveredCells(zoom: tile.z, pieces: pieces)
+                    guard let mesh = try RoadTileMesh.make(contents, of: tile, cells: cells, sourceETag: etag, device: device) else {
                         return .empty
                     }
                     return .contents(mesh, costInBytes: mesh.costInBytes, isConfirmed: isConfirmed)

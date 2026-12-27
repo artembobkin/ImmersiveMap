@@ -4,10 +4,10 @@
 import Metal
 import simd
 
-/// One road tile, placed for the frame and ready to encode.
+/// One piece of a road tile, placed for the frame and ready to encode.
 struct RoadTileDrawItem {
-    let mesh: RoadTileMesh
-    /// The tile's grid steps and centimetres into the frame's flat world
+    let piece: RoadTileMeshPiece
+    /// The piece's grid steps and centimetres into the frame's flat world
     /// (`RoadTileRenderSubsystem.placement`).
     let modelMatrix: matrix_float4x4
 }
@@ -75,13 +75,13 @@ enum RoadTileDrawer {
 
         for item in items {
             var modelMatrix = item.modelMatrix
-            renderEncoder.setVertexBuffer(item.mesh.vertexBuffer, offset: 0, index: 0)
+            renderEncoder.setVertexBuffer(item.piece.vertexBuffer, offset: 0, index: 0)
             renderEncoder.setVertexBytes(&modelMatrix, length: MemoryLayout<matrix_float4x4>.stride, index: 2)
-            renderEncoder.setFragmentBuffer(item.mesh.paintBuffer, offset: 0, index: 2)
+            renderEncoder.setFragmentBuffer(item.piece.paintBuffer, offset: 0, index: 2)
             renderEncoder.drawIndexedPrimitives(type: .triangle,
-                                                indexCount: item.mesh.indexCount,
+                                                indexCount: item.piece.indexCount,
                                                 indexType: .uint32,
-                                                indexBuffer: item.mesh.indexBuffer,
+                                                indexBuffer: item.piece.indexBuffer,
                                                 indexBufferOffset: 0)
         }
 
@@ -108,7 +108,7 @@ enum RoadTileDrawer {
         renderEncoder.setVertexBytes(&castersValue, length: MemoryLayout<ShadowCasterUniform>.stride, index: 1)
 
         for item in items {
-            guard let shadow = item.mesh.shadow else { continue }
+            guard let shadow = item.piece.shadow else { continue }
             var modelMatrix = item.modelMatrix
             renderEncoder.setVertexBuffer(shadow.vertexBuffer, offset: 0, index: 0)
             renderEncoder.setVertexBytes(&modelMatrix, length: MemoryLayout<matrix_float4x4>.stride, index: 2)
