@@ -129,7 +129,8 @@ enum ModelTileDrawer {
 
     /// The tile's indices, every one or the runs left of it. A run whose
     /// indices count from another vertex than the last one's moves the
-    /// vertex buffer to it, which every GPU takes.
+    /// vertex buffer to it, which every GPU takes. A run says how tall its
+    /// model is as the draw's base instance (`ModelTile.metal`).
     private static func drawIndices(of item: ModelTileDrawItem, renderEncoder: MTLRenderCommandEncoder) {
         let mesh = item.mesh
         let indexStride = mesh.indexType == .uint16 ? MemoryLayout<UInt16>.stride : MemoryLayout<UInt32>.stride
@@ -144,7 +145,10 @@ enum ModelTileDrawer {
                                                 indexCount: run.indices.count,
                                                 indexType: mesh.indexType,
                                                 indexBuffer: mesh.indexBuffer,
-                                                indexBufferOffset: run.indices.lowerBound * indexStride)
+                                                indexBufferOffset: run.indices.lowerBound * indexStride,
+                                                instanceCount: 1,
+                                                baseVertex: 0,
+                                                baseInstance: run.drawHeight)
         }
     }
 

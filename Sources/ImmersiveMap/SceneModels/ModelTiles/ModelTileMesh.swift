@@ -236,8 +236,13 @@ final class ModelTileMesh: @unchecked Sendable {
         self.boundsMaximum = contents.boundsMaximum
         self.positionMatrix = contents.positionMatrix
         self.modelIDs = Set(contents.models.map(\.id))
+        // A model of such a tile is a draw of its own, which says how tall it is.
+        let drawHeights = Dictionary(contents.models.map {
+            ($0.firstIndex, CompactModelTile.drawHeight(top: $0.boundsMaximum.z, latitude: $0.latitude, zoom: contents.zoom))
+        }, uniquingKeysWith: { first, _ in first })
         self.models = Self.modelRanges(of: contents.models.map { ($0.id, $0.firstIndex, $0.indexCount, $0.firstVertex) },
-                                       indexCount: contents.indices.count)
+                                       indexCount: contents.indices.count,
+                                       drawHeights: drawHeights)
         self.runs = ModelTileCut.runs(of: self.models, without: [])
     }
 
@@ -265,8 +270,11 @@ final class ModelTileMesh: @unchecked Sendable {
 
     /// The models as ranges of the index buffer, in its order, or none when
     /// one of them does not hold whole triangles inside the buffer.
+    /// `drawHeights` is the height the draw of a model says, by the model's
+    /// first index.
     static func modelRanges(of models: [(id: String, firstIndex: Int, indexCount: Int, firstVertex: Int)],
-                            indexCount: Int) -> [ModelTileModelRange] {
+                            indexCount: Int,
+                            drawHeights: [Int: Int] = [:]) -> [ModelTileModelRange] {
         let isWhole = models.allSatisfy { model in
             model.firstIndex >= 0 && model.indexCount >= 0 && model.firstIndex % 3 == 0 && model.indexCount % 3 == 0
                 && model.firstIndex + model.indexCount <= indexCount
@@ -276,7 +284,8 @@ final class ModelTileMesh: @unchecked Sendable {
             .map {
                 ModelTileModelRange(id: $0.id,
                                     indices: $0.firstIndex..<($0.firstIndex + $0.indexCount),
-                                    firstVertex: $0.firstVertex)
+                                    firstVertex: $0.firstVertex,
+                                    drawHeight: drawHeights[$0.firstIndex] ?? 0)
             }
     }
 

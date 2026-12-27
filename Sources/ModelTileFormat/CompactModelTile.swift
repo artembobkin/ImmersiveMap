@@ -144,6 +144,20 @@ public struct CompactModelTile: Equatable, Sendable {
     public static let wallSteps: Float = 256
     public static let maximumVertexCount = 65_535
     public static let maximumColorCount = 256
+    /// The height of a model's top over the ground as its draw says it, in
+    /// whole metres from 1 to 4095: `top` is the z of the maximum of the
+    /// model's box, in tile space, of a model at `latitude` in a tile of
+    /// `zoom`. 0 is a height not known. A port of the core's
+    /// `CompactTile::draw_height`. A draw of a model says the height as
+    /// its base instance, and `ModelTile.metal` shades the model's walls
+    /// toward the ground by it. No vertex carries it.
+    public static func drawHeight(top: Float, latitude: Double, zoom: Int) -> Int {
+        let metersPerUnit = 40_075_016.686 * cos(latitude * .pi / 180)
+            / (Double(ModelTileContents.tileExtent) * pow(2, Double(zoom)))
+        let meters = Double(top) * metersPerUnit
+        return meters.isFinite ? Int(min(max(meters.rounded(), 1), 4095)) : 0
+    }
+
     /// The rows of the map's lights.
     public static let lightCount: UInt8 = 24
     /// The light of a vertex that never burns.

@@ -113,8 +113,10 @@ final class ModelTileStoreTests: XCTestCase {
         XCTAssertNil(mesh.texture)
         XCTAssertEqual(mesh.modelIDs, ["west", "east"])
         XCTAssertEqual(mesh.indexCount, 18)
-        XCTAssertEqual(mesh.runs, [ModelTileRun(indices: 0..<9), ModelTileRun(indices: 9..<18, firstVertex: 7)])
-        XCTAssertEqual(ModelTileCut.runs(of: mesh.models, without: ["west"]),
+        // Each run also says how tall its model is, which is not what is checked here.
+        let places = { (runs: [ModelTileRun]) in runs.map { ModelTileRun(indices: $0.indices, firstVertex: $0.firstVertex) } }
+        XCTAssertEqual(places(mesh.runs), [ModelTileRun(indices: 0..<9), ModelTileRun(indices: 9..<18, firstVertex: 7)])
+        XCTAssertEqual(places(ModelTileCut.runs(of: mesh.models, without: ["west"])),
                        [ModelTileRun(indices: 9..<18, firstVertex: 7)])
         XCTAssertEqual(mesh.costInBytes, 14 * CompactModelTile.vertexStride + 18 * 2)
         XCTAssertEqual(store.residentCostInBytes, mesh.costInBytes)

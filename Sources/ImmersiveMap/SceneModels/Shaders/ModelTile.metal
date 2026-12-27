@@ -68,11 +68,12 @@ struct ModelTileLighting {
     float4 horizonAndReflection;
 };
 
-// A wall's shade toward the street (`wallBaseShade`, RenderUniforms.h), by
-// day alone: at night the walls are lit by their own lights.
-static inline float modelWallShade(constant ModelTileLighting& lighting, float3 normal, float worldZ) {
+// A wall's shade toward the street, as a building's of `modelMeters`
+// (`wallBaseShade`, RenderUniforms.h), by day alone: at night the walls are
+// lit by their own lights.
+static inline float modelWallShade(constant ModelTileLighting& lighting, float3 normal, float worldZ, float modelMeters) {
     float height = worldZ * lighting.skyAndMetersPerUnit.w;
-    return mix(1.0, wallBaseShade(normal, height, kWallUnknownMeters), lighting.sunAndDaylight.w);
+    return mix(1.0, wallBaseShade(normal, height, modelMeters), lighting.sunAndDaylight.w);
 }
 
 struct ModelTileVertexIn {
@@ -148,6 +149,9 @@ struct CompactModelTileVertexOut {
     // The window in the low byte and its glass's RGB in the next three.
     // 0 is ordinary paint. A zero-width special case carries wall lighting.
     uint window [[flat]];
+    // The height of the model's top over the ground, metres: what its walls
+    // shade toward the ground by (`wallBaseShade`).
+    float modelMeters [[flat]];
 };
 
 // A direction out of its place on the octahedron |x| + |y| + |z| = 1 seen
@@ -159,7 +163,12 @@ static inline float3 octahedralNormal(float2 stored) {
     return float3(stored + select(float2(fold), float2(-fold), stored >= 0.0), z);
 }
 
+// A draw of a tile of version 7 is a draw of one model, and says how tall
+// the model is as its base instance: the height of the model's top over the
+// ground in whole metres, 0 for a height not known, which shades as a
+// tower's. No vertex carries it.
 vertex CompactModelTileVertexOut compactModelTileVertexShader(CompactModelTileVertexIn vertexIn [[stage_in]],
+                                                              uint modelMeters [[base_instance]],
                                                               constant Camera& camera [[buffer(1)]],
                                                               constant float4x4& modelMatrix [[buffer(2)]],
                                                               constant float& depthBias [[buffer(3)]]) {
@@ -173,6 +182,7 @@ vertex CompactModelTileVertexOut compactModelTileVertexShader(CompactModelTileVe
     out.color = vertexIn.color;
     out.light = vertexIn.light;
     out.cell = float2(vertexIn.cell) / 256.0;
+    out.modelMeters = modelMeters == 0 ? kWallUnknownMeters : float(modelMeters);
     out.window = vertexIn.windowAndGlass.x | (vertexIn.windowAndGlass.y << 8) | (vertexIn.windowAndGlass.z << 16)
         | (vertexIn.windowAndGlass.w << 24);
     return out;
@@ -248,7 +258,7 @@ fragment half4 modelTileFragmentShader(ModelTileVertexOut in [[stage_in]],
     half shadowFactor = half(sampleShadowFactor(shadow, shadowMap, in.worldPosition, normal));
     half faceLight = half(modelTileFaceLight(normal, shadow.lightDirection));
     half3 color = base.rgb * faceLight * shadowColorMultiplier(shadow, shadowFactor) * half3(lighting.wall.xyz)
-        * half(modelWallShade(lighting, normal, in.worldPosition.z));
+        * half(modelWallShade(lighting, normal, in.worldPosition.z, kWallUnknownMeters));
     if (lighting.wall.w > 0.0) {
         float4 light = modelTileLight(lighting, baseColorTextures, in.lightUV, in.layer);
         if (light.w > 0.0) {
@@ -540,7 +550,7 @@ fragment half4 compactModelTileFragmentShader(CompactModelTileVertexOut in [[sta
     float shadowFactor = sampleShadowFactor(shadow, shadowMap, in.worldPosition, normal);
     float faceLight = modelTileFaceLight(normal, shadow.lightDirection);
     float3 lit = faceLight * shadowColorMultiplier(shadow, shadowFactor) * lighting.wall.xyz
-        * modelWallShade(lighting, normal, in.worldPosition.z);
+        * modelWallShade(lighting, normal, in.worldPosition.z, in.modelMeters);
     uint shape = in.window & 255;
     bool drawsWindows = (shape & 15) != 0;
     float3 base = in.color;

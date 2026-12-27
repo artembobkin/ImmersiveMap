@@ -24,6 +24,10 @@ struct ModelTileModelRange: Equatable {
     /// The vertex the model's indices count from: its own first in a tile
     /// of version 7, the tile's in one of version 6.
     var firstVertex = 0
+    /// How tall the model is, as its draw says it
+    /// (`CompactModelTile.drawHeight`): whole metres, 0 for a height not
+    /// known.
+    var drawHeight = 0
 }
 
 /// A run of a tile's indices, one draw.
@@ -31,12 +35,15 @@ struct ModelTileRun: Equatable {
     var indices: Range<Int>
     /// The vertex the indices count from.
     var firstVertex = 0
+    /// How tall the run's model is, as its draw says it: whole metres, 0
+    /// for a height not known.
+    var drawHeight = 0
 }
 
 /// What is left of a tile some of whose models are hidden.
 struct ModelTileCut: Equatable {
     /// Every index left, in runs: a model after another is one run where
-    /// their indices count from one vertex.
+    /// their indices count from one vertex and their draws say one height.
     let runs: [ModelTileRun]
     /// Another number for another cut of the tile, never 0, which is the
     /// whole tile's: part of the tile's identity as a caster
@@ -51,10 +58,11 @@ struct ModelTileCut: Equatable {
         for model in models where hidden.contains(model.id) == false && model.indices.isEmpty == false {
             if let last = runs.last,
                last.indices.upperBound == model.indices.lowerBound,
-               last.firstVertex == model.firstVertex {
+               last.firstVertex == model.firstVertex,
+               last.drawHeight == model.drawHeight {
                 runs[runs.count - 1].indices = last.indices.lowerBound..<model.indices.upperBound
             } else {
-                runs.append(ModelTileRun(indices: model.indices, firstVertex: model.firstVertex))
+                runs.append(ModelTileRun(indices: model.indices, firstVertex: model.firstVertex, drawHeight: model.drawHeight))
             }
         }
         return runs
