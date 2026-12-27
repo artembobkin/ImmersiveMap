@@ -128,10 +128,22 @@ enum BuildingExtrusionDrawer {
     /// texel footprint (ShadowFrameStateResolver), which keeps shadows
     /// attached to building bases. Depth clamp (pancaking) keeps casters
     /// taller than the fitted near plane instead of clipping them away.
+    ///
+    /// A building a model stands in for (left out of `indexBuffers`) casts
+    /// by its faces turned away from the light alone: the map then holds
+    /// the far side of its box, the model inside the box stands before it
+    /// and is not in its own building's shadow, and the ground and the
+    /// neighbours behind are. Such a tile draws a second time from
+    /// `farFaceIndexBuffers`, every building of it but the ones of a model
+    /// the app has hidden, with the front faces culled: a far face of a
+    /// building that casts whole lies behind its near ones and changes
+    /// nothing in the map. The light's camera keeps the handedness of the
+    /// eye's, so the front face is the world pass's.
     static func drawShadowCasters(renderEncoder: MTLRenderCommandEncoder,
                                   lightProjectionView: matrix_float4x4,
                                   items: [Item],
                                   indexBuffers: HiddenBuildingIndexBuffers,
+                                  farFaceIndexBuffers: HiddenBuildingIndexBuffers,
                                   flatRenderState: FlatRenderState,
                                   lift: ReliefLift,
                                   extrudedTilePipeline: ExtrudedTilePipeline,
@@ -155,12 +167,28 @@ enum BuildingExtrusionDrawer {
                          lift: lift,
                          renderEncoder: renderEncoder)
         }
+        renderEncoder.setFrontFacing(.clockwise)
+        renderEncoder.setCullMode(.front)
+        for item in items where item.shadowHeightScale > 0 {
+            if case .whole = indexBuffers.indices(of: item.placement.buildingTile) { continue }
+            if (item.liftBuffer != nil) != selectedRelief {
+                selectedRelief = item.liftBuffer != nil
+                extrudedTilePipeline.selectShadowPipeline(renderEncoder: renderEncoder, relief: selectedRelief)
+            }
+            drawGeometry(of: item,
+                         heightScale: item.shadowHeightScale,
+                         indexBuffers: farFaceIndexBuffers,
+                         flatRenderState: flatRenderState,
+                         lift: lift,
+                         renderEncoder: renderEncoder)
+        }
+        renderEncoder.setCullMode(.none)
         renderEncoder.setDepthClipMode(.clip)
     }
 
     /// What the world pass and the casters draw of a placement alike: its
-    /// buildings in their square at `heightScale`, less the ones a model
-    /// stands in for (`indexBuffers`), which cast no shadow either.
+    /// buildings in their square at `heightScale`, less the ones
+    /// `indexBuffers` leaves out.
     private static func drawGeometry(of item: Item,
                                      heightScale: Float,
                                      indexBuffers: HiddenBuildingIndexBuffers,

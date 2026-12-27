@@ -16,13 +16,28 @@ struct ShadowFrameState {
     /// coverage does not reach past the near window.
     let farLightProjectionView: matrix_float4x4?
     let shadowUniform: ShadowUniform
+    /// The direction the shadows are cast along, the sun's with its reach
+    /// held (`ShadowFrameStateResolver.projectionDirection`): the trees'
+    /// silhouettes lie along it, as the shadow map's shadows do.
+    let projectionDirection: SIMD3<Float>
+    /// World length of a metre on the ground at the frame's latitude.
+    let unitsPerMeter: Float
+    /// How much of the soft shadow the ground's mask takes
+    /// (`ShadowSettings.groundSoftness`).
+    let groundSoftness: Float
     /// Square side of every slice of the shadow map in pixels.
     let mapResolution: Int
 
     init(lightProjectionView: matrix_float4x4,
          farLightProjectionView: matrix_float4x4? = nil,
          shadowUniform: ShadowUniform,
+         projectionDirection: SIMD3<Float> = SIMD3<Float>(0, 0, 1),
+         unitsPerMeter: Float = 0,
+         groundSoftness: Float = 0,
          mapResolution: Int) {
+        self.projectionDirection = projectionDirection
+        self.unitsPerMeter = unitsPerMeter
+        self.groundSoftness = groundSoftness
         self.lightProjectionView = lightProjectionView
         self.farLightProjectionView = farLightProjectionView
         self.shadowUniform = shadowUniform

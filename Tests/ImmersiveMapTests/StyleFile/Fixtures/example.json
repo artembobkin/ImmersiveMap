@@ -1648,7 +1648,9 @@
         0.88,
         0.92,
         1
-      ]
+      ],
+      "maximumReach": 1,
+      "groundSoftness": 1
     },
     "atmosphere": {
       "isEnabled": true,
@@ -1819,7 +1821,8 @@
           ],
           "brightness": 1
         }
-      ]
+      ],
+      "glassReflection": 1
     }
   },
   "pins": {
@@ -1978,5 +1981,84 @@
     "selectionMode": "multiple",
     "selectionLimit": null,
     "selectableBounds": null
+  },
+  "roadArchive": {
+    "archiveURL": null,
+    "tileURLTemplate": null,
+    "requestHeaders": {},
+    "memoryBudgetInBytes": 67108864,
+    "diskCacheSizeInBytes": 134217728,
+    "isEnabled": true,
+    "minimumZoom": 14,
+    "distanceZoomDrop": 1.5,
+    "materials": {
+      "asphalt": [
+        0.42,
+        0.43,
+        0.46
+      ],
+      "concreteDeck": [
+        0.62,
+        0.62,
+        0.6
+      ],
+      "boards": [
+        0.55,
+        0.43,
+        0.31
+      ],
+      "cycleLane": [
+        0.3,
+        0.5,
+        0.36
+      ],
+      "body": [
+        0.66,
+        0.66,
+        0.64
+      ],
+      "rail": [
+        0.5,
+        0.51,
+        0.53
+      ],
+      "pier": [
+        0.6,
+        0.6,
+        0.58
+      ],
+      "steel": [
+        0.4,
+        0.44,
+        0.5
+      ],
+      "stone": [
+        0.62,
+        0.58,
+        0.52
+      ],
+      "cable": [
+        0.3,
+        0.32,
+        0.35
+      ],
+      "tunnel": [
+        0.74,
+        0.75,
+        0.77
+      ]
+    },
+    "paints": {
+      "white": [
+        0.95,
+        0.95,
+        0.93
+      ],
+      "yellow": [
+        0.93,
+        0.76,
+        0.18
+      ]
+    }
   }
 }

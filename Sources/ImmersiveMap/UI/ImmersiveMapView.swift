@@ -1740,9 +1740,10 @@ public extension ImmersiveMapView {
     /// The evening and the night of the 3D models of the model tiles
     /// (`ImmersiveMapSettings.ModelLightingSettings`): how dark it is, from
     /// 0 for the day to 1 for the night, what the models' colour is
-    /// multiplied by at the darkest, and the table of the lights their
-    /// windows and signs name. An omitted value is left as the style file
-    /// has it:
+    /// multiplied by at the darkest, the table of the lights their
+    /// windows and signs name, and how much of the sky the glass of a
+    /// curtain wall reflects by day. An omitted value is left as the style
+    /// file has it:
     ///
     ///     ImmersiveMapView(styleFile: .night)
     ///         .modelLighting(darkness: 0.6)
@@ -1752,9 +1753,10 @@ public extension ImmersiveMapView {
     /// one.
     func modelLighting(darkness: Double? = nil,
                        nightTint: ImmersiveMapRGBCurve? = nil,
-                       lights: [ImmersiveMapSettings.ModelLight]? = nil) -> ImmersiveMapView {
+                       lights: [ImmersiveMapSettings.ModelLight]? = nil,
+                       glassReflection: Float? = nil) -> ImmersiveMapView {
         var view = self
-        view.settings = view.settings?.modelLighting(darkness: darkness, nightTint: nightTint, lights: lights)
+        view.settings = view.settings?.modelLighting(darkness: darkness, nightTint: nightTint, lights: lights, glassReflection: glassReflection)
         return view
     }
 
@@ -2028,7 +2030,10 @@ public extension ImmersiveMapView {
     /// are curves over the camera zoom (`ImmersiveMapZoomCurve`, a single
     /// value being the same at every zoom): the strength from the zoom the
     /// shadows come in at, the coverages the ground the sharp near window
-    /// and the coarse far window reach, in metres. Applies live.
+    /// and the coarse far window reach, in metres. `maximumReach` is the
+    /// longest shadow under a low sun, in the caster's heights, and
+    /// `groundSoftness` the share of the soft shadow on the flat ground.
+    /// Applies live.
     func shadows(isEnabled: Bool = true,
                  strength: ImmersiveMapZoomCurve? = nil,
                  mapResolution: Int? = nil,
@@ -2037,7 +2042,9 @@ public extension ImmersiveMapView {
                  maxCasterHeightMeters: Float? = nil,
                  normalOffsetTexels: Float? = nil,
                  softness: ImmersiveMapZoomCurve? = nil,
-                 tint: ImmersiveMapRGBCurve? = nil) -> ImmersiveMapView {
+                 tint: ImmersiveMapRGBCurve? = nil,
+                 maximumReach: Float? = nil,
+                 groundSoftness: Float? = nil) -> ImmersiveMapView {
         var view = self
         view.settings = view.settings?.shadows(isEnabled: isEnabled,
                                               strength: strength,
@@ -2047,7 +2054,9 @@ public extension ImmersiveMapView {
                                               maxCasterHeightMeters: maxCasterHeightMeters,
                                               normalOffsetTexels: normalOffsetTexels,
                                               softness: softness,
-                                              tint: tint)
+                                              tint: tint,
+                                              maximumReach: maximumReach,
+                                              groundSoftness: groundSoftness)
         return view
     }
 

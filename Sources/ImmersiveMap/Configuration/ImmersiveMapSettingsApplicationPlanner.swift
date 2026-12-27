@@ -17,6 +17,7 @@ public enum ImmersiveMapSettingsChangeDomain: String, CaseIterable, Equatable {
     case modelArchive
     case tileGrid
     case buildingTiles
+    case roadArchive
 }
 
 public enum ImmersiveMapSettingsApplyAction: String, CaseIterable, Equatable {
@@ -222,6 +223,11 @@ public enum ImmersiveMapSettingsApplicationPlanner {
         // of the levels of detail are read per frame.
         if oldValue.modelArchive != newValue.modelArchive {
             mark(.modelArchive, actions: [.liveApply])
+        }
+
+        // The road tiles are not drawn by this engine yet: nothing is built of them.
+        if oldValue.roadArchive != newValue.roadArchive {
+            mark(.roadArchive, actions: [.liveApply])
         }
 
         // The grid is rebuilt from the settings every frame.

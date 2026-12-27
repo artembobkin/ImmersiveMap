@@ -50,7 +50,8 @@ final class StyleFileTests: XCTestCase {
                            darkness: 0.4,
                            nightTint: [0.25, 0.25, 0.5],
                            lights: [ImmersiveMapSettings.ModelLight(on: 0.25, off: 0.75, color: nil, brightness: 0.5),
-                                    ImmersiveMapSettings.ModelLight(on: 0.5, off: nil, color: [1, 0.5, 0.25], brightness: 1)]))
+                                    ImmersiveMapSettings.ModelLight(on: 0.5, off: nil, color: [1, 0.5, 0.25], brightness: 1)],
+                           glassReflection: 1))
     }
 
     // MARK: The files the engine ships

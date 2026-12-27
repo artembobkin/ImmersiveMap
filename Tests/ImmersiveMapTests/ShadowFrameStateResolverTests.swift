@@ -117,8 +117,11 @@ final class ShadowFrameStateResolverTests: XCTestCase {
                     XCTAssertLessThanOrEqual(ndc.z, 1 + tolerance, "iteration \(iteration)")
                 }
 
-                let liftDistance = spec.maxCasterHeight / lightDirection.z
-                let caster = SIMD3<Float>(point.x, point.y, 0) + lightDirection * liftDistance
+                // The casters lie along the direction the shadows are cast by,
+                // the sun's with its reach held.
+                let cast = state.projectionDirection
+                let liftDistance = spec.maxCasterHeight / cast.z
+                let caster = SIMD3<Float>(point.x, point.y, 0) + cast * liftDistance
                 let casterNDC = Self.project(matrix, caster)
                 XCTAssertGreaterThanOrEqual(casterNDC.z, -tolerance,
                                             "iteration \(iteration): caster fell out of the near plane")

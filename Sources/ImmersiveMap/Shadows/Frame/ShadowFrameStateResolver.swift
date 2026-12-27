@@ -139,6 +139,47 @@ package enum ShadowFrameStateResolver {
     /// adds half a texel. Pinned by `ShadowFrameStateResolverTests`.
     static let uvInsetTexels: Float = 4.0
     static let mapResolutionRange: ClosedRange<Int> = 256...4096
+    /// The least `ShadowSettings.maximumReach` is held to.
+    static let minimumReach: Float = 0.1
+    /// The share of the reach up to which a shadow is the sun's own.
+    static let reachKnee: Float = 0.75
+
+    /// The direction the shadows are cast along: the sun's azimuth, and its
+    /// elevation no lower than the one a shadow of `maximumReach` caster
+    /// heights takes (`ShadowSettings.maximumReach`). A grazing sun would
+    /// project a tower across whole neighbourhoods. Up to the knee of the
+    /// reach the direction is the sun's, and past it the reach eases toward
+    /// its most, the slope the same at the join. One shadow camera for the
+    /// whole frame.
+    static func projectionDirection(sun: SIMD3<Float>, maximumReach: Float) -> SIMD3<Float> {
+        let reach = maximumReach.isFinite ? max(maximumReach, minimumReach) : minimumReach
+        let horizontal = simd_length(SIMD2<Float>(sun.x, sun.y))
+        let knee = reachKnee * reach
+        let excess = horizontal - knee * sun.z
+        guard excess > 0 else { return sun }
+        let bounded = knee + excess / (sun.z + excess / (reach - knee))
+        let z = 1 / (1 + bounded * bounded).squareRoot()
+        let scale = bounded * z / horizontal
+        return SIMD3<Float>(sun.x * scale, sun.y * scale, z)
+    }
+
+    /// The side of the shadow map for a request (`ShadowSettings.mapResolution`)
+    /// and a drawable: texels much smaller than a pixel buy little on a soft
+    /// edge. At least 2048 is left for rooftops and inclined views, and the
+    /// side goes by 1024 so a view that changes its size does not make the
+    /// map anew every frame.
+    static func mapResolution(requested: Int, drawableLongEdge: Int?) -> Int {
+        let longEdge = drawableLongEdge ?? mapResolutionRange.upperBound
+        let budget = min(max((longEdge + 1023) / 1024 * 1024, 2048), mapResolutionRange.upperBound)
+        return min(max(requested, mapResolutionRange.lowerBound), budget)
+    }
+
+    /// How much of their strength the shadows keep under a sun at
+    /// `elevation` (z of its direction): they ease out toward the horizon,
+    /// the tint with them, so no blue outline is left when the sun is down.
+    static func lowSunContrast(elevation: Float) -> Float {
+        simd_smoothstep(minimumLightDirectionZ, 0.08, elevation) * (0.6 + 0.4 * simd_smoothstep(0.08, 0.8, elevation))
+    }
     /// Range a coverage (`ShadowSettings.nearCoverageMeters`,
     /// `farCoverageMeters`) is clamped to, in metres. The floor is far below
     /// anything worth shipping on purpose: it is what lets the debug panel
@@ -210,6 +251,10 @@ package enum ShadowFrameStateResolver {
     }
 
     struct FitInputs {
+        /// The sun itself, what the materials are lit by.
+        let sunDirection: SIMD3<Float>
+        /// The direction the casters are culled, both windows fitted and
+        /// their depth biased by (`projectionDirection`).
         let lightDirection: SIMD3<Float>
         let lightView: matrix_float4x4
         let cameraEye: SIMD3<Float>
@@ -233,6 +278,8 @@ package enum ShadowFrameStateResolver {
         let panShift: SIMD3<Double>
         let strength: Float
         let tint: SIMD3<Float>
+        /// `ShadowSettings.groundSoftness`, held to `0...1`.
+        let groundSoftness: Float
 
         /// A window's inputs, nil for a far window the frame has not got.
         func cascade(_ slot: ShadowCascadeSlot) -> CascadeInputs? {
@@ -257,6 +304,7 @@ package enum ShadowFrameStateResolver {
                               flatRenderPan: SIMD2<Double>,
                               renderMapSize: Double,
                               groundHeights: ClosedRange<Float>? = nil,
+                              drawableLongEdge: Int? = nil,
                               zoom: Double,
                               scene: ImmersiveMapSettings.SceneSettings) -> FitInputs? {
         // The strength at this zoom: where the curve is at nothing no
@@ -270,11 +318,13 @@ package enum ShadowFrameStateResolver {
 
         let requestedDirection = scene.light.direction
         guard simd_length_squared(requestedDirection) > 1e-8 else { return nil }
-        let lightDirection = simd_normalize(requestedDirection)
-        guard lightDirection.x.isFinite, lightDirection.y.isFinite, lightDirection.z.isFinite,
-              lightDirection.z >= minimumLightDirectionZ else {
+        let sunDirection = simd_normalize(requestedDirection)
+        guard sunDirection.x.isFinite, sunDirection.y.isFinite, sunDirection.z.isFinite,
+              sunDirection.z > minimumLightDirectionZ else {
             return nil
         }
+        let lightDirection = projectionDirection(sun: sunDirection, maximumReach: scene.shadows.maximumReach)
+        let contrast = lowSunContrast(elevation: sunDirection.z)
 
         let cameraDistance = simd_length(cameraEye)
         guard cameraDistance > 1e-4, cameraDistance.isFinite else { return nil }
@@ -284,8 +334,7 @@ package enum ShadowFrameStateResolver {
                                                                       renderMapSize: renderMapSize)
         guard unitsPerMeter > 0, unitsPerMeter.isFinite else { return nil }
 
-        let mapResolution = min(max(scene.shadows.mapResolution, mapResolutionRange.lowerBound),
-                                mapResolutionRange.upperBound)
+        let mapResolution = Self.mapResolution(requested: scene.shadows.mapResolution, drawableLongEdge: drawableLongEdge)
 
         // The light view is anchored at the world origin: its basis and
         // translation depend only on the light direction, so light-space
@@ -327,7 +376,12 @@ package enum ShadowFrameStateResolver {
                                      normalOffsetTexelsRange.upperBound)
 
         let ground = groundHeights.map { min($0.lowerBound, 0) ... max($0.upperBound, 0) } ?? 0 ... 0
-        return FitInputs(lightDirection: lightDirection,
+        let tint = simd_clamp(scene.shadows.tint.value(atZoom: zoom),
+                              SIMD3<Float>(repeating: 0),
+                              SIMD3<Float>(repeating: 1))
+        let groundSoftness = scene.shadows.groundSoftness
+        return FitInputs(sunDirection: sunDirection,
+                         lightDirection: lightDirection,
                          lightView: lightView,
                          cameraEye: cameraEye,
                          unitsPerMeter: unitsPerMeter,
@@ -339,10 +393,10 @@ package enum ShadowFrameStateResolver {
                          softness: min(max(scene.shadows.softness.value(atZoom: zoom), softnessRange.lowerBound),
                                        softnessRange.upperBound),
                          panShift: panShift,
-                         strength: strength,
-                         tint: simd_clamp(scene.shadows.tint.value(atZoom: zoom),
-                                          SIMD3<Float>(repeating: 0),
-                                          SIMD3<Float>(repeating: 1)))
+                         strength: strength * contrast,
+                         // The tint darkens a surface itself, so it eases out with the strength.
+                         tint: SIMD3<Float>(repeating: 1) - contrast * (SIMD3<Float>(repeating: 1) - tint),
+                         groundSoftness: groundSoftness.isFinite ? min(max(groundSoftness, 0), 1) : 0)
     }
 
     static func resolve(renderSurfaceMode: ViewMode,
@@ -732,7 +786,7 @@ package enum ShadowFrameStateResolver {
                                     far: far?.uniform ?? .disabled,
                                     eye: inputs.cameraEye,
                                     strength: inputs.strength,
-                                    lightDirection: inputs.lightDirection,
+                                    lightDirection: inputs.sunDirection,
                                     tint: inputs.tint,
                                     // The footprints are clamped to circles
                                     // around the camera, so those circles are
@@ -744,6 +798,9 @@ package enum ShadowFrameStateResolver {
         return ShadowFrameState(lightProjectionView: near.lightProjectionView,
                                 farLightProjectionView: far?.lightProjectionView,
                                 shadowUniform: uniform,
+                                projectionDirection: inputs.lightDirection,
+                                unitsPerMeter: Float(inputs.unitsPerMeter),
+                                groundSoftness: inputs.groundSoftness,
                                 mapResolution: nearFit.mapResolution)
     }
 

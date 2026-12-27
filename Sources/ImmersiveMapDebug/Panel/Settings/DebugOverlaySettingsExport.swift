@@ -77,7 +77,9 @@ enum DebugOverlaySettingsExport {
                 + "maxCasterHeightMeters: \(number(shadows.maxCasterHeightMeters)), "
                 + "normalOffsetTexels: \(number(shadows.normalOffsetTexels)), "
                 + "softness: \(curve(shadows.softness)), "
-                + "tint: \(curve(shadows.tint)))",
+                + "tint: \(curve(shadows.tint)), "
+                + "maximumReach: \(number(shadows.maximumReach)), "
+                + "groundSoftness: \(number(shadows.groundSoftness)))",
             ".atmosphereSettings(ImmersiveMapSettings.AtmosphereSettings(isEnabled: \(atmosphere.isEnabled), "
                 + "color: \(curve(atmosphere.color)), "
                 + "intensity: \(curve(atmosphere.intensity)), "

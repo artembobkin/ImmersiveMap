@@ -543,6 +543,8 @@ final class RenderFrameEngine {
             // The relief's heights as the coverage reads them: the window
             // reaches the valleys and the summits.
             groundHeights: reliefHeights,
+            // The shadow map is no finer than the drawable asks for.
+            drawableLongEdge: Int(max(cameraFrameState.drawSize.width, cameraFrameState.drawSize.height)),
             // The strength and the coverages read the zoom the eye sees,
             // so a zoom gesture plays them.
             zoom: animatedZoomValue,

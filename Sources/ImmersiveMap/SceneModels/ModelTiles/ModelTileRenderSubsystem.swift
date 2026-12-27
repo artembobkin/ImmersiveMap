@@ -342,9 +342,15 @@ final class ModelTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPro
             let depthBias = frameContext.services.settings.modelArchive.depthBias(atZoom: frameContext.planningZoom)
             // So is the models' hour: the app's darkness, or the style's.
             let modelLighting = frameContext.services.settings.scene.modelLighting
-            let lighting = ModelTileLightingUniform(settings: modelLighting,
-                                                    darkness: darknessSource.appDarkness ?? modelLighting.darkness,
-                                                    zoom: frameContext.planningZoom)
+            let latitude = ImmersiveMapProjection.latitude(
+                fromNormalizedWorldY: frameContext.mapCameraState.centerWorldMercator.y)
+            let lighting = ModelTileFrameLighting(
+                scene: frameContext.services.settings.scene,
+                darkness: darknessSource.appDarkness ?? modelLighting.darkness,
+                zoom: frameContext.planningZoom,
+                worldUnitsPerMeter: ImmersiveMapProjection.worldUnitsPerMeter(
+                    latitudeRadians: latitude,
+                    renderMapSize: frameContext.flatRenderState.renderMapSize))
             ModelTileDrawer.draw(renderEncoder: encoder,
                                  cameraUniform: frameContext.cameraUniform,
                                  shadowBinding: shadowBinding,

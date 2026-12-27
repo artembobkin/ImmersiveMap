@@ -101,6 +101,7 @@ final class ShadowMapReuseController {
                            flatRenderPan: SIMD2<Double>,
                            renderMapSize: Double,
                            groundHeights: ClosedRange<Float>? = nil,
+                           drawableLongEdge: Int? = nil,
                            zoom: Double,
                            scene: ImmersiveMapSettings.SceneSettings) -> ShadowFrameState? {
         guard let inputs = ShadowFrameStateResolver.resolveInputs(renderSurfaceMode: renderSurfaceMode,
@@ -110,6 +111,7 @@ final class ShadowMapReuseController {
                                                                   flatRenderPan: flatRenderPan,
                                                                   renderMapSize: renderMapSize,
                                                                   groundHeights: groundHeights,
+                                                                  drawableLongEdge: drawableLongEdge,
                                                                   zoom: zoom,
                                                                   scene: scene) else {
             return nil
@@ -184,14 +186,21 @@ final class ShadowMapReuseController {
                                                             riseSteps: buildings.standingRiseSteps),
                                 hasModelCasters: sceneModelState.hasMovingShadowCasters,
                                 staticModelCasters: sceneModelState.staticShadowCasters,
-                                // The buildings cast for the models, so the
-                                // models that come and go change nothing:
-                                // only a building the app's hiding takes out.
-                                drawnModelIDs: sceneModelState.hiddenDrawnModelIDs,
+                                // A building casts whole, by its far faces
+                                // for the model that stands in for it, or
+                                // not at all for a model the app has hidden.
+                                drawnModelIDs: Self.casterModelIDs(drawn: sceneModelState.drawnModelIDs,
+                                                                   hidden: sceneModelState.hiddenDrawnModelIDs),
                                 terrain: frameContext.services.groundRelief?.shadowSignature,
                                 texture: texture,
                                 slot: slot,
                                 mayDeferCasterChange: mayDeferCasterChange)
+    }
+
+    /// Names how the buildings of the drawn models cast: the drawn models,
+    /// and the ones of them the app has hidden under a mark of their own.
+    static func casterModelIDs(drawn: Set<String>, hidden: Set<String>) -> Set<String> {
+        hidden.isEmpty ? drawn : drawn.union(hidden.lazy.map { "hidden " + $0 })
     }
 
     /// `hasModelCasters` counts the models that can move. The models of the

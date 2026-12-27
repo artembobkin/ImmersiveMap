@@ -105,11 +105,9 @@ vertex VertexOut tileExtrudedVertexShader(VertexIn vertexIn [[stage_in]],
 // the shadow factor and the geometric self-shadow untouched.
 constant half kWallShadeBase = 0.90h;
 constant half kWallShadeSunSwing = 0.07h;
-constant half kBaseDarkening = 0.88h;
-constant half kGradientRampMeters = 30.0h;
 
-// Unit-range tonal math runs in half; heights saturate the 30 m ramp far
-// below half's range, so nothing here needs float.
+// Unit-range tonal math runs in half. The wall's shade toward the ground
+// (`wallBaseShade`, RenderUniforms.h) takes the height in float.
 static inline half extrudedDepthCueShade(half3 worldNormal,
                                          half heightMeters,
                                          half3 lightDirection) {
@@ -128,9 +126,7 @@ static inline half extrudedDepthCueShade(half3 worldNormal,
     half wallShade = kWallShadeBase + kWallShadeSunSwing * sunSide;
     half orientationShade = mix(wallShade, 1.0h, upness);
 
-    half gradient = mix(kBaseDarkening, 1.0h,
-                        smoothstep(0.0h, kGradientRampMeters, heightMeters));
-    return orientationShade * gradient;
+    return orientationShade * half(wallBaseShade(float3(worldNormal), float(heightMeters)));
 }
 
 // No analytic lighting model: faces keep their flat base color and darken

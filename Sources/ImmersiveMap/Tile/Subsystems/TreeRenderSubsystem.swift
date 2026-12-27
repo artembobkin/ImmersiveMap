@@ -144,7 +144,9 @@ final class TreeRenderSubsystem: RenderSubsystem {
             return
         }
         impostors.prepare(meshes: modelStore.meshes,
-                          lightDirection: frameContext.services.settings.scene.light.direction,
+                          // The silhouettes lie along the shadow map's own direction. The canopy keeps the sun.
+                          lightDirection: ShadowPassGateResolver.resolve(frameContext: frameContext)?.projectionDirection
+                              ?? frameContext.services.settings.scene.light.direction,
                           commandBuffer: commandBuffer,
                           pipeline: pipeline)
     }
@@ -192,7 +194,7 @@ final class TreeRenderSubsystem: RenderSubsystem {
                                    items: items,
                                    species: species,
                                    flatRenderState: frameContext.resolvedPresentation.flatRenderState,
-                                   lightDirection: lightDirection,
+                                   lightDirection: shadowState.projectionDirection,
                                    pipeline: pipeline,
                                    depthDisabledState: depthDisabledState)
         default:

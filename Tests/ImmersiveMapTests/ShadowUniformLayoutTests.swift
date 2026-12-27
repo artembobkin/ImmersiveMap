@@ -37,13 +37,17 @@ final class ShadowUniformLayoutTests: XCTestCase {
         XCTAssertEqual(MemoryLayout<GroundShadowMaskUniform>.stride, 80)
         XCTAssertEqual(MemoryLayout<GroundShadowMaskUniform>.offset(of: \.inverseProjectionView), 0)
         XCTAssertEqual(MemoryLayout<GroundShadowMaskUniform>.offset(of: \.viewportSize), 64)
+        XCTAssertEqual(MemoryLayout<GroundShadowMaskUniform>.offset(of: \.unitsPerMeter), 72)
+        XCTAssertEqual(MemoryLayout<GroundShadowMaskUniform>.offset(of: \.softness), 76)
     }
 
     func testGroundShadowMaskUniformInvertsTheProjectionView() {
         let projectionView = Matrix.perspectiveMatrix(fovRadians: 1.0, aspect: 1.5, near: 0.1, far: 100)
             * Matrix.translationMatrix(x: 3, y: -2, z: -10)
         let uniform = GroundShadowMaskUniform(projectionView: projectionView,
-                                              viewportSize: SIMD2<Float>(1290, 2796))
+                                              viewportSize: SIMD2<Float>(1290, 2796),
+                                              unitsPerMeter: 1,
+                                              softness: 1)
         let roundTrip = uniform.inverseProjectionView * projectionView
         for column in 0..<4 {
             for row in 0..<4 {

@@ -41,7 +41,10 @@ final class GroundShadowMaskRenderSubsystem: RenderSubsystem {
         let maskSize = GroundShadowMaskPipeline.maskSize(for: frameContext.drawSize)
         var maskUniform = GroundShadowMaskUniform(
             projectionView: frameContext.cameraMatrices.projectionView,
-            viewportSize: SIMD2<Float>(Float(maskSize.width), Float(maskSize.height))
+            viewportSize: SIMD2<Float>(Float(maskSize.width), Float(maskSize.height)),
+            unitsPerMeter: shadowState.unitsPerMeter,
+            // The soft shadow is the plane's: a ground the relief raises is not on it.
+            softness: (frameContext.services.groundRelief?.isActive ?? false) ? 0 : shadowState.groundSoftness
         )
         var shadowUniform = shadowState.shadowUniform
         encoder.setFragmentBytes(&maskUniform, length: MemoryLayout<GroundShadowMaskUniform>.stride, index: 0)

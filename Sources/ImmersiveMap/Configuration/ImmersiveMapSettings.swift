@@ -1630,6 +1630,24 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         /// stain. Components run `0...1`; a partially shadowed fragment takes
         /// on the tint in proportion.
         public var tint: ImmersiveMapRGBCurve
+        /// The longest shadow a caster throws over level ground, in its own
+        /// heights. A sun near the horizon would throw a tower's shadow
+        /// across whole neighbourhoods, and the shadow map's window would
+        /// have to reach as far. The shadows keep the sun's azimuth and
+        /// stop growing with its lowering: up to three quarters of this
+        /// reach they are the sun's own, and past it they ease toward the
+        /// reach and never pass it. The materials are lit by the sun itself
+        /// whatever the reach. 1 in the engine's style files. A large value
+        /// (1000) leaves the shadows as long as the sun makes them.
+        public var maximumReach: Float
+        /// How much of the soft shadow the flat ground takes near the eye,
+        /// `0...1`. At 0 the ground's shadow is the shadow map's plain
+        /// compare, the same darkness under a kerb and under a tower. At 1
+        /// a caster far overhead leaves a paler shadow than one standing on
+        /// the ground, the shadows of the far window are a share of the
+        /// full ones, and the lit ground at a wall's foot takes a soft
+        /// contact shade. 1 in the engine's style files.
+        public var groundSoftness: Float
 
         public init(isEnabled: Bool,
                     strength: ImmersiveMapZoomCurve,
@@ -1639,7 +1657,11 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
                     maxCasterHeightMeters: Float,
                     normalOffsetTexels: Float,
                     softness: ImmersiveMapZoomCurve,
-                    tint: ImmersiveMapRGBCurve) {
+                    tint: ImmersiveMapRGBCurve,
+                    maximumReach: Float,
+                    groundSoftness: Float) {
+            self.maximumReach = maximumReach
+            self.groundSoftness = groundSoftness
             self.isEnabled = isEnabled
             self.strength = strength
             self.mapResolution = mapResolution
@@ -1811,10 +1833,19 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         /// first for the code 0 (`ModelTileContents`). A code with no row
         /// never lights.
         public var lights: [ModelLight]
+        /// How much of the sky the glass of a curtain wall reflects by day,
+        /// `0...1`: a gradient from the horizon's colour to the sky's
+        /// (`FogSettings`), most at grazing angles, and the sun's glint
+        /// where the pane mirrors it. At 0 the glass is its own colour
+        /// alone. It fades with the darkness and is gone at night. 1 in the
+        /// engine's style files.
+        public var glassReflection: Float
 
         public init(darkness: Double,
                     nightTint: ImmersiveMapRGBCurve,
-                    lights: [ModelLight]) {
+                    lights: [ModelLight],
+                    glassReflection: Float) {
+            self.glassReflection = glassReflection
             self.darkness = Self.clampedDarkness(darkness) ?? 0
             self.nightTint = nightTint
             self.lights = lights
@@ -2784,6 +2815,106 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         }
     }
 
+    /// The roads drawn as meshes, with their markings, out of road tiles
+    /// (the core's `road-tile`): bridges, flyovers and the streets under
+    /// them, apart from the map's own tiles, by address or out of a PMTiles
+    /// file of their own, which takes the place of the addresses. The style
+    /// file carries these settings for every engine. This engine holds them
+    /// and does not draw road tiles yet: the map draws its own flat roads.
+    public struct RoadArchiveSettings: Equatable, Sendable {
+        /// The colour of each material of a road tile, RGB in `0...1`.
+        public struct Materials: Equatable, Sendable {
+            public var asphalt: SIMD3<Float>
+            public var concreteDeck: SIMD3<Float>
+            public var boards: SIMD3<Float>
+            public var cycleLane: SIMD3<Float>
+            public var body: SIMD3<Float>
+            public var rail: SIMD3<Float>
+            public var pier: SIMD3<Float>
+            public var steel: SIMD3<Float>
+            public var stone: SIMD3<Float>
+            public var cable: SIMD3<Float>
+            public var tunnel: SIMD3<Float>
+
+            public init(asphalt: SIMD3<Float>,
+                        concreteDeck: SIMD3<Float>,
+                        boards: SIMD3<Float>,
+                        cycleLane: SIMD3<Float>,
+                        body: SIMD3<Float>,
+                        rail: SIMD3<Float>,
+                        pier: SIMD3<Float>,
+                        steel: SIMD3<Float>,
+                        stone: SIMD3<Float>,
+                        cable: SIMD3<Float>,
+                        tunnel: SIMD3<Float>) {
+                self.asphalt = asphalt
+                self.concreteDeck = concreteDeck
+                self.boards = boards
+                self.cycleLane = cycleLane
+                self.body = body
+                self.rail = rail
+                self.pier = pier
+                self.steel = steel
+                self.stone = stone
+                self.cable = cable
+                self.tunnel = tunnel
+            }
+        }
+
+        /// The colour of each paint of the markings, RGB in `0...1`.
+        public struct Paints: Equatable, Sendable {
+            public var white: SIMD3<Float>
+            public var yellow: SIMD3<Float>
+
+            public init(white: SIMD3<Float>, yellow: SIMD3<Float>) {
+                self.white = white
+                self.yellow = yellow
+            }
+        }
+
+        /// The archive the road tiles are read out of, nil for none.
+        public var archiveURL: URL?
+        /// The tiles by address, with `{z}`, `{x}` and `{y}` in it, nil for
+        /// none. An archive takes its place.
+        public var tileURLTemplate: String?
+        /// The headers every request for a road tile carries.
+        public var requestHeaders: [String: String]
+        /// The most bytes of road tiles held on the GPU.
+        public var memoryBudgetInBytes: Int
+        /// The most bytes of road tiles kept on disk.
+        public var diskCacheSizeInBytes: Int
+        /// Whether the road tiles draw. Off, the map draws its own roads.
+        public var isEnabled: Bool
+        /// The camera zoom the road tiles draw from.
+        public var minimumZoom: Double
+        /// How many zooms coarser the tiles far from the eye are.
+        public var distanceZoomDrop: Double
+        public var materials: Materials
+        public var paints: Paints
+
+        public init(archiveURL: URL?,
+                    tileURLTemplate: String?,
+                    requestHeaders: [String: String],
+                    memoryBudgetInBytes: Int,
+                    diskCacheSizeInBytes: Int,
+                    isEnabled: Bool,
+                    minimumZoom: Double,
+                    distanceZoomDrop: Double,
+                    materials: Materials,
+                    paints: Paints) {
+            self.archiveURL = archiveURL
+            self.tileURLTemplate = tileURLTemplate
+            self.requestHeaders = requestHeaders
+            self.memoryBudgetInBytes = memoryBudgetInBytes
+            self.diskCacheSizeInBytes = diskCacheSizeInBytes
+            self.isEnabled = isEnabled
+            self.minimumZoom = minimumZoom
+            self.distanceZoomDrop = distanceZoomDrop
+            self.materials = materials
+            self.paints = paints
+        }
+    }
+
     public var renderLoop: RenderLoopSettings
     public var camera: CameraSettings
     public var presentation: PresentationSettings
@@ -2810,6 +2941,9 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
     /// The tiles the map's buildings come from at zoom 13 and deeper, and
     /// how they load. See `BuildingTilesSettings`.
     public var buildingTiles: BuildingTilesSettings
+    /// The tiles the roads drawn as meshes come from, and their colours.
+    /// See `RoadArchiveSettings`.
+    public var roadArchive: RoadArchiveSettings
 
     public init(renderLoop: RenderLoopSettings,
                 camera: CameraSettings,
@@ -2826,7 +2960,9 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
                 controls: ControlsSettings,
                 modelArchive: ModelArchiveSettings,
                 tileGrid: TileGridSettings,
-                buildingTiles: BuildingTilesSettings) {
+                buildingTiles: BuildingTilesSettings,
+                roadArchive: RoadArchiveSettings) {
+        self.roadArchive = roadArchive
         self.renderLoop = renderLoop
         self.camera = camera
         self.presentation = presentation
@@ -3643,8 +3779,10 @@ public extension ImmersiveMapSettings {
     /// (`ModelLightingSettings`), a nil leaving a value as configured.
     func modelLighting(darkness: Double? = nil,
                        nightTint: ImmersiveMapRGBCurve? = nil,
-                       lights: [ModelLight]? = nil) -> ImmersiveMapSettings {
+                       lights: [ModelLight]? = nil,
+                       glassReflection: Float? = nil) -> ImmersiveMapSettings {
         var settings = self
+        if let glassReflection { settings.scene.modelLighting.glassReflection = min(max(glassReflection, 0), 1) }
         if let darkness { settings.scene.modelLighting.darkness = darkness }
         if let nightTint { settings.scene.modelLighting.nightTint = nightTint }
         if let lights { settings.scene.modelLighting.lights = lights }
@@ -3679,9 +3817,13 @@ public extension ImmersiveMapSettings {
                  maxCasterHeightMeters: Float? = nil,
                  normalOffsetTexels: Float? = nil,
                  softness: ImmersiveMapZoomCurve? = nil,
-                 tint: ImmersiveMapRGBCurve? = nil) -> ImmersiveMapSettings {
+                 tint: ImmersiveMapRGBCurve? = nil,
+                 maximumReach: Float? = nil,
+                 groundSoftness: Float? = nil) -> ImmersiveMapSettings {
         var settings = self
         settings.scene.shadows.isEnabled = isEnabled
+        if let maximumReach { settings.scene.shadows.maximumReach = maximumReach }
+        if let groundSoftness { settings.scene.shadows.groundSoftness = min(max(groundSoftness, 0), 1) }
         if let strength { settings.scene.shadows.strength = strength }
         if let mapResolution { settings.scene.shadows.mapResolution = mapResolution }
         if let nearCoverageMeters { settings.scene.shadows.nearCoverageMeters = nearCoverageMeters }

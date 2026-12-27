@@ -234,7 +234,9 @@ extension StyleFileGroup {
                                             maxCasterHeightMeters: try value("maxCasterHeightMeters"),
                                             normalOffsetTexels: try value("normalOffsetTexels"),
                                             softness: try value("softness"),
-                                            tint: try value("tint"))
+                                            tint: try value("tint"),
+                                            maximumReach: try value("maximumReach"),
+                                            groundSoftness: try value("groundSoftness"))
     }
 
     func atmosphereSettings() throws -> ImmersiveMapSettings.AtmosphereSettings {
@@ -269,7 +271,8 @@ extension StyleFileGroup {
     func modelLightingSettings() throws -> ImmersiveMapSettings.ModelLightingSettings {
         ImmersiveMapSettings.ModelLightingSettings(darkness: try value("darkness"),
                                                    nightTint: try value("nightTint"),
-                                                   lights: try list("lights") { try $0.modelLight() })
+                                                   lights: try list("lights") { try $0.modelLight() },
+                                                   glassReflection: try value("glassReflection"))
     }
 
     func modelLight() throws -> ImmersiveMapSettings.ModelLight {
@@ -385,6 +388,37 @@ extension StyleFileGroup {
                                                   distanceZoomDrop: try value("distanceZoomDrop"))
     }
 
+    func roadArchiveSettings() throws -> ImmersiveMapSettings.RoadArchiveSettings {
+        ImmersiveMapSettings.RoadArchiveSettings(archiveURL: try nullable("archiveURL"),
+                                                 tileURLTemplate: try nullable("tileURLTemplate"),
+                                                 requestHeaders: try value("requestHeaders"),
+                                                 memoryBudgetInBytes: try value("memoryBudgetInBytes"),
+                                                 diskCacheSizeInBytes: try value("diskCacheSizeInBytes"),
+                                                 isEnabled: try value("isEnabled"),
+                                                 minimumZoom: try value("minimumZoom"),
+                                                 distanceZoomDrop: try value("distanceZoomDrop"),
+                                                 materials: try group("materials") { try $0.roadMaterials() },
+                                                 paints: try group("paints") { try $0.roadPaints() })
+    }
+
+    func roadMaterials() throws -> ImmersiveMapSettings.RoadArchiveSettings.Materials {
+        ImmersiveMapSettings.RoadArchiveSettings.Materials(asphalt: try value("asphalt"),
+                                                           concreteDeck: try value("concreteDeck"),
+                                                           boards: try value("boards"),
+                                                           cycleLane: try value("cycleLane"),
+                                                           body: try value("body"),
+                                                           rail: try value("rail"),
+                                                           pier: try value("pier"),
+                                                           steel: try value("steel"),
+                                                           stone: try value("stone"),
+                                                           cable: try value("cable"),
+                                                           tunnel: try value("tunnel"))
+    }
+
+    func roadPaints() throws -> ImmersiveMapSettings.RoadArchiveSettings.Paints {
+        ImmersiveMapSettings.RoadArchiveSettings.Paints(white: try value("white"), yellow: try value("yellow"))
+    }
+
     /// The schema states the source as two values (the address, and an
     /// archive that takes its place), the engine as one
     /// `ImmersiveMapBuildingTileSource`.
@@ -434,7 +468,8 @@ extension StyleFileGroup {
                              controls: try group("controls") { try $0.controlsSettings() },
                              modelArchive: try group("modelArchive") { try $0.modelArchiveSettings() },
                              tileGrid: try group("tileGrid") { try $0.tileGridSettings() },
-                             buildingTiles: try group("buildingTiles") { try $0.buildingTilesSettings() })
+                             buildingTiles: try group("buildingTiles") { try $0.buildingTilesSettings() },
+                             roadArchive: try group("roadArchive") { try $0.roadArchiveSettings() })
     }
 
     // MARK: - What the engine holds in another form

@@ -39,8 +39,10 @@ struct SceneModelFrameState {
     var staticShadowCasters: Set<StaticModelCasterKey> = []
     /// The ids of the models of the model tiles the frame draws. A
     /// building that names one (`BuildingTile.modelRanges`) is left out of
-    /// the same frame, its shadow too. A model is here only once it is
-    /// loaded and shown, so there is never a frame with neither.
+    /// the world pass of the same frame and casts for the model by its far
+    /// faces alone, so the model is not in its own building's shadow. A
+    /// model is here only once it is loaded and shown, so there is never a
+    /// frame with neither.
     var drawnModelIDs: Set<String> = []
     /// The models of the frame's model tiles the app has hidden
     /// (`ImmersiveMapModelTilesController.hiddenModelIDs`). The shadows are

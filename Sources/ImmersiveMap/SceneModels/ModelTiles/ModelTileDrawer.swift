@@ -47,7 +47,7 @@ enum ModelTileDrawer {
                      shadowBinding: ShadowReceiverBinding,
                      items: [ModelTileDrawItem],
                      depthBias: Float,
-                     lighting: ModelTileLightingUniform,
+                     lighting: ModelTileFrameLighting,
                      pipeline: ModelTilePipeline,
                      surfaceMaskState: MTLDepthStencilState,
                      depthDisabledState: MTLDepthStencilState) {
@@ -58,6 +58,8 @@ enum ModelTileDrawer {
         // The models are counterclockwise-wound; Metal defaults to clockwise.
         renderEncoder.setFrontFacing(.counterClockwise)
         renderEncoder.setVertexBytes(&cameraUniformValue, length: MemoryLayout<CameraUniform>.stride, index: 1)
+        // The glass of a curtain wall reflects the sky by the eye.
+        renderEncoder.setFragmentBytes(&cameraUniformValue, length: MemoryLayout<CameraUniform>.stride, index: 1)
         var depthBiasValue = depthBias
         renderEncoder.setVertexBytes(&depthBiasValue, length: MemoryLayout<Float>.stride, index: 3)
 

@@ -49,10 +49,11 @@ final class BuildingExtrusionRenderSubsystem: RenderSubsystem {
     private let shadowFallbackTexture: MTLTexture
     /// The index buffers the tiles draw from while the frame's models
     /// stand in for some of their buildings, shared by the world pass and
-    /// the casters.
+    /// the casters that cast by both faces.
     private let hiddenBuildingIndexBuffers = HiddenBuildingIndexBuffers()
-    /// The index buffers the casters draw from: every building, the ones
-    /// models stand in for too, less those of the models the app has hidden.
+    /// The index buffers the far faces cast from, in a tile a model stands
+    /// in for a building of: every building, the ones models stand in for
+    /// too, less those of the models the app has hidden.
     private let casterIndexBuffers = HiddenBuildingIndexBuffers()
     private let reliefLifts = BuildingReliefLifts()
     private var rise = ExtrusionRise<VisibleTile>()
@@ -192,12 +193,16 @@ final class BuildingExtrusionRenderSubsystem: RenderSubsystem {
             // The casters are the building coverage, the same partition the
             // world pass draws, so a building casts exactly once a window.
             // A building a model stands in for casts for its model, which
-            // casts nothing itself.
-            casterIndexBuffers.update(hidingModels: frameContext.state[SceneModelFrameState.self].hiddenDrawnModelIDs)
+            // casts nothing itself, by its far faces alone, and not at all
+            // for a model the app has hidden.
+            let models = frameContext.state[SceneModelFrameState.self]
+            hiddenBuildingIndexBuffers.update(hidingModels: models.drawnModelIDs)
+            casterIndexBuffers.update(hidingModels: models.hiddenDrawnModelIDs)
             BuildingExtrusionDrawer.drawShadowCasters(renderEncoder: encoder,
                                                       lightProjectionView: lightProjectionView,
                                                       items: items,
-                                                      indexBuffers: casterIndexBuffers,
+                                                      indexBuffers: hiddenBuildingIndexBuffers,
+                                                      farFaceIndexBuffers: casterIndexBuffers,
                                                       flatRenderState: flatRenderState,
                                                       lift: Self.lift(frameContext),
                                                       extrudedTilePipeline: extrudedTilePipeline,

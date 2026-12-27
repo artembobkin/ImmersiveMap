@@ -29,8 +29,106 @@ struct GroundShadowMaskUniform {
     float4x4 inverseProjectionView;
     // Mask size in pixels, the same as the drawable.
     float2 viewportSize;
-    float2 _padding;
+    // World units per metre on the ground at the frame's centre.
+    float unitsPerMeter;
+    // The share of the soft shadow in the mask (ShadowSettings.groundSoftness):
+    // 0 is the windows' plain compare.
+    float softness;
 };
+
+// The soft shadow of the ground near the eye, a port of the core's
+// ground-shadow-mask.wgsl. A caster far above the ground leaves a paler
+// shadow than one standing on it, a distant one of any height a share of the
+// full one, and the lit ground at a wall's foot takes a soft contact shade.
+//
+// How far over the ground a caster weighs half, in metres.
+constant float kGroundCasterHalfMeters = 116.0;
+// What a shadow keeps under a caster far overhead, and in the far window.
+constant float kGroundHighCasterShade = 0.22;
+constant float kGroundDistantShade = 0.60;
+// The contact shade at a wall's foot: a close band and a wide one, each
+// looked for at a height over the ground and within a range of depth, in
+// metres, and its share of a full shadow.
+constant float kGroundCloseHeightMeters = 5.0;
+constant float kGroundCloseRangeMeters = 6.0;
+constant float kGroundCloseShade = 0.40;
+constant float kGroundWideHeightMeters = 13.0;
+constant float kGroundWideRangeMeters = 15.0;
+constant float kGroundWideShade = 0.44;
+
+// The four depths around a place of the near window, in rows, left to
+// right. Gathered at the centre of the footprint, so the gather and the
+// fract choose the same cell.
+static inline float4 groundDepths(constant Shadow& shadow, depth2d_array<float> shadowMap, float2 texel) {
+    constexpr sampler depthSampler(coord::normalized, address::clamp_to_edge, filter::nearest);
+    float2 center = (floor(texel) + 1.0) * shadow.near.texelSizeUV;
+    return shadowMap.gather(depthSampler, center, kShadowNearSlice).wzxy;
+}
+
+static inline float groundBilinear(float4 values, float2 texel) {
+    float2 w = fract(texel);
+    return mix(mix(values.x, values.y, w.x), mix(values.z, values.w, w.x), w.y);
+}
+
+// How much of a shadow the casters over a place leave: the far ones weigh
+// less, each before the interpolation, so a texel of sky never turns a wall
+// nearby into a distant one.
+static inline float groundLocalShade(constant Shadow& shadow, depth2d_array<float> shadowMap, float3 uvz, float depthPerMeter) {
+    float2 texel = uvz.xy / shadow.near.texelSizeUV - 0.5;
+    float4 gap = uvz.z - shadow.near.depthBias - groundDepths(shadow, shadowMap, texel);
+    float4 d = gap / (kGroundCasterHalfMeters * depthPerMeter);
+    float4 weight = select(float4(0.0), 1.0 / (1.0 + d * d), gap > float4(0.0));
+    return groundBilinear(weight, texel);
+}
+
+// At a point a little over lit pavement the map often holds the wall right
+// behind it: the foot of the wall takes a soft contact shade.
+static inline float groundWallProximity(constant Shadow& shadow, depth2d_array<float> shadowMap, float3 uvz, float range) {
+    if (!shadowWindowContains(shadow.near, uvz)) {
+        return 0.0;
+    }
+    float2 texel = uvz.xy / shadow.near.texelSizeUV - 0.5;
+    float4 depth = groundDepths(shadow, shadowMap, texel);
+    float4 gap = (depth - uvz.z) / range;
+    float4 falloff = 1.0 - saturate(gap);
+    float4 shade = select(falloff * falloff * smoothstep(float4(-0.6), float4(-0.08), gap), float4(0.0), depth >= float4(1.0));
+    return groundBilinear(shade, texel);
+}
+
+// The ground's visibility at a place: the windows' compare, and by the
+// mask's softness the soft shadow in its place.
+static inline float groundVisibility(constant GroundShadowMaskUniform& mask,
+                                     constant Shadow& shadow,
+                                     depth2d_array<float> shadowMap,
+                                     float3 world,
+                                     ShadowCascadeBlend blend) {
+    float visible = shadowMapVisibility(shadow, shadowMap, world, float3(0.0), blend, false);
+    if (mask.softness <= 0.0 || mask.unitsPerMeter <= 0.0) {
+        return visible;
+    }
+    float shade = 1.0 - visible;
+    float distant = kGroundDistantShade * shade;
+    float4x4 m = shadow.near.worldToShadowTexture;
+    float3 start = (m * float4(world, 1.0)).xyz;
+    float soft = 1.0 - distant;
+    if (blend.nearWeight > 0.0 && shadowWindowContains(shadow.near, start)) {
+        // The depth row of the orthographic window is its depth per world
+        // unit, whatever its angle to the sun the materials are lit by.
+        float depthPerMeter = length(float3(m[0].z, m[1].z, m[2].z)) * mask.unitsPerMeter;
+        float nearShade = 0.0;
+        if (shade > 0.0) {
+            nearShade = shade * mix(kGroundHighCasterShade, 1.0, groundLocalShade(shadow, shadowMap, start, depthPerMeter));
+        }
+        if (visible > 0.0) {
+            float3 up = m[2].xyz * mask.unitsPerMeter;
+            float close = groundWallProximity(shadow, shadowMap, start + kGroundCloseHeightMeters * up, kGroundCloseRangeMeters * depthPerMeter);
+            float wide = groundWallProximity(shadow, shadowMap, start + kGroundWideHeightMeters * up, kGroundWideRangeMeters * depthPerMeter);
+            nearShade += visible * (kGroundCloseShade * close + kGroundWideShade * wide);
+        }
+        soft = 1.0 - mix(distant, nearShade, blend.nearWeight);
+    }
+    return mix(visible, soft, saturate(mask.softness));
+}
 
 struct GroundShadowMaskVertexOut {
     float4 position [[position]];
@@ -89,6 +187,6 @@ fragment half groundShadowMaskFragmentShader(GroundShadowMaskVertexOut in [[stag
         return 1.0h;
     }
 
-    float mapVisibility = shadowMapVisibility(shadow, shadowMap, worldPosition, float3(0.0), blend, false);
+    float mapVisibility = groundVisibility(mask, shadow, shadowMap, worldPosition, blend);
     return half(1.0 - (1.0 - mapVisibility) * shadow.strength * blend.fade);
 }

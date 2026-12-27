@@ -58,7 +58,22 @@ struct ModelTileLighting {
     // Per code, w: 0 for a light that does not burn, 1 for one in the color
     // of xyz, 2 for one in the texture's own color multiplied by xyz.
     float4 lights[kModelTileLightCount];
+    // xyz: the unit direction to the sun. w: the share of the day, one less
+    // the frame's darkness.
+    float4 sunAndDaylight;
+    // rgb: the sky's colour. w: the metres of a world unit.
+    float4 skyAndMetersPerUnit;
+    // rgb: the horizon's colour. w: how much of the sky a curtain wall's
+    // glass shows (ModelLightingSettings.glassReflection).
+    float4 horizonAndReflection;
 };
+
+// A wall's shade toward the street (`wallBaseShade`, RenderUniforms.h), by
+// day alone: at night the walls are lit by their own lights.
+static inline float modelWallShade(constant ModelTileLighting& lighting, float3 normal, float worldZ) {
+    float height = worldZ * lighting.skyAndMetersPerUnit.w;
+    return mix(1.0, wallBaseShade(normal, height), lighting.sunAndDaylight.w);
+}
 
 struct ModelTileVertexIn {
     // Unsigned normalized shorts in the tile: 0...1 across the tile's
@@ -232,7 +247,8 @@ fragment half4 modelTileFragmentShader(ModelTileVertexOut in [[stage_in]],
     float3 normal = normalize(in.worldNormal);
     half shadowFactor = half(sampleShadowFactor(shadow, shadowMap, in.worldPosition, normal));
     half faceLight = half(modelTileFaceLight(normal, shadow.lightDirection));
-    half3 color = base.rgb * faceLight * shadowColorMultiplier(shadow, shadowFactor) * half3(lighting.wall.xyz);
+    half3 color = base.rgb * faceLight * shadowColorMultiplier(shadow, shadowFactor) * half3(lighting.wall.xyz)
+        * half(modelWallShade(lighting, normal, in.worldPosition.z));
     if (lighting.wall.w > 0.0) {
         float4 light = modelTileLight(lighting, baseColorTextures, in.lightUV, in.layer);
         if (light.w > 0.0) {
@@ -459,10 +475,55 @@ static inline float drawnWindowAspect(float3 dPdx, float3 dPdy, float2 dCdx, flo
     return clamp(sqrt(storey / bay), 0.05, 20.0);
 }
 
+// The glass of a curtain wall by day: the sky reflected in it, more at a
+// grazing view, the horizon's colour low and the sky's high, and the sun's
+// glint where the pane mirrors the sun to the eye. A reflection holds more of
+// the pane's own colour. The sun's glint is gone in a shadow, the reflection
+// is not: it is no diffuse light. The values are divided by the face's light
+// the caller multiplies the wall by. A port of `daylightGlass` in the core's
+// model-tile.wgsl.
+constant float kGlassFresnelBase = 0.34;
+constant float kGlassFresnelGrazing = 0.52;
+constant float kGlassPaneOwnColour = 0.75;
+constant float kGlassGlintPower = 128.0;
+constant float3 kGlassGlintColour = float3(1.08, 1.06, 1.03);
+
+static inline float3 daylightGlass(constant ModelTileLighting& lighting,
+                                   constant Shadow& shadow,
+                                   float3 eye,
+                                   float3 worldPosition,
+                                   uint window,
+                                   float3 normal,
+                                   float3 glass,
+                                   float faceLight,
+                                   float shadowFactor) {
+    float4 sun = lighting.sunAndDaylight;
+    float share = sun.w * sun.w * saturate(lighting.horizonAndReflection.w);
+    if (share <= 0.0 || !isCurtainWindow(window)) {
+        return glass;
+    }
+    float3 view = normalize(eye - worldPosition);
+    float3 ray = reflect(-view, normal);
+    float grazing = 1.0 - saturate(abs(dot(normal, view)));
+    float fresnel = kGlassFresnelBase + kGlassFresnelGrazing * pow(grazing, 5.0);
+    float3 sky = mix(lighting.horizonAndReflection.rgb, lighting.skyAndMetersPerUnit.rgb,
+                     0.32 + 0.68 * smoothstep(0.0, 0.55, ray.z));
+    float reflection = fresnel * (0.54 + 0.46 * smoothstep(-0.7, 0.0, ray.z));
+    float3 pane = mix(glass, drawnWindowGlass(window), kGlassPaneOwnColour);
+    float visible = 1.0 - saturate((1.0 - shadowFactor) / max(shadow.strength, 0.0001));
+    float lobe = pow(saturate(dot(ray, sun.xyz)), kGlassGlintPower);
+    float specular = mix(lobe, lobe * lobe * lobe * lobe, 0.82);
+    float glint = visible * smoothstep(0.0, 0.12, dot(normal, sun.xyz)) * specular;
+    float3 reflected = mix(pane, sky / faceLight, reflection);
+    float3 sunlit = mix(reflected, kGlassGlintColour / faceLight, glint);
+    return mix(glass, sunlit, share);
+}
+
 // The same for a tile of version 7, its color and light the vertices'. A
 // wall with drawn windows is the wall's color and the glass by the window's
 // coverage, and at night its light is its windows', a share of them.
 fragment half4 compactModelTileFragmentShader(CompactModelTileVertexOut in [[stage_in]],
+                                              constant Camera& camera [[buffer(1)]],
                                               constant Shadow& shadow [[buffer(4)]],
                                               constant ModelTileLighting& lighting [[buffer(5)]],
                                               constant GroundFog& groundFog [[buffer(kGroundFogBufferIndex)]],
@@ -478,7 +539,8 @@ fragment half4 compactModelTileFragmentShader(CompactModelTileVertexOut in [[sta
     float3 normal = normalize(in.worldNormal);
     float shadowFactor = sampleShadowFactor(shadow, shadowMap, in.worldPosition, normal);
     float faceLight = modelTileFaceLight(normal, shadow.lightDirection);
-    float3 lit = faceLight * shadowColorMultiplier(shadow, shadowFactor) * lighting.wall.xyz;
+    float3 lit = faceLight * shadowColorMultiplier(shadow, shadowFactor) * lighting.wall.xyz
+        * modelWallShade(lighting, normal, in.worldPosition.z);
     uint shape = in.window & 255;
     bool drawsWindows = (shape & 15) != 0;
     float3 base = in.color;
@@ -491,7 +553,9 @@ fragment half4 compactModelTileFragmentShader(CompactModelTileVertexOut in [[sta
         float tone = 1.0 + kDrawnWindowTone * (drawnWindowHash(in.cell, in.window).y * 2.0 - 1.0) * cover.z;
         float3 glass = drawnWindowGlass(in.window) * tone
             * (1.0 - kDrawnWindowHeadShade * smoothstep(0.55, 1.0, cover.y) * cover.z);
-        base = mix(in.color, glass, glassShare);
+        base = mix(in.color,
+                   daylightGlass(lighting, shadow, camera.eye, in.worldPosition, in.window, normal, glass, faceLight, shadowFactor),
+                   glassShare);
     }
     float3 color = base * lit;
     if (lighting.wall.w > 0.0) {
