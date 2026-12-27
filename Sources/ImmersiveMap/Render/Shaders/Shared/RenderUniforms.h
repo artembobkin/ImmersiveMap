@@ -130,20 +130,19 @@ struct Shadow {
 };
 
 // What a wall keeps of its light toward the ground, where the street's other
-// walls hide the sky from it: a short band at its foot and a much longer
-// falloff up the street. Only walls lose skylight: a low roof or the level
-// part of a plaza is not a wall at street level. The buildings and the
-// models of the model tiles shade by it alike. A port of `wallBaseShade` in
+// walls hide the sky from it: a band at its foot that halves every
+// `kWallFootMeters`, so a house of two storeys is lit to the full at its
+// eaves and no building is darker as a whole for being low. Only walls lose
+// skylight: a low roof or the level part of a plaza is not a wall at street
+// level. The buildings and the models of the model tiles shade by it alike. A port of `wallBaseShade` in
 // the core's shadow.wgsl.
-constant float kWallFootShade = 0.13;
-constant float kWallFootMeters = 6.0;
-constant float kWallStreetShade = 0.25;
-constant float kWallStreetMeters = 45.0;
+constant float kWallFootShade = 0.18;
+constant float kWallFootMeters = 2.5;
 
 static inline float wallBaseShade(float3 normal, float heightMeters) {
     float wall = saturate(1.0 - normal.z * normal.z);
     float h = max(heightMeters, 0.0);
-    float obscured = kWallFootShade * exp2(-h / kWallFootMeters) + kWallStreetShade * exp2(-h / kWallStreetMeters);
+    float obscured = kWallFootShade * exp2(-h / kWallFootMeters);
     return 1.0 - wall * obscured;
 }
 
