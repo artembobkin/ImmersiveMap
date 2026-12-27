@@ -15,8 +15,10 @@ import Foundation
 /// and `y` from the north: in a tile two zooms coarser the cell is the bit
 /// `y * 4 + x`, in one a zoom coarser the bit `y * 2 + x`, and a tile of the
 /// deepest zoom is its one cell. The flat map draws no road of its own in
-/// the cells some piece covers. A tile of the bridges alone covers none, and
-/// a tile sent bare is one piece that covers every cell of its square.
+/// the cells some piece covers. A tile of the bridges alone covers none. A
+/// tile coarser than the deepest zoom always travels in pieces, were it one
+/// piece by one maker, and a tile of the deepest zoom always bare, as one
+/// piece that is its one cell. The other way round an answer is refused.
 enum RoadTilePieces {
     static let magic: [UInt8] = Array("IMRS".utf8)
     static let version: UInt8 = 1
@@ -42,11 +44,14 @@ enum RoadTilePieces {
         pieces.reduce(0) { $0 | $1.cells } & everyCell(zoom: zoom)
     }
 
-    /// The pieces of an answer for a tile of `zoom`: the ones it lists, or
-    /// the one a bare tile is.
+    /// The pieces of an answer for a tile of `zoom`: the ones it lists under
+    /// the deepest zoom, and the one a bare tile is from it on.
     static func split(_ data: Data, zoom: Int) throws -> [Piece] {
         let bytes = [UInt8](data.prefix(headerByteCount))
-        if bytes.starts(with: RoadTile.magic) {
+        if zoom >= RoadTile.zooms.upperBound {
+            guard bytes.starts(with: RoadTile.magic) else {
+                throw RoadTileFormatError.badMagic
+            }
             return [Piece(cells: everyCell(zoom: zoom), tile: data)]
         }
         guard bytes.count == headerByteCount else {
