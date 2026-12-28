@@ -405,6 +405,38 @@ static inline float2 paneArea(float2 x, float2 size) {
     return floor(x) * size + clamp(fract(x) - 0.5 * (1.0 - size), float2(0.0), size);
 }
 
+static inline float2 boxPaneArea(float2 local, float2 size, float2 width) {
+    float2 p = local + 0.5;
+    return saturate((paneArea(p + 0.5 * width, size) - paneArea(p - 0.5 * width, size)) / width);
+}
+
+// Integral of a smooth kernel over a repeating pane. A radius of at most
+// half a cell reaches only this pane and the nearer of its two neighbours.
+// The two axes resolve independently: an oblique wall can still show storeys
+// after its mullions have disappeared.
+static inline float2 adaptivePaneArea(float2 cell, float2 size, float2 frequency, float2 box) {
+    if (all(frequency >= float2(1.0))) {
+        return size;
+    }
+    float2 radius = clamp(1.3 * frequency, float2(1.0e-5), float2(0.5));
+    float2 d = abs(fract(cell) - 0.5);
+    float2 edge = 0.5 * size + d;
+    float2 here = smoothstep(-radius, radius, 0.5 * size - d) - smoothstep(-radius, radius, -edge);
+    float2 neighbour = smoothstep(-radius, radius, edge - 1.0);
+
+    // Ten pixels per cell keep the sharp box. At five use just the smooth kernel.
+    float2 softened = mix(box, here + neighbour, smoothstep(float2(0.1), float2(0.2), frequency));
+
+    // At two pixels per cell only groups of two still read. Keep the
+    // storeys stronger than the mullions. The band over a pair has zero
+    // mean and fades to uniform glass by one pixel per cell.
+    float2 phase = abs(fract(cell * 0.5) - 0.5) * 2.0;
+    float2 band = 1.0 - 2.0 * smoothstep(float2(0.0), float2(1.0), phase);
+    float2 contrast = float2(0.32, 0.48) * min(size, 1.0 - size);
+    float2 distant = size + band * contrast * (1.0 - smoothstep(float2(2.0 / 3.0), float2(1.0), frequency));
+    return mix(softened, distant, smoothstep(float2(0.22), float2(0.5), frequency));
+}
+
 // A box filter over the adjacent rooms. Interpolate their emitted light,
 // never their lamp codes. A full-size pane usually needs just one lookup.
 static float4 filteredWindowLight(constant ModelTileLighting& lighting, uint first, float2 cell, uint window, float2 footprint) {
@@ -456,37 +488,64 @@ static float4 filteredWindowLight(constant ModelTileLighting& lighting, uint fir
 // How much of the pixel is glass, 0 to 1, and in y how far up the window the
 // pixel is, 0 at the sill and 1 at the head. `cellWidth` is how much of a
 // cell a pixel covers on each axis, and `aspect` how many storeys wide a bay
-// is on the wall, both taken by the caller before any discard.
-static float3 drawnWindowCoverage(float2 cell, uint window, float2 cellWidth, float aspect) {
+// is on the wall, both taken by the caller before any discard. `frequency`
+// is the number of cells a screen pixel holds along each gradient, and by
+// `daylight` the windows are filtered by it (adaptivePaneArea): a far wall
+// holds several windows a pixel, and sampling one of them shimmers. The
+// night keeps its sampling.
+static float3 drawnWindowCoverage(float2 cell, uint window, float2 cellWidth, float aspect,
+                                  float2 frequency, float daylight) {
     float wide = float(window & 15) / 16.0;
     float tall = (2.0 + float((window >> 4) & 7)) / 10.0;
     float2 local = fract(cell) - 0.5;
     float2 width = max(cellWidth, float2(1.0e-5));
-    // A non-arched pane is a rectangle, including a thick masonry frame.
-    // A foreshortened bay must not erase the floors along the other axis.
-    if ((window & 128) == 0) {
-        float2 size = float2(wide, tall);
-        float2 p = local + 0.5;
-        float2 area = saturate((paneArea(p + 0.5 * width, size) - paneArea(p - 0.5 * width, size)) / width);
-        float detail = 1.0 - smoothstep(0.25, 1.0, max(width.x, width.y));
-        return float3(area.x * area.y, saturate(local.y / tall + 0.5), detail);
+    bool arched = (window & 128) != 0;
+    float2 size = float2(wide, tall);
+    float2 box = float2(0.0);
+    float area;
+    float detail;
+    float halfWide = 0.5 * wide * aspect;
+    if (!arched) {
+        // A non-arched pane is a rectangle, including a thick masonry frame.
+        // A foreshortened bay must not erase the floors along the other axis.
+        box = boxPaneArea(local, size, width);
+        area = box.x * box.y;
+        detail = 1.0 - smoothstep(0.25, 1.0, max(width.x, width.y));
+    } else {
+        // The signed distance in pixels to the jamb, sill or semicircular head.
+        float2 inside = (0.5 * size - abs(local)) / width;
+        float edge = min(inside.x, inside.y);
+        float headFrom = tall * 0.5 - halfWide;
+        if (headFrom > -tall * 0.5 && local.y > headFrom) {
+            float fromCentre = length(float2(local.x * aspect, local.y - headFrom));
+            edge = min(edge, (halfWide - fromCentre) / max(width.y, width.x * aspect));
+        }
+        // From afar the windows are their share of the wall.
+        detail = smoothstep(kDrawnWindowFadeStartPixels, kDrawnWindowFadeEndPixels, 1.0 / max(width.x, width.y));
+        area = mix(wide * tall, saturate(edge + 0.5), detail);
     }
-    // The distance to the window's edge in pixels, inside above zero.
-    float2 inside = (float2(wide, tall) * 0.5 - abs(local)) / width;
-    float edge = min(inside.x, inside.y);
-    // An arched head: a half circle as wide as the window, in the wall's own
-    // measure, where a bay and a storey are not of one size.
-    float halfWide = wide * 0.5 * aspect;
-    float headFrom = tall * 0.5 - halfWide;
-    if (headFrom > -tall * 0.5 && local.y > headFrom) {
-        float fromCenter = length(float2(local.x * aspect, local.y - headFrom));
-        edge = min(edge, (halfWide - fromCenter) / max(width.y, width.x * aspect));
+
+    float rate = max(frequency.x, frequency.y);
+    if (daylight > 0.0 && rate > 0.1) {
+        float weight = smoothstep(0.0, 1.0, daylight);
+        float2 pane = size;
+        float2 at = cell;
+        if (arched) {
+            // Below five pixels replace the arch by a pane with the same
+            // sill and area. Its half-circle occupies pi/4 of its rectangle.
+            float loss = halfWide < tall ? (1.0 - 0.78539816) * halfWide : 0.0;
+            pane.y -= loss;
+            at.y += 0.5 * loss;
+            box = boxPaneArea(fract(at) - 0.5, pane, width);
+            weight *= smoothstep(0.1, 0.2, rate);
+        }
+        float2 filtered = adaptivePaneArea(at, pane, frequency, box);
+        area = mix(area, filtered.x * filtered.y, weight);
+        // Suppress the discontinuous per-room tint and head shade first.
+        float resolved = 1.0 - smoothstep(0.125, 1.0 / 3.0, rate);
+        detail = mix(detail, min(detail, resolved), weight);
     }
-    float drawn = saturate(edge + 0.5);
-    // From afar the windows are their share of the wall.
-    float pixelsACell = 1.0 / max(width.x, width.y);
-    float detail = smoothstep(kDrawnWindowFadeStartPixels, kDrawnWindowFadeEndPixels, pixelsACell);
-    return float3(mix(wide * tall, drawn, detail), saturate(local.y / tall + 0.5), detail);
+    return float3(area, saturate(local.y / tall + 0.5), detail);
 }
 
 // How many storeys wide a bay is on the wall, from how the wall's place and
@@ -580,8 +639,12 @@ fragment half4 compactModelTileFragmentShader(CompactModelTileVertexOut in [[sta
     float3 base = in.color;
     float glassShare = 0.0;
     if (drawsWindows) {
+        // Gradient lengths are independent of screen rotation. The box and
+        // the night lights still need the full pixel footprint on the wall.
+        float2 frequency = sqrt(cellDx * cellDx + cellDy * cellDy);
         float3 cover = drawnWindowCoverage(in.cell, in.window, abs(cellDx) + abs(cellDy),
-                                           drawnWindowAspect(placeDx, placeDy, cellDx, cellDy));
+                                           drawnWindowAspect(placeDx, placeDy, cellDx, cellDy),
+                                           frequency, lighting.sunAndDaylight.w);
         glassShare = cover.x;
         // Its own tone, told only where the windows are told apart.
         float tone = 1.0 + kDrawnWindowTone * (drawnWindowHash(in.cell, in.window).y * 2.0 - 1.0) * cover.z;
