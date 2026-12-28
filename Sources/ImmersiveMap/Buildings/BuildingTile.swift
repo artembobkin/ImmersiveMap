@@ -7,12 +7,13 @@ import simd
 /// One tile of the map's buildings on the GPU (`ImmersiveMapBuildingTileSource`):
 /// the extruded mesh of all its buildings, and beside it what the frame asks
 /// of them on the CPU, where the buildings a model stands in for lie and how
-/// high the roofs are.
+/// high the roofs are. The models of the place come in the same tile
+/// (`BuildingTileModels`) and are its `models`, one mesh beside the
+/// buildings', so the two are asked for, kept, placed and let go of as one.
 ///
 /// The `Buildings` folder: everything of the buildings the map stands from
 /// zoom 13 on. They come from tiles of their own (`BuildingTileStore`),
-/// apart from the map's tiles and from the models', and none of the three
-/// waits for another. `Parse/` turns a tile's bytes into this mesh,
+/// apart from the map's tiles, and neither waits for the other. `Parse/` turns a tile's bytes into this mesh,
 /// `Coverage/` says which tiles draw over which ground and what roof is over
 /// a point, `Render/` draws them and their shadows. The buildings the map's
 /// own tiles carry are not its business: the map's parser lays them flat
@@ -53,11 +54,42 @@ final class BuildingTile: @unchecked Sendable {
     let roofs: BuildingRoofs
     /// `ParsedBuildingTile.isFlat`.
     let isFlat: Bool
+    /// The models the tile carries, nil for a tile with none.
+    let models: ModelTileMesh?
+    /// The ETag the tile came with, nil when its source gave none: what a
+    /// refresh asks the source by.
+    let sourceETag: String?
     /// What the tile holds, the cost the store budgets by.
     let costInBytes: Int
 
+    /// Whether the tile has a building to draw. One with models alone has
+    /// none, and no draw of the buildings is made for it.
+    var hasBuildings: Bool { indices.count > 0 }
+
     /// The GPU side of a parsed tile, nil when it could not be allocated.
-    init?(parsed: ParsedBuildingTile, device: MTLDevice) {
+    convenience init?(parsed: ParsedBuildingTile, device: MTLDevice) {
+        self.init(tile: parsed.tile, parsed: parsed, models: nil, sourceETag: nil, device: device)
+    }
+
+    /// The GPU side of a tile: its buildings as parsed, nil for a tile with
+    /// none, and its models. Nil when it could not be allocated.
+    init?(tile: Tile, parsed: ParsedBuildingTile?, models: ModelTileMesh?, sourceETag: String?, device: MTLDevice) {
+        self.tile = tile
+        self.models = models
+        self.sourceETag = sourceETag
+        guard let parsed else {
+            // No buildings: the views are of nothing, and nothing draws by
+            // them (`hasBuildings`).
+            guard let nothing = device.makeBuffer(length: MemoryLayout<UInt32>.stride, options: .storageModeShared) else {
+                return nil
+            }
+            let view = TileBufferView(buffer: nothing, offset: 0, count: 0)
+            (vertices, indices, styles, indexType) = (view, view, view, .uint16)
+            (modelRanges, buildingAnchors, quarterIndexStarts) = ([:], [], [])
+            (roofs, isFlat) = (.none, false)
+            costInBytes = models?.costInBytes ?? 0
+            return
+        }
         let mesh = parsed.mesh
         let narrowed = IndexStorageMath.narrowedIndices(mesh.indices, vertexCount: mesh.vertices.count)
         guard let vertices = Self.makeView(mesh.vertices, device: device),
@@ -65,7 +97,6 @@ final class BuildingTile: @unchecked Sendable {
               let styles = Self.makeView(mesh.styles, device: device) else {
             return nil
         }
-        tile = parsed.tile
         self.vertices = vertices
         self.indices = indices
         self.styles = styles
@@ -75,7 +106,7 @@ final class BuildingTile: @unchecked Sendable {
         quarterIndexStarts = mesh.quarterIndexStarts.map(Int.init)
         roofs = parsed.roofs
         isFlat = parsed.isFlat
-        costInBytes = vertices.buffer.length + indices.buffer.length + styles.buffer.length
+        costInBytes = vertices.buffer.length + indices.buffer.length + styles.buffer.length + (models?.costInBytes ?? 0)
         vertices.buffer.label = "Buildings \(tile.z)/\(tile.x)/\(tile.y)"
     }
 

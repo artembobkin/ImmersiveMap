@@ -49,7 +49,10 @@ struct BuildingTileParser: @unchecked Sendable {
         let facts = ImmersiveMapBuildingExtrusion(heightMetres: properties["height"]?.metresValue,
                                                   baseHeightMetres: properties["min_height"]?.metresValue,
                                                   isPart: properties["kind"]?.stringValue == "building_part")
-        let modelID = properties["model"]?.stringValue
+        // What stands in for the building: a model of the tile's own
+        // (`model`), or an object of the roads' tiles (`bridge`). The
+        // building is left out while either is drawn.
+        let modelID = properties["model"]?.stringValue ?? properties["bridge"]?.stringValue
         return (facts, modelID?.isEmpty == false ? modelID : nil)
     }
 

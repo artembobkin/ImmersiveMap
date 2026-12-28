@@ -48,7 +48,7 @@ public enum ImmersiveMapTilesService {
     /// (`ImmersiveMapBuildingTileSource`). The `1` is the format's version.
     /// HTTP 204 is a tile with no buildings, and each tile carries an ETag
     /// of its own.
-    public static let buildingTileURLTemplate = "https://tiles.immersivemap.dev/buildings/1/{z}/{x}/{y}.mvt"
+    public static let buildingTileURLTemplate = "https://tiles.immersivemap.dev/buildings/2/{z}/{x}/{y}.mvt"
 
     /// Manual "invalidate every cached tile" lever: bump to force all clients
     /// to re-fetch and re-parse. A new planet at a new URL does not need a

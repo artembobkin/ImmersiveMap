@@ -123,6 +123,38 @@ enum PyramidCoverage {
         }.filter { seen.insert($0).inserted }
     }
 
+    /// The tiles a frame wants of a pyramid whose objects reach over their
+    /// tiles' edges, a model and its shadow: the ones over the ground in
+    /// view, in the coverage's own order (finest first, which is nearest
+    /// first), and after them the ones next to those. `last` are the tiles
+    /// the last frame wanted, and `zooms` the zooms the pyramid has tiles
+    /// at.
+    static func wantedTiles(visibleContent: VisibleContentState,
+                            cameraZoom: Double,
+                            distance: Distance,
+                            last: [VisibleTile],
+                            zooms: ClosedRange<Int>) -> [VisibleTile] {
+        let squares = squares(targets: visibleContent.visibleTiles,
+                              baseZoom: visibleContent.tileZoomLevel,
+                              cameraZoom: cameraZoom,
+                              zooms: zooms,
+                              distance: distance,
+                              last: last)
+        return squares + neighbours(of: squares, visibleContent: visibleContent, zooms: zooms)
+    }
+
+    /// The tiles next to `squares`, the frame's own (`neighbours(of:baseZoom:center:reach:)`).
+    /// They end with the last ring that has tiles of the pyramid.
+    static func neighbours(of squares: [VisibleTile],
+                           visibleContent: VisibleContentState,
+                           zooms: ClosedRange<Int>) -> [VisibleTile] {
+        let center = visibleContent.center
+        return neighbours(of: squares,
+                          baseZoom: visibleContent.tileZoomLevel,
+                          center: (Int(center.tileX), Int(center.tileY)),
+                          reach: visibleContent.flatRingBands.last { $0.zoom >= zooms.lowerBound }?.distance)
+    }
+
     /// The squares that a tile standing next to `squares` lies in, for what
     /// reaches over its tile's edge into the view: one ring round each, of
     /// its zoom, off the ground the squares have. They stay inside the rings

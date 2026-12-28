@@ -3,6 +3,7 @@
 
 import Foundation
 import Metal
+import ModelTileFormat
 import os
 import PMTiles
 
@@ -13,6 +14,12 @@ import PMTiles
 /// The disk keeps a tile as the source sent it, and each load parses it
 /// again, off the main thread: a tile is tens of kilobytes, and what it is
 /// parsed into depends on the style.
+///
+/// A tile carries the models of its place (`BuildingTileModels`), decoded
+/// in the same load and kept with it, so the models have no store, no
+/// request and no planner of their own. A tile by address is kept with its
+/// ETag and asked for with it after a refresh, as HTTP 304 says it has not
+/// changed.
 typealias BuildingTileStore = VersionedTileStore<BuildingTile>
 
 extension VersionedTileSource.Kind {
@@ -31,11 +38,13 @@ extension VersionedTileStore where Contents == BuildingTile {
 
     /// The store of a map's settings, nil for a map without a source of
     /// buildings. `predecessor` is the store this one takes over from on an
-    /// open map, whose buildings stand until the new ones are in.
+    /// open map, whose buildings stand until the new ones are in. The
+    /// source comes with the store for a refresh
+    /// (`VersionedTileSource.refresh`).
     static func make(settings: ImmersiveMapSettings,
                      device: MTLDevice,
                      predecessor: BuildingTileStore? = nil,
-                     localTiles: any LocalTilesSource = EmptyLocalTilesSource()) -> BuildingTileStore? {
+                     localTiles: any LocalTilesSource = EmptyLocalTilesSource()) -> (store: BuildingTileStore, source: VersionedTileSource)? {
         let buildings = settings.buildingTiles
         let archiveURL: URL?
         let template: String?
@@ -55,22 +64,25 @@ extension VersionedTileStore where Contents == BuildingTile {
                                          cacheKey: cacheKey,
                                          diskCacheSizeInBytes: buildings.diskCacheSizeInBytes,
                                          clearsDiskCache: settings.tiles.cache.clearDiskCachesOnLaunch)
-        return BuildingTileStore(device: device,
-                                 parser: BuildingTileParser(mapStyle: MapStyleRuntime(settings: settings)),
-                                 costLimitBytes: buildings.memoryBudgetInBytes,
-                                 predecessor: predecessor,
-                                 localTiles: localTiles,
-                                 loadTile: { tile in try await source.tileBytes(tile) },
-                                 discardCachedTile: { tile in source.discardCachedTile(tile) })
+        let store = BuildingTileStore(device: device,
+                                      parser: BuildingTileParser(mapStyle: MapStyleRuntime(settings: settings)),
+                                      costLimitBytes: buildings.memoryBudgetInBytes,
+                                      predecessor: predecessor,
+                                      localTiles: localTiles,
+                                      answer: { tile, held in try await source.tile(tile, held: held) },
+                                      discardCachedTile: { tile in source.discardCachedTile(tile) })
+        return (store, source)
     }
 
     /// Whether a store made with `lhs` serves a map of `rhs`: the same
     /// source and budgets, and a style that prepares the tiles alike.
     static func servesAlike(_ lhs: ImmersiveMapSettings, _ rhs: ImmersiveMapSettings) -> Bool {
-        lhs.buildingTiles == rhs.buildingTiles && lhs.mapStyle.preparesTilesAlike(rhs.mapStyle)
+        var headless = lhs.buildingTiles
+        headless.requestHeaders = rhs.buildingTiles.requestHeaders
+        return headless == rhs.buildingTiles && lhs.mapStyle.preparesTilesAlike(rhs.mapStyle)
     }
 
-    /// The tile bytes from a closure: the source's, or a test's.
+    /// The tile bytes from a closure: a test's.
     convenience init(device: MTLDevice,
                      parser: BuildingTileParser,
                      costLimitBytes: Int,
@@ -80,50 +92,112 @@ extension VersionedTileStore where Contents == BuildingTile {
                      discardCachedTile: @escaping @Sendable (Tile) -> Void = { _ in },
                      now: @escaping @Sendable () -> TimeInterval = { Date().timeIntervalSinceReferenceDate },
                      networkAvailability: NetworkAvailability = .shared) {
+        self.init(device: device,
+                  parser: parser,
+                  costLimitBytes: costLimitBytes,
+                  predecessor: predecessor,
+                  localTiles: localTiles,
+                  answer: { tile, _ in
+                      switch try await loadTile(tile) {
+                      case .tile(let data, let fileURL):
+                          return .tile(data, fileURL: fileURL, etag: nil, isConfirmed: true)
+                      case .missing:
+                          return .missing
+                      case .zoomMissing:
+                          return .zoomMissing
+                      }
+                  },
+                  discardCachedTile: discardCachedTile,
+                  now: now,
+                  networkAvailability: networkAvailability)
+    }
+
+    /// The tiles from a closure: the source's, or a test's. `held` is what
+    /// the store has of a tile it asks for again after a refresh.
+    convenience init(device: MTLDevice,
+                     parser: BuildingTileParser,
+                     costLimitBytes: Int,
+                     predecessor: BuildingTileStore? = nil,
+                     localTiles: any LocalTilesSource = EmptyLocalTilesSource(),
+                     answer: @escaping @Sendable (Tile, VersionedTileSource.Held?) async throws -> VersionedTileSource.Answer,
+                     discardCachedTile: @escaping @Sendable (Tile) -> Void = { _ in },
+                     now: @escaping @Sendable () -> TimeInterval = { Date().timeIntervalSinceReferenceDate },
+                     networkAvailability: NetworkAvailability = .shared) {
         self.init(costLimitBytes: costLimitBytes,
                   invalidationReason: VersionedTileSource.Kind.buildings.invalidationReason,
                   maximumConcurrentLoads: Self.concurrentBuildingLoads,
                   predecessor: predecessor,
                   now: now,
-                  networkAvailability: networkAvailability) { tile, _ in
+                  networkAvailability: networkAvailability) { tile, held in
             // A tile the app gave is parsed in place of the source's, and
             // never kept on disk.
-            let local = localTiles.tile(tile)
-            let outcome: VersionedTileSource.Outcome
-            do {
-                if let local {
-                    outcome = local.data.isEmpty ? .missing : .tile(local.data, fileURL: nil)
-                } else {
-                    outcome = try await loadTile(tile)
+            if let local = localTiles.tile(tile) {
+                if let held, held.sourceETag == local.tag {
+                    return .unchanged
                 }
+                guard local.data.isEmpty == false else {
+                    return .empty
+                }
+                return try Self.contents(of: tile, data: local.data, sourceETag: local.tag, isConfirmed: true, parser: parser, device: device, discardCachedTile: { _ in })
+            }
+            let outcome: VersionedTileSource.Answer
+            do {
+                // The source is not asked by the tag of a tile the app gave
+                // before.
+                outcome = try await answer(tile, held.map { VersionedTileSource.Held(etag: LocalTile.isLocalTag($0.sourceETag) ? nil : $0.sourceETag) })
             } catch {
                 if BuildingTileNotices.loadFailed.shouldLog() {
                     BuildingTileNotices.logger.warning("ImmersiveMap: the building tiles could not be read (\(String(describing: error), privacy: .public)). The map stands without them until they are. Check that buildingTiles(_:headers:) points at building tiles.")
                 }
                 throw error
             }
-            guard case .tile(let data, _) = outcome else {
-                if case .zoomMissing = outcome { return .zoomMissing }
+            switch outcome {
+            case .tile(let data, _, let etag, let isConfirmed):
+                return try Self.contents(of: tile, data: data, sourceETag: etag, isConfirmed: isConfirmed, parser: parser, device: device, discardCachedTile: discardCachedTile)
+            case .unchanged:
+                return .unchanged
+            case .missing:
                 return .empty
+            case .zoomMissing:
+                return .zoomMissing
             }
-            let parsed: ParsedBuildingTile?
-            do {
-                parsed = try parser.parse(tile: tile, mvtData: data)
-            } catch {
-                // The bytes may be a cached file cut short: without it the
-                // next session asks the source again.
-                if local == nil {
-                    discardCachedTile(tile)
-                }
-                BuildingTileNotices.logger.warning("ImmersiveMap: building tile \(tile.z, privacy: .public)/\(tile.x, privacy: .public)/\(tile.y, privacy: .public) cannot be read (\(String(describing: error), privacy: .public)). Its buildings are not drawn.")
-                return .unreadable
-            }
-            guard let parsed else { return .empty }
-            guard let contents = BuildingTile(parsed: parsed, device: device) else {
-                throw BuildingTileError.allocationFailed
-            }
-            return .contents(contents, costInBytes: contents.costInBytes)
         }
+    }
+
+    /// The tile's bytes parsed and put on the GPU, its buildings and the
+    /// models it carries, or word that they cannot be.
+    private static func contents(of tile: Tile,
+                                 data: Data,
+                                 sourceETag: String?,
+                                 isConfirmed: Bool,
+                                 parser: BuildingTileParser,
+                                 device: MTLDevice,
+                                 discardCachedTile: @Sendable (Tile) -> Void) throws -> Loaded {
+        let parsed: ParsedBuildingTile?
+        var models: ModelTileMesh?
+        do {
+            parsed = try parser.parse(tile: tile, mvtData: data)
+            if let bytes = try BuildingTileModels.models(of: data) {
+                let decoded = try CompactModelTile(decoding: bytes)
+                guard decoded.tile == tile else {
+                    throw ModelTileFormatError.malformed("the models say they are of \(decoded.tile.z)/\(decoded.tile.x)/\(decoded.tile.y)")
+                }
+                models = try ModelTileMesh.make(compact: decoded, sourceETag: sourceETag, device: device)
+            }
+        } catch ModelTileMeshError.allocationFailed {
+            throw BuildingTileError.allocationFailed
+        } catch {
+            // The bytes may be a cached file cut short: without it the
+            // next session asks the source again.
+            discardCachedTile(tile)
+            BuildingTileNotices.logger.warning("ImmersiveMap: building tile \(tile.z, privacy: .public)/\(tile.x, privacy: .public)/\(tile.y, privacy: .public) cannot be read (\(String(describing: error), privacy: .public)). Its buildings are not drawn.")
+            return .unreadable
+        }
+        guard parsed != nil || models != nil else { return .empty }
+        guard let contents = BuildingTile(tile: tile, parsed: parsed, models: models, sourceETag: sourceETag, device: device) else {
+            throw BuildingTileError.allocationFailed
+        }
+        return .contents(contents, costInBytes: contents.costInBytes, isConfirmed: isConfirmed)
     }
 }
 

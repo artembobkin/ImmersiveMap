@@ -84,7 +84,10 @@ final class BuildingExtrusionRenderSubsystem: RenderSubsystem {
     }
 
     func update(frameContext: FrameContext) {
-        let placements = planPlacements(frameContext: frameContext)
+        let planned = planPlacements(frameContext: frameContext)
+        // A tile with models alone is placed as any other, and has no
+        // building to draw.
+        let placements = planned.filter(\.buildingTile.hasBuildings)
         // The frame's settings: a change applies to the open map.
         let extrusion = frameContext.services.settings.scene.extrusion
         let cameraRaises = frameContext.planningZoom >= extrusion.buildingsMinimumZoom
@@ -107,6 +110,7 @@ final class BuildingExtrusionRenderSubsystem: RenderSubsystem {
 
         items.removeAll(keepingCapacity: true)
         var state = BuildingFrameState()
+        state.placements = planned
         var signature = Hasher()
         for (index, placement) in placements.enumerated() {
             // 0 for a tile lying flat.
@@ -159,8 +163,15 @@ final class BuildingExtrusionRenderSubsystem: RenderSubsystem {
                                       distance: distance,
                                       last: wantedSquares)
             : []
+        // The tiles next to those in view as well, where the models draw: a
+        // model reaches over its tile's edge, and its shadow further still.
+        // They end with the last ring that has building tiles.
+        var squares = wantedSquares
+        if frameContext.services.settings.modelArchive.hasSource {
+            squares += PyramidCoverage.neighbours(of: wantedSquares, visibleContent: visibleContent, zooms: BuildingTile.zooms)
+        }
         let wanted = TileDemandPriorityMath.sortedByCameraProximity(
-            wantedSquares,
+            squares,
             centerWorldMercator: visibleContent.centerWorldMercator,
             renderSurfaceMode: frameContext.renderSurfaceMode)
         var seen = Set<Tile>()

@@ -5,33 +5,30 @@ import Metal
 import ModelTileFormat
 import simd
 
-/// Draws the models of the model tiles (`ImmersiveMapSettings.modelArchive`):
-/// each frame it names the model tiles in and around the view, takes the
-/// ones the store has on the GPU, and draws each in the scene models' layer.
-/// The models cast no shadow of their own: the buildings they stand in for
-/// cast it, as plain boxes. A tile's models are one mesh in the tile's
-/// space, so a tile whole in the view is one draw, under the matrix the
-/// map's own buildings of that tile take, and the models lie on the flat
-/// map as the buildings do. A tile of version 7 of the format at the view's
-/// edge draws only the cells of its grid the camera may see
-/// (`ModelTileCells`), a draw for every run of them.
-/// Like the buildings, they draw on the flat map only.
+/// Draws the models the building tiles carry (`BuildingTile.models`): each
+/// frame it takes the building tiles the frame draws and draws the models
+/// of each in the scene models' layer, over the ground and in the quarters
+/// its buildings draw in. The models have no store, no request and no
+/// planner of their own: which tiles a frame wants, what stands in for one
+/// on its way and when a coarse tile gives way to finer ones is the
+/// buildings' answer (`BuildingCoveragePlanner`), and a tile's models come,
+/// stand and go with its buildings.
 ///
-/// Which tiles those are is the map's own answer: the rings the map draws
-/// its ground by give each piece of ground its zoom, and the models there
-/// come from the model tile of that zoom, or of a coarser one far from the
-/// eye (`PyramidCoverage`), as the buildings do, and past the distance that
-/// wants models coarser than any there are none is drawn and the buildings
-/// stand (`zoomsPastCoarsestDrawn`). So the models far from the camera are the light ones of the
-/// coarse tiles, and the models need no second notion of visibility. The
-/// tiles next to those are wanted too: a model reaches over its tile's edge,
-/// and its shadow further still. Which tiles draw while some are on their way
-/// is `ModelTilePlanner`'s answer.
+/// A tile's models are one mesh in the tile's space, so a tile whole in the
+/// view is one draw, under the matrix the buildings of that tile take, and
+/// the models lie on the flat map as the buildings do. A tile at the view's
+/// edge draws only the cells of its grid the camera may see
+/// (`ModelTileCells`), and one standing in for finer tiles the cells of the
+/// quarters still its own, a draw for every run of them. Past the distance
+/// that wants models coarser than any there are none is drawn and the
+/// buildings stand (`zoomsPastCoarsestDrawn`). A map with the models off
+/// (`ModelArchiveSettings.hasSource`) draws none: every building stands as
+/// its box.
 ///
 /// The ids of the models of a drawn tile go into the frame
 /// (`SceneModelFrameState.drawnModelIDs`), and the buildings' drawer leaves
-/// out the buildings that name them, in the same frame. The models of a tile
-/// not yet loaded are not there, and their buildings stand.
+/// out the buildings that name them, in the same frame, in its own tile and
+/// in the one beside it. A building whose model is not drawn stands.
 ///
 /// The models the app has hidden (`ImmersiveMapModelTilesController`,
 /// `ModelTileCuts`) are left out of the picture: the tile draws what is left
@@ -40,15 +37,12 @@ import simd
 /// of its own there.
 ///
 /// Runs after the scene models' subsystem, which starts the frame's scene
-/// model state over, and after the buildings', whose height the models
-/// coming in over them take. The labels know nothing of the models.
+/// model state over, and after the buildings', whose placements it draws by
+/// and whose height the models coming in over them take. The labels know
+/// nothing of the models.
 final class ModelTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityProvider {
     let name: String = "ModelTiles"
 
-    /// The archive's store, asked for every frame: another archive set on
-    /// the open map is another store (`RenderPersistentContext`).
-    private let storeProvider: () -> ModelTileStore?
-    private var store: ModelTileStore? { storeProvider() }
     /// The app's darkness over the style's, read each frame.
     private let darknessSource: ModelTileDarknessSource
     /// The ids of the models the app has hidden, read each frame.
@@ -77,18 +71,14 @@ final class ModelTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPro
     /// their height.
     private var riseSeconds: TimeInterval
     private var rise = ExtrusionRise<VisibleTile>()
-    /// The tiles the last frame drew, which stay on screen while the
-    /// tiles in their place load (`ModelTilePlanner.plan`).
+    /// The tiles the last frame drew: one of them is not given up at the
+    /// edge of the distance the models draw to
+    /// (`PyramidCoverage.isPastCoarsest`).
     private var shownTiles: Set<VisibleTile> = []
-    /// The tiles the last frame wanted (`wantedTiles`).
-    private var lastWanted: [VisibleTile] = []
     /// The models' ids of the meshes last drawn (`modelIDs(of:)`).
     private var drawnModelIDs: (meshes: Set<ObjectIdentifier>, ids: Set<String>) = ([], [])
 
-    /// `store` is nil for a map without a source of models: the subsystem then
-    /// does nothing.
-    init(store: @escaping @autoclosure () -> ModelTileStore?,
-         darknessSource: ModelTileDarknessSource,
+    init(darknessSource: ModelTileDarknessSource,
          hiddenModelsSource: HiddenModelTileModelsSource = EmptyHiddenModelTileModelsSource(),
          pipeline: ModelTilePipeline,
          extrudedDepthState: MTLDepthStencilState,
@@ -97,7 +87,6 @@ final class ModelTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPro
          shadowMapTextureProvider: @escaping () -> MTLTexture?,
          shadowFallbackTexture: MTLTexture,
          riseSeconds: TimeInterval = 0) {
-        self.storeProvider = store
         self.darknessSource = darknessSource
         self.hiddenModelsSource = hiddenModelsSource
         self.riseSeconds = riseSeconds
@@ -114,73 +103,51 @@ final class ModelTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPro
         riseSeconds = frameContext.services.settings.scene.extrusion.riseSeconds
         drawItems.removeAll(keepingCapacity: true)
         casterItems.removeAll(keepingCapacity: true)
-        guard let store else { return }
         let settings = frameContext.services.settings.modelArchive
-        let isRaised = frameContext.renderSurfaceMode == .flat && frameContext.planningZoom >= settings.minimumZoom
+        // The tiles are in the flat map's space and draw there alone, as
+        // the map's buildings do. Below their zoom, and on a map with the
+        // models off, they draw nothing and stand in for no building: the
+        // buildings stay whole.
+        let isRaised = settings.hasSource
+            && frameContext.renderSurfaceMode == .flat
+            && frameContext.planningZoom >= settings.minimumZoom
         let time = frameContext.time
 
-        // Below the models' zoom nothing is loaded ahead.
         let distance = PyramidCoverage.Distance(eye: frameContext.cameraEye,
                                                 flatRenderState: frameContext.resolvedPresentation.flatRenderState,
                                                 zoomDrop: settings.distanceZoomDrop,
                                                 coarsest: ModelTileContents.zooms.lowerBound)
-        // Past the distance that wants models coarser than any there are,
-        // none is drawn, and the buildings stand there as plain boxes.
-        let wasWanted = Set(lastWanted)
-        let wanted = isRaised ? Self.wantedTiles(visibleContent: frameContext.visibleContent,
-                                                 cameraZoom: frameContext.planningZoom,
-                                                 distance: distance,
-                                                 last: lastWanted).filter { tile in
-            PyramidCoverage.isPastCoarsest(tile,
-                                           by: Self.zoomsPastCoarsestDrawn,
-                                           cameraZoom: frameContext.planningZoom,
-                                           distance: distance,
-                                           wasShown: wasWanted.contains(tile)) == false
-        } : []
-        lastWanted = wanted
-        var tiles: [Tile] = []
-        var seenTiles = Set<Tile>()
-        for wantedTile in wanted where seenTiles.insert(wantedTile.tile).inserted {
-            tiles.append(wantedTile.tile)
-        }
-        let (ready, pending) = store.contents(for: tiles)
-        // Counted apart from the scene models' own meshes: a capture
-        // waits for both, and an app tells the city's tiles from its own
-        // models.
-        frameContext.services.diagnostics.setCounter(.modelTiles, value: tiles.count)
-        frameContext.services.diagnostics.setCounter(.pendingModelTiles, value: pending.count)
-
-        var meshesByTile: [Tile: ModelTileMesh] = [:]
-        for mesh in ready {
-            meshesByTile[mesh.tile] = mesh
-        }
-        let readyTiles = Set(meshesByTile.keys)
-        let pendingTiles = Set(pending)
-        let plan = ModelTilePlanner.plan(wanted: wanted,
-                                         state: { tile in
-                                             if readyTiles.contains(tile) { return .ready }
-                                             return pendingTiles.contains(tile) ? .pending : .absent
-                                         },
-                                         holdIfLoaded: { tile in
-                                             guard let mesh = store.heldContents(of: tile) else { return false }
-                                             meshesByTile[tile] = mesh
-                                             return true
-                                         },
-                                         shown: shownTiles)
-        // The tiles are in the flat map's space and draw there alone, as
-        // the map's buildings do. Below their zoom they draw nothing and
-        // stand in for no building: the buildings, if they draw there,
-        // stay whole.
-        let drawnTiles = isRaised ? plan.drawn : []
+        // The models draw over the ground their tile's buildings draw on,
+        // in the quarters of it that do: the buildings' coverage is theirs
+        // (`BuildingCoveragePlanner`). Past the distance that wants models
+        // coarser than any there are, none is drawn, and the buildings
+        // stand there as plain boxes.
+        let buildingState = frameContext.state[BuildingFrameState.self]
+        let drawn: [(placement: BuildingPlacement, mesh: ModelTileMesh)] = isRaised
+            ? buildingState.placements.compactMap { placement in
+                guard let mesh = placement.buildingTile.models,
+                      PyramidCoverage.isPastCoarsest(placement.placeIn,
+                                                     by: Self.zoomsPastCoarsestDrawn,
+                                                     cameraZoom: frameContext.planningZoom,
+                                                     distance: distance,
+                                                     wasShown: shownTiles.contains(placement.placeIn)) == false else {
+                    return nil
+                }
+                return (placement, mesh)
+            }
+            : []
+        // Counted apart from the scene models' own meshes: an app tells the
+        // city's tiles from its own models. None is on its way alone: a
+        // tile's models come with its buildings.
+        frameContext.services.diagnostics.setCounter(.modelTiles, value: drawn.count)
+        frameContext.services.diagnostics.setCounter(.pendingModelTiles, value: 0)
+        let drawnTiles = drawn.map(\.placement.placeIn)
         shownTiles = Set(drawnTiles)
         // A model coming in over standing buildings replaces them at their
         // height, at once.
-        let buildings = frameContext.state[BuildingFrameState.self].standing
+        let buildings = buildingState.standing
         rise.advance(keys: drawnTiles, time: time, seconds: riseSeconds, overlaps: Self.overlap, standingSince: { tile in
-            // Not a tile coming into view: the source has had something
-            // here since a refresh.
-            if store.isNewlyFilled(tile.tile) { return -.infinity }
-            return buildings.lazy
+            buildings.lazy
                 .filter { $0.square.worldWrap == tile.worldWrap && $0.square.tile.sharesGround(with: tile.tile) }
                 .map(\.since).min()
         })
@@ -194,23 +161,31 @@ final class ModelTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPro
         let shadowFrustum = frameContext.shadowFrameState.map { Frustum(pv: $0.casterCullingProjectionView) }
         var state = frameContext.state[SceneModelFrameState.self]
         // Drawn, in view or not: their buildings go.
-        let drawnMeshes = drawnTiles.compactMap { meshesByTile[$0.tile] }
+        let drawnMeshes = drawn.map(\.mesh)
         state.drawnModelIDs = modelIDs(of: drawnMeshes)
         let hidden = hiddenModelsSource.hiddenModelIDs
         state.hiddenDrawnModelIDs = hidden.isEmpty ? [] : hidden.intersection(state.drawnModelIDs)
         cuts.update(hidden: hidden, drawn: drawnMeshes)
-        for drawnTile in drawnTiles {
-            guard let mesh = meshesByTile[drawnTile.tile] else { continue }
+        for (buildingPlacement, mesh) in drawn {
+            let drawnTile = buildingPlacement.placeIn
             // Without the models the app has hidden, and not at all when
             // those are all it holds.
             let cut = cuts.cut(of: mesh)
             if let cut, cut.runs.isEmpty { continue }
+            // Of a tile standing in for finer ones, the quarters the
+            // buildings draw in.
+            let quarters = ModelTileCells.runs(of: mesh.cells, quarters: buildingPlacement.quarters)
+            if quarters?.isEmpty == true { continue }
 
             let worldWrap = drawnTile.worldWrap
             let placement = Self.placement(of: mesh.tile, worldWrap: worldWrap, flatRenderState: flatRenderState)
             // Coming up out of the ground whole (`drawItem`).
             let heightScale = rise.heightScale(of: drawnTile, time: time)
             var item = Self.drawItem(mesh: mesh, placement: placement, heightScale: heightScale, runs: cut?.runs)
+            if let quarters {
+                item.runs = item.runs.map { ModelTileCells.intersection(of: $0, and: quarters) } ?? quarters
+                if item.runs?.isEmpty == true { continue }
+            }
             let center = placement.origin + (mesh.boundsMinimum + mesh.boundsMaximum) * 0.5 * placement.scale
                 - SIMD3<Float>(0, 0, Self.loweredDepth(mesh: mesh, placement: placement, heightScale: heightScale))
             let radius = simd_length(mesh.boundsMaximum - mesh.boundsMinimum) * 0.5 * placement.scale
@@ -320,31 +295,6 @@ final class ModelTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPro
         return (SIMD3<Float>(originAndSize.x, originAndSize.y, 0), scale, modelMatrix)
     }
 
-    /// The model tiles a frame wants: the ones over the ground in view, in
-    /// the coverage's own order (finest first, which is nearest first), and
-    /// after them the ones next to those. The neighbours end with the last
-    /// ring that has model tiles, as the buildings do. `last` are the tiles
-    /// the last frame wanted, and `zooms` the zooms the pyramid has tiles
-    /// at.
-    static func wantedTiles(visibleContent: VisibleContentState,
-                            cameraZoom: Double,
-                            distance: PyramidCoverage.Distance,
-                            last: [VisibleTile],
-                            zooms: ClosedRange<Int> = ModelTileContents.zooms) -> [VisibleTile] {
-        let baseZoom = visibleContent.tileZoomLevel
-        let squares = PyramidCoverage.squares(targets: visibleContent.visibleTiles,
-                                              baseZoom: baseZoom,
-                                              cameraZoom: cameraZoom,
-                                              zooms: zooms,
-                                              distance: distance,
-                                              last: last)
-        let center = visibleContent.center
-        return squares + PyramidCoverage.neighbours(of: squares,
-                                                    baseZoom: baseZoom,
-                                                    center: (Int(center.tileX), Int(center.tileY)),
-                                                    reach: visibleContent.flatRingBands.last { $0.zoom >= zooms.lowerBound }?.distance)
-    }
-
     func contributePassAvailability(settings _: ImmersiveMapSettings,
                                     builder: inout RenderPassAvailabilityBuilder) {
         builder.sceneModelsEnabled = builder.sceneModelsEnabled || drawItems.isEmpty == false
@@ -409,9 +359,5 @@ final class ModelTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPro
         default:
             return
         }
-    }
-
-    func handleMemoryWarning() {
-        store?.handleMemoryWarning()
     }
 }

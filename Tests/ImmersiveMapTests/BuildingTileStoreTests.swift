@@ -4,6 +4,8 @@
 @testable import ImmersiveMap
 import Metal
 import PMTiles
+import ModelTileFormatTestSupport
+import os
 import XCTest
 
 /// The building tiles' store: what a host answers becomes buildings, none,
@@ -62,6 +64,67 @@ final class BuildingTileStoreTests: XCTestCase {
         XCTAssertEqual(answer.ready.first?.tile, Self.tile)
         XCTAssertEqual(answer.ready.first.map { Set($0.modelRanges.keys) }, ["tower"])
         XCTAssertEqual(sink.reasons.withLock { $0.first }, .buildingTileLoaded)
+    }
+
+    /// The tile of the models' fixture, 14/9904/5121.
+    private static let modelsTile = Tile(x: 9904, y: 5121, z: 14)
+
+    /// A building tile with a model tile in it, as the core's
+    /// `building_tile::with_models` writes it: the field 16 of the vector
+    /// tile's message.
+    private static func withModels(_ buildings: Data, _ models: Data) -> Data {
+        var length = models.count
+        var field = Data([0x82, 0x01])
+        while length >= 0x80 {
+            field.append(UInt8(length & 0x7F) | 0x80)
+            length >>= 7
+        }
+        field.append(UInt8(length))
+        return buildings + field + models
+    }
+
+    /// The models of a place come in its building tile and are kept with
+    /// it: one tile, one load.
+    func testATileCarriesItsModels() async throws {
+        let sink = Sink()
+        let data = Self.withModels(Self.building, CompactModelTileFixture.tile)
+        let store = try makeStore(sink: sink) { _ in .tile(data, fileURL: nil) }
+        _ = store.contents(for: [Self.modelsTile])
+        try await wait(1, sink)
+        let tile = try XCTUnwrap(store.contents(for: [Self.modelsTile]).ready.first)
+        XCTAssertTrue(tile.hasBuildings)
+        XCTAssertEqual(Set(tile.modelRanges.keys), ["tower"])
+        let models = try XCTUnwrap(tile.models)
+        XCTAssertEqual(models.tile, Self.modelsTile)
+        XCTAssertEqual(models.modelIDs, ["west", "east"])
+        XCTAssertEqual(tile.costInBytes, tile.vertices.buffer.length + tile.indices.buffer.length + tile.styles.buffer.length + models.costInBytes)
+    }
+
+    /// Models where no building is are a tile all the same, with nothing
+    /// of the buildings to draw.
+    func testATileOfModelsAloneIsATile() async throws {
+        let sink = Sink()
+        let data = Self.withModels(Data(), CompactModelTileFixture.tile)
+        let store = try makeStore(sink: sink) { _ in .tile(data, fileURL: nil) }
+        _ = store.contents(for: [Self.modelsTile])
+        try await wait(1, sink)
+        let tile = try XCTUnwrap(store.contents(for: [Self.modelsTile]).ready.first)
+        XCTAssertFalse(tile.hasBuildings)
+        XCTAssertNotNil(tile.models)
+        XCTAssertFalse(store.isKnownEmpty(Self.modelsTile))
+    }
+
+    /// Models that say they are of another tile are no tile's: the tile is
+    /// dropped, and its cached file with it.
+    func testModelsOfAnotherTileAreRefused() async throws {
+        let sink = Sink()
+        let discarded = OSAllocatedUnfairLock(initialState: [Tile]())
+        let data = Self.withModels(Self.building, CompactModelTileFixture.tile)
+        let store = try makeStore(sink: sink, discard: { tile in discarded.withLock { $0.append(tile) } }) { _ in .tile(data, fileURL: nil) }
+        _ = store.contents(for: [Self.tile])
+        try await wait(1, sink)
+        XCTAssertTrue(store.contents(for: [Self.tile]).ready.isEmpty)
+        XCTAssertEqual(discarded.withLock { $0 }, [Self.tile])
     }
 
     /// HTTP 204 and a tile with no buildings in it: nothing stands there,

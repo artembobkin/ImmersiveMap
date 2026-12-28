@@ -22,7 +22,7 @@ final class ModelTileWantedTilesTests: XCTestCase {
         let near = VisibleTile(x: 19808, y: 10240, z: 15)
         let far = VisibleTile(x: 9905, y: 5120, z: 14)
         let beyond = VisibleTile(x: 1240, y: 640, z: 11)
-        let tiles = ModelTileRenderSubsystem.wantedTiles(
+        let tiles = PyramidCoverage.wantedTiles(
             visibleContent: content([near, far, beyond], center: (near.x, near.y),
                                     bands: [FlatRingBand(zoom: 15, distance: 1, tileCount: 1),
                                             FlatRingBand(zoom: 14, distance: 3, tileCount: 1),
@@ -32,7 +32,8 @@ final class ModelTileWantedTilesTests: XCTestCase {
                                                flatRenderState: FlatRenderState(pan: .zero, renderMapSize: 65536),
                                                zoomDrop: 0,
                                                coarsest: 13),
-            last: [])
+            last: [],
+            zooms: BuildingTile.zooms)
 
         XCTAssertEqual(Set(tiles.prefix(4)), Set((0..<4).map { VisibleTile(tile: TileQuarters.child(of: near.tile, quarter: $0)) }))
         XCTAssertEqual(tiles[4], far)

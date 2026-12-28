@@ -13,6 +13,10 @@ struct BuildingFrameState: FrameState {
         let since: TimeInterval
     }
 
+    /// Every building tile the frame draws, with the quarters of it that
+    /// draw: the models a tile carries draw over the same ground as its
+    /// buildings (`ModelTileRenderSubsystem`).
+    var placements: [BuildingPlacement] = []
     /// The roofs of the buildings the frame draws, as far as they have
     /// risen, by the ground they stand on: a label on a roof rises with the
     /// buildings drawn under it, whichever tile draws them, and a tree

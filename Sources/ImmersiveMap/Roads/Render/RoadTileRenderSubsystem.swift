@@ -104,11 +104,11 @@ final class RoadTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityProv
                                                 zoomDrop: settings.distanceZoomDrop,
                                                 coarsest: zooms.lowerBound)
         // Below the roads' zoom nothing is loaded ahead.
-        let wanted = draws ? ModelTileRenderSubsystem.wantedTiles(visibleContent: frameContext.visibleContent,
-                                                                  cameraZoom: frameContext.planningZoom,
-                                                                  distance: distance,
-                                                                  last: lastWanted,
-                                                                  zooms: zooms) : []
+        let wanted = draws ? PyramidCoverage.wantedTiles(visibleContent: frameContext.visibleContent,
+                                                         cameraZoom: frameContext.planningZoom,
+                                                         distance: distance,
+                                                         last: lastWanted,
+                                                         zooms: zooms) : []
         lastWanted = wanted
         var tiles: [Tile] = []
         var seenTiles = Set<Tile>()

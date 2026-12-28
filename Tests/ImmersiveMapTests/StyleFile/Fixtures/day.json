@@ -2183,7 +2183,7 @@
     "distanceZoomDrop": 2
   },
   "buildingTiles": {
-    "tileURLTemplate": "https://tiles.immersivemap.dev/buildings/1/{z}/{x}/{y}.mvt",
+    "tileURLTemplate": "https://tiles.immersivemap.dev/buildings/2/{z}/{x}/{y}.mvt",
     "archiveURL": null,
     "requestHeaders": {},
     "memoryBudgetInBytes": 67108864,
