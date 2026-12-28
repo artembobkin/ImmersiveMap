@@ -90,8 +90,9 @@ enum TreeShare: UInt32, Sendable {
     case side1 = 2
 
     /// Which half of a mixed tile's trees a tree belongs to, 0 or 1, from the
-    /// packed word of its instance, as Trees.metal computes it.
+    /// turn and the tint of its instance, as Trees.metal computes it: a
+    /// flag in the word's top byte leaves a tree its kind.
     static func side(of packed: UInt32) -> UInt32 {
-        (packed &* 0x9E37_79B1) >> 31
+        ((packed & 0x00FF_FFFF) &* 0x9E37_79B1) >> 31
     }
 }

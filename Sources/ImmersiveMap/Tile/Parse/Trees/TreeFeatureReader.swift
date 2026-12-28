@@ -35,7 +35,7 @@ struct TreeFeatureReader {
             return
         }
         if let trees = fill.trees {
-            result.treeAreas.append(TreeScatter.Area(polygons: polygons, style: trees))
+            result.treeAreas.append(TreeScatter.Area(polygons: polygons, style: trees, isPark: fill.isPark))
         }
         if fill.excludesTrees {
             for polygon in polygons where polygon.exteriorRing.count >= 3 {
@@ -103,9 +103,40 @@ struct TreeFeatureReader {
                                                obstacles: TreeScatter.Obstacles(footprints: result.treeExcludedFills,
                                                                                 roads: result.treeRoads),
                                                maximumCount: options.treeMaximumPerTile)
+            if tile.z == TreeCoveragePlanner.coarsestZoom + 1,
+               options.treeMinimumSourceZoom == TreeCoveragePlanner.coarsestZoom {
+                Self.markInfill(&result.trees, limit: options.treeMaximumPerTile)
+            }
         }
         if result.keepsQuarters {
             (result.trees, result.treeQuarterStarts) = Self.byQuarter(result.trees)
+        }
+    }
+
+    /// Marks the trees of a tile of the trees' second zoom that its parent
+    /// had not (`TreeInstance.infill`). A full parent shares its limit
+    /// among its four children, and how much of it this child had is
+    /// taken from the tile alone, with no sibling read and whatever tiles
+    /// are loaded: a quarter of it for an even wood, and for a park in
+    /// clusters half way to the share of the tile's busiest quarter. The
+    /// trees are in priority order still, so the ones the parent had are
+    /// the same first ones whichever way the zoom goes. The mapped trees
+    /// the parent had not are marked already.
+    static func markInfill(_ trees: inout [TreeInstance], limit: Int) {
+        let even = limit / TileQuarters.count
+        guard trees.count > even else { return }
+        var counts = [Int](repeating: 0, count: TileQuarters.count)
+        for tree in trees {
+            counts[TileQuarters.quarter(ofRenderPoint: tree.position)] += 1
+        }
+        let clustered = Int(UInt64(limit) * UInt64(counts.max() ?? 0) / UInt64(trees.count))
+        let base = max((even + clustered) / 2, 1)
+        var had = 0
+        for index in trees.indices where trees[index].packed & TreeInstance.infill == 0 {
+            if had >= base {
+                trees[index].packed |= TreeInstance.infill
+            }
+            had += 1
         }
     }
 

@@ -20,4 +20,7 @@ struct ParsedExtrudedMesh {
     /// The quarter of its tile the volume stands in (`TileQuarters`), nil
     /// for a tile kept whole.
     var quarter: Int? = nil
+    /// Which of its style's tones the volume takes, 0 for the style's own
+    /// colour (`TilePolygonStyle.buildingToneCount`).
+    var tone: UInt8 = 0
 }

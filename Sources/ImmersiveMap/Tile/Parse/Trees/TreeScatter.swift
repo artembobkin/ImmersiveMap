@@ -42,7 +42,29 @@ enum TreeScatter {
     struct Area {
         let polygons: MultiPolygon
         let style: TreeFillStyle
+        /// Open parkland (`FillStyle.isPark`): the woods have first pick of
+        /// a full tile's trees.
+        var isPark = false
     }
+
+    /// A tree that may stand, with what it is kept by.
+    private struct Candidate {
+        var tree: TreeInstance
+        let priority: UInt16
+        /// What shares a full tile's places among its sources.
+        let rank: Float
+
+        static func byPriority(_ lhs: Candidate, _ rhs: Candidate) -> Bool {
+            if lhs.priority != rhs.priority { return lhs.priority < rhs.priority }
+            if lhs.tree.packed != rhs.tree.packed { return lhs.tree.packed < rhs.tree.packed }
+            if lhs.tree.position.x != rhs.tree.position.x { return lhs.tree.position.x < rhs.tree.position.x }
+            return lhs.tree.position.y < rhs.tree.position.y
+        }
+    }
+
+    /// The spacing a park competes with the woods at for the places of a
+    /// full tile, in metres: its denser trees take the places left.
+    private static let parkOpenSpacingMetres: Float = 20
 
     /// A road of the ground the trees keep off: its centreline in render
     /// space and half the width the style draws it with, in the tile units
@@ -108,11 +130,12 @@ enum TreeScatter {
         let obstacleIndex = ObstacleIndex(obstacles: obstacles,
                                           roadWidthScale: Float(1 / latticePerTileUnit),
                                           maximumClearance: clearances.max() ?? 0)
-        var candidates: [(priority: Float, instance: TreeInstance)] = []
+        var candidates: [Candidate] = []
+        candidates.reserveCapacity(mapped.count)
         // The mapped trees first, where they stand: a hash of the lattice
         // point they lie on turns, tints and sizes each, as a cell's hash
         // does a scattered tree.
-        let crowns = CrownIndex(mapped: mapped, unitsPerMetre: unitsPerMetre)
+        let crowns = mapped.isEmpty || areas.isEmpty ? nil : CrownIndex(mapped: mapped, unitsPerMetre: unitsPerMetre)
         for tree in mapped {
             let latticePoint = latticeOrigin + SIMD2<Double>(tree.tilePoint) * latticePerTileUnit
             let hash = Self.hash(UInt32(truncatingIfNeeded: Int64(latticePoint.x.rounded(.down))),
@@ -122,17 +145,23 @@ enum TreeScatter {
             let size = Float(second & 0xFFFF) / 65535
             let height = tree.style.minimumHeightMetres
                 + (tree.style.maximumHeightMetres - tree.style.minimumHeightMetres) * size
-            candidates.append((priority: Float((second >> 16) & 0xFFFF) / 65535,
-                               instance: TreeInstance(position: TileCoordinateSpace.renderPoint(tree.tilePoint),
-                                                      height: height * unitsPerMetre,
-                                                      rotation: Float(hash >> 24) / 255,
-                                                      tint: Float((hash >> 16) & 0xFF) / 255)))
+            var instance = TreeInstance(position: TileCoordinateSpace.renderPoint(tree.tilePoint),
+                                        height: height * unitsPerMetre,
+                                        rotation: Float(hash >> 24) / 255,
+                                        tint: Float((hash >> 16) & 0xFF) / 255)
+            // A point the coarser tile had not comes in gradually. One
+            // that takes the place of a park's tree below stands whole
+            // already at the coarser zoom.
+            instance.packed |= TreeInstance.infill
+            candidates.append(Candidate(tree: instance, priority: UInt16(truncatingIfNeeded: second >> 16), rank: -1))
         }
         for (areaIndex, area) in areas.enumerated() {
             let cell = area.style.spacingMetres * unitsPerMetreAtLattice
             guard cell > 0, cell.isFinite else { continue }
             let salt = area.style.lattice
             let clearance = clearances[areaIndex]
+            let openness = max(Self.parkOpenSpacingMetres / area.style.spacingMetres, 1)
+            let weight: Float = area.isPark ? openness * openness : 1
             for polygon in area.polygons {
                 let exterior = polygon.exteriorRing.map { SIMD2<Float>(Float($0.x), Float($0.y)) }
                 guard exterior.count >= 3 else { continue }
@@ -166,25 +195,49 @@ enum TreeScatter {
                         guard tilePoint.x >= 0, tilePoint.x < extent, tilePoint.y >= 0, tilePoint.y < extent,
                               Self.contains(tilePoint, exterior: exterior, interiors: interiors) else { continue }
                         let renderPoint = TileCoordinateSpace.renderPoint(tilePoint)
-                        guard obstacleIndex.covers(renderPoint, roadClearance: clearance) == false,
-                              crowns.covers(tilePoint) == false else { continue }
+                        guard obstacleIndex.covers(renderPoint, roadClearance: clearance) == false else { continue }
+                        if let replacement = crowns?.replacement(of: tilePoint) {
+                            candidates[replacement].tree.packed &= ~TreeInstance.infill
+                            continue
+                        }
                         let second = Self.hash(hash, 0x9E37_79B9, salt)
                         let size = Float(second & 0xFFFF) / 65535
                         let height = area.style.minimumHeightMetres
                             + (area.style.maximumHeightMetres - area.style.minimumHeightMetres) * size
-                        candidates.append((priority: Float((second >> 16) & 0xFFFF) / 65535,
-                                           instance: TreeInstance(position: renderPoint,
-                                                                  height: height * unitsPerMetre,
-                                                                  rotation: Float(hash >> 24) / 255,
-                                                                  tint: Float((hash >> 16) & 0xFF) / 255)))
+                        let priority = UInt16(truncatingIfNeeded: second >> 16)
+                        candidates.append(Candidate(tree: TreeInstance(position: renderPoint,
+                                                                       height: height * unitsPerMetre,
+                                                                       rotation: Float(hash >> 24) / 255,
+                                                                       tint: Float((hash >> 16) & 0xFF) / 255),
+                                                    priority: priority,
+                                                    rank: Float(priority) * weight))
                     }
                 }
             }
         }
-        candidates.sort { lhs, rhs in
-            lhs.priority < rhs.priority || (lhs.priority == rhs.priority && lhs.instance.packed < rhs.instance.packed)
+        // The rank only shares a full tile's places among its sources. The
+        // trees kept stay in the order of their hashes, so the frame thins
+        // the whole mix evenly.
+        let ranksBySource = candidates.count > maximumCount
+            && areas.first.map { first in mapped.isEmpty == false || areas.contains { $0.isPark != first.isPark } } == true
+        if ranksBySource {
+            candidates.sort { lhs, rhs in
+                lhs.rank != rhs.rank ? lhs.rank < rhs.rank : Candidate.byPriority(lhs, rhs)
+            }
+        } else {
+            candidates.sort(by: Candidate.byPriority)
         }
-        return candidates.prefix(maximumCount).map(\.instance)
+        // A garden within a park can name the same cell of the lattice twice.
+        var kept: [Candidate] = []
+        kept.reserveCapacity(min(candidates.count, maximumCount))
+        for candidate in candidates where kept.last?.tree != candidate.tree {
+            kept.append(candidate)
+            if kept.count == maximumCount { break }
+        }
+        if ranksBySource {
+            kept.sort(by: Candidate.byPriority)
+        }
+        return kept.map(\.tree)
     }
 
     /// The salt of the mapped trees' hashes, apart from every fill's lattice.
@@ -194,12 +247,12 @@ enum TreeScatter {
     /// scattered tree asks only the crowns near it.
     private struct CrownIndex {
         private static let gridSize = 32
-        private let buckets: [[(centre: SIMD2<Float>, radius: Float)]]
+        private let buckets: [[(centre: SIMD2<Float>, radius: Float, index: Int)]]
 
         init(mapped: [MappedTree], unitsPerMetre: Float) {
-            var buckets: [[(centre: SIMD2<Float>, radius: Float)]] =
+            var buckets: [[(centre: SIMD2<Float>, radius: Float, index: Int)]] =
                 Array(repeating: [], count: Self.gridSize * Self.gridSize)
-            for tree in mapped {
+            for (index, tree) in mapped.enumerated() {
                 let radius = tree.style.crownClearanceMetres * unitsPerMetre
                 guard radius > 0 else { continue }
                 let reach = SIMD2<Float>(repeating: radius)
@@ -207,7 +260,7 @@ enum TreeScatter {
                 let end = Self.bucket(of: tree.tilePoint + reach)
                 for y in start.y...end.y {
                     for x in start.x...end.x {
-                        buckets[y * Self.gridSize + x].append((tree.tilePoint, radius))
+                        buckets[y * Self.gridSize + x].append((tree.tilePoint, radius, index))
                     }
                 }
             }
@@ -220,14 +273,19 @@ enum TreeScatter {
                     min(max(Int(point.y * scale), 0), gridSize - 1))
         }
 
-        /// Whether a point lies within a mapped tree's crown.
-        func covers(_ point: SIMD2<Float>) -> Bool {
+        /// The mapped tree that stands in the place of a scattered one at
+        /// a point: the nearest whose crown the point lies within, nil for
+        /// a point within none.
+        func replacement(of point: SIMD2<Float>) -> Int? {
             let bucket = Self.bucket(of: point)
-            for crown in buckets[bucket.y * Self.gridSize + bucket.x]
-            where simd_length_squared(point - crown.centre) < crown.radius * crown.radius {
-                return true
+            var nearest: (distance: Float, index: Int)?
+            for crown in buckets[bucket.y * Self.gridSize + bucket.x] {
+                let distance = simd_length_squared(point - crown.centre)
+                if distance < crown.radius * crown.radius, distance < nearest?.distance ?? .infinity {
+                    nearest = (distance, crown.index)
+                }
             }
-            return false
+            return nearest?.index
         }
     }
 
@@ -285,7 +343,9 @@ enum TreeScatter {
     /// road's half width and the widest clearance any fill asks, so the
     /// bucket holds every segment a point in it could be too near.
     private struct ObstacleIndex {
-        private static let gridSize = 16
+        // A bucket about a city block at the trees' first zoom: a dense
+        // park otherwise asks dozens of paths for every tree.
+        private static let gridSize = 32
 
         private struct Segment {
             let start: SIMD2<Float>

@@ -30,6 +30,8 @@ struct BuildingFeatureReader {
         let heights: BuildingExtrusionHeights
         /// The model that stands in for the building, nil for none.
         var modelID: String? = nil
+        /// The building's tone (`BuildingExtrusionCandidate.tone`).
+        var tone: UInt8 = 0
     }
 
     private let tileExtent = TileCoordinateSpace.tileExtentDouble
@@ -133,7 +135,8 @@ struct BuildingFeatureReader {
                                           edgeRadius: heights.edgeRadius,
                                           edgeDetail: heights.edgeDetail,
                                           quarter: quarter,
-                                          modelID: extrusion.modelID)
+                                          modelID: extrusion.modelID,
+                                          tone: extrusion.tone)
     }
 
     /// After the whole tile is read: resolves the candidates against each
@@ -167,6 +170,7 @@ struct BuildingFeatureReader {
                                                                      quarter: candidate.quarter) {
                 extrudedMesh.modelID = candidate.modelID
                 extrudedMesh.quarter = candidate.quarter
+                extrudedMesh.tone = candidate.tone
                 meshesByStyle[candidate.styleKey, default: []].append(extrudedMesh)
             }
         }

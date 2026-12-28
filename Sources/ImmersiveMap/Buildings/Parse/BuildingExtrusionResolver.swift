@@ -327,7 +327,8 @@ enum BuildingExtrusionResolver {
                 topHeight: clampedTop,
                 edgeRadius: candidate.edgeRadius,
                 edgeDetail: candidate.edgeDetail,
-                quarter: candidate.quarter
+                quarter: candidate.quarter,
+                tone: candidate.tone
             )
             return MeasuredCandidate(candidate: clamped,
                                      bounds: measured.bounds,

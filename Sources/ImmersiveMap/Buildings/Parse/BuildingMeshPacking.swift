@@ -47,6 +47,24 @@ enum BuildingMeshPacking {
             }
         }
 
+        // The tones after every style's own entry, eight a style that has
+        // a building of a tone. The volumes stay in the resolver's order,
+        // the faces in one plane and the runs of a model's indices among
+        // them. A tile with no room in its byte of style indices keeps
+        // the style's own colour.
+        let toneCount = Int(TilePolygonStyle.buildingToneCount)
+        var toneBaseByKey: [UInt8: UInt8] = [:]
+        for styleKey in styleKeys {
+            guard extrudedStyles.count + toneCount <= 256,
+                  meshesByStyle[styleKey]?.contains(where: { $0.tone > 0 }) == true,
+                  let base = styles[styleKey] else { continue }
+            toneBaseByKey[styleKey] = UInt8(extrudedStyles.count)
+            for tone in 1...UInt32(toneCount) {
+                extrudedStyles.append(TilePolygonStyle(paletteIndex: base.paletteIndex,
+                                                       flags: base.flags | (tone << TilePolygonStyle.buildingToneShift)))
+            }
+        }
+
         // A tile kept by quarters lays its volumes out one quarter after
         // another, so a quarter is one run of the indices, and keeps where
         // each run starts.
@@ -64,7 +82,8 @@ enum BuildingMeshPacking {
                 quarterIndexStarts.append(UInt32(unifiedExtrudedIndices.count))
             }
             for styleKey in styleKeys {
-                let styleBufferIndex = styleIndexByKey[styleKey] ?? 0
+                let baseStyleIndex = styleIndexByKey[styleKey] ?? 0
+                let toneBase = toneBaseByKey[styleKey]
                 if let extrudedMeshes = meshesByStyle[styleKey] {
                     for extrudedMesh in extrudedMeshes where extrudedMesh.quarter == quarterPass {
                         // The volume's ordinal and anchor: the centre of its
@@ -84,6 +103,9 @@ enum BuildingMeshPacking {
                         // A mesh is one building's volume and its indices go
                         // in as one run: what a model takes out.
                         // Its vertices go in once each (`ExtrudedVertexMerger`).
+                        let styleBufferIndex = toneBase.flatMap { base in
+                            (1...TilePolygonStyle.buildingToneCount).contains(extrudedMesh.tone) ? base + extrudedMesh.tone - 1 : nil
+                        } ?? baseStyleIndex
                         let indexStart = UInt32(unifiedExtrudedIndices.count)
                         extrudedVertexMerger.append(extrudedMesh,
                                                     styleIndex: styleBufferIndex,

@@ -82,6 +82,12 @@ final class TreeRenderSubsystem: RenderSubsystem {
         // full-density zoom, halving with every zoom below it.
         let share = Float(min(1, pow(2.0, zoom - settings.fullDensityZoom)))
         level = zoom >= settings.nearDetailZoom ? 0 : 1
+        // The first finer tiles add the mapped trees and have a limit of
+        // their own each: the trees their parent had not grow over the
+        // style's zooms (`TreeSettings.infillGrowthZooms`).
+        let infillZoom = TreeCoveragePlanner.coarsestZoom + 1
+        let growth = settings.infillGrowthZooms
+        let infillReduction = growth > 0 ? Float(min(max(1 - (zoom - Double(infillZoom)) / growth, 0), 1)) : 0
 
         let roofs = frameContext.state[BuildingFrameState.self].roofs
         // How many times its distance from the eye a tree's height must be
@@ -123,8 +129,10 @@ final class TreeRenderSubsystem: RenderSubsystem {
             items.append(TreeDrawer.Item(placement: placement,
                                          stands: zones?.stands(in: tile)
                                              ?? [TreeZones.Stand(kind: .broadleaf, share: .all)],
-                                         models: runs.models, sprites: runs.sprites, riseScale: scale))
+                                         models: runs.models, sprites: runs.sprites, riseScale: scale,
+                                         infillReduction: tile.z == infillZoom ? infillReduction : 0))
         }
+        frameContext.state[TreeFrameState.self].castsShadows = items.isEmpty == false
         frameContext.state[ExtrusionRiseFrameState.self].isRising = frameContext.state[ExtrusionRiseFrameState.self].isRising || rise.isAnimating
     }
 

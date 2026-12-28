@@ -261,6 +261,8 @@ public struct FillStyle: Sendable {
     /// The trees the fill grows on the flat map, nil for none: a wood or
     /// a park stands the engine's tree over its polygons (`TreeFillStyle`).
     public var trees: TreeFillStyle?
+    /// Open parkland: the woods have first pick of a full tile's trees.
+    public var isPark: Bool
     /// A fill no tree stands on, whatever fill it lies in: the water, a
     /// pond in a park, a pitch or a lawn. The trees of the fills around
     /// it keep off its polygons, an island in a lake excepted.
@@ -272,7 +274,9 @@ public struct FillStyle: Sendable {
                 splitsComplexHoles: Bool = false,
                 drawsAmongGroundLines: Bool = false,
                 trees: TreeFillStyle? = nil,
+                isPark: Bool = false,
                 excludesTrees: Bool = false) {
+        self.isPark = isPark
         self.key = key
         self.color = color
         self.zoomFade = zoomFade
@@ -447,6 +451,10 @@ public struct RoadStyle: Sendable {
 /// draws as a ground fill in the same colour, whether or not it rises.
 public struct ExtrusionStyle: Sendable {
     public var key: UInt8
+    /// Whether each building takes one of the tones of this fill by its
+    /// source identity (`TilePolygonStyle.buildingToneCount`). Off, every
+    /// building is of the fill itself and the tile carries no tone.
+    public var variesByBuilding: Bool
     /// The building's colour, a place in the style's palette
     /// (`ImmersiveMapPalette`).
     public var color: ImmersiveMapColorID
@@ -478,7 +486,9 @@ public struct ExtrusionStyle: Sendable {
                 anchorZoom: Int = 16,
                 fallbackHeight: Float = 0,
                 edgeRadius: Float = 0,
-                edgeDetailByTileZoom: [Int: Int] = [:]) {
+                edgeDetailByTileZoom: [Int: Int] = [:],
+                variesByBuilding: Bool = false) {
+        self.variesByBuilding = variesByBuilding
         self.key = key
         self.color = color
         self.heightScale = heightScale

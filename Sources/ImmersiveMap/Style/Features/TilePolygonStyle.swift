@@ -17,6 +17,11 @@ struct TilePolygonStyle: Equatable {
     let flags: UInt32
 
     static let opaqueFlag: UInt32 = 1
+    /// Where a building's tone lies in `flags`, bits 8 to 15: one of
+    /// `buildingToneCount` tones of a plain extrusion, 0 for the style's
+    /// own colour.
+    static let buildingToneShift: UInt32 = 8
+    static let buildingToneCount: UInt8 = 8
 
     init(paletteIndex: UInt32, flags: UInt32) {
         self.paletteIndex = paletteIndex

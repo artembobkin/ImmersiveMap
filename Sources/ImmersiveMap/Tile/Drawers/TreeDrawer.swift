@@ -29,6 +29,9 @@ enum TreeDrawer {
         /// The trees far from it.
         let sprites: [Run]
         let riseScale: Float
+        /// How much smaller the trees the tile adds to its parent's stand
+        /// this frame, 0 for whole (`TreeInstance.infill`).
+        var infillReduction: Float = 0
 
         /// The first `share` of each run of `starts` that `quarters`
         /// draws (`TileQuarters.runs`, a quarter at a time, never joined:
@@ -224,6 +227,7 @@ enum TreeDrawer {
                 heightScale: item.riseScale / species.mesh.contents.heightMetres,
                 share: stand.share)
             tileUniform.overhead = overhead
+            tileUniform.infillReduction = item.infillReduction
             renderEncoder.setVertexBytes(&tileUniform, length: MemoryLayout<TreeTileUniform>.stride, index: 3)
             for run in item[keyPath: runs] {
                 renderEncoder.setVertexBuffer(run.buffer, offset: run.offset, index: 4)
@@ -242,7 +246,8 @@ struct TreeTileUniform {
     var share: UInt32
     /// How far to blend the model and its sprite into a vertical view.
     var overhead: Float = 0
-    var padding: Float = 0
+    /// How much smaller the trees the tile adds to its parent's stand.
+    var infillReduction: Float = 0
 
     init(modelMatrix: matrix_float4x4, heightScale: Float, share: TreeShare) {
         self.modelMatrix = modelMatrix

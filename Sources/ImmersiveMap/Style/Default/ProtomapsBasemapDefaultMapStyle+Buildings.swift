@@ -34,7 +34,8 @@ extension ProtomapsBasemapDefaultMapStyle {
             anchorZoom: 16,
             fallbackHeight: Self.buildingFallbackHeightMetres,
             edgeRadius: theme.features.buildingEdgeRadius,
-            edgeDetailByTileZoom: theme.features.buildingEdgeDetailByTileZoom
+            edgeDetailByTileZoom: theme.features.buildingEdgeDetailByTileZoom,
+            variesByBuilding: theme.features.buildingTones
         ))
     }
 }

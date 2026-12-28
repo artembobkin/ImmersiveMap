@@ -41,6 +41,13 @@ struct ExtrusionRiseFrameState: FrameState {
     var isRising = false
 }
 
+/// Whether trees stand this frame, raised in `update` by
+/// `TreeRenderSubsystem`: their shadows are the ground mask's, so the mask
+/// is drawn for them alone too (`ShadowPassGateResolver`).
+struct TreeFrameState: FrameState {
+    var castsShadows = false
+}
+
 /// The world's depth, for a layer that reads it after the world pass.
 struct SceneDepthFrameState: FrameState {
     /// Whether a label layer reads the world's depth this frame, asked in

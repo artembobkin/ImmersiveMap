@@ -53,6 +53,22 @@ struct BuildingTileParser: @unchecked Sendable {
         return (facts, modelID?.isEmpty == false ? modelID : nil)
     }
 
+    /// A building's tone, 1 to 8, by its source identity, before the
+    /// feature is cut into quarters: the same for every copy of it and at
+    /// every zoom. A part takes its parent's where the source names it.
+    /// A building the data colours keeps the style's colour, 0, and so
+    /// does one with no identity.
+    static func buildingTone(id: UInt64, properties: [String: MvtValue]) -> UInt8 {
+        for key in ["color", "colour", "building:colour", "building:color"] where properties[key] != nil {
+            return 0
+        }
+        let named = [properties["parent_id"]?.uint64Value, properties["building_id"]?.uint64Value]
+            .compactMap { $0 }
+            .first { $0 > 0 }
+        let identity = named ?? id
+        return identity == 0 ? 0 : 1 + UInt8((identity &* 0x9E37_79B9_7F4A_7C15) >> 61)
+    }
+
     /// The tile's buildings, nil for a tile with none to draw.
     func parse(tile: Tile, mvtData: Data) throws -> ParsedBuildingTile? {
         let decoded = try MvtTileDecoder.decode(data: mvtData)
@@ -99,7 +115,7 @@ struct BuildingTileParser: @unchecked Sendable {
                     outlineIDs.insert(feature.id)
                 }
                 let polygons = geometry.polygons(of: feature)
-                guard let volume = reader.extrusion(feature: feature,
+                guard var volume = reader.extrusion(feature: feature,
                                                     building: facts,
                                                     modelID: modelID,
                                                     style: extrusion,
@@ -107,6 +123,11 @@ struct BuildingTileParser: @unchecked Sendable {
                                                     partInfo: parts,
                                                     tile: tile) else {
                     continue
+                }
+                // One table and one draw a tile. The tone is chosen before
+                // the feature is cut, its quarters among the cuts.
+                if extrusion.variesByBuilding, modelID == nil {
+                    volume.tone = Self.buildingTone(id: volume.buildingId, properties: properties[index])
                 }
                 styles[extrusion.key] = BakedStyle(extrusion: extrusion, palette: mapStyle.palette).tableEntry
                 for polygon in polygons {

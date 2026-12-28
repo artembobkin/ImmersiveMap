@@ -20,7 +20,7 @@ import simd
 /// Nothing in them is public: the members are
 /// internal only so that the extensions can share them across files.
 public struct ProtomapsBasemapDefaultMapStyle: ImmersiveMapVectorTileStyle {
-    static let implementationRevision: UInt32 = 30
+    static let implementationRevision: UInt32 = 40
     /// The style draws what the tile carries and adds no zoom gate of its
     /// own: the basemap already thins every layer per tile level, so a
     /// feature in a tile is a feature on the map. A road shows from the
@@ -191,15 +191,17 @@ public struct ProtomapsBasemapDefaultMapStyle: ImmersiveMapVectorTileStyle {
 
     /// A fill in a colour of the palette (`ProtomapsBasemapColor`), which
     /// holds its look on the plane and on the globe. `trees` are the trees
-    /// the fill grows on the plane (`TreeFillStyle`), `excludesTrees` keeps
-    /// every tree off it (`FillStyle.excludesTrees`).
+    /// the fill grows on the plane (`TreeFillStyle`), `isPark` says they
+    /// are a park's (`FillStyle.isPark`), `excludesTrees` keeps every tree
+    /// off it (`FillStyle.excludesTrees`).
     func polygon(key: UInt8,
                  color: ProtomapsBasemapColor,
                  zoomFade: ImmersiveMapZoomFade = .none,
                  trees: TreeFillStyle? = nil,
+                 isPark: Bool = false,
                  excludesTrees: Bool = false) -> FeatureStyle {
         .fill(FillStyle(key: key, color: color.id, zoomFade: zoomFade,
-                        trees: trees, excludesTrees: excludesTrees))
+                        trees: trees, isPark: isPark, excludesTrees: excludesTrees))
     }
 
     func line(key: UInt8,

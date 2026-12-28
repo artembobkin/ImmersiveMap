@@ -33,6 +33,9 @@ struct BuildingExtrusionCandidate {
     var quarter: Int? = nil
     /// The model that stands in for the building, nil for none.
     var modelID: String? = nil
+    /// Which of its style's tones the building takes, whatever the order of
+    /// the tile's geometry, 0 for the style's own colour.
+    var tone: UInt8 = 0
 }
 
 /// A building's vertical extent in tile units at the tile's zoom, the

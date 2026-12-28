@@ -46,7 +46,9 @@ struct TreeTile {
     /// the half it takes (TreeShare).
     uint share;
     float overhead;
-    float padding;
+    /// How much smaller the trees a finer tile adds to its parent's stand
+    /// at the camera's zoom, 0 for whole (TreeInstance.infill).
+    float infillReduction;
 };
 
 // Mirror of TreeFrameUniform in TreeDrawer.swift (vertex and fragment
@@ -84,11 +86,23 @@ struct TreeVertexOut {
     float tint [[flat]];
 };
 
-// Whether the draw leaves a tree to the other kind its tile stands. Which
-// half a tree is of is the top bit of its packed word times 0x9E3779B1
+// A tree's chance, of its turn and its tint alone: the top byte of its
+// packed word carries flags, which leave a tree its kind and its picture
 // (TreeShare.side).
+static inline uint treeChance(uint packed) {
+    return (packed & 0x00FFFFFFu) * 0x9E3779B1u;
+}
+
+// Whether the draw leaves a tree to the other kind its tile stands.
 static inline bool isOfOtherKind(uint packed, constant TreeTile& tile) {
-    return tile.share != 0u && ((packed * 0x9E3779B1u) >> 31) != tile.share - 1u;
+    return tile.share != 0u && (treeChance(packed) >> 31) != tile.share - 1u;
+}
+
+// A tree's scale about its foot. The trees a finer tile adds share one
+// reduction at a zoom, the model, the sprite and the shadow alike.
+static inline float treeScale(TreeInstance instance, constant TreeTile& tile) {
+    float reduction = tile.infillReduction * float(instance.packed >> 31);
+    return instance.height * tile.heightScale * (1.0 - reduction);
 }
 
 static inline float2 turned(float2 point, float sinTurn, float cosTurn) {
@@ -100,7 +114,7 @@ static inline float2 turned(float2 point, float sinTurn, float cosTurn) {
 // stands, by its own chance, so a wood is not one tree many times. The model,
 // the sprite and the shadow are all stretched by the same two numbers.
 static inline float2 treeStretch(uint packed) {
-    uint chance = packed * 0x85EBCA6Bu;
+    uint chance = (packed & 0x00FFFFFFu) * 0x85EBCA6Bu;
     float slender = float((chance >> 8) & 0xFFu) / 255.0;
     float size = mix(0.85, 1.15, float((chance >> 20) & 0xFFu) / 255.0);
     return size * float2(mix(1.2, 0.85, slender), mix(0.85, 1.2, slender));
@@ -254,7 +268,7 @@ vertex TreeVertexOut treeVertexShader(TreeVertexIn vertexIn [[stage_in]],
     float tint = float((instance.packed >> 16) & 0xFFu) / 255.0;
     float sinTurn = sin(turn);
     float cosTurn = cos(turn);
-    float scale = instance.height * tile.heightScale;
+    float scale = treeScale(instance, tile);
     float2 stretch = treeStretch(instance.packed);
 
     float3 local = vertexIn.position * scale * float3(stretch.x, stretch.x, stretch.y);
@@ -385,13 +399,13 @@ vertex TreeSpriteVertexOut treeSpriteVertexShader(uint vertexID [[vertex_id]],
     float height = sprite.shape.y;
     float centreHeight = sprite.shape.z;
     // Model metres into the world.
-    float scale = instance.height * tile.heightScale * length(tile.modelMatrix[0].xyz);
+    float scale = treeScale(instance, tile) * length(tile.modelMatrix[0].xyz);
     float3 foot = (tile.modelMatrix * float4(instance.position, 0.0, 1.0)).xyz;
 
     float3 toTree = foot + float3(0.0, 0.0, centreHeight * scale * treeStretch(instance.packed).y) - camera.eye;
     float distance = length(toTree.xy);
     float2 ahead = distance > 1e-6 ? toTree.xy / distance : float2(0.0, 1.0);
-    float chance = float((instance.packed * 0x9E3779B1u) >> 24) / 256.0;
+    float chance = float(treeChance(instance.packed) >> 24) / 256.0;
     float lastElevation = sprite.views.x - 1.0;
     float step = clamp(atan2(-toTree.z, distance * (1.0 - tile.overhead)) / (0.5 * M_PI_F), 0.0, 1.0) * lastElevation;
     float elevationIndex = min(floor(step + chance), lastElevation);
@@ -575,7 +589,7 @@ vertex TreeShadowVertexOut treeShadowVertexShader(uint vertexID [[vertex_id]],
     float2 stretch = treeStretch(instance.packed);
     float2 local = fall * mix(-radius * stretch.x, radius * stretch.x + shape.extent.y * stretch.y, corner.y)
         + float2(-fall.y, fall.x) * ((corner.x * 2.0 - 1.0) * radius * stretch.x);
-    float2 point = instance.position + local * (instance.height * tile.heightScale);
+    float2 point = instance.position + local * treeScale(instance, tile);
     float4 worldPosition = tile.modelMatrix * float4(point, 0.0, 1.0);
 
     TreeShadowVertexOut out;

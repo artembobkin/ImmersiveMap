@@ -91,13 +91,14 @@ struct TileParseOptions: Equatable {
     }
 
     /// Whether a tile of `tileZoom` keeps its trees quarter by quarter
-    /// (`TileQuarters`): a tile that carries trees and is coarser than the
-    /// tileset's deepest zoom, so its children carry trees of their own and
-    /// the frame draws a quarter where the child is not there to
-    /// (`TreeCoveragePlanner`).
+    /// (`TileQuarters`): a tile that carries trees. A coarse tile gives up
+    /// a quarter where its child is there to draw it
+    /// (`TreeCoveragePlanner`), and a tile of the tileset's deepest zoom
+    /// keeps them as the others do, so a tile's trees are laid out one way
+    /// at every zoom.
     func keepsQuarters(tileZoom: Int) -> Bool {
         guard let deepestSourceZoom, let treeMinimumSourceZoom else { return false }
-        return tileZoom >= treeMinimumSourceZoom && tileZoom < deepestSourceZoom
+        return tileZoom >= treeMinimumSourceZoom && tileZoom <= deepestSourceZoom
     }
 
     /// Whether a tile of `tileZoom` carries its ground flattened.

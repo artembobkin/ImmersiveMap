@@ -65,18 +65,22 @@ enum ShadowPassGateResolver {
     /// nothing.
     /// The mountains cast wherever the relief stands
     /// (`GroundReliefFrame.castsShadows`), with no building in sight.
+    /// The trees lay their shadows in the ground's mask
+    /// (`TreeFrameState.castsShadows`), with no building in sight too.
     static func resolve(frameContext: FrameContext) -> ShadowFrameState? {
         resolve(shadowFrameState: frameContext.shadowFrameState,
                 hasBuildingCasters: frameContext.state[BuildingFrameState.self].standingPlacements.isEmpty == false,
                 hasModelCasters: frameContext.state[SceneModelFrameState.self].hasShadowCasters,
-                hasTerrainCasters: frameContext.services.groundRelief?.castsShadows ?? false)
+                hasTerrainCasters: frameContext.services.groundRelief?.castsShadows ?? false,
+                hasTreeCasters: frameContext.state[TreeFrameState.self].castsShadows)
     }
 
     static func resolve(shadowFrameState: ShadowFrameState?,
                         hasBuildingCasters: Bool,
                         hasModelCasters: Bool,
-                        hasTerrainCasters: Bool = false) -> ShadowFrameState? {
-        guard let shadowFrameState, hasBuildingCasters || hasModelCasters || hasTerrainCasters else {
+                        hasTerrainCasters: Bool = false,
+                        hasTreeCasters: Bool = false) -> ShadowFrameState? {
+        guard let shadowFrameState, hasBuildingCasters || hasModelCasters || hasTerrainCasters || hasTreeCasters else {
             return nil
         }
         return shadowFrameState

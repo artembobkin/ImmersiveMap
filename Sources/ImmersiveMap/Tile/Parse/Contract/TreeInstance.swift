@@ -17,8 +17,14 @@ struct TreeInstance: Sendable, Equatable {
     var height: Float
     /// The turn about the trunk in the low 16 bits (0 to 65535 for 0 to a
     /// full turn), the tint in the next 8 (0 to 255 from the darkest to
-    /// the lightest of the model's colour), the rest reserved.
+    /// the lightest of the model's colour), and `infill` in the top bit.
     var packed: UInt32
+
+    /// A tree the data maps that its coarser tile had not, or a tree past
+    /// the share of its coarser tile's trees the tile is taken to have had:
+    /// it grows to its size as the camera comes closer
+    /// (`TreeSettings.infillGrowthZooms`).
+    static let infill: UInt32 = 1 << 31
 
     init(position: SIMD2<Float>, height: Float, rotation: Float, tint: Float) {
         self.position = position
