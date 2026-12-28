@@ -41,6 +41,8 @@ final class TreeRenderSubsystem: RenderSubsystem {
     private var items: [TreeDrawer.Item] = []
     private var level = 0
     private let buildingClearance = TreeBuildingClearance()
+    /// Which quarters of a tile's trees the camera may see.
+    private let quarterCulling = TreeQuarterCulling()
     private let detailSplit = TreeDetailSplit()
     private let impostors = TreeImpostorStore()
 
@@ -101,17 +103,17 @@ final class TreeRenderSubsystem: RenderSubsystem {
             : 0
         let flatRenderState = frameContext.resolvedPresentation.flatRenderState
         let eye = frameContext.cameraEye
+        let frustum = Frustum(pv: frameContext.cameraMatrices.projectionView)
+        // How far a shadow lies from its tree, in heights of the tree.
+        let shadowReach: Float = ShadowPassGateResolver.resolve(frameContext: frameContext).map { shadows in
+            let sun = shadows.projectionDirection
+            return simd_length(SIMD2<Float>(sun.x, sun.y)) / max(sun.z, 0.2)
+        } ?? 0
         items.removeAll(keepingCapacity: true)
         for (index, placement) in placements.enumerated() {
             guard let key = drawnKeys[index] else { continue }
             let scale = rise.heightScale(of: key, time: time)
             guard scale > 0 else { continue }
-            guard let trees = buildingClearance.trees(of: placement.metalTile, off: roofs) else { continue }
-            let ranges = TreeDrawer.Item.instanceRanges(count: trees.instances.count,
-                                                        starts: trees.quarterStarts,
-                                                        quarters: placement.quarters,
-                                                        share: share)
-            // The eye in the tile's own space, where its trees are.
             let tile = placement.metalTile.tile
             let originAndSize = ImmersiveMapProjection.flatTileOriginAndSize(x: tile.x,
                                                                              y: tile.y,
@@ -120,6 +122,25 @@ final class TreeRenderSubsystem: RenderSubsystem {
                                                                              flatRenderPan: flatRenderState.pan,
                                                                              renderMapSize: flatRenderState.renderMapSize)
             let unit = originAndSize.z / Float(TileCoordinateSpace.tileExtent)
+            // The quarters the camera may see: twice the tallest tree for a
+            // stretched crown, and the room its shadow lies in.
+            let ceiling = 2 * quarterCulling.tallestTree(of: placement.metalTile) * unit
+            let quarters = TreeQuarterCulling.visibleQuarters(
+                of: placement.quarters,
+                byQuarters: placement.metalTile.tileBuffers.treeQuarterStarts.count == TileQuarters.count + 1,
+                origin: SIMD2<Float>(originAndSize.x, originAndSize.y),
+                size: originAndSize.z,
+                ceiling: ceiling,
+                margin: ceiling * (1 + shadowReach),
+                frustum: frustum)
+            guard quarters != 0 else { continue }
+            guard let trees = buildingClearance.trees(of: placement.metalTile, off: roofs) else { continue }
+            let ranges = TreeDrawer.Item.instanceRanges(count: trees.instances.count,
+                                                        starts: trees.quarterStarts,
+                                                        quarters: quarters,
+                                                        share: share)
+            guard ranges.isEmpty == false else { continue }
+            // The eye in the tile's own space, where its trees are.
             let tileEye = SIMD3<Float>(eye.x - originAndSize.x, eye.y - originAndSize.y, eye.z) / unit
             let runs = detailSplit.runs(of: placement.metalTile,
                                         instances: trees.instances,
