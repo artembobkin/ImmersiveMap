@@ -69,22 +69,19 @@ struct VertexOut {
     float groundZ [[flat]];
 };
 
-vertex VertexOut tileExtrudedVertexShader(VertexIn vertexIn [[stage_in]],
-                                          constant Camera& camera [[buffer(1)]],
-                                          constant Style* styles [[buffer(2)]],
-                                          constant float4x4& modelMatrix [[buffer(3)]],
-                                          constant float* buildingLifts [[buffer(4), function_constant(kExtrudedRelief)]],
-                                          constant BuildingLift& lift [[buffer(5), function_constant(kExtrudedRelief)]],
-                                          constant TilePaletteColor* palette [[buffer(kTilePaletteBufferIndex)]]) {
+// What the plain entry and the look's (tileExtrudedLookVertexShader) both
+// make of a vertex. `groundZ` is the building's lift, 0 on the plane.
+static inline VertexOut extrudedVertexOut(VertexIn vertexIn,
+                                          constant Camera& camera,
+                                          constant Style* styles,
+                                          constant float4x4& modelMatrix,
+                                          float groundZ,
+                                          constant TilePaletteColor* palette) {
     float4x4 matrix = camera.matrix;
 
     float3 localPosition = vertexIn.position * kExtrudedPositionInverseScale;
     float4 worldPosition = modelMatrix * float4(localPosition, 1.0);
-    float groundZ = 0.0;
-    if (kExtrudedRelief) {
-        groundZ = buildingLiftZ(buildingLifts[vertexIn.buildingOrdinal], lift);
-        worldPosition.z += groundZ;
-    }
+    worldPosition.z += groundZ;
     float4 clipPosition = matrix * worldPosition;
     float3x3 normalMatrix = float3x3(modelMatrix[0].xyz, modelMatrix[1].xyz, modelMatrix[2].xyz);
     float3 worldNormal = normalize(normalMatrix * vertexIn.normal);
@@ -97,6 +94,20 @@ vertex VertexOut tileExtrudedVertexShader(VertexIn vertexIn [[stage_in]],
     out.rise = vertexIn.position.z <= 0.0 ? 0.0 : 1.0;
     out.groundZ = groundZ;
     return out;
+}
+
+vertex VertexOut tileExtrudedVertexShader(VertexIn vertexIn [[stage_in]],
+                                          constant Camera& camera [[buffer(1)]],
+                                          constant Style* styles [[buffer(2)]],
+                                          constant float4x4& modelMatrix [[buffer(3)]],
+                                          constant float* buildingLifts [[buffer(4), function_constant(kExtrudedRelief)]],
+                                          constant BuildingLift& lift [[buffer(5), function_constant(kExtrudedRelief)]],
+                                          constant TilePaletteColor* palette [[buffer(kTilePaletteBufferIndex)]]) {
+    float groundZ = 0.0;
+    if (kExtrudedRelief) {
+        groundZ = buildingLiftZ(buildingLifts[vertexIn.buildingOrdinal], lift);
+    }
+    return extrudedVertexOut(vertexIn, camera, styles, modelMatrix, groundZ, palette);
 }
 
 
@@ -120,13 +131,8 @@ constant half kWallShadeSunSwing = 0.07h;
 
 // Unit-range tonal math runs in half. The wall's shade toward the ground
 // (`wallBaseShade`, RenderUniforms.h) takes the height in float.
-static inline half extrudedDepthCueShade(half3 worldNormal,
-                                         float heightMeters,
-                                         float buildingMeters,
-                                         half3 lightDirection) {
-    half upness = saturate(worldNormal.z);
-
-    half sunSide = 0.0h;
+// How far a face is turned toward the sun's side, -1 to 1, 0 for a roof.
+static inline half extrudedSunSide(half3 worldNormal, half3 lightDirection) {
     half2 horizontalNormal = worldNormal.xy;
     half2 horizontalSun = lightDirection.xy;
     half normalLength = length(horizontalNormal);
@@ -134,8 +140,17 @@ static inline half extrudedDepthCueShade(half3 worldNormal,
     // Degenerate cases (roof fragments, shadows disabled with the vertical
     // placeholder sun) fall back to the neutral wall tone.
     if (normalLength > 1.0e-3h && sunLength > 1.0e-3h) {
-        sunSide = dot(horizontalNormal / normalLength, horizontalSun / sunLength);
+        return dot(horizontalNormal / normalLength, horizontalSun / sunLength);
     }
+    return 0.0h;
+}
+
+static inline half extrudedDepthCueShade(half3 worldNormal,
+                                         float heightMeters,
+                                         float buildingMeters,
+                                         half3 lightDirection) {
+    half upness = saturate(worldNormal.z);
+    half sunSide = extrudedSunSide(worldNormal, lightDirection);
     half wallShade = kWallShadeBase + kWallShadeSunSwing * sunSide;
     half orientationShade = mix(wallShade, 1.0h, upness);
 
@@ -182,6 +197,116 @@ fragment half4 tileExtrudedFragmentShader(VertexOut in [[stage_in]],
     half4 color = shadeExtrudedFragment(in, shadow, metersToWorldZ, shadowMap);
     color.rgb = applyGroundFog(color.rgb, in.worldPosition, groundFog);
     return color;
+}
+
+// The buildings with a look of their own, drawn in place of the plain
+// entries by a frame that asks for one (BuildingLook.swift): the colours by
+// the height of the roof (ExtrusionSettings.buildingHeightColors) and the
+// city's daylight (CityLightingSettings), which is a tone a building,
+// lighter roofs and walls tinted by their side. A frame with neither draws
+// the plain entries, which know nothing of what follows. A port of the
+// core's tile-extruded-look.wgsl.
+
+constant uint kHeightColorCount = 256;
+
+// Mirror of BuildingLookUniform (fragment buffer 7). The strengths are the
+// building variation, the roof light and the wall tint at the camera's
+// zoom, all zero on the relief.
+struct BuildingLook {
+    float4 strengths;
+    float4 variationTint;
+    float4 wallTintAxis;
+};
+
+// Mirror of BuildingLookDrawUniform (fragment buffer 6): the plain entry's
+// metres, and the places in the height colours a metre of the building's
+// finished height spans, zero without them.
+struct BuildingLookDraw {
+    float metersToWorldZ;
+    float heightColorScale;
+};
+
+struct LookVertexOut {
+    float4 position [[position]];
+    float3 worldPosition;
+    half3 worldNormal;
+    half4 color;
+    float rise;
+    float groundZ [[flat]];
+    // The building's tone, 1 to 8, or 0 for the style's own colour
+    // (TilePolygonStyle.buildingToneShift).
+    uint tone [[flat]];
+};
+
+vertex LookVertexOut tileExtrudedLookVertexShader(VertexIn vertexIn [[stage_in]],
+                                                  constant Camera& camera [[buffer(1)]],
+                                                  constant Style* styles [[buffer(2)]],
+                                                  constant float4x4& modelMatrix [[buffer(3)]],
+                                                  constant float* buildingLifts [[buffer(4), function_constant(kExtrudedRelief)]],
+                                                  constant BuildingLift& lift [[buffer(5), function_constant(kExtrudedRelief)]],
+                                                  constant TilePaletteColor* palette [[buffer(kTilePaletteBufferIndex)]]) {
+    float groundZ = 0.0;
+    if (kExtrudedRelief) {
+        groundZ = buildingLiftZ(buildingLifts[vertexIn.buildingOrdinal], lift);
+    }
+    VertexOut plain = extrudedVertexOut(vertexIn, camera, styles, modelMatrix, groundZ, palette);
+    LookVertexOut out;
+    out.position = plain.position;
+    out.worldPosition = plain.worldPosition;
+    out.worldNormal = plain.worldNormal;
+    out.color = plain.color;
+    out.rise = plain.rise;
+    out.groundZ = plain.groundZ;
+    out.tone = (styles[vertexIn.styleIndex].flags >> 8) & 255u;
+    return out;
+}
+
+// The style's fill with the colour of the building's height mixed in: the
+// height of the wall's top for the whole wall. The colours are a ramp from
+// the ground to the highest stop, each a colour and its share in the alpha.
+static inline float3 buildingHeightFill(float3 base, float buildingMeters, float scale,
+                                        constant float4* heightColors) {
+    if (scale <= 0.0) {
+        return base;
+    }
+    uint last = kHeightColorCount - 1u;
+    float index = min(buildingMeters * scale, float(last));
+    uint lo = uint(index);
+    float4 tint = mix(heightColors[lo], heightColors[min(lo + 1u, last)], fract(index));
+    return mix(base, tint.rgb, tint.a);
+}
+
+fragment half4 tileExtrudedLookFragmentShader(LookVertexOut in [[stage_in]],
+                                              constant Shadow& shadow [[buffer(5)]],
+                                              constant BuildingLookDraw& draw [[buffer(6)]],
+                                              constant BuildingLook& look [[buffer(7)]],
+                                              constant float4* heightColors [[buffer(8)]],
+                                              constant GroundFog& groundFog [[buffer(kGroundFogBufferIndex)]],
+                                              depth2d_array<float> shadowMap [[texture(0)]]) {
+    float3 normal = float3(in.worldNormal);
+    float shadowFactor = sampleShadowFactor(shadow, shadowMap, in.worldPosition, normal);
+    float heightMeters = (in.worldPosition.z - in.groundZ) / max(draw.metersToWorldZ, 1e-20);
+    float buildingMeters = min(max(heightMeters, 0.0) / max(in.rise, 1.0e-4), 1.0e4);
+    half3 lightDirection = half3(shadow.lightDirection);
+    float3 strengths = look.strengths.xyz;
+
+    float3 fill = buildingHeightFill(float3(in.color.rgb), buildingMeters, draw.heightColorScale, heightColors);
+    if (in.tone != 0u) {
+        // The eight tones from the darkest to the lightest, -1 to 1.
+        float variation = (float(in.tone) - 4.5) / 3.5;
+        fill *= float3(1.0) + look.variationTint.rgb * (variation * strengths.x);
+    }
+
+    // The plain depth cue with the roof lifted and the wall tinted by its
+    // side. The cues fade out with the shadow, as the plain ones do.
+    float upness = saturate(normal.z);
+    float sunSide = float(extrudedSunSide(in.worldNormal, lightDirection));
+    float cue = float(extrudedDepthCueShade(in.worldNormal, min(heightMeters, 1.0e4), buildingMeters, lightDirection));
+    float roof = upness * upness * strengths.y * wallBaseShade(normal, min(heightMeters, 1.0e4), buildingMeters);
+    float3 tint = float3(1.0) + look.wallTintAxis.rgb * (strengths.z * sunSide * (1.0 - upness));
+    float3 appliedCue = mix(float3(1.0), tint * (cue + roof), shadowFactor);
+    half3 color = half3(fill * appliedCue) * shadowColorMultiplier(shadow, half(shadowFactor));
+    return half4(applyGroundFog(color, in.worldPosition, groundFog), 1.0h);
 }
 
 // Depth-only path of the shadow map pass: one window, so one draw per

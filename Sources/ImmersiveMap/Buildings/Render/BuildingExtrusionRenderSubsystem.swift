@@ -57,6 +57,8 @@ final class BuildingExtrusionRenderSubsystem: RenderSubsystem {
     private let casterIndexBuffers = HiddenBuildingIndexBuffers()
     private let reliefLifts = BuildingReliefLifts()
     private var rise = ExtrusionRise<VisibleTile>()
+    /// The buildings' look, made at the first frame that has one.
+    private var buildingLook: BuildingLook?
     private var items: [BuildingExtrusionDrawer.Item] = []
     /// The squares the last frame drew, for what stands in for a tile on
     /// its way (`BuildingCoveragePlanner.placements`).
@@ -185,6 +187,24 @@ final class BuildingExtrusionRenderSubsystem: RenderSubsystem {
                                                   strength: relief.strength)
     }
 
+    /// The frame's look of the buildings, nil for the plain ones
+    /// (`BuildingLook`). The city's daylight is the plane's, off where the
+    /// relief raises the ground.
+    private func look(_ frameContext: FrameContext) -> BuildingLook.Frame? {
+        let scene = frameContext.services.settings.scene
+        let onPlane = frameContext.renderSurfaceMode == .flat
+            && (frameContext.services.groundRelief?.isActive ?? false) == false
+        if buildingLook == nil {
+            // Nothing is made for a map that never asks for a look.
+            guard scene.extrusion.buildingHeightColors.isEmpty == false
+                    || BuildingLook.lighting(scene.cityLighting, zoom: frameContext.planningZoom, onPlane: onPlane) != nil else {
+                return nil
+            }
+            buildingLook = BuildingLook(device: extrudedTilePipeline.pipelineState.device)
+        }
+        return buildingLook?.frame(scene: scene, zoom: frameContext.planningZoom, onPlane: onPlane)
+    }
+
     func encode(layer: RenderLayer, encoder: MTLRenderCommandEncoder, frameContext: FrameContext) {
         guard items.isEmpty == false else { return }
         let flatRenderState = frameContext.resolvedPresentation.flatRenderState
@@ -225,6 +245,7 @@ final class BuildingExtrusionRenderSubsystem: RenderSubsystem {
                                               indexBuffers: hiddenBuildingIndexBuffers,
                                               flatRenderState: flatRenderState,
                                               lift: Self.lift(frameContext),
+                                              look: look(frameContext),
                                               extrudedTilePipeline: extrudedTilePipeline,
                                               extrudedStencilTestState: extrudedStencilTestState,
                                               depthDisabledState: depthDisabledState)

@@ -52,6 +52,7 @@ enum BuildingExtrusionDrawer {
                               indexBuffers: HiddenBuildingIndexBuffers,
                               flatRenderState: FlatRenderState,
                               lift: ReliefLift,
+                              look: BuildingLook.Frame? = nil,
                               extrudedTilePipeline: ExtrudedTilePipeline,
                               extrudedStencilTestState: MTLDepthStencilState,
                               depthDisabledState: MTLDepthStencilState) {
@@ -64,7 +65,14 @@ enum BuildingExtrusionDrawer {
         renderEncoder.setFrontFacing(.clockwise)
         renderEncoder.setCullMode(.back)
 
-        extrudedTilePipeline.selectPipeline(renderEncoder: renderEncoder)
+        // A frame with a look draws every building by the look's shader,
+        // a frame without one by the plain shader, which binds none of it.
+        let hasLook = look != nil
+        extrudedTilePipeline.selectPipeline(renderEncoder: renderEncoder, look: hasLook)
+        if var look {
+            renderEncoder.setFragmentBytes(&look.uniform, length: MemoryLayout<BuildingLookUniform>.stride, index: 7)
+            renderEncoder.setFragmentBuffer(look.heightColors, offset: 0, index: 8)
+        }
         renderEncoder.setDepthStencilState(extrudedStencilTestState)
         renderEncoder.setVertexBytes(&cameraUniformValue, length: MemoryLayout<CameraUniform>.stride, index: 1)
 
@@ -86,9 +94,19 @@ enum BuildingExtrusionDrawer {
         for item in items where item.heightScale > 0 {
             if (item.liftBuffer != nil) != selectedRelief {
                 selectedRelief = item.liftBuffer != nil
-                extrudedTilePipeline.selectPipeline(renderEncoder: renderEncoder, relief: selectedRelief)
+                extrudedTilePipeline.selectPipeline(renderEncoder: renderEncoder, relief: selectedRelief, look: hasLook)
             }
-            if boundFlat != item.isFlat {
+            if let look {
+                // The look's draw says its metres and its height colours'
+                // scale together, each building's by how far it has risen:
+                // a rising building is the colour of its finished height.
+                var draw = BuildingLookDrawUniform(
+                    metersToWorldZ: item.isFlat ? 0 : metersToWorldZ,
+                    heightColorScale: item.isFlat
+                        ? 0
+                        : look.heightColorScale / (item.heightScale * BuildingLook.extrusionUnitsPerMetre))
+                renderEncoder.setFragmentBytes(&draw, length: MemoryLayout<BuildingLookDrawUniform>.stride, index: 6)
+            } else if boundFlat != item.isFlat {
                 boundFlat = item.isFlat
                 // The gradient darkens toward the ground, and a building
                 // lying on it is no wall's foot: with no scale any height is

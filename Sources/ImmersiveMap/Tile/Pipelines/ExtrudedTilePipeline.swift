@@ -16,6 +16,13 @@ final class ExtrudedTilePipeline {
     /// vertex buffer 5, for the tiles whose terrain is in.
     let reliefPipelineState: MTLRenderPipelineState
     let reliefShadowPipelineState: MTLRenderPipelineState
+    /// The buildings with a look (`BuildingLook`, TileExtruded.metal's look
+    /// entries), on the plane and on the relief, each made at the first
+    /// frame that draws by it: a map that never asks for a look makes
+    /// neither. Main-thread, as the frame is.
+    private var lookPipelineStates: [MTLRenderPipelineState?] = [nil, nil]
+    private let metalDevice: MTLDevice
+    private let makeLookDescriptor: (_ relief: Bool) -> MTLRenderPipelineDescriptor
 
     init(metalDevice: MTLDevice,
          pixelFormat: MTLPixelFormat,
@@ -72,6 +79,18 @@ final class ExtrudedTilePipeline {
         // window, so no instancing and no [[render_target_array_index]].
         shadowDescriptor.inputPrimitiveTopology = .triangle
 
+        self.metalDevice = metalDevice
+        makeLookDescriptor = { relief in
+            let descriptor = MTLRenderPipelineDescriptor()
+            descriptor.vertexFunction = function("tileExtrudedLookVertexShader", relief: relief)
+            descriptor.fragmentFunction = library.makeFunction(name: "tileExtrudedLookFragmentShader")
+            descriptor.vertexDescriptor = vertexDescriptor
+            descriptor.rasterSampleCount = sampleCount
+            descriptor.colorAttachments[0].pixelFormat = pixelFormat
+            descriptor.depthAttachmentPixelFormat = .mapDepthStencil
+            descriptor.stencilAttachmentPixelFormat = .mapDepthStencil
+            return descriptor
+        }
         self.pipelineState = try! metalDevice.makeRenderPipelineState(descriptor: pipelineDescriptor)
         self.shadowPipelineState = try! metalDevice.makeRenderPipelineState(descriptor: shadowDescriptor)
         pipelineDescriptor.vertexFunction = function("tileExtrudedVertexShader", relief: true)
@@ -80,9 +99,25 @@ final class ExtrudedTilePipeline {
         self.reliefShadowPipelineState = try! metalDevice.makeRenderPipelineState(descriptor: shadowDescriptor)
     }
 
-    /// `relief` for a tile whose lifts are bound at vertex buffer 4.
-    func selectPipeline(renderEncoder: MTLRenderCommandEncoder, relief: Bool = false) {
-        renderEncoder.setRenderPipelineState(relief ? reliefPipelineState : pipelineState)
+    /// `relief` for a tile whose lifts are bound at vertex buffer 4, `look`
+    /// for a frame whose buildings have one (`BuildingLook`).
+    func selectPipeline(renderEncoder: MTLRenderCommandEncoder, relief: Bool = false, look: Bool = false) {
+        guard look else {
+            renderEncoder.setRenderPipelineState(relief ? reliefPipelineState : pipelineState)
+            return
+        }
+        renderEncoder.setRenderPipelineState(lookPipelineState(relief: relief))
+    }
+
+    /// The look's pipeline, made when first asked for.
+    private func lookPipelineState(relief: Bool) -> MTLRenderPipelineState {
+        let index = relief ? 1 : 0
+        if let made = lookPipelineStates[index] {
+            return made
+        }
+        let made = try! metalDevice.makeRenderPipelineState(descriptor: makeLookDescriptor(relief))
+        lookPipelineStates[index] = made
+        return made
     }
 
     func selectShadowPipeline(renderEncoder: MTLRenderCommandEncoder, relief: Bool = false) {
