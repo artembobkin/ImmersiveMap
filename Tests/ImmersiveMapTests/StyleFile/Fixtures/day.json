@@ -734,7 +734,7 @@
         "buildingEdgeDetailByTileZoom": {
           "16": 3
         },
-        "buildingTones": false
+        "buildingTones": true
       },
       "roadMetrics": {
         "symbolWidthPoints": {
@@ -1621,7 +1621,7 @@
       ],
       "maximumReach": 1,
       "groundSoftness": 1,
-      "groundShadeStrength": 0,
+      "groundShadeStrength": 0.6,
       "groundShadeReachMeters": 30,
       "groundShadeContact": 0.9,
       "groundShadeClose": 1.3,
@@ -1772,7 +1772,9 @@
     },
     "cityLighting": {
       "buildingVariation": {
-        "0": 0
+        "12": 0,
+        "13": 0.033,
+        "16": 0.024
       },
       "buildingVariationTint": [
         1,
@@ -1780,10 +1782,12 @@
         0.47
       ],
       "roofLight": {
-        "0": 0
+        "12": 0,
+        "13": 0.019
       },
       "wallTint": {
-        "0": 0
+        "12": 0,
+        "13": 0.016
       },
       "wallTintAxis": [
         1,
