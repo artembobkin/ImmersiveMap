@@ -167,7 +167,8 @@ struct BuildingFeatureReader {
                                                                      edgeRadius: candidate.edgeRadius,
                                                                      edgeDetail: candidate.edgeDetail,
                                                                      tileExtent: Float(tileExtent),
-                                                                     quarter: candidate.quarter) {
+                                                                     quarter: candidate.quarter,
+                                                                     coveredEdges: candidate.coveredEdges) {
                 extrudedMesh.modelID = candidate.modelID
                 extrudedMesh.quarter = candidate.quarter
                 extrudedMesh.tone = candidate.tone

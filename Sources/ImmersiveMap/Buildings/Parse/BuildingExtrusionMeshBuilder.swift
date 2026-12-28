@@ -8,7 +8,9 @@ import simd
 /// Turns one resolved building candidate into its mesh: a flat lid at the
 /// top height and a wall per footprint edge, in render space with every
 /// normal facing out of the building material. With an edge radius the
-/// edges are rounded (`buildRounded`).
+/// edges are rounded (`buildRounded`). An edge another volume's wall covers
+/// (`BuildingExtrusionCandidate.coveredEdges`) stands no wall, as an edge
+/// the tile cut does not.
 enum BuildingExtrusionMeshBuilder {
     static func build(
         clippedExterior: [SIMD2<Float>],
@@ -19,7 +21,8 @@ enum BuildingExtrusionMeshBuilder {
         edgeRadius: Float = 0,
         edgeDetail: EdgeDetail = .corners,
         tileExtent: Float,
-        quarter: Int? = nil
+        quarter: Int? = nil,
+        coveredEdges: [BuildingWallEdge] = []
     ) -> ParsedExtrudedMesh? {
         guard topHeight > baseHeight else { return nil }
         let cutSquare = cutSquare(tileExtent: tileExtent, quarter: quarter)
@@ -30,7 +33,8 @@ enum BuildingExtrusionMeshBuilder {
                                       topHeight: topHeight,
                                       edgeRadius: edgeRadius,
                                       detail: edgeDetail,
-                                      cutSquare: cutSquare) {
+                                      cutSquare: cutSquare,
+                                      coveredEdges: coveredEdges) {
             return rounded
         }
 
@@ -84,6 +88,7 @@ enum BuildingExtrusionMeshBuilder {
                 let p1 = ringPoints[next]
                 if p0 == p1 { continue }
                 if isBoundaryEdge(p0, p1) { continue }
+                if coveredEdges.contains(where: { $0.joins(p0, p1) }) { continue }
 
                 let v0 = SIMD3<Float>(p0.x, p0.y, baseHeight)
                 let v1 = SIMD3<Float>(p1.x, p1.y, baseHeight)

@@ -83,7 +83,8 @@ extension BuildingExtrusionMeshBuilder {
                              topHeight: Float,
                              edgeRadius: Float,
                              detail: EdgeDetail = .corners,
-                             cutSquare: ParsePolygon.ClipSquare) -> ParsedExtrudedMesh? {
+                             cutSquare: ParsePolygon.ClipSquare,
+                             coveredEdges: [BuildingWallEdge] = []) -> ParsedExtrudedMesh? {
         // Exterior clockwise, holes counter-clockwise, as the sharp build
         // winds them: every wall's left normal faces out of the material.
         let exterior = ensureWinding(sanitizeRing(clippedExterior), clockwise: true)
@@ -119,7 +120,11 @@ extension BuildingExtrusionMeshBuilder {
         guard roofIndices.count >= 3 else { return nil }
 
         let rings = ([exterior] + interiors).map {
-            roundedRing($0, radius: radius, bevelsCorners: detail >= .corners, cutSquare: cutSquare)
+            roundedRing($0,
+                        radius: radius,
+                        bevelsCorners: detail >= .corners,
+                        cutSquare: cutSquare,
+                        coveredEdges: coveredEdges)
         }
         var builder = MeshBuilder()
         let up = SIMD3<Float>(0, 0, 1)
@@ -199,10 +204,13 @@ extension BuildingExtrusionMeshBuilder {
     private static func roundedRing(_ points: [SIMD2<Float>],
                                     radius: Float,
                                     bevelsCorners: Bool,
-                                    cutSquare: ParsePolygon.ClipSquare) -> RoundedRing {
+                                    cutSquare: ParsePolygon.ClipSquare,
+                                    coveredEdges: [BuildingWallEdge]) -> RoundedRing {
         let count = points.count
         let isWall = (0 ..< count).map { index in
-            isBoundaryEdge(points[index], points[(index + 1) % count], cutSquare: cutSquare) == false
+            let (from, to) = (points[index], points[(index + 1) % count])
+            return isBoundaryEdge(from, to, cutSquare: cutSquare) == false
+                && coveredEdges.contains(where: { $0.joins(from, to) }) == false
         }
         let lengths = (0 ..< count).map { simd_distance(points[$0], points[($0 + 1) % count]) }
         let directions = (0 ..< count).map { index in
@@ -213,7 +221,8 @@ extension BuildingExtrusionMeshBuilder {
         for index in 0 ..< count {
             let previous = (index + count - 1) % count
             // A corner at the tile's edge stays sharp and its roof stays on
-            // the edge, where the next tile's building goes on.
+            // the edge, where the next tile's building goes on. So does one
+            // at a wall another volume covers.
             guard isWall[previous], isWall[index] else { continue }
             let incomingLength = lengths[previous]
             let outgoingLength = lengths[index]

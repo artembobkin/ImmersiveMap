@@ -16,8 +16,8 @@ struct BuildingExtrusionCandidate {
     // All rings are RENDER space (y up): the extrusion path works in
     // the same space as the lid tessellation it merges with, and enters
     // it exactly once, at candidate construction in the building reader.
-    let clippedExterior: [SIMD2<Float>]
-    let clippedInteriors: [[SIMD2<Float>]]
+    var clippedExterior: [SIMD2<Float>]
+    var clippedInteriors: [[SIMD2<Float>]]
     /// The flat lid's triangulation of the clipped footprint.
     let roof: ParsedPolygon
     let baseHeight: Float
@@ -36,6 +36,21 @@ struct BuildingExtrusionCandidate {
     /// Which of its style's tones the building takes, whatever the order of
     /// the tile's geometry, 0 for the style's own colour.
     var tone: UInt8 = 0
+    /// The edges of its rings that stand no wall: another volume's wall
+    /// stands in the same place over the wall's whole height
+    /// (`BuildingExtrusionResolver.markCoveredWalls`). Each is two
+    /// neighbours of a ring.
+    var coveredEdges: [BuildingWallEdge] = []
+}
+
+/// An edge of a footprint's ring, by its two ends in either order.
+struct BuildingWallEdge {
+    let a: SIMD2<Float>
+    let b: SIMD2<Float>
+
+    func joins(_ first: SIMD2<Float>, _ second: SIMD2<Float>) -> Bool {
+        (a == first && b == second) || (a == second && b == first)
+    }
 }
 
 /// A building's vertical extent in tile units at the tile's zoom, the

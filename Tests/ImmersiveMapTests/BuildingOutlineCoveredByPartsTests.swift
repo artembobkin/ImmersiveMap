@@ -99,6 +99,63 @@ final class BuildingOutlineCoveredByPartsTests: XCTestCase {
         [SIMD2(x, y), SIMD2(x + width, y), SIMD2(x + width, y + height), SIMD2(x, y + height)]
     }
 
+    /// A low outline whose tall part covers three quarters of it: the outline
+    /// stays, without the walls the part's walls stand over, and its long
+    /// walls are cut where the part ends.
+    func testAnOutlinesWallsUnderATallerPartsWallsAreLeftOut() throws {
+        let outline = candidate(id: 1, isPart: false, exterior: rectangle(100, 100, 400, 100), courtyard: nil, base: 0, top: 8)
+        let part = candidate(id: 1, isPart: true, exterior: rectangle(100, 100, 300, 100), courtyard: nil, base: 0, top: 60)
+        let resolved = BuildingExtrusionResolver.resolveExterior([outline, part])
+        XCTAssertEqual(resolved.count, 2)
+        let keptOutline = try XCTUnwrap(resolved.first { $0.isPart == false })
+        let keptPart = try XCTUnwrap(resolved.first { $0.isPart })
+        XCTAssertTrue(keptPart.coveredEdges.isEmpty, "The taller wall stands")
+        XCTAssertEqual(keptOutline.clippedExterior.count, 6, "The part's two corners on the long walls")
+        func isCovered(_ a: SIMD2<Float>, _ b: SIMD2<Float>) -> Bool {
+            keptOutline.coveredEdges.contains { $0.joins(a, b) }
+        }
+        XCTAssertTrue(isCovered(SIMD2(100, 100), SIMD2(400, 100)))
+        XCTAssertTrue(isCovered(SIMD2(100, 200), SIMD2(400, 200)))
+        XCTAssertTrue(isCovered(SIMD2(100, 100), SIMD2(100, 200)))
+        XCTAssertEqual(keptOutline.coveredEdges.count, 3, "The walls past the part stand")
+
+        let mesh = try XCTUnwrap(BuildingExtrusionMeshBuilder.build(clippedExterior: keptOutline.clippedExterior,
+                                                                    clippedInteriors: [],
+                                                                    roof: keptOutline.roof,
+                                                                    baseHeight: 0,
+                                                                    topHeight: 8,
+                                                                    tileExtent: 4096,
+                                                                    coveredEdges: keptOutline.coveredEdges))
+        XCTAssertEqual(mesh.indices.count, 3 + 3 * 6, "The lid and the three walls past the part")
+    }
+
+    /// Two houses wall to wall: the lower one's wall looks into the taller
+    /// one, whose own wall stands. Of two of one height neither is seen.
+    func testAWallThatLooksIntoANeighbourNoLowerIsLeftOut() {
+        func coveredCounts(_ left: Float, _ right: Float) -> [UInt64: Int] {
+            let resolved = BuildingExtrusionResolver.resolveExterior([
+                candidate(id: 1, isPart: false, exterior: rectangle(100, 100, 100, 100), courtyard: nil, base: 0, top: left),
+                candidate(id: 2, isPart: false, exterior: rectangle(200, 100, 100, 100), courtyard: nil, base: 0, top: right)
+            ])
+            return Dictionary(uniqueKeysWithValues: resolved.map { ($0.buildingId, $0.coveredEdges.count) })
+        }
+        XCTAssertEqual(coveredCounts(10, 30), [1: 1, 2: 0])
+        XCTAssertEqual(coveredCounts(20, 20), [1: 1, 2: 1])
+    }
+
+    /// Two volumes of one height with a wall in one place, facing one way:
+    /// one of the two walls stands.
+    func testOfTwoWallsOfOneHeightInOnePlaceOneStands() {
+        let resolved = BuildingExtrusionResolver.resolveExterior([
+            candidate(id: 1, isPart: false, exterior: rectangle(100, 100, 200, 100), courtyard: nil, base: 0, top: 20),
+            candidate(id: 2, isPart: false, exterior: rectangle(100, 100, 100, 200), courtyard: nil, base: 0, top: 20)
+        ])
+        let atTheCorner = resolved.map { volume in
+            volume.coveredEdges.filter { $0.a == SIMD2(100, 100) || $0.b == SIMD2(100, 100) }.count
+        }
+        XCTAssertEqual(atTheCorner.sorted(), [0, 2])
+    }
+
     private func candidate(id: UInt64,
                            isPart: Bool,
                            exterior: [SIMD2<Float>],

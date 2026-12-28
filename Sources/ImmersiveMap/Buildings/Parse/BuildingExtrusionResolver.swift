@@ -9,7 +9,9 @@ import simd
 /// taller part of the same building goes, an outline that ground-standing
 /// parts already cover goes, a ground outline that engulfs the
 /// articulated parts of other buildings is clamped down to a pedestal, and
-/// a volume hidden inside the volumes kept around it goes.
+/// a volume hidden inside the volumes kept around it goes. Last, a wall that
+/// stands in the place of another volume's wall over its whole height is
+/// left out (`markCoveredWalls`).
 enum BuildingExtrusionResolver {
     /// Wraps a candidate with its footprint bbox and area, both computed exactly
     /// once. The passes below compare O(n^2) candidate pairs; recomputing these
@@ -39,7 +41,142 @@ enum BuildingExtrusionResolver {
         }
 
         let clamped = clampEnvelopes(dropOutlinesCoveredByParts(filtered))
-        return dropVolumesHiddenInsideOthers(clamped).map(\.candidate)
+        return markCoveredWalls(dropVolumesHiddenInsideOthers(clamped)).map(\.candidate)
+    }
+
+    /// How far a point may lie off a wall's line and still stand in it, in
+    /// tile units: a few centimetres of the ground at the zooms the
+    /// buildings have.
+    private static let sharedWallDistance: Float = 0.05
+
+    /// Where `point` stands along the edge from `a` to `b`, 0 to 1, nil for
+    /// a point off the edge's line or past its ends.
+    private static func position(of point: SIMD2<Float>, alongEdgeFrom a: SIMD2<Float>, to b: SIMD2<Float>) -> Float? {
+        let ab = b - a
+        let lengthSquared = simd_dot(ab, ab)
+        guard lengthSquared > 0 else { return nil }
+        let ap = point - a
+        let length = lengthSquared.squareRoot()
+        guard abs(ab.x * ap.y - ab.y * ap.x) <= sharedWallDistance * length else { return nil }
+        let position = simd_dot(ap, ab) / lengthSquared
+        let slack = sharedWallDistance / length
+        return position >= -slack && position <= 1 + slack ? position : nil
+    }
+
+    /// A ring of a footprint with the side its building's material lies on.
+    private struct WallRing {
+        let points: [SIMD2<Float>]
+        /// Whether the material is to the left of an edge walked in the
+        /// ring's order.
+        let materialOnLeft: Bool
+
+        init(_ points: [SIMD2<Float>], isHole: Bool) {
+            self.points = points
+            materialOnLeft = (BuildingExtrusionMeshBuilder.ringArea(points) > 0) != isHole
+        }
+    }
+
+    private static func wallRings(of candidate: BuildingExtrusionCandidate) -> [WallRing] {
+        [WallRing(candidate.clippedExterior, isHole: false)]
+            + candidate.clippedInteriors.map { WallRing($0, isHole: true) }
+    }
+
+    /// Leaves out the walls that stand in the place of another volume's
+    /// wall. A building that comes as an outline and its parts keeps the
+    /// outline where the parts do not cover enough of it
+    /// (`partCoverageToDropOutline`), and a wall of the outline then lies in
+    /// the plane of a part's wall: two faces of one depth and two colours,
+    /// which flicker as the camera moves.
+    ///
+    /// A wall goes where a volume that starts no higher and ends no lower
+    /// has an edge along it. Facing the same way, the other volume's wall is
+    /// drawn there (of two volumes of one height the earlier keeps its
+    /// wall). Facing the other way, the wall looks into the other volume. A
+    /// ring takes the other volume's corners that stand on its edges as
+    /// points of its own, so an edge is covered whole or not at all, and the
+    /// covered ones are named in `coveredEdges` for the mesh builder. The
+    /// rule is the core's (`mark_covered_walls` in its resolver).
+    private static func markCoveredWalls(_ candidates: [MeasuredCandidate]) -> [MeasuredCandidate] {
+        guard candidates.count > 1 else { return candidates }
+        let heightEpsilon: Float = 0.01
+        var grid = BoundsGrid()
+        for (index, measured) in candidates.enumerated() {
+            grid.insert(index, bounds: measured.bounds)
+        }
+        return candidates.enumerated().map { index, measured in
+            let base = measured.candidate.baseHeight
+            let top = measured.candidate.topHeight
+            // The volumes whose walls span this one's, and whether each is
+            // the one to keep a wall both have.
+            var covers: [(rings: [WallRing], keepsShared: Bool)] = []
+            for other in grid.indices(near: measured.bounds) where other != index {
+                let cover = candidates[other]
+                guard cover.candidate.baseHeight <= base + heightEpsilon,
+                      cover.candidate.topHeight >= top - heightEpsilon,
+                      cover.bounds.intersects(measured.bounds) else { continue }
+                let isSameSpan = cover.candidate.baseHeight >= base - heightEpsilon
+                    && cover.candidate.topHeight <= top + heightEpsilon
+                covers.append((wallRings(of: cover.candidate), isSameSpan == false || other < index))
+            }
+            guard covers.isEmpty == false else { return measured }
+
+            var coveredEdges: [BuildingWallEdge] = []
+            var splitRings: [[SIMD2<Float>]] = []
+            for ring in wallRings(of: measured.candidate) {
+                let points = ring.points
+                var split: [SIMD2<Float>] = []
+                split.reserveCapacity(points.count)
+                for edge in points.indices {
+                    let a = points[edge]
+                    let b = points[(edge + 1) % points.count]
+                    split.append(a)
+                    // The other volumes' corners inside the edge, in its order.
+                    var inside: [(position: Float, corner: SIMD2<Float>)] = []
+                    for cover in covers {
+                        for other in cover.rings {
+                            for corner in other.points where corner != a && corner != b {
+                                if let position = position(of: corner, alongEdgeFrom: a, to: b),
+                                   position > 0, position < 1 {
+                                    inside.append((position, corner))
+                                }
+                            }
+                        }
+                    }
+                    inside.sort { $0.position < $1.position }
+                    for (_, corner) in inside where split.last != corner {
+                        split.append(corner)
+                    }
+                }
+                for edge in split.indices {
+                    let a = split[edge]
+                    let b = split[(edge + 1) % split.count]
+                    guard a != b else { continue }
+                    let isCovered = covers.contains { cover in
+                        cover.rings.contains { other in
+                            other.points.indices.contains { start in
+                                let p = other.points[start]
+                                let q = other.points[(start + 1) % other.points.count]
+                                guard position(of: a, alongEdgeFrom: p, to: q) != nil,
+                                      position(of: b, alongEdgeFrom: p, to: q) != nil else { return false }
+                                let runsAlong = simd_dot(b - a, q - p) > 0
+                                let facesTheSameWay = runsAlong == (ring.materialOnLeft == other.materialOnLeft)
+                                return facesTheSameWay == false || cover.keepsShared
+                            }
+                        }
+                    }
+                    if isCovered {
+                        coveredEdges.append(BuildingWallEdge(a: a, b: b))
+                    }
+                }
+                splitRings.append(split)
+            }
+            guard coveredEdges.isEmpty == false else { return measured }
+            var candidate = measured.candidate
+            candidate.clippedExterior = splitRings[0]
+            candidate.clippedInteriors = Array(splitRings.dropFirst())
+            candidate.coveredEdges = coveredEdges
+            return MeasuredCandidate(candidate: candidate, bounds: measured.bounds, area: measured.area)
+        }
     }
 
     /// Share of a volume's footprint that must lie inside kept volumes, each
