@@ -446,12 +446,13 @@ static inline float tileFragmentDeferredEdgePx(FragmentIn in,
     return deferredEdgePx;
 }
 
-/// How much of the sun reaches the ground at a fragment: the flat world
-/// pass reads the per-pixel mask, the atlas bake samples the cascades.
-static inline float tileGroundShadowFactor(FragmentIn in,
-                                           constant Shadow& shadow,
-                                           depth2d_array<float> shadowMap,
-                                           texture2d<half> groundShadowMask) {
+/// How much of the sun reaches the ground at a fragment, and how much of the
+/// light the ground shade leaves there (1 without it): the flat world pass
+/// reads both in the per-pixel mask, the atlas bake samples the cascades.
+static inline float2 tileGroundShadowFactor(FragmentIn in,
+                                            constant Shadow& shadow,
+                                            depth2d_array<float> shadowMap,
+                                            texture2d<half> groundShadowMask) {
     if (kGroundShadowMaskEnabled) {
         // One bilinear tap of the mask instead of a cascade lookup in every
         // ground layer. The strength guard mirrors sampleShadowFactor's, so a
@@ -459,12 +460,12 @@ static inline float tileGroundShadowFactor(FragmentIn in,
         // the 1x1 fallback.
         constexpr sampler maskSampler(coord::pixel, filter::linear, address::clamp_to_edge);
         return shadow.strength > 0.0
-            ? float(groundShadowMask.sample(maskSampler, in.position.xy * kGroundShadowMaskScale).r)
-            : 1.0;
+            ? float2(groundShadowMask.sample(maskSampler, in.position.xy * kGroundShadowMaskScale).rg)
+            : float2(1.0);
     }
     // Zero normal: the ground always faces the sun and keeps its tight
     // contact (no normal-offset shift).
-    return sampleShadowFactor(shadow, shadowMap, in.worldPos, float3(0.0));
+    return float2(sampleShadowFactor(shadow, shadowMap, in.worldPos, float3(0.0)), 1.0);
 }
 
 // Nothing here discards: a retained substitute is kept out of covered
@@ -485,7 +486,7 @@ static inline half4 tileFragmentColor(FragmentIn in,
                                       constant GroundReliefUniform& relief,
                                       texture2d<float> reliefHeights,
                                       texture2d<float> reliefOcclusion) {
-    float shadowFactor = tileGroundShadowFactor(in, shadow, shadowMap, groundShadowMask);
+    float2 shadowFactor = tileGroundShadowFactor(in, shadow, shadowMap, groundShadowMask);
     // The fills classes carry no line fields: their coverage is identically
     // 1 and the colour (fade already folded in the vertex stage) is final.
     // The lines classes resolve colour, fade and coverage from the flat
@@ -503,7 +504,7 @@ static inline half4 tileFragmentColor(FragmentIn in,
         color.rgb = groundReliefHillshade(color.rgb, in.reliefUV, in.worldPos, reliefHeights, relief);
         color.rgb = groundReliefOcclude(color.rgb, in.reliefUV, reliefOcclusion, relief);
     }
-    color.rgb *= shadowColorMultiplier(shadow, half(shadowFactor));
+    color.rgb *= shadowColorMultiplier(shadow, half(shadowFactor.x)) * half(shadowFactor.y);
     return color;
 }
 
@@ -556,7 +557,7 @@ static inline half4 tileRoadFragmentColor(FragmentIn in,
                                           depth2d_array<float> shadowMap,
                                           texture2d<half> groundShadowMask) {
     half4 color = in.color;
-    float shadowFactor = tileGroundShadowFactor(in, shadow, shadowMap, groundShadowMask);
+    float2 shadowFactor = tileGroundShadowFactor(in, shadow, shadowMap, groundShadowMask);
     if (kTileRoadBlended) {
         // The derivative is taken before the discard: fwidth needs the
         // whole 2x2 quad.
@@ -590,7 +591,7 @@ static inline half4 tileRoadFragmentColor(FragmentIn in,
             discard_fragment();
         }
     }
-    color.rgb *= shadowColorMultiplier(shadow, half(shadowFactor));
+    color.rgb *= shadowColorMultiplier(shadow, half(shadowFactor.x)) * half(shadowFactor.y);
     return color;
 }
 

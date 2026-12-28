@@ -119,6 +119,9 @@ final class TreePipeline {
         shadowDescriptor.colorAttachments[0].rgbBlendOperation = .min
         shadowDescriptor.colorAttachments[0].sourceRGBBlendFactor = .one
         shadowDescriptor.colorAttachments[0].destinationRGBBlendFactor = .one
+        // The mask's red is the sun's shadow, the trees' with it. Its green
+        // is the ground shade's, which a tree's shadow leaves alone.
+        shadowDescriptor.colorAttachments[0].writeMask = .red
         self.shadowPipelineState = try! metalDevice.makeRenderPipelineState(descriptor: shadowDescriptor)
     }
 }

@@ -11,7 +11,8 @@ final class RenderPassGraph {
              .placementStencil, .flatMapSurface, .flatMapRoads, .appLayers, .surfaceLabels, .buildingExtrusion,
              .sceneModels, .horizon:
             return true
-        case .shadowCasters, .farShadowCasters, .groundShadowMask, .bloom, .postProcessing,
+        case .shadowCasters, .farShadowCasters, .groundShadeCasters, .groundShadeCoverage,
+             .groundShadowMask, .bloom, .postProcessing,
              .labels, .tileGrid, .pins, .debugOverlay:
             return false
         }
@@ -21,7 +22,8 @@ final class RenderPassGraph {
         switch layer {
         case .labels, .tileGrid, .pins, .debugOverlay:
             return true
-        case .shadowCasters, .farShadowCasters, .groundShadowMask, .starfield,
+        case .shadowCasters, .farShadowCasters, .groundShadeCasters, .groundShadeCoverage,
+             .groundShadowMask, .starfield,
              .globeVectorSurface, .globeCap, .placementStencil, .flatMapSurface, .flatMapRoads, .appLayers,
              .surfaceLabels, .buildingExtrusion, .sceneModels, .horizon, .bloom, .postProcessing:
             return false
@@ -74,6 +76,38 @@ final class RenderPassGraph {
             descriptor.depthAttachment.loadAction = .clear
             descriptor.depthAttachment.storeAction = .store
             descriptor.depthAttachment.clearDepth = 1.0
+            return descriptor
+        }
+    }
+
+    /// The ground shade's heights: the depth of the roofs from straight
+    /// above, cleared to the floor and stored for the coverage pass.
+    private final class GroundShadeHeightsDescriptorProvider: RenderPassDescriptorProvider {
+        func makeRenderPassDescriptor(frameContext _: FrameContext,
+                                      attachments: FrameAttachmentStore,
+                                      target _: FrameRenderTarget?) -> MTLRenderPassDescriptor? {
+            guard let heights = attachments.currentGroundShadeHeightsTexture else { return nil }
+            let descriptor = MTLRenderPassDescriptor()
+            descriptor.depthAttachment.texture = heights
+            descriptor.depthAttachment.loadAction = .clear
+            descriptor.depthAttachment.storeAction = .store
+            descriptor.depthAttachment.clearDepth = 1.0
+            return descriptor
+        }
+    }
+
+    /// The first level of the ground shade's coverage, fully overwritten by
+    /// one fullscreen triangle. The levels under it are made after the pass.
+    private final class GroundShadeCoverageDescriptorProvider: RenderPassDescriptorProvider {
+        func makeRenderPassDescriptor(frameContext _: FrameContext,
+                                      attachments: FrameAttachmentStore,
+                                      target _: FrameRenderTarget?) -> MTLRenderPassDescriptor? {
+            guard let coverage = attachments.currentGroundShadeCoverageTexture else { return nil }
+            let descriptor = MTLRenderPassDescriptor()
+            descriptor.colorAttachments[0].texture = coverage
+            descriptor.colorAttachments[0].level = 0
+            descriptor.colorAttachments[0].loadAction = .dontCare
+            descriptor.colorAttachments[0].storeAction = .store
             return descriptor
         }
     }
@@ -274,6 +308,12 @@ final class RenderPassGraph {
             .map(\.layer)
 
         var nodes: [RenderPassNode] = []
+        // A frame without the ground shade holds nothing of it.
+        if frameContext.renderSurfaceMode != .flat
+            || ShadowPassGateResolver.resolve(frameContext: frameContext)?.groundShade == nil {
+            attachments.releaseGroundShade()
+            frameContext.shadowMapReuse.forgetGroundShade()
+        }
         // The shadow map goes first: the world pass samples it. The gate skips the pass entirely when shadows are off
         // or the frame has no casters, and the receivers then bind the fallback
         // texture with a disabled uniform (same resolver on both sides).
@@ -294,6 +334,32 @@ final class RenderPassGraph {
                 nodes.append(RenderPassNode(name: slot.passName,
                                             descriptorProvider: ShadowMapDescriptorProvider(slot: slot),
                                             layers: [slot.casterLayer]))
+            }
+            // The ground shade's heights and its coverage come before the
+            // mask that reads them, and only when they went stale: the
+            // window moved or a caster came, went or rose. Without the
+            // shade nothing of it is held or drawn.
+            if frameContext.renderSurfaceMode == .flat,
+               let shade = shadowState.groundShade,
+               let shadeTextures = attachments.ensureGroundShadeTextures(resolution: shade.resolution) {
+                if frameContext.shadowMapReuse.planGroundShadeRender(frameContext: frameContext,
+                                                                     window: shade,
+                                                                     texture: shadeTextures.heights) {
+                    nodes.append(RenderPassNode(name: .groundShadeHeights,
+                                                descriptorProvider: GroundShadeHeightsDescriptorProvider(),
+                                                layers: [.groundShadeCasters]))
+                    let coverage = shadeTextures.coverage
+                    nodes.append(RenderPassNode(name: .groundShadeCoverage,
+                                                descriptorProvider: GroundShadeCoverageDescriptorProvider(),
+                                                layers: [.groundShadeCoverage],
+                                                afterPass: { commandBuffer in
+                        // Every level is the 2x2 mean of the one over it.
+                        guard coverage.mipmapLevelCount > 1,
+                              let blit = commandBuffer.makeBlitCommandEncoder() else { return }
+                        blit.generateMipmaps(for: coverage)
+                        blit.endEncoding()
+                    }))
+                }
             }
             // The ground shadow mask follows the map it samples: one lookup
             // per pixel on the ground plane (two in the band between the

@@ -51,7 +51,9 @@ enum RenderGraphFactory {
                                  postProcessingInputTextureProvider: @escaping () -> MTLTexture?,
                                  bloomTexturesProvider: @escaping () -> BloomTextures?,
                                  shadowMapTextureProvider: @escaping () -> MTLTexture?,
-                                 groundShadowMaskTextureProvider: @escaping () -> MTLTexture?) -> RenderGraph {
+                                 groundShadowMaskTextureProvider: @escaping () -> MTLTexture?,
+                                 groundShadeHeightsTextureProvider: @escaping () -> MTLTexture?,
+                                 groundShadeCoverageTextureProvider: @escaping () -> MTLTexture?) -> RenderGraph {
         // The sets of the process, each read once and handed to the
         // subsystems that draw by it.
         let shared = context.shared
@@ -130,7 +132,10 @@ enum RenderGraphFactory {
                                                                     groundFlatteningFromTileZoom: settings.tiles.resolvedGroundFlatteningFromTileZoom)
         let groundShadowMaskSubsystem = GroundShadowMaskRenderSubsystem(pipeline: shadows.groundMaskPipeline,
                                                                         depthDisabledState: depth.disabled,
-                                                                        shadowMapTextureProvider: shadowMapTextureProvider)
+                                                                        shadowMapTextureProvider: shadowMapTextureProvider,
+                                                                        shadeHeightsTextureProvider: groundShadeHeightsTextureProvider,
+                                                                        shadeCoverageTextureProvider: groundShadeCoverageTextureProvider,
+                                                                        shadeFallbackTexture: shadows.groundMaskFallbackTexture)
         let placementStencilSubsystem = PlacementStencilRenderSubsystem(device: context.metalContext.device,
                                                                         pipeline: placement.pipeline,
                                                                         placementStencilWriteState: placement.stencilWrite,

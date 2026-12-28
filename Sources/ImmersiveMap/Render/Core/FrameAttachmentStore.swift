@@ -24,6 +24,8 @@ final class FrameAttachmentStore {
     private var bloomTextures: BloomTextures?
     private var shadowMapTexture: MTLTexture?
     private var groundShadowMaskTexture: MTLTexture?
+    private var groundShadeHeightsTexture: MTLTexture?
+    private var groundShadeCoverageTexture: MTLTexture?
 
     init(metalDevice: MTLDevice,
          renderSampleCount: Int) {
@@ -285,7 +287,8 @@ final class FrameAttachmentStore {
         return newTexture
     }
 
-    /// The ground shadow mask: one 8-bit factor per mask pixel (half the
+    /// The ground shadow mask: the sun's factor and the ground shade's
+    /// light, 8 bits each, per mask pixel (a part of the
     /// drawable's resolution, see `GroundShadowMaskPipeline.resolutionScale`),
     /// written by the mask pass and sampled by the flat ground layers of the
     /// world pass. Single-sample and readable, so `.private` (never
@@ -314,6 +317,63 @@ final class FrameAttachmentStore {
         return newTexture
     }
 
+    /// The ground shade's coverage as the mask pass reads it, nil in a
+    /// frame without the shade.
+    var currentGroundShadeCoverageTexture: MTLTexture? {
+        groundShadeCoverageTexture
+    }
+
+    /// The ground shade's heights as its coverage pass reads them.
+    var currentGroundShadeHeightsTexture: MTLTexture? {
+        groundShadeHeightsTexture
+    }
+
+    /// The ground shade's two textures (`GroundShadeWindow`): the heights,
+    /// the roofs' depth from straight above, in the shadow map's format so
+    /// the casters draw by the pipelines they cast with, and the coverage
+    /// made of them, at half the side with its levels. Both are kept
+    /// between frames, since the heights are drawn again only when they
+    /// change, and both go with `releaseGroundShade` when the shade is off.
+    func ensureGroundShadeTextures(resolution: Int) -> (heights: MTLTexture, coverage: MTLTexture)? {
+        guard resolution >= 2 else { return nil }
+        if let groundShadeHeightsTexture, let groundShadeCoverageTexture,
+           groundShadeHeightsTexture.width == resolution {
+            return (groundShadeHeightsTexture, groundShadeCoverageTexture)
+        }
+
+        let heightsDescriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: ShadowCascadeAtlas.depthPixelFormat,
+                                                                         width: resolution,
+                                                                         height: resolution,
+                                                                         mipmapped: false)
+        heightsDescriptor.usage = [.renderTarget, .shaderRead]
+        heightsDescriptor.storageMode = .private
+        let coverageSize = GroundShadeWindow.coverageSize(resolution: resolution)
+        let coverageDescriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: GroundShadowMaskPipeline.shadeCoveragePixelFormat,
+                                                                          width: coverageSize.side,
+                                                                          height: coverageSize.side,
+                                                                          mipmapped: false)
+        coverageDescriptor.mipmapLevelCount = coverageSize.levels
+        coverageDescriptor.usage = [.renderTarget, .shaderRead]
+        coverageDescriptor.storageMode = .private
+        guard let heights = metalDevice.makeTexture(descriptor: heightsDescriptor),
+              let coverage = metalDevice.makeTexture(descriptor: coverageDescriptor) else {
+            releaseGroundShade()
+            return nil
+        }
+        heights.label = RenderResourceName.groundShadeHeightsTexture.rawValue
+        coverage.label = RenderResourceName.groundShadeCoverageTexture.rawValue
+        groundShadeHeightsTexture = heights
+        groundShadeCoverageTexture = coverage
+        return (heights, coverage)
+    }
+
+    /// Lets the ground shade's textures go: a map without the shade holds
+    /// none of them.
+    func releaseGroundShade() {
+        groundShadeHeightsTexture = nil
+        groundShadeCoverageTexture = nil
+    }
+
     func reset() {
         colorTexture = nil
         postProcessingInputTexture = nil
@@ -322,5 +382,7 @@ final class FrameAttachmentStore {
         bloomTextures = nil
         shadowMapTexture = nil
         groundShadowMaskTexture = nil
+        groundShadeHeightsTexture = nil
+        groundShadeCoverageTexture = nil
     }
 }

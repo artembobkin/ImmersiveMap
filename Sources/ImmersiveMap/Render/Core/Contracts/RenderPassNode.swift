@@ -7,6 +7,9 @@ import QuartzCore
 enum RenderPassName: String, CaseIterable {
     case shadowMap
     case farShadowMap
+    /// The ground shade's two passes, run only when its heights went stale.
+    case groundShadeHeights
+    case groundShadeCoverage
     case groundShadowMask
     case world
     /// One of the glow's own passes (`BloomStep`), five a frame.
@@ -24,4 +27,7 @@ struct RenderPassNode {
     let name: RenderPassName
     let descriptorProvider: any RenderPassDescriptorProvider
     let layers: [RenderLayer]
+    /// Work that follows the pass on the frame's command buffer and is no
+    /// render pass, a blit that makes the levels of what the pass drew.
+    var afterPass: ((MTLCommandBuffer) -> Void)?
 }

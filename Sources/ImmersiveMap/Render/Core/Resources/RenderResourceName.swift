@@ -16,6 +16,8 @@ enum RenderResourceName: String {
     case depthTexture = "DepthTexture"
     case shadowMapTexture = "ShadowMapTexture"
     case groundShadowMaskTexture = "GroundShadowMaskTexture"
+    case groundShadeHeightsTexture = "GroundShadeHeightsTexture"
+    case groundShadeCoverageTexture = "GroundShadeCoverageTexture"
     case tileOriginDataBuffer = "TileOriginDataBuffer"
 
     /// Names a buffer that has no name yet.

@@ -45,8 +45,9 @@ struct ShadowSharedResources: SharedGPUResources {
         #endif
         let texture = device.makeTexture(descriptor: descriptor)!
         texture.label = "GroundShadowMaskFallbackTexture"
-        var lit: UInt8 = 255
-        texture.replace(region: MTLRegionMake2D(0, 0, 1, 1), mipmapLevel: 0, withBytes: &lit, bytesPerRow: 1)
+        // Lit by the sun and by the sky: the mask's two channels.
+        var lit: [UInt8] = [255, 255]
+        texture.replace(region: MTLRegionMake2D(0, 0, 1, 1), mipmapLevel: 0, withBytes: &lit, bytesPerRow: 2)
         return texture
     }
 }

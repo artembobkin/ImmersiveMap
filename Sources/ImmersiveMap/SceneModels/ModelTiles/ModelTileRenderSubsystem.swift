@@ -370,6 +370,16 @@ final class ModelTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPro
                                               items: casterItems,
                                               pipeline: pipeline,
                                               extrudedDepthState: extrudedDepthState)
+        case .groundShadeCasters:
+            // The models from straight above into the ground shade's
+            // heights, by the shadow meshes their tiles carry.
+            guard let shade = frameContext.shadowFrameState?.groundShade,
+                  casterItems.isEmpty == false else { return }
+            ModelTileDrawer.drawShadowCasters(renderEncoder: encoder,
+                                              lightProjectionView: shade.projectionView,
+                                              items: casterItems,
+                                              pipeline: pipeline,
+                                              extrudedDepthState: extrudedDepthState)
         default:
             return
         }

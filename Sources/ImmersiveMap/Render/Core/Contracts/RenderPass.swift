@@ -16,6 +16,14 @@ enum RenderLayer: String, CaseIterable {
     /// (`ShadowCascadeSlot.far`), run only when the frame has that window
     /// and it went stale.
     case farShadowCasters
+    /// The casters of the ground shade, the buildings and the model tiles,
+    /// drawn from straight above into the shade's heights
+    /// (`GroundShadeWindow`), in a pass of its own that runs only when the
+    /// heights went stale.
+    case groundShadeCasters
+    /// The ground shade's coverage made of its heights, in the pass after
+    /// them (GroundShadeFilter.metal).
+    case groundShadeCoverage
     /// The per-pixel shadow factor of the flat ground plane, written by its
     /// own pass right after the shadow map and read by every ground layer of
     /// the world pass in place of a cascade lookup per layer.

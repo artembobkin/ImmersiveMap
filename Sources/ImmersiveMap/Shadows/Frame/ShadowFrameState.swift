@@ -27,6 +27,9 @@ struct ShadowFrameState {
     let groundSoftness: Float
     /// Square side of every slice of the shadow map in pixels.
     let mapResolution: Int
+    /// The ground shade's window, nil without the shade
+    /// (`ShadowSettings.groundShadeStrength`) and over a relief.
+    let groundShade: GroundShadeWindow?
 
     init(lightProjectionView: matrix_float4x4,
          farLightProjectionView: matrix_float4x4? = nil,
@@ -34,7 +37,8 @@ struct ShadowFrameState {
          projectionDirection: SIMD3<Float> = SIMD3<Float>(0, 0, 1),
          unitsPerMeter: Float = 0,
          groundSoftness: Float = 0,
-         mapResolution: Int) {
+         mapResolution: Int,
+         groundShade: GroundShadeWindow? = nil) {
         self.projectionDirection = projectionDirection
         self.unitsPerMeter = unitsPerMeter
         self.groundSoftness = groundSoftness
@@ -42,6 +46,7 @@ struct ShadowFrameState {
         self.farLightProjectionView = farLightProjectionView
         self.shadowUniform = shadowUniform
         self.mapResolution = mapResolution
+        self.groundShade = groundShade
     }
 
     /// The windows this frame renders, the near one always.
