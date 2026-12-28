@@ -41,7 +41,7 @@ final class GlobeCapRenderer {
                          sampleCount: Int,
                          maxLatitude: Double,
                          stacks: Int = 12,
-                         slices: Int = 48) -> SharedResources {
+                         slices: Int = 48) throws -> SharedResources {
             let maxLatitude = Float(maxLatitude)
             let northCap = CapGeometry.createCapGrid(stacks: stacks,
                                                      slices: slices,
@@ -52,7 +52,7 @@ final class GlobeCapRenderer {
                                                      isNorth: false,
                                                      maxLatitude: maxLatitude)
             return SharedResources(
-                pipeline: GlobeCapPipeline(metalDevice: metalDevice,
+                pipeline: try GlobeCapPipeline(metalDevice: metalDevice,
                                            pixelFormat: pixelFormat,
                                            library: library,
                                            sampleCount: sampleCount),
@@ -143,8 +143,8 @@ final class GlobeCapRenderer {
 }
 
 extension GlobeCapRenderer.SharedResources: SharedGPUResources {
-    static func make(_ build: SharedGPUResourceBuild) -> GlobeCapRenderer.SharedResources {
-        make(metalDevice: build.device,
+    static func make(_ build: SharedGPUResourceBuild) throws -> GlobeCapRenderer.SharedResources {
+        try make(metalDevice: build.device,
              pixelFormat: build.pixelFormat,
              library: build.library,
              sampleCount: build.sampleCount,

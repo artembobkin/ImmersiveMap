@@ -41,7 +41,7 @@ final class TileGridPipeline {
     init(metalDevice: MTLDevice,
          pixelFormat: MTLPixelFormat,
          library: MTLLibrary,
-         sampleCount: Int) {
+         sampleCount: Int) throws {
         let descriptor = MTLRenderPipelineDescriptor()
         descriptor.rasterSampleCount = sampleCount
         descriptor.colorAttachments[0].pixelFormat = pixelFormat
@@ -49,20 +49,20 @@ final class TileGridPipeline {
         descriptor.stencilAttachmentPixelFormat = .mapDepthStencil
         descriptor.colorAttachments[0].setAlphaBlending()
 
-        func makeState(vertex: String, fragment: String, surface: Surface) -> MTLRenderPipelineState {
+        func makeState(vertex: String, fragment: String, surface: Surface) throws -> MTLRenderPipelineState {
             let values = MTLFunctionConstantValues()
             var surfaceValue = Int32(surface.rawValue)
             values.setConstantValue(&surfaceValue, type: .int, index: 0)
-            descriptor.vertexFunction = try! library.makeFunction(name: vertex, constantValues: values)
-            descriptor.fragmentFunction = try! library.makeFunction(name: fragment, constantValues: values)
-            return try! metalDevice.makeRenderPipelineState(descriptor: descriptor)
+            descriptor.vertexFunction = try library.makeFunction(name: vertex, constantValues: values)
+            descriptor.fragmentFunction = try library.makeFunction(name: fragment, constantValues: values)
+            return try metalDevice.makeRenderPipelineState(descriptor: descriptor)
         }
         var states: [Surface: States] = [:]
         for surface in Surface.allCases {
-            states[surface] = States(patch: makeState(vertex: "tileGridPatchVertex",
+            states[surface] = States(patch: try makeState(vertex: "tileGridPatchVertex",
                                                       fragment: "tileGridPatchFragment",
                                                       surface: surface),
-                                     glyph: makeState(vertex: "tileGridGlyphVertex",
+                                     glyph: try makeState(vertex: "tileGridGlyphVertex",
                                                       fragment: "tileGridGlyphFragment",
                                                       surface: surface))
         }
@@ -173,8 +173,8 @@ enum TileGridDepth {
 /// Shared by every renderer of the process (`SharedRenderResources`). The
 /// overlay pass has one sample.
 extension TileGridPipeline: SharedGPUResources {
-    static func make(_ build: SharedGPUResourceBuild) -> TileGridPipeline {
-        TileGridPipeline(metalDevice: build.device,
+    static func make(_ build: SharedGPUResourceBuild) throws -> TileGridPipeline {
+        try TileGridPipeline(metalDevice: build.device,
                          pixelFormat: build.pixelFormat,
                          library: build.library,
                          sampleCount: 1)

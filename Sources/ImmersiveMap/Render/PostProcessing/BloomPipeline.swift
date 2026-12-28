@@ -72,13 +72,13 @@ final class BloomPipeline {
 
     init(metalDevice: MTLDevice,
          pixelFormat: MTLPixelFormat,
-         library: MTLLibrary) {
+         library: MTLLibrary) throws {
         // The last two draw in the overlay pass, over its depth, which they
         // neither test nor write (`RenderPassGraph`).
         func makeState(_ fragment: String,
                        format: MTLPixelFormat,
                        inOverlayPass: Bool = false,
-                       adds: Bool = false) -> MTLRenderPipelineState {
+                       adds: Bool = false) throws -> MTLRenderPipelineState {
             let descriptor = MTLRenderPipelineDescriptor()
             descriptor.label = fragment
             descriptor.vertexFunction = library.makeFunction(name: "postProcessingVertexShader")
@@ -98,13 +98,13 @@ final class BloomPipeline {
                 attachment.sourceAlphaBlendFactor = .zero
                 attachment.destinationAlphaBlendFactor = .one
             }
-            return try! metalDevice.makeRenderPipelineState(descriptor: descriptor)
+            return try metalDevice.makeRenderPipelineState(descriptor: descriptor)
         }
-        prefilterState = makeState("bloomPrefilterFragmentShader", format: BloomTextures.pixelFormat)
-        downState = makeState("bloomDownFragmentShader", format: BloomTextures.pixelFormat)
-        upState = makeState("bloomUpFragmentShader", format: BloomTextures.pixelFormat)
-        addState = makeState("bloomAddFragmentShader", format: pixelFormat, inOverlayPass: true, adds: true)
-        compositeState = makeState("bloomCompositeFragmentShader", format: pixelFormat, inOverlayPass: true)
+        prefilterState = try makeState("bloomPrefilterFragmentShader", format: BloomTextures.pixelFormat)
+        downState = try makeState("bloomDownFragmentShader", format: BloomTextures.pixelFormat)
+        upState = try makeState("bloomUpFragmentShader", format: BloomTextures.pixelFormat)
+        addState = try makeState("bloomAddFragmentShader", format: pixelFormat, inOverlayPass: true, adds: true)
+        compositeState = try makeState("bloomCompositeFragmentShader", format: pixelFormat, inOverlayPass: true)
     }
 
     /// One of the glow's own passes, into the texture `step` names.
@@ -171,8 +171,8 @@ final class BloomPipeline {
 
 /// Shared by every renderer of the process (`SharedRenderResources`).
 extension BloomPipeline: SharedGPUResources {
-    static func make(_ build: SharedGPUResourceBuild) -> BloomPipeline {
-        BloomPipeline(metalDevice: build.device,
+    static func make(_ build: SharedGPUResourceBuild) throws -> BloomPipeline {
+        try BloomPipeline(metalDevice: build.device,
                       pixelFormat: build.pixelFormat,
                       library: build.library)
     }

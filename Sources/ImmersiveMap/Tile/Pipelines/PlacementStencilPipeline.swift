@@ -24,26 +24,26 @@ final class PlacementStencilPipeline {
     init(metalDevice: MTLDevice,
          pixelFormat: MTLPixelFormat,
          library: MTLLibrary,
-         sampleCount: Int = 1) {
-        func state(label: String, vertex: String, relief: Bool = false) -> MTLRenderPipelineState {
+         sampleCount: Int = 1) throws {
+        func state(label: String, vertex: String, relief: Bool = false) throws -> MTLRenderPipelineState {
             let descriptor = MTLRenderPipelineDescriptor()
             descriptor.label = label
             let values = MTLFunctionConstantValues()
             var reliefValue = relief
             values.setConstantValue(&reliefValue, type: .bool, index: 0)
-            descriptor.vertexFunction = try! library.makeFunction(name: vertex, constantValues: values)
+            descriptor.vertexFunction = try library.makeFunction(name: vertex, constantValues: values)
             descriptor.fragmentFunction = nil
             descriptor.rasterSampleCount = sampleCount
             descriptor.colorAttachments[0].pixelFormat = pixelFormat
             descriptor.colorAttachments[0].writeMask = []
             descriptor.depthAttachmentPixelFormat = .mapDepthStencil
             descriptor.stencilAttachmentPixelFormat = .mapDepthStencil
-            return try! metalDevice.makeRenderPipelineState(descriptor: descriptor)
+            return try metalDevice.makeRenderPipelineState(descriptor: descriptor)
         }
-        flatPipelineState = state(label: "PlacementStencilFlat", vertex: "tileRasterFlatVertexShader")
-        flatReliefPipelineState = state(label: "PlacementStencilFlatRelief", vertex: "tileRasterFlatVertexShader", relief: true)
-        spherePurePipelineState = state(label: "PlacementStencilSpherePure", vertex: "tileRasterSpherePureVertexShader")
-        sphereMorphPipelineState = state(label: "PlacementStencilSphereMorph", vertex: "tileRasterSphereMorphVertexShader")
-        depthResetPipelineState = state(label: "PlacementDepthReset", vertex: "placementDepthResetVertexShader")
+        flatPipelineState = try state(label: "PlacementStencilFlat", vertex: "tileRasterFlatVertexShader")
+        flatReliefPipelineState = try state(label: "PlacementStencilFlatRelief", vertex: "tileRasterFlatVertexShader", relief: true)
+        spherePurePipelineState = try state(label: "PlacementStencilSpherePure", vertex: "tileRasterSpherePureVertexShader")
+        sphereMorphPipelineState = try state(label: "PlacementStencilSphereMorph", vertex: "tileRasterSphereMorphVertexShader")
+        depthResetPipelineState = try state(label: "PlacementDepthReset", vertex: "placementDepthResetVertexShader")
     }
 }

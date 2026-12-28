@@ -20,10 +20,10 @@ struct PlacementStencilSharedResources: SharedGPUResources {
     /// stencil untouched.
     let depthReset: MTLDepthStencilState
 
-    static func make(_ build: SharedGPUResourceBuild) -> PlacementStencilSharedResources {
+    static func make(_ build: SharedGPUResourceBuild) throws -> PlacementStencilSharedResources {
         let device = build.device
         return PlacementStencilSharedResources(
-            pipeline: PlacementStencilPipeline(metalDevice: device,
+            pipeline: try PlacementStencilPipeline(metalDevice: device,
                                                pixelFormat: build.pixelFormat,
                                                library: build.library,
                                                sampleCount: build.sampleCount),

@@ -15,10 +15,10 @@ struct SceneModelSharedResources: SharedGPUResources {
     /// `TileSourceStencilPriority.groundHoleBit` and SceneModel.metal).
     let groundCutStates: SceneModelGroundCutStates
 
-    static func make(_ build: SharedGPUResourceBuild) -> SceneModelSharedResources {
+    static func make(_ build: SharedGPUResourceBuild) throws -> SceneModelSharedResources {
         let device = build.device
         return SceneModelSharedResources(
-            pipeline: SceneModelPipeline(metalDevice: device,
+            pipeline: try SceneModelPipeline(metalDevice: device,
                                          pixelFormat: build.pixelFormat,
                                          library: build.library,
                                          sampleCount: build.sampleCount),

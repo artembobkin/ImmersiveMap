@@ -27,7 +27,7 @@ final class ModelTilePipeline {
     init(metalDevice: MTLDevice,
          pixelFormat: MTLPixelFormat,
          library: MTLLibrary,
-         sampleCount: Int = 1) {
+         sampleCount: Int = 1) throws {
         // The vertex of a model tile, as the baker wrote it.
         let vertexDescriptor = MTLVertexDescriptor()
         // A place in the tile's bounding box: the tile's draw puts it into
@@ -73,19 +73,19 @@ final class ModelTilePipeline {
         compactVertexDescriptor.layouts[0].stride = CompactModelTile.vertexStride
         compactVertexDescriptor.layouts[0].stepFunction = .perVertex
 
-        func makeFragmentFunction(isCompact: Bool, clipsBelowGround: Bool) -> MTLFunction {
+        func makeFragmentFunction(isCompact: Bool, clipsBelowGround: Bool) throws -> MTLFunction {
             let constants = MTLFunctionConstantValues()
             var clips = clipsBelowGround
             constants.setConstantValue(&clips, type: .bool, index: 0)
-            return try! library.makeFunction(name: isCompact ? "compactModelTileFragmentShader" : "modelTileFragmentShader",
+            return try library.makeFunction(name: isCompact ? "compactModelTileFragmentShader" : "modelTileFragmentShader",
                                              constantValues: constants)
         }
 
-        func makeMainDescriptor(isCompact: Bool = false, clipsBelowGround: Bool) -> MTLRenderPipelineDescriptor {
+        func makeMainDescriptor(isCompact: Bool = false, clipsBelowGround: Bool) throws -> MTLRenderPipelineDescriptor {
             let pipelineDescriptor = MTLRenderPipelineDescriptor()
             pipelineDescriptor.vertexFunction = library.makeFunction(
                 name: isCompact ? "compactModelTileVertexShader" : "modelTileVertexShader")
-            pipelineDescriptor.fragmentFunction = makeFragmentFunction(isCompact: isCompact,
+            pipelineDescriptor.fragmentFunction = try makeFragmentFunction(isCompact: isCompact,
                                                                        clipsBelowGround: clipsBelowGround)
             pipelineDescriptor.vertexDescriptor = isCompact ? compactVertexDescriptor : vertexDescriptor
             pipelineDescriptor.rasterSampleCount = sampleCount
@@ -95,13 +95,13 @@ final class ModelTilePipeline {
             return pipelineDescriptor
         }
 
-        self.pipelineState = try! metalDevice.makeRenderPipelineState(
+        self.pipelineState = try metalDevice.makeRenderPipelineState(
             descriptor: makeMainDescriptor(clipsBelowGround: false))
-        self.belowGroundClippedPipelineState = try! metalDevice.makeRenderPipelineState(
+        self.belowGroundClippedPipelineState = try metalDevice.makeRenderPipelineState(
             descriptor: makeMainDescriptor(clipsBelowGround: true))
-        self.compactPipelineState = try! metalDevice.makeRenderPipelineState(
+        self.compactPipelineState = try metalDevice.makeRenderPipelineState(
             descriptor: makeMainDescriptor(isCompact: true, clipsBelowGround: false))
-        self.compactBelowGroundClippedPipelineState = try! metalDevice.makeRenderPipelineState(
+        self.compactBelowGroundClippedPipelineState = try metalDevice.makeRenderPipelineState(
             descriptor: makeMainDescriptor(isCompact: true, clipsBelowGround: true))
 
         let shadowDescriptor = MTLRenderPipelineDescriptor()
@@ -117,7 +117,7 @@ final class ModelTilePipeline {
         shadowDescriptor.rasterSampleCount = 1
         shadowDescriptor.depthAttachmentPixelFormat = ShadowCascadeAtlas.depthPixelFormat
         shadowDescriptor.inputPrimitiveTopology = .triangle
-        self.shadowPipelineState = try! metalDevice.makeRenderPipelineState(descriptor: shadowDescriptor)
+        self.shadowPipelineState = try metalDevice.makeRenderPipelineState(descriptor: shadowDescriptor)
 
         // The array has no repeat: a model tile's texture coordinates stay
         // inside the unit square, so the edge is clamped and a layer never
@@ -145,8 +145,8 @@ final class ModelTilePipeline {
 
 /// Shared by every renderer of the process (`SharedRenderResources`).
 extension ModelTilePipeline: SharedGPUResources {
-    static func make(_ build: SharedGPUResourceBuild) -> ModelTilePipeline {
-        ModelTilePipeline(metalDevice: build.device,
+    static func make(_ build: SharedGPUResourceBuild) throws -> ModelTilePipeline {
+        try ModelTilePipeline(metalDevice: build.device,
                           pixelFormat: build.pixelFormat,
                           library: build.library,
                           sampleCount: build.sampleCount)

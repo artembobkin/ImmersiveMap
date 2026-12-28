@@ -9,7 +9,7 @@ final class GlobeCapPipeline {
     init(metalDevice: MTLDevice,
          pixelFormat: MTLPixelFormat,
          library: MTLLibrary,
-         sampleCount: Int = 1) {
+         sampleCount: Int = 1) throws {
         let vertexFunction = library.makeFunction(name: "globeCapVertexShader")
         let fragmentFunction = library.makeFunction(name: "globeCapFragmentShader")
         
@@ -30,7 +30,7 @@ final class GlobeCapPipeline {
         pipelineDescriptor.stencilAttachmentPixelFormat = .mapDepthStencil
         pipelineDescriptor.colorAttachments[0].setAlphaBlending()
         
-        self.pipelineState = try! metalDevice.makeRenderPipelineState(descriptor: pipelineDescriptor)
+        self.pipelineState = try metalDevice.makeRenderPipelineState(descriptor: pipelineDescriptor)
     }
     
     func selectPipeline(renderEncoder: MTLRenderCommandEncoder) {

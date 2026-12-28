@@ -15,7 +15,7 @@ final class PinPipeline {
     init(metalDevice: MTLDevice,
          pixelFormat: MTLPixelFormat,
          library: MTLLibrary,
-         sampleCount: Int = 1) {
+         sampleCount: Int = 1) throws {
         let vertexFunction = library.makeFunction(name: "pinVertex")
         let fragmentFunction = library.makeFunction(name: "pinFragment")
 
@@ -28,7 +28,7 @@ final class PinPipeline {
         pipelineDescriptor.stencilAttachmentPixelFormat = .mapDepthStencil
         pipelineDescriptor.colorAttachments[0].setAlphaBlending()
 
-        self.pipelineState = try! metalDevice.makeRenderPipelineState(descriptor: pipelineDescriptor)
+        self.pipelineState = try metalDevice.makeRenderPipelineState(descriptor: pipelineDescriptor)
     }
 
     func selectPipeline(renderEncoder: MTLRenderCommandEncoder) {
@@ -43,7 +43,7 @@ final class PinCountBadgePipeline {
     init(metalDevice: MTLDevice,
          pixelFormat: MTLPixelFormat,
          library: MTLLibrary,
-         sampleCount: Int = 1) {
+         sampleCount: Int = 1) throws {
         let vertexFunction = library.makeFunction(name: "pinCountBadgeVertex")
         let fragmentFunction = library.makeFunction(name: "pinCountBadgeFragment")
 
@@ -56,7 +56,7 @@ final class PinCountBadgePipeline {
         pipelineDescriptor.stencilAttachmentPixelFormat = .mapDepthStencil
         pipelineDescriptor.colorAttachments[0].setAlphaBlending()
 
-        self.pipelineState = try! metalDevice.makeRenderPipelineState(descriptor: pipelineDescriptor)
+        self.pipelineState = try metalDevice.makeRenderPipelineState(descriptor: pipelineDescriptor)
     }
 
     func selectPipeline(renderEncoder: MTLRenderCommandEncoder) {

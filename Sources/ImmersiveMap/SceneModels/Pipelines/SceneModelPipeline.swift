@@ -26,7 +26,7 @@ final class SceneModelPipeline {
     init(metalDevice: MTLDevice,
          pixelFormat: MTLPixelFormat,
          library: MTLLibrary,
-         sampleCount: Int = 1) {
+         sampleCount: Int = 1) throws {
         let vertexFunction = library.makeFunction(name: "sceneModelVertexShader")
 
         // The canonical interleaved layout produced by SceneModelAssetLoader.
@@ -43,17 +43,17 @@ final class SceneModelPipeline {
         vertexDescriptor.layouts[0].stride = SceneModelAssetLoader.vertexStride
         vertexDescriptor.layouts[0].stepFunction = .perVertex
 
-        func makeFragmentFunction(clipsBelowGround: Bool) -> MTLFunction {
+        func makeFragmentFunction(clipsBelowGround: Bool) throws -> MTLFunction {
             let constants = MTLFunctionConstantValues()
             var clips = clipsBelowGround
             constants.setConstantValue(&clips, type: .bool, index: 0)
-            return try! library.makeFunction(name: "sceneModelFragmentShader", constantValues: constants)
+            return try library.makeFunction(name: "sceneModelFragmentShader", constantValues: constants)
         }
 
-        func makeMainDescriptor(clipsBelowGround: Bool) -> MTLRenderPipelineDescriptor {
+        func makeMainDescriptor(clipsBelowGround: Bool) throws -> MTLRenderPipelineDescriptor {
             let pipelineDescriptor = MTLRenderPipelineDescriptor()
             pipelineDescriptor.vertexFunction = vertexFunction
-            pipelineDescriptor.fragmentFunction = makeFragmentFunction(clipsBelowGround: clipsBelowGround)
+            pipelineDescriptor.fragmentFunction = try makeFragmentFunction(clipsBelowGround: clipsBelowGround)
             pipelineDescriptor.vertexDescriptor = vertexDescriptor
             pipelineDescriptor.rasterSampleCount = sampleCount
             pipelineDescriptor.colorAttachments[0].pixelFormat = pixelFormat
@@ -62,9 +62,9 @@ final class SceneModelPipeline {
             return pipelineDescriptor
         }
 
-        self.pipelineState = try! metalDevice.makeRenderPipelineState(
+        self.pipelineState = try metalDevice.makeRenderPipelineState(
             descriptor: makeMainDescriptor(clipsBelowGround: false))
-        self.belowGroundClippedPipelineState = try! metalDevice.makeRenderPipelineState(
+        self.belowGroundClippedPipelineState = try metalDevice.makeRenderPipelineState(
             descriptor: makeMainDescriptor(clipsBelowGround: true))
 
         // Stencil only: the colour attachment is the world pass's, masked
@@ -79,7 +79,7 @@ final class SceneModelPipeline {
         footprintDescriptor.colorAttachments[0].writeMask = []
         footprintDescriptor.depthAttachmentPixelFormat = .mapDepthStencil
         footprintDescriptor.stencilAttachmentPixelFormat = .mapDepthStencil
-        self.groundFootprintPipelineState = try! metalDevice.makeRenderPipelineState(descriptor: footprintDescriptor)
+        self.groundFootprintPipelineState = try metalDevice.makeRenderPipelineState(descriptor: footprintDescriptor)
 
         let shadowDescriptor = MTLRenderPipelineDescriptor()
         shadowDescriptor.vertexFunction = library.makeFunction(name: "sceneModelShadowVertexShader")
@@ -90,7 +90,7 @@ final class SceneModelPipeline {
         // The caster pass writes a plain 2D depth attachment: one shadow
         // window, so no instancing and no [[render_target_array_index]].
         shadowDescriptor.inputPrimitiveTopology = .triangle
-        self.shadowPipelineState = try! metalDevice.makeRenderPipelineState(descriptor: shadowDescriptor)
+        self.shadowPipelineState = try metalDevice.makeRenderPipelineState(descriptor: shadowDescriptor)
 
         let samplerDescriptor = MTLSamplerDescriptor()
         samplerDescriptor.minFilter = .linear

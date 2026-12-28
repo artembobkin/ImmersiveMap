@@ -39,7 +39,7 @@ final class LayerPipeline {
     init(metalDevice: MTLDevice,
          pixelFormat: MTLPixelFormat,
          library: MTLLibrary,
-         sampleCount: Int) {
+         sampleCount: Int) throws {
         let descriptor = MTLRenderPipelineDescriptor()
         descriptor.rasterSampleCount = sampleCount
         descriptor.colorAttachments[0].pixelFormat = pixelFormat
@@ -47,23 +47,23 @@ final class LayerPipeline {
         descriptor.stencilAttachmentPixelFormat = .mapDepthStencil
         descriptor.colorAttachments[0].setAlphaBlending()
 
-        func makeState(vertex: String, fragment: String, surface: Surface, blends: Bool = true) -> MTLRenderPipelineState {
+        func makeState(vertex: String, fragment: String, surface: Surface, blends: Bool = true) throws -> MTLRenderPipelineState {
             descriptor.colorAttachments[0].isBlendingEnabled = blends
             let values = MTLFunctionConstantValues()
             var surfaceValue = Int32(surface.rawValue)
             values.setConstantValue(&surfaceValue, type: .int, index: 0)
-            descriptor.vertexFunction = try! library.makeFunction(name: vertex, constantValues: values)
-            descriptor.fragmentFunction = try! library.makeFunction(name: fragment, constantValues: values)
-            return try! metalDevice.makeRenderPipelineState(descriptor: descriptor)
+            descriptor.vertexFunction = try library.makeFunction(name: vertex, constantValues: values)
+            descriptor.fragmentFunction = try library.makeFunction(name: fragment, constantValues: values)
+            return try metalDevice.makeRenderPipelineState(descriptor: descriptor)
         }
         var states: [Surface: States] = [:]
         for surface in Surface.allCases {
-            states[surface] = States(fill: makeState(vertex: "layerFillVertex", fragment: "layerFillFragment", surface: surface),
+            states[surface] = States(fill: try makeState(vertex: "layerFillVertex", fragment: "layerFillFragment", surface: surface),
                                      // A line is solid and its shape is its geometry, so
                                      // it draws without blending (`layerLineFragment`).
-                                     line: makeState(vertex: "layerLineVertex", fragment: "layerLineFragment", surface: surface,
+                                     line: try makeState(vertex: "layerLineVertex", fragment: "layerLineFragment", surface: surface,
                                                      blends: false),
-                                     point: makeState(vertex: "layerPointVertex", fragment: "layerPointFragment", surface: surface))
+                                     point: try makeState(vertex: "layerPointVertex", fragment: "layerPointFragment", surface: surface))
         }
         statesBySurface = states
         lineTemplateIndices = Self.lineTemplate.withUnsafeBytes { bytes in
@@ -125,8 +125,8 @@ enum LayerDepth {
 
 /// Shared by every renderer of the process (`SharedRenderResources`).
 extension LayerPipeline: SharedGPUResources {
-    static func make(_ build: SharedGPUResourceBuild) -> LayerPipeline {
-        LayerPipeline(metalDevice: build.device,
+    static func make(_ build: SharedGPUResourceBuild) throws -> LayerPipeline {
+        try LayerPipeline(metalDevice: build.device,
                       pixelFormat: build.pixelFormat,
                       library: build.library,
                       sampleCount: build.sampleCount)

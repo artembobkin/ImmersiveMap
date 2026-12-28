@@ -15,7 +15,7 @@ final class RoadTilePipeline {
     init(metalDevice: MTLDevice,
          pixelFormat: MTLPixelFormat,
          library: MTLLibrary,
-         sampleCount: Int = 1) {
+         sampleCount: Int = 1) throws {
         // The place, the height and the object as four shorts, the normal
         // as two signed bytes, then u and v.
         let vertexDescriptor = MTLVertexDescriptor()
@@ -39,7 +39,7 @@ final class RoadTilePipeline {
         pipelineDescriptor.colorAttachments[0].pixelFormat = pixelFormat
         pipelineDescriptor.depthAttachmentPixelFormat = .mapDepthStencil
         pipelineDescriptor.stencilAttachmentPixelFormat = .mapDepthStencil
-        self.pipelineState = try! metalDevice.makeRenderPipelineState(descriptor: pipelineDescriptor)
+        self.pipelineState = try metalDevice.makeRenderPipelineState(descriptor: pipelineDescriptor)
 
         // A vertex of the shadow mesh: the place and the height as the
         // first three of four shorts.
@@ -56,14 +56,14 @@ final class RoadTilePipeline {
         shadowDescriptor.rasterSampleCount = 1
         shadowDescriptor.depthAttachmentPixelFormat = ShadowCascadeAtlas.depthPixelFormat
         shadowDescriptor.inputPrimitiveTopology = .triangle
-        self.shadowPipelineState = try! metalDevice.makeRenderPipelineState(descriptor: shadowDescriptor)
+        self.shadowPipelineState = try metalDevice.makeRenderPipelineState(descriptor: shadowDescriptor)
     }
 }
 
 /// Shared by every renderer of the process (`SharedRenderResources`).
 extension RoadTilePipeline: SharedGPUResources {
-    static func make(_ build: SharedGPUResourceBuild) -> RoadTilePipeline {
-        RoadTilePipeline(metalDevice: build.device,
+    static func make(_ build: SharedGPUResourceBuild) throws -> RoadTilePipeline {
+        try RoadTilePipeline(metalDevice: build.device,
                          pixelFormat: build.pixelFormat,
                          library: build.library,
                          sampleCount: build.sampleCount)

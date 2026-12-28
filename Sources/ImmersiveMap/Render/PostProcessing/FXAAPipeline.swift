@@ -14,7 +14,7 @@ final class FXAAPipeline {
 
     init(metalDevice: MTLDevice,
          pixelFormat: MTLPixelFormat,
-         library: MTLLibrary) {
+         library: MTLLibrary) throws {
         let descriptor = MTLRenderPipelineDescriptor()
         descriptor.vertexFunction = library.makeFunction(name: "postProcessingVertexShader")
         descriptor.fragmentFunction = library.makeFunction(name: "fxaaFragmentShader")
@@ -23,7 +23,7 @@ final class FXAAPipeline {
         // neither tests nor writes (`RenderPassGraph`).
         descriptor.depthAttachmentPixelFormat = .mapDepthStencil
         descriptor.stencilAttachmentPixelFormat = .mapDepthStencil
-        pipelineState = try! metalDevice.makeRenderPipelineState(descriptor: descriptor)
+        pipelineState = try metalDevice.makeRenderPipelineState(descriptor: descriptor)
     }
 
     func draw(renderEncoder: MTLRenderCommandEncoder,
@@ -44,8 +44,8 @@ final class FXAAPipeline {
 
 /// Shared by every renderer of the process (`SharedRenderResources`).
 extension FXAAPipeline: SharedGPUResources {
-    static func make(_ build: SharedGPUResourceBuild) -> FXAAPipeline {
-        FXAAPipeline(metalDevice: build.device,
+    static func make(_ build: SharedGPUResourceBuild) throws -> FXAAPipeline {
+        try FXAAPipeline(metalDevice: build.device,
                      pixelFormat: build.pixelFormat,
                      library: build.library)
     }

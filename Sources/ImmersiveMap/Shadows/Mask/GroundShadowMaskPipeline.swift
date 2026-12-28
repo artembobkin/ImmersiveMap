@@ -34,7 +34,7 @@ final class GroundShadowMaskPipeline {
     /// a map without it compiles nothing of it.
     private var shadeFilterPipelineState: MTLRenderPipelineState?
 
-    init(metalDevice: MTLDevice, library: MTLLibrary) {
+    init(metalDevice: MTLDevice, library: MTLLibrary) throws {
         self.metalDevice = metalDevice
         self.library = library
         let descriptor = MTLRenderPipelineDescriptor()
@@ -42,7 +42,7 @@ final class GroundShadowMaskPipeline {
         descriptor.fragmentFunction = library.makeFunction(name: "groundShadowMaskFragmentShader")
         descriptor.rasterSampleCount = 1
         descriptor.colorAttachments[0].pixelFormat = Self.pixelFormat
-        self.pipelineState = try! metalDevice.makeRenderPipelineState(descriptor: descriptor)
+        self.pipelineState = try metalDevice.makeRenderPipelineState(descriptor: descriptor)
     }
 
     func select(renderEncoder: MTLRenderCommandEncoder) {

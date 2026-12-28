@@ -27,14 +27,14 @@ final class ExtrudedTilePipeline {
     init(metalDevice: MTLDevice,
          pixelFormat: MTLPixelFormat,
          library: MTLLibrary,
-         sampleCount: Int = 1) {
-        func function(_ name: String, relief: Bool) -> MTLFunction {
+         sampleCount: Int = 1) throws {
+        func function(_ name: String, relief: Bool) throws -> MTLFunction {
             let values = MTLFunctionConstantValues()
             var reliefValue = relief
             values.setConstantValue(&reliefValue, type: .bool, index: 0)
-            return try! library.makeFunction(name: name, constantValues: values)
+            return try library.makeFunction(name: name, constantValues: values)
         }
-        let vertexFunction = function("tileExtrudedVertexShader", relief: false)
+        let vertexFunction = try function("tileExtrudedVertexShader", relief: false)
         let fragmentFunction = library.makeFunction(name: "tileExtrudedFragmentShader")
 
         // The 12-byte layout of ExtrudedVertexIn: quantized positions fed
@@ -70,7 +70,7 @@ final class ExtrudedTilePipeline {
         pipelineDescriptor.stencilAttachmentPixelFormat = .mapDepthStencil
 
         let shadowDescriptor = MTLRenderPipelineDescriptor()
-        shadowDescriptor.vertexFunction = function("tileExtrudedShadowVertexShader", relief: false)
+        shadowDescriptor.vertexFunction = try function("tileExtrudedShadowVertexShader", relief: false)
         shadowDescriptor.fragmentFunction = nil
         shadowDescriptor.vertexDescriptor = vertexDescriptor
         shadowDescriptor.rasterSampleCount = 1
@@ -82,7 +82,7 @@ final class ExtrudedTilePipeline {
         self.metalDevice = metalDevice
         makeLookDescriptor = { relief in
             let descriptor = MTLRenderPipelineDescriptor()
-            descriptor.vertexFunction = function("tileExtrudedLookVertexShader", relief: relief)
+            descriptor.vertexFunction = try! function("tileExtrudedLookVertexShader", relief: relief)
             descriptor.fragmentFunction = library.makeFunction(name: "tileExtrudedLookFragmentShader")
             descriptor.vertexDescriptor = vertexDescriptor
             descriptor.rasterSampleCount = sampleCount
@@ -91,12 +91,12 @@ final class ExtrudedTilePipeline {
             descriptor.stencilAttachmentPixelFormat = .mapDepthStencil
             return descriptor
         }
-        self.pipelineState = try! metalDevice.makeRenderPipelineState(descriptor: pipelineDescriptor)
-        self.shadowPipelineState = try! metalDevice.makeRenderPipelineState(descriptor: shadowDescriptor)
-        pipelineDescriptor.vertexFunction = function("tileExtrudedVertexShader", relief: true)
-        self.reliefPipelineState = try! metalDevice.makeRenderPipelineState(descriptor: pipelineDescriptor)
-        shadowDescriptor.vertexFunction = function("tileExtrudedShadowVertexShader", relief: true)
-        self.reliefShadowPipelineState = try! metalDevice.makeRenderPipelineState(descriptor: shadowDescriptor)
+        self.pipelineState = try metalDevice.makeRenderPipelineState(descriptor: pipelineDescriptor)
+        self.shadowPipelineState = try metalDevice.makeRenderPipelineState(descriptor: shadowDescriptor)
+        pipelineDescriptor.vertexFunction = try function("tileExtrudedVertexShader", relief: true)
+        self.reliefPipelineState = try metalDevice.makeRenderPipelineState(descriptor: pipelineDescriptor)
+        shadowDescriptor.vertexFunction = try function("tileExtrudedShadowVertexShader", relief: true)
+        self.reliefShadowPipelineState = try metalDevice.makeRenderPipelineState(descriptor: shadowDescriptor)
     }
 
     /// `relief` for a tile whose lifts are bound at vertex buffer 4, `look`
@@ -127,8 +127,8 @@ final class ExtrudedTilePipeline {
 
 /// Shared by every renderer of the process (`SharedRenderResources`).
 extension ExtrudedTilePipeline: SharedGPUResources {
-    static func make(_ build: SharedGPUResourceBuild) -> ExtrudedTilePipeline {
-        ExtrudedTilePipeline(metalDevice: build.device,
+    static func make(_ build: SharedGPUResourceBuild) throws -> ExtrudedTilePipeline {
+        try ExtrudedTilePipeline(metalDevice: build.device,
                              pixelFormat: build.pixelFormat,
                              library: build.library,
                              sampleCount: build.sampleCount)

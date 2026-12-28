@@ -83,21 +83,21 @@ final class PinsRenderer {
                          pixelFormat: MTLPixelFormat,
                          library: MTLLibrary,
                          resourceBundle: Bundle,
-                         sampleCount: Int = 1) -> SharedResources {
+                         sampleCount: Int = 1) throws -> SharedResources {
             SharedResources(
-                pinPipeline: PinPipeline(metalDevice: metalDevice,
+                pinPipeline: try PinPipeline(metalDevice: metalDevice,
                                                pixelFormat: pixelFormat,
                                                library: library,
                                                sampleCount: sampleCount),
-                beamPipeline: PinBeamPipeline(metalDevice: metalDevice,
+                beamPipeline: try PinBeamPipeline(metalDevice: metalDevice,
                                                  pixelFormat: pixelFormat,
                                                  library: library,
                                                  sampleCount: sampleCount),
-                countBadgePipeline: PinCountBadgePipeline(metalDevice: metalDevice,
+                countBadgePipeline: try PinCountBadgePipeline(metalDevice: metalDevice,
                                                              pixelFormat: pixelFormat,
                                                              library: library,
                                                              sampleCount: sampleCount),
-                pinSDF: try! PinSDFResource(device: metalDevice, bundle: resourceBundle)
+                pinSDF: try PinSDFResource(device: metalDevice, bundle: resourceBundle)
             )
         }
     }
@@ -525,8 +525,8 @@ final class PinsRenderer {
 
 /// The pins draw in the overlay pass, which has one sample.
 extension PinsRenderer.SharedResources: SharedGPUResources {
-    static func make(_ build: SharedGPUResourceBuild) -> PinsRenderer.SharedResources {
-        make(metalDevice: build.device,
+    static func make(_ build: SharedGPUResourceBuild) throws -> PinsRenderer.SharedResources {
+        try make(metalDevice: build.device,
              pixelFormat: build.pixelFormat,
              library: build.library,
              resourceBundle: build.resourceBundle,

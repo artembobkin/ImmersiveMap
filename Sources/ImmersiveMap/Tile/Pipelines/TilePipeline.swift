@@ -118,7 +118,7 @@ final class TilePipeline {
          library: MTLLibrary,
          sampleCount: Int = 1,
          readsGroundShadowMask: Bool = false,
-         surface: Surface = .flat) {
+         surface: Surface = .flat) throws {
         let vertexFunction: MTLFunction?
         let fragmentFunction: MTLFunction?
         var spherePureVertexFunctions: [Bool: MTLFunction] = [:]
@@ -149,7 +149,7 @@ final class TilePipeline {
                               roadRibbons: Bool = false,
                               roadBlended: Bool = false,
                               roadsHidden: Bool = false,
-                              groundRelief: Bool = false) -> MTLFunction {
+                              groundRelief: Bool = false) throws -> MTLFunction {
                 let values = MTLFunctionConstantValues()
                 // The mask is the plane's shadow: the relief's variants
                 // sample the cascades at their raised points instead
@@ -166,51 +166,51 @@ final class TilePipeline {
                 values.setConstantValue(&roadRibbonsValue, type: .bool, index: 4)
                 values.setConstantValue(&roadBlendedValue, type: .bool, index: 5)
                 values.setConstantValue(&groundReliefValue, type: .bool, index: 6)
-                return try! library.makeFunction(name: name, constantValues: values)
+                return try library.makeFunction(name: name, constantValues: values)
             }
-            func roadFunction(_ name: String, blended: Bool) -> MTLFunction {
-                flatFunction(name, lineFields: true, roadRibbons: true, roadBlended: blended)
+            func roadFunction(_ name: String, blended: Bool) throws -> MTLFunction {
+                try flatFunction(name, lineFields: true, roadRibbons: true, roadBlended: blended)
             }
-            vertexFunction = flatFunction("tileVertexShader", lineFields: true)
-            fragmentFunction = flatFunction("tileFragmentShader", lineFields: true)
-            flatFillsVertexFunction = flatFunction("tileVertexShader", lineFields: false)
-            flatFillsFragmentFunction = flatFunction("tileFragmentShader", lineFields: false)
+            vertexFunction = try flatFunction("tileVertexShader", lineFields: true)
+            fragmentFunction = try flatFunction("tileFragmentShader", lineFields: true)
+            flatFillsVertexFunction = try flatFunction("tileVertexShader", lineFields: false)
+            flatFillsFragmentFunction = try flatFunction("tileFragmentShader", lineFields: false)
             flatReliefVertexFunctions = (
-                lines: flatFunction("tileVertexShader", lineFields: true, groundRelief: true),
-                fills: flatFunction("tileVertexShader", lineFields: false, groundRelief: true),
-                roadOpaque: flatFunction("tileVertexShader", lineFields: true, roadRibbons: true, groundRelief: true),
-                roadBlended: flatFunction("tileVertexShader", lineFields: true, roadRibbons: true, roadBlended: true,
+                lines: try flatFunction("tileVertexShader", lineFields: true, groundRelief: true),
+                fills: try flatFunction("tileVertexShader", lineFields: false, groundRelief: true),
+                roadOpaque: try flatFunction("tileVertexShader", lineFields: true, roadRibbons: true, groundRelief: true),
+                roadBlended: try flatFunction("tileVertexShader", lineFields: true, roadRibbons: true, roadBlended: true,
                                           groundRelief: true)
             )
             flatReliefFragmentFunctions = (
-                lines: flatFunction("tileFragmentShader", lineFields: true, groundRelief: true),
-                fills: flatFunction("tileFragmentShader", lineFields: false, groundRelief: true),
-                roadOpaque: flatFunction("tileRoadFragmentShader", lineFields: true, roadRibbons: true, groundRelief: true),
-                roadBlended: flatFunction("tileRoadFragmentShader", lineFields: true, roadRibbons: true, roadBlended: true,
+                lines: try flatFunction("tileFragmentShader", lineFields: true, groundRelief: true),
+                fills: try flatFunction("tileFragmentShader", lineFields: false, groundRelief: true),
+                roadOpaque: try flatFunction("tileRoadFragmentShader", lineFields: true, roadRibbons: true, groundRelief: true),
+                roadBlended: try flatFunction("tileRoadFragmentShader", lineFields: true, roadRibbons: true, roadBlended: true,
                                           groundRelief: true)
             )
             flatRoadFunctions = (
-                opaqueVertex: roadFunction("tileVertexShader", blended: false),
-                opaqueFragment: roadFunction("tileRoadFragmentShader", blended: false),
-                blendedVertex: roadFunction("tileVertexShader", blended: true),
+                opaqueVertex: try roadFunction("tileVertexShader", blended: false),
+                opaqueFragment: try roadFunction("tileRoadFragmentShader", blended: false),
+                blendedVertex: try roadFunction("tileVertexShader", blended: true),
                 // On the plane a blended road writes the plane's depth at
                 // its pixel, so two fragments of one rank carry one depth
                 // and a pixel takes one of them. On the relief the ground
                 // is no plane, and the road keeps its triangle's depth.
-                blendedFragment: roadFunction("tileRoadBlendedFragmentShader", blended: true)
+                blendedFragment: try roadFunction("tileRoadBlendedFragmentShader", blended: true)
             )
             hiddenRoadFunctions = { key in
                 // As the roads' own: on the plane a blended road writes the
                 // plane's depth at its pixel.
                 let fragment = key.blended && key.relief == false ? "tileRoadBlendedFragmentShader" : "tileRoadFragmentShader"
-                return (flatFunction("tileVertexShader", lineFields: true, roadRibbons: true, roadBlended: key.blended,
+                return (try! flatFunction("tileVertexShader", lineFields: true, roadRibbons: true, roadBlended: key.blended,
                                      roadsHidden: true, groundRelief: key.relief),
-                        flatFunction(fragment, lineFields: true, roadRibbons: true, roadBlended: key.blended,
+                        try! flatFunction(fragment, lineFields: true, roadRibbons: true, roadBlended: key.blended,
                                      roadsHidden: true, groundRelief: key.relief))
             }
         case .sphere:
             func sphereFunction(_ name: String, fog: Bool, lineFields: Bool,
-                                ribbonPhase: SphereRibbonPhase = .whole) -> MTLFunction {
+                                ribbonPhase: SphereRibbonPhase = .whole) throws -> MTLFunction {
                 let values = MTLFunctionConstantValues()
                 var fogValue = fog
                 var lineFieldsValue = lineFields
@@ -218,37 +218,37 @@ final class TilePipeline {
                 values.setConstantValue(&fogValue, type: .bool, index: 0)
                 values.setConstantValue(&lineFieldsValue, type: .bool, index: 1)
                 values.setConstantValue(&ribbonPhaseValue, type: .int, index: 2)
-                return try! library.makeFunction(name: name, constantValues: values)
+                return try library.makeFunction(name: name, constantValues: values)
             }
             // The morph: the sphere variants with the unroll and the fog.
-            vertexFunction = sphereFunction("tileSphereMorphVertexShader", fog: true, lineFields: true)
-            fragmentFunction = sphereFunction("tileSphereFragmentShader", fog: true, lineFields: true)
+            vertexFunction = try sphereFunction("tileSphereMorphVertexShader", fog: true, lineFields: true)
+            fragmentFunction = try sphereFunction("tileSphereFragmentShader", fog: true, lineFields: true)
             // The class variants, keyed by lineFields: the fills class
             // carries no line fields at all, the ribbons class carries the
             // analytic line coverage. The morph pair adds the fog.
             spherePureVertexFunctions = [
-                false: sphereFunction("tileSpherePureVertexShader", fog: false, lineFields: false),
-                true: sphereFunction("tileSpherePureVertexShader", fog: false, lineFields: true)
+                false: try sphereFunction("tileSpherePureVertexShader", fog: false, lineFields: false),
+                true: try sphereFunction("tileSpherePureVertexShader", fog: false, lineFields: true)
             ]
             spherePureFragmentFunctions = [
-                false: sphereFunction("tileSphereFragmentShader", fog: false, lineFields: false),
-                true: sphereFunction("tileSphereFragmentShader", fog: false, lineFields: true)
+                false: try sphereFunction("tileSphereFragmentShader", fog: false, lineFields: false),
+                true: try sphereFunction("tileSphereFragmentShader", fog: false, lineFields: true)
             ]
             sphereMorphVertexFunctions = [
-                false: sphereFunction("tileSphereMorphVertexShader", fog: true, lineFields: false),
+                false: try sphereFunction("tileSphereMorphVertexShader", fog: true, lineFields: false),
                 true: vertexFunction!
             ]
             sphereMorphFragmentFunctions = [
-                false: sphereFunction("tileSphereFragmentShader", fog: true, lineFields: false),
+                false: try sphereFunction("tileSphereFragmentShader", fog: true, lineFields: false),
                 true: fragmentFunction!
             ]
             // The ribbons class in its phases: the core and the feather,
             // on the resting sphere and through the morph.
             for phase in [SphereRibbonPhase.core, .feather] {
                 spherePureRibbonPhaseFragmentFunctions[phase] =
-                    sphereFunction("tileSphereFragmentShader", fog: false, lineFields: true, ribbonPhase: phase)
+                    try sphereFunction("tileSphereFragmentShader", fog: false, lineFields: true, ribbonPhase: phase)
                 sphereMorphRibbonPhaseFragmentFunctions[phase] =
-                    sphereFunction("tileSphereFragmentShader", fog: true, lineFields: true, ribbonPhase: phase)
+                    try sphereFunction("tileSphereFragmentShader", fog: true, lineFields: true, ribbonPhase: phase)
             }
         }
 
@@ -266,36 +266,36 @@ final class TilePipeline {
         pipelineDescriptor.stencilAttachmentPixelFormat = .mapDepthStencil
         pipelineDescriptor.colorAttachments[0].setAlphaBlending()
         
-        self.pipelineState = try! metalDevice.makeRenderPipelineState(descriptor: pipelineDescriptor)
+        self.pipelineState = try metalDevice.makeRenderPipelineState(descriptor: pipelineDescriptor)
 
         if spherePureVertexFunctions.isEmpty == false {
             func makeClassStates(vertexFns: [Bool: MTLFunction],
                                  fragmentFns: [Bool: MTLFunction],
                                  ribbonPhaseFragmentFns: [SphereRibbonPhase: MTLFunction])
-                -> (fills: MTLRenderPipelineState,
+                throws -> (fills: MTLRenderPipelineState,
                     opaqueFills: MTLRenderPipelineState,
                     ribbons: MTLRenderPipelineState,
                     ribbonCore: MTLRenderPipelineState,
                     ribbonFeather: MTLRenderPipelineState) {
                 pipelineDescriptor.vertexFunction = vertexFns[false]
                 pipelineDescriptor.fragmentFunction = fragmentFns[false]
-                let fills = try! metalDevice.makeRenderPipelineState(descriptor: pipelineDescriptor)
+                let fills = try metalDevice.makeRenderPipelineState(descriptor: pipelineDescriptor)
                 // The opaque fills variant: same functions, no blending.
                 pipelineDescriptor.colorAttachments[0].isBlendingEnabled = false
-                let opaqueFills = try! metalDevice.makeRenderPipelineState(descriptor: pipelineDescriptor)
+                let opaqueFills = try metalDevice.makeRenderPipelineState(descriptor: pipelineDescriptor)
                 pipelineDescriptor.colorAttachments[0].isBlendingEnabled = true
                 pipelineDescriptor.vertexFunction = vertexFns[true]
                 pipelineDescriptor.fragmentFunction = fragmentFns[true]
-                let ribbons = try! metalDevice.makeRenderPipelineState(descriptor: pipelineDescriptor)
+                let ribbons = try metalDevice.makeRenderPipelineState(descriptor: pipelineDescriptor)
                 // The phases: the same vertex stage, the fragment keeps
                 // its share of the ribbon.
                 pipelineDescriptor.fragmentFunction = ribbonPhaseFragmentFns[.core]
-                let ribbonCore = try! metalDevice.makeRenderPipelineState(descriptor: pipelineDescriptor)
+                let ribbonCore = try metalDevice.makeRenderPipelineState(descriptor: pipelineDescriptor)
                 pipelineDescriptor.fragmentFunction = ribbonPhaseFragmentFns[.feather]
-                let ribbonFeather = try! metalDevice.makeRenderPipelineState(descriptor: pipelineDescriptor)
+                let ribbonFeather = try metalDevice.makeRenderPipelineState(descriptor: pipelineDescriptor)
                 return (fills, opaqueFills, ribbons, ribbonCore, ribbonFeather)
             }
-            let pure = makeClassStates(vertexFns: spherePureVertexFunctions,
+            let pure = try makeClassStates(vertexFns: spherePureVertexFunctions,
                                        fragmentFns: spherePureFragmentFunctions,
                                        ribbonPhaseFragmentFns: spherePureRibbonPhaseFragmentFunctions)
             self.sphereFillsPipelineState = pure.fills
@@ -303,7 +303,7 @@ final class TilePipeline {
             self.sphereRibbonsPipelineState = pure.ribbons
             self.sphereRibbonCorePipelineState = pure.ribbonCore
             self.sphereRibbonFeatherPipelineState = pure.ribbonFeather
-            let morph = makeClassStates(vertexFns: sphereMorphVertexFunctions,
+            let morph = try makeClassStates(vertexFns: sphereMorphVertexFunctions,
                                         fragmentFns: sphereMorphFragmentFunctions,
                                         ribbonPhaseFragmentFns: sphereMorphRibbonPhaseFragmentFunctions)
             self.sphereMorphFillsPipelineState = morph.fills
@@ -329,46 +329,46 @@ final class TilePipeline {
         if surface == .flat, let flatFillsVertexFunction, let flatFillsFragmentFunction {
             pipelineDescriptor.vertexFunction = flatFillsVertexFunction
             pipelineDescriptor.fragmentFunction = flatFillsFragmentFunction
-            self.flatFillsPipelineState = try! metalDevice.makeRenderPipelineState(descriptor: pipelineDescriptor)
+            self.flatFillsPipelineState = try metalDevice.makeRenderPipelineState(descriptor: pipelineDescriptor)
             pipelineDescriptor.colorAttachments[0].isBlendingEnabled = false
-            self.flatOpaquePipelineState = try! metalDevice.makeRenderPipelineState(descriptor: pipelineDescriptor)
+            self.flatOpaquePipelineState = try metalDevice.makeRenderPipelineState(descriptor: pipelineDescriptor)
             pipelineDescriptor.colorAttachments[0].isBlendingEnabled = true
             // The relief variants: each class's fragment function and
             // blending with the relief's vertex function.
             var reliefStates: [FlatClass: MTLRenderPipelineState] = [:]
             if let relief = flatReliefVertexFunctions, let reliefFragment = flatReliefFragmentFunctions {
-                func reliefState(_ vertex: MTLFunction, _ fragment: MTLFunction?, blended: Bool) -> MTLRenderPipelineState {
+                func reliefState(_ vertex: MTLFunction, _ fragment: MTLFunction?, blended: Bool) throws -> MTLRenderPipelineState {
                     pipelineDescriptor.vertexFunction = vertex
                     pipelineDescriptor.fragmentFunction = fragment
                     pipelineDescriptor.colorAttachments[0].isBlendingEnabled = blended
-                    let state = try! metalDevice.makeRenderPipelineState(descriptor: pipelineDescriptor)
+                    let state = try metalDevice.makeRenderPipelineState(descriptor: pipelineDescriptor)
                     pipelineDescriptor.colorAttachments[0].isBlendingEnabled = true
                     return state
                 }
-                reliefStates[.lines] = reliefState(relief.lines, reliefFragment.lines, blended: true)
-                reliefStates[.fills] = reliefState(relief.fills, reliefFragment.fills, blended: true)
-                reliefStates[.opaqueFills] = reliefState(relief.fills, reliefFragment.fills, blended: false)
-                reliefStates[.roadOpaque] = reliefState(relief.roadOpaque, reliefFragment.roadOpaque, blended: false)
-                reliefStates[.roadBlended] = reliefState(relief.roadBlended, reliefFragment.roadBlended, blended: true)
+                reliefStates[.lines] = try reliefState(relief.lines, reliefFragment.lines, blended: true)
+                reliefStates[.fills] = try reliefState(relief.fills, reliefFragment.fills, blended: true)
+                reliefStates[.opaqueFills] = try reliefState(relief.fills, reliefFragment.fills, blended: false)
+                reliefStates[.roadOpaque] = try reliefState(relief.roadOpaque, reliefFragment.roadOpaque, blended: false)
+                reliefStates[.roadBlended] = try reliefState(relief.roadBlended, reliefFragment.roadBlended, blended: true)
             }
             self.flatReliefPipelineStates = reliefStates
             pipelineDescriptor.vertexFunction = flatFillsVertexFunction
             pipelineDescriptor.fragmentFunction = flatFillsFragmentFunction
             // The road ribbons: the blended pair, then the opaque pair
             // with blending off.
-            func makeRoadStates() -> (opaque: MTLRenderPipelineState?, blended: MTLRenderPipelineState?) {
+            func makeRoadStates() throws -> (opaque: MTLRenderPipelineState?, blended: MTLRenderPipelineState?) {
                 guard let functions = flatRoadFunctions else { return (nil, nil) }
                 pipelineDescriptor.vertexFunction = functions.blendedVertex
                 pipelineDescriptor.fragmentFunction = functions.blendedFragment
-                let blended = try! metalDevice.makeRenderPipelineState(descriptor: pipelineDescriptor)
+                let blended = try metalDevice.makeRenderPipelineState(descriptor: pipelineDescriptor)
                 pipelineDescriptor.vertexFunction = functions.opaqueVertex
                 pipelineDescriptor.fragmentFunction = functions.opaqueFragment
                 pipelineDescriptor.colorAttachments[0].isBlendingEnabled = false
-                let opaque = try! metalDevice.makeRenderPipelineState(descriptor: pipelineDescriptor)
+                let opaque = try metalDevice.makeRenderPipelineState(descriptor: pipelineDescriptor)
                 pipelineDescriptor.colorAttachments[0].isBlendingEnabled = true
                 return (opaque, blended)
             }
-            let roadStates = makeRoadStates()
+            let roadStates = try makeRoadStates()
             self.flatRoadOpaquePipelineState = roadStates.opaque
             self.flatRoadBlendedPipelineState = roadStates.blended
             if let hiddenRoadFunctions, roadStates.opaque != nil {

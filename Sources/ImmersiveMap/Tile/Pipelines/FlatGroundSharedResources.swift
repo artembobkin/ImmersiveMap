@@ -10,8 +10,8 @@ import Metal
 struct FlatGroundSharedResources: SharedGPUResources {
     let pipeline: TilePipeline
 
-    static func make(_ build: SharedGPUResourceBuild) -> FlatGroundSharedResources {
-        FlatGroundSharedResources(pipeline: TilePipeline(metalDevice: build.device,
+    static func make(_ build: SharedGPUResourceBuild) throws -> FlatGroundSharedResources {
+        FlatGroundSharedResources(pipeline: try TilePipeline(metalDevice: build.device,
                                                          pixelFormat: build.pixelFormat,
                                                          library: build.library,
                                                          sampleCount: build.sampleCount,

@@ -14,7 +14,7 @@ final class SurfaceLabelPipeline {
     init(metalDevice: MTLDevice,
          pixelFormat: MTLPixelFormat,
          library: MTLLibrary,
-         sampleCount: Int) {
+         sampleCount: Int) throws {
         // The baked vertices are `LabelVertex`: the anchor, the atlas uv and
         // the offset are all the stages read.
         let vertexDescriptor = MTLVertexDescriptor()
@@ -40,13 +40,13 @@ final class SurfaceLabelPipeline {
         descriptor.stencilAttachmentPixelFormat = .mapDepthStencil
         descriptor.colorAttachments[0].setAlphaBlending()
 
-        func makeState(vertexFunction name: String) -> MTLRenderPipelineState {
+        func makeState(vertexFunction name: String) throws -> MTLRenderPipelineState {
             descriptor.vertexFunction = library.makeFunction(name: name)
-            return try! metalDevice.makeRenderPipelineState(descriptor: descriptor)
+            return try metalDevice.makeRenderPipelineState(descriptor: descriptor)
         }
-        self.flatPipelineState = makeState(vertexFunction: "surfaceLabelFlatVertex")
-        self.spherePipelineState = makeState(vertexFunction: "surfaceLabelSphereVertex")
-        self.morphPipelineState = makeState(vertexFunction: "surfaceLabelMorphVertex")
+        self.flatPipelineState = try makeState(vertexFunction: "surfaceLabelFlatVertex")
+        self.spherePipelineState = try makeState(vertexFunction: "surfaceLabelSphereVertex")
+        self.morphPipelineState = try makeState(vertexFunction: "surfaceLabelMorphVertex")
     }
 }
 
@@ -104,8 +104,8 @@ enum SurfaceLabelDepth {
 
 /// Shared by every renderer of the process (`SharedRenderResources`).
 extension SurfaceLabelPipeline: SharedGPUResources {
-    static func make(_ build: SharedGPUResourceBuild) -> SurfaceLabelPipeline {
-        SurfaceLabelPipeline(metalDevice: build.device,
+    static func make(_ build: SharedGPUResourceBuild) throws -> SurfaceLabelPipeline {
+        try SurfaceLabelPipeline(metalDevice: build.device,
                              pixelFormat: build.pixelFormat,
                              library: build.library,
                              sampleCount: build.sampleCount)

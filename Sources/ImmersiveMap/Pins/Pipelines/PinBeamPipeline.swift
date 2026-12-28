@@ -12,8 +12,8 @@ final class PinBeamPipeline {
     init(metalDevice: MTLDevice,
          pixelFormat: MTLPixelFormat,
          library: MTLLibrary,
-         sampleCount: Int = 1) {
-        self.beamPipelineState = Self.makePipelineState(metalDevice: metalDevice,
+         sampleCount: Int = 1) throws {
+        self.beamPipelineState = try Self.makePipelineState(metalDevice: metalDevice,
                                                         pixelFormat: pixelFormat,
                                                         library: library,
                                                         sampleCount: sampleCount,
@@ -30,7 +30,7 @@ final class PinBeamPipeline {
                                           library: MTLLibrary,
                                           sampleCount: Int,
                                           vertexFunctionName: String,
-                                          fragmentFunctionName: String) -> MTLRenderPipelineState {
+                                          fragmentFunctionName: String) throws -> MTLRenderPipelineState {
         let vertexFunction = library.makeFunction(name: vertexFunctionName)
         let fragmentFunction = library.makeFunction(name: fragmentFunctionName)
 
@@ -43,6 +43,6 @@ final class PinBeamPipeline {
         pipelineDescriptor.stencilAttachmentPixelFormat = .mapDepthStencil
         pipelineDescriptor.colorAttachments[0].setAlphaBlending()
 
-        return try! metalDevice.makeRenderPipelineState(descriptor: pipelineDescriptor)
+        return try metalDevice.makeRenderPipelineState(descriptor: pipelineDescriptor)
     }
 }

@@ -20,9 +20,9 @@ struct ShadowSharedResources: SharedGPUResources {
     /// mandatory. A 1x1 "lit" texel, filled from the CPU.
     let groundMaskFallbackTexture: MTLTexture
 
-    static func make(_ build: SharedGPUResourceBuild) -> ShadowSharedResources {
+    static func make(_ build: SharedGPUResourceBuild) throws -> ShadowSharedResources {
         ShadowSharedResources(
-            groundMaskPipeline: GroundShadowMaskPipeline(metalDevice: build.device, library: build.library),
+            groundMaskPipeline: try GroundShadowMaskPipeline(metalDevice: build.device, library: build.library),
             shadowFallbackTexture: FallbackDepthTexture.make(device: build.device,
                                                              pixelFormat: ShadowCascadeAtlas.depthPixelFormat,
                                                              arrayLength: ShadowCascadeAtlas.sliceCount,

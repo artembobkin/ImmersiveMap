@@ -29,7 +29,7 @@ final class RasterTilePipeline {
     init(metalDevice: MTLDevice,
          pixelFormat: MTLPixelFormat,
          library: MTLLibrary,
-         sampleCount: Int = 1) {
+         sampleCount: Int = 1) throws {
         let bake = MTLRenderPipelineDescriptor()
         bake.label = "RasterTileBake"
         bake.vertexFunction = library.makeFunction(name: "tileRasterBakeVertexShader")
@@ -40,37 +40,37 @@ final class RasterTilePipeline {
         // The fills in buffer order, each over what is under it, the way
         // the vector ground layers them.
         bake.colorAttachments[0].setAlphaBlending()
-        bakePipelineState = try! metalDevice.makeRenderPipelineState(descriptor: bake)
+        bakePipelineState = try metalDevice.makeRenderPipelineState(descriptor: bake)
 
         // The draws: opaque, in the world pass, through the ground's depth
         // and stencil.
-        func drawState(label: String, vertex: String, fragment: String, relief: Bool = false) -> MTLRenderPipelineState {
+        func drawState(label: String, vertex: String, fragment: String, relief: Bool = false) throws -> MTLRenderPipelineState {
             let descriptor = MTLRenderPipelineDescriptor()
             descriptor.label = label
             let values = MTLFunctionConstantValues()
             var reliefValue = relief
             values.setConstantValue(&reliefValue, type: .bool, index: 0)
-            descriptor.vertexFunction = try! library.makeFunction(name: vertex, constantValues: values)
+            descriptor.vertexFunction = try library.makeFunction(name: vertex, constantValues: values)
             // The fragment too: the relief's samples the shadow cascades
             // at its raised point (TileRaster.metal).
-            descriptor.fragmentFunction = try! library.makeFunction(name: fragment, constantValues: values)
+            descriptor.fragmentFunction = try library.makeFunction(name: fragment, constantValues: values)
             descriptor.rasterSampleCount = sampleCount
             descriptor.colorAttachments[0].pixelFormat = pixelFormat
             descriptor.depthAttachmentPixelFormat = .mapDepthStencil
             descriptor.stencilAttachmentPixelFormat = .mapDepthStencil
-            return try! metalDevice.makeRenderPipelineState(descriptor: descriptor)
+            return try metalDevice.makeRenderPipelineState(descriptor: descriptor)
         }
-        flatPipelineState = drawState(label: "RasterTileFlat",
+        flatPipelineState = try drawState(label: "RasterTileFlat",
                                       vertex: "tileRasterFlatVertexShader",
                                       fragment: "tileRasterFlatFragmentShader")
-        flatReliefPipelineState = drawState(label: "RasterTileFlatRelief",
+        flatReliefPipelineState = try drawState(label: "RasterTileFlatRelief",
                                             vertex: "tileRasterFlatVertexShader",
                                             fragment: "tileRasterFlatFragmentShader",
                                             relief: true)
-        spherePurePipelineState = drawState(label: "RasterTileSpherePure",
+        spherePurePipelineState = try drawState(label: "RasterTileSpherePure",
                                             vertex: "tileRasterSpherePureVertexShader",
                                             fragment: "tileRasterSphereFragmentShader")
-        sphereMorphPipelineState = drawState(label: "RasterTileSphereMorph",
+        sphereMorphPipelineState = try drawState(label: "RasterTileSphereMorph",
                                              vertex: "tileRasterSphereMorphVertexShader",
                                              fragment: "tileRasterSphereFragmentShader")
 
@@ -82,14 +82,14 @@ final class RasterTilePipeline {
         shadow.depthAttachmentPixelFormat = ShadowCascadeAtlas.depthPixelFormat
         // A plain 2D depth attachment, as the buildings' caster pass.
         shadow.inputPrimitiveTopology = .triangle
-        reliefShadowPipelineState = try! metalDevice.makeRenderPipelineState(descriptor: shadow)
+        reliefShadowPipelineState = try metalDevice.makeRenderPipelineState(descriptor: shadow)
     }
 }
 
 /// Shared by every renderer of the process (`SharedRenderResources`).
 extension RasterTilePipeline: SharedGPUResources {
-    static func make(_ build: SharedGPUResourceBuild) -> RasterTilePipeline {
-        RasterTilePipeline(metalDevice: build.device,
+    static func make(_ build: SharedGPUResourceBuild) throws -> RasterTilePipeline {
+        try RasterTilePipeline(metalDevice: build.device,
                            pixelFormat: build.pixelFormat,
                            library: build.library,
                            sampleCount: build.sampleCount)

@@ -9,8 +9,8 @@ import Metal
 struct GlobeVectorSurfaceSharedResources: SharedGPUResources {
     let pipeline: TilePipeline
 
-    static func make(_ build: SharedGPUResourceBuild) -> GlobeVectorSurfaceSharedResources {
-        GlobeVectorSurfaceSharedResources(pipeline: TilePipeline(metalDevice: build.device,
+    static func make(_ build: SharedGPUResourceBuild) throws -> GlobeVectorSurfaceSharedResources {
+        GlobeVectorSurfaceSharedResources(pipeline: try TilePipeline(metalDevice: build.device,
                                                                  pixelFormat: build.pixelFormat,
                                                                  library: build.library,
                                                                  sampleCount: build.sampleCount,
