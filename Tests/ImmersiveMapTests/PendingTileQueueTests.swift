@@ -5,7 +5,7 @@
 import XCTest
 
 /// The queue of tiles waiting for a load slot: first in first out, each
-/// tile once, and on a full queue the tile that has waited longest leaves.
+/// tile once, and a full queue takes no more.
 final class PendingTileQueueTests: XCTestCase {
     private func tile(_ x: Int) -> Tile {
         Tile(x: x, y: 0, z: 10)
@@ -23,7 +23,7 @@ final class PendingTileQueueTests: XCTestCase {
         let queue = PendingTileQueue(capacity: 4)
         XCTAssertTrue(queue.isEmpty)
         for x in 0..<3 {
-            XCTAssertNil(queue.enqueue(tile(x)), "A queue with room drops nothing")
+            XCTAssertTrue(queue.enqueue(tile(x)), "A queue with room takes the tile")
         }
 
         XCTAssertFalse(queue.isEmpty)
@@ -36,32 +36,22 @@ final class PendingTileQueueTests: XCTestCase {
         let queue = PendingTileQueue(capacity: 4)
         queue.enqueue(tile(0))
         queue.enqueue(tile(1))
-        XCTAssertNil(queue.enqueue(tile(0)))
+        XCTAssertFalse(queue.enqueue(tile(0)))
 
         XCTAssertEqual(drain(queue), [tile(0), tile(1)])
     }
 
-    func testAFullQueueDropsTheTileThatHasWaitedLongest() {
+    /// The tiles come most needed first, so the ones refused are needed least.
+    func testAFullQueueKeepsTheFirstTilesAndTakesNoMore() {
         let queue = PendingTileQueue(capacity: 3)
         for x in 0..<3 {
             queue.enqueue(tile(x))
         }
 
-        XCTAssertEqual(queue.enqueue(tile(3)), tile(0), "The oldest tile makes room and is named")
-        XCTAssertEqual(queue.enqueue(tile(4)), tile(1))
-        XCTAssertEqual(drain(queue), [tile(2), tile(3), tile(4)])
-    }
-
-    /// The tile that was dropped is no longer counted as waiting, whether or
-    /// not the loader has cleared the queue since.
-    func testADroppedTileCanBeEnqueuedAgain() {
-        let queue = PendingTileQueue(capacity: 2)
-        queue.enqueue(tile(0))
-        queue.enqueue(tile(1))
-        XCTAssertEqual(queue.enqueue(tile(2)), tile(0))
-
-        XCTAssertEqual(queue.enqueue(tile(0)), tile(1), "It takes a place again, at the end")
-        XCTAssertEqual(drain(queue), [tile(2), tile(0)])
+        XCTAssertFalse(queue.enqueue(tile(3)))
+        XCTAssertEqual(queue.dequeue(), tile(0))
+        XCTAssertTrue(queue.enqueue(tile(3)), "A refused tile is taken once there is room")
+        XCTAssertEqual(drain(queue), [tile(1), tile(2), tile(3)])
     }
 
     func testADequeuedTileCanBeEnqueuedAgain() {
@@ -104,7 +94,7 @@ final class PendingTileQueueTests: XCTestCase {
     func testACapacityBelowOneIsOne() {
         let queue = PendingTileQueue(capacity: 0)
         queue.enqueue(tile(0))
-        XCTAssertEqual(queue.enqueue(tile(1)), tile(0))
-        XCTAssertEqual(drain(queue), [tile(1)])
+        XCTAssertFalse(queue.enqueue(tile(1)))
+        XCTAssertEqual(drain(queue), [tile(0)])
     }
 }

@@ -4,16 +4,13 @@
 /// The tiles that wait for a free load slot, in the order they were asked
 /// for: each tile once, and no more of them than `capacity`.
 ///
-/// When the queue is full, a new tile takes the place of the one that has
-/// waited longest, which leaves the queue. That is the queue's purpose and
-/// not a failure: under a fast pan the oldest requests are the ones the
-/// screen has already left, and loading them would hold the slots the
-/// tiles in view need. A tile that left this way can be enqueued again.
-///
 /// The queue holds the backlog of one request. The loader
 /// (`ImmersiveMapNeedsTile`) clears it at every new request and enqueues
 /// that request's tiles over again, so a tile that is still wanted comes
 /// back with the next request and one that is not is never loaded.
+///
+/// A request's tiles come most needed first, so a full queue takes no more:
+/// what it refuses is needed less than everything that waits.
 ///
 /// Not thread-safe: the loader reaches it on its state queue alone.
 final class PendingTileQueue {
@@ -33,26 +30,16 @@ final class PendingTileQueue {
         count == 0
     }
 
-    /// Puts `tile` at the end of the queue. A tile that already waits keeps
-    /// its place. On a full queue the tile that has waited longest leaves
-    /// to make room, and is returned.
+    /// Puts `tile` at the end of the queue and says whether it did: a tile
+    /// that already waits keeps its place, and a full queue takes no more.
     @discardableResult
-    func enqueue(_ tile: Tile) -> Tile? {
-        guard waiting.insert(tile).inserted else {
-            return nil
-        }
-        var dropped: Tile?
-        if count == ring.count {
-            dropped = ring[head]
-            if let dropped {
-                waiting.remove(dropped)
-            }
-            head = (head + 1) % ring.count
-            count -= 1
+    func enqueue(_ tile: Tile) -> Bool {
+        guard count < ring.count, waiting.insert(tile).inserted else {
+            return false
         }
         ring[(head + count) % ring.count] = tile
         count += 1
-        return dropped
+        return true
     }
 
     /// The tile that has waited longest, taken out of the queue.

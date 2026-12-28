@@ -273,8 +273,9 @@ final class ImmersiveMapNeedsTile: @unchecked Sendable {
         let entryLaneInFlightCount = usesDiskStage ? diskInFlightCount : networkInFlightCount
         let entryLaneLimit = usesDiskStage ? maxConcurrentDiskLoads : maxConcurrentFetches
         if entryLaneInFlightCount >= entryLaneLimit {
-            pendingTilesQueue.enqueue(tile)
-            tileTraceRecorder.record(.tileSchedulerEnqueued(tile, inFlight: entryLaneInFlightCount))
+            if pendingTilesQueue.enqueue(tile) {
+                tileTraceRecorder.record(.tileSchedulerEnqueued(tile, inFlight: entryLaneInFlightCount))
+            }
             return
         }
 
