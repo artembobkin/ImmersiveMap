@@ -160,10 +160,25 @@ public struct CompactModelTile: Equatable, Sendable {
         zoom <= 13 ? 8 : zoom == 14 ? 4 : 2
     }
 
+    /// The cell of the grid of the tile `zoom`/`x`/`y` a model with its
+    /// origin at `latitude` and `longitude` lies in, as its place on the
+    /// curve. An origin outside the tile is in the cell nearest to it. A
+    /// port of the core's `CompactTile::cell_of_origin`.
+    public static func cellOfOrigin(latitude: Double, longitude: Double, zoom: Int, x: Int, y: Int) -> Int {
+        let cells = cellsPerSide(zoom: zoom)
+        let tiles = pow(2, Double(zoom))
+        let east = (longitude + 180) / 360 * tiles - Double(x)
+        let south = (1 - asinh(tan(latitude * .pi / 180)) / .pi) / 2 * tiles - Double(y)
+        func place(_ share: Double) -> Int {
+            Int(min(max((share * Double(cells)).rounded(.down), 0), Double(cells - 1)))
+        }
+        return cellOrder(column: place(east), row: place(1 - south))
+    }
+
     /// The place on the Z-order curve of the cell in `column` and `row` of
     /// the grid, both counted from the tile's corner at (0, 0) of tile
-    /// space: the bits of the two taken in turn, the column's lowest. A
-    /// port of the core's `CompactTile::cell_order`.
+    /// space, its south-west: the bits of the two taken in turn, the
+    /// column's lowest. A port of the core's `CompactTile::cell_order`.
     public static func cellOrder(column: Int, row: Int) -> Int {
         var order = 0
         for bit in 0..<16 {
@@ -214,8 +229,8 @@ public struct CompactModelTile: Equatable, Sendable {
         public var shadowIndexCount: Int
     }
 
-    /// A cell of the grid over the tile: the models whose boxes' middles lie
-    /// in it, as one run of the tile's indices.
+    /// A cell of the grid over the tile: the models whose origins lie in
+    /// it, as one run of the tile's indices.
     public struct Cell: Equatable, Sendable {
         public var firstIndex: Int
         /// 0 for a cell with no model.
@@ -238,7 +253,12 @@ public struct CompactModelTile: Equatable, Sendable {
     /// The grid's cells, `cellsPerSide` squared, along the Z-order curve
     /// (`cellOrder`): the cells one after another are the tile's indices
     /// one after another, so cells next to each other on the curve draw as
-    /// one run, and the four cells of a quarter are four in a row.
+    /// one run, and the cells of a quarter are a run of their own. A model
+    /// lies in the cell of its origin, as it lies in the tile of its
+    /// origin, so the cells over the ground of a finer tile hold that
+    /// tile's models and no others: a tile gives a finer one its ground by
+    /// leaving those cells out. From zoom 15 down a cell is the ground of a
+    /// tile of zoom 16.
     public var cells: [Cell]
     /// The box of every model, in tile space: what the vertices' positions
     /// are shares of.
@@ -316,12 +336,7 @@ public struct CompactModelTile: Equatable, Sendable {
         // The models in the order of their cells, each cell's as they came.
         let cellsPerSide = Self.cellsPerSide(zoom: zoom)
         func cell(of piece: Piece) -> Int {
-            func along(_ axis: Int) -> Int {
-                let middle = (Double(piece.minimum[axis]) + Double(piece.maximum[axis])) / 2
-                let place = (middle / Double(ModelTileContents.tileExtent) * Double(cellsPerSide)).rounded(.down)
-                return Int(min(max(place, 0), Double(cellsPerSide - 1)))
-            }
-            return Self.cellOrder(column: along(0), row: along(1))
+            Self.cellOfOrigin(latitude: piece.latitude, longitude: piece.longitude, zoom: zoom, x: x, y: y)
         }
         let placed = try pieceBytes.map(Piece.init(reading:)).map { (cell: cell(of: $0), piece: $0) }
         // The sort keeps the order of equals: the pieces of a cell stay as

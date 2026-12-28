@@ -183,6 +183,12 @@ final class CompactModelTileTests: XCTestCase {
             CompactModelTile.cellOrder(column: $0.0, row: $0.1)
         }, [0, 1, 2, 3, 4, 5, 15])
 
+        // A model lies in the cell of its origin: the middle of the tile
+        // 14/9904/5121, and a place in its north-west corner.
+        XCTAssertEqual(CompactModelTile.cellOfOrigin(latitude: 55.7602, longitude: 37.6186, zoom: 14, x: 9904, y: 5121), 8)
+        XCTAssertEqual(CompactModelTile.cellOfOrigin(latitude: 55.76298, longitude: 37.61938, zoom: 14, x: 9904, y: 5121),
+                       CompactModelTile.cellOrder(column: 0, row: 3))
+        // The fixture's origin is just south of its tile: the nearest cell.
         let tile = try CompactModelTile(decoding: Fixture.shadowTile)
         XCTAssertEqual(tile.cellsPerSide, 4)
         XCTAssertEqual(tile.cells.count, 16)
