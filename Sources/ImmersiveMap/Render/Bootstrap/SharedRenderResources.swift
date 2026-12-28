@@ -190,7 +190,7 @@ final class SharedRenderResources {
         // from it whichever library the shaders come from.
         let resourceBundle = try ImmersiveMapResourceBundle.bundle()
         let library = try RendererSetup.makeLibrary(metalDevice: device, bundle: resourceBundle)
-        let sets = makeSets(RenderGraphFactory.sharedResourceTypes,
+        let sets = try makeSets(RenderGraphFactory.sharedResourceTypes,
                             build: SharedGPUResourceBuild(device: device,
                                                           library: library,
                                                           resourceBundle: resourceBundle,
@@ -217,6 +217,11 @@ final class SharedRenderResources {
 
     // MARK: - Concurrent build
 
+    /// What a slot holds for a set that could not be made.
+    private struct SetFailure {
+        let reason: String
+    }
+
     /// Makes the listed sets side by side. A set's construction touches
     /// only the device, the library and the bundle, so it is safe off the
     /// main thread. Metal compiles pipeline states concurrently, so
@@ -226,8 +231,10 @@ final class SharedRenderResources {
     /// finished, so the collection at the end observes fully initialized
     /// values. The set of created resources and the
     /// synchronous-before-first-frame contract do not depend on the order.
+    /// A set that could not be made leaves its error in its slot, and the
+    /// first such set in the list's order is the one thrown.
     private nonisolated static func makeSets(_ types: [any SharedGPUResources.Type],
-                                             build: SharedGPUResourceBuild) -> [ObjectIdentifier: Any] {
+                                             build: SharedGPUResourceBuild) throws -> [ObjectIdentifier: Any] {
         let slots = UnsafeMutablePointer<Any?>.allocate(capacity: types.count)
         slots.initialize(repeating: nil, count: types.count)
         defer {
@@ -239,10 +246,18 @@ final class SharedRenderResources {
         nonisolated(unsafe) let jobSlots = slots
         nonisolated(unsafe) let jobTypes = types
         DispatchQueue.concurrentPerform(iterations: types.count) { index in
-            jobSlots[index] = jobTypes[index].make(build)
+            do {
+                jobSlots[index] = try jobTypes[index].make(build)
+            } catch {
+                jobSlots[index] = SetFailure(reason: String(describing: error))
+            }
         }
         var sets: [ObjectIdentifier: Any] = [:]
         for (index, type) in types.enumerated() {
+            if let failure = slots[index] as? SetFailure {
+                throw RenderResourcesError.sharedResourcesUnavailable(set: String(describing: type),
+                                                                      reason: failure.reason)
+            }
             sets[ObjectIdentifier(type)] = slots[index]
         }
         return sets

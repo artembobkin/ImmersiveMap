@@ -12,9 +12,15 @@ enum RenderResourcesError: Error, Equatable, CustomStringConvertible, LocalizedE
     /// The resource bundle holds no shader library, and the app's main
     /// library does not hold the engine's shaders either.
     case shaderLibraryUnavailable(bundlePath: String, reason: String)
+    /// A shared set of GPU resources could not be made
+    /// (`SharedGPUResources.make`): Metal refused one of its pipelines.
+    case sharedResourcesUnavailable(set: String, reason: String)
 
     var description: String {
         switch self {
+        case let .sharedResourcesUnavailable(set, reason):
+            return "The map's renderer could not be built: \(set) could not be made (\(reason))."
+
         case let .shaderLibraryUnavailable(bundlePath, reason):
             return "The map's shader library could not be loaded from \(bundlePath) (\(reason)), and the app's own library does not hold the map's shaders."
         }

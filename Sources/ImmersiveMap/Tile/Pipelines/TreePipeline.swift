@@ -33,7 +33,7 @@ final class TreePipeline {
          resourceBundle: Bundle,
          pixelFormat: MTLPixelFormat,
          library: MTLLibrary,
-         sampleCount: Int = 1) {
+         sampleCount: Int = 1) throws {
         // Keep the authored mips. A missing brush leaves the palette gradient intact.
         let loader = MTKTextureLoader(device: metalDevice)
         var brushes: [ImmersiveMapTreeKind: MTLTexture] = [:]
@@ -67,7 +67,7 @@ final class TreePipeline {
         pipelineDescriptor.colorAttachments[0].pixelFormat = pixelFormat
         pipelineDescriptor.depthAttachmentPixelFormat = .mapDepthStencil
         pipelineDescriptor.stencilAttachmentPixelFormat = .mapDepthStencil
-        self.pipelineState = try! metalDevice.makeRenderPipelineState(descriptor: pipelineDescriptor)
+        self.pipelineState = try metalDevice.makeRenderPipelineState(descriptor: pipelineDescriptor)
 
         // The quads are made in the vertex stage, from the tree alone.
         let spriteDescriptor = MTLRenderPipelineDescriptor()
@@ -77,7 +77,7 @@ final class TreePipeline {
         spriteDescriptor.colorAttachments[0].pixelFormat = pixelFormat
         spriteDescriptor.depthAttachmentPixelFormat = .mapDepthStencil
         spriteDescriptor.stencilAttachmentPixelFormat = .mapDepthStencil
-        self.spritePipelineState = try! metalDevice.makeRenderPipelineState(descriptor: spriteDescriptor)
+        self.spritePipelineState = try metalDevice.makeRenderPipelineState(descriptor: spriteDescriptor)
 
         let impostorBakeDescriptor = MTLRenderPipelineDescriptor()
         impostorBakeDescriptor.vertexFunction = library.makeFunction(name: "treeImpostorBakeVertexShader")
@@ -87,7 +87,7 @@ final class TreePipeline {
         impostorBakeDescriptor.colorAttachments[0].pixelFormat = TreeImpostor.normalsPixelFormat
         impostorBakeDescriptor.colorAttachments[1].pixelFormat = TreeImpostor.shadingPixelFormat
         impostorBakeDescriptor.depthAttachmentPixelFormat = TreeImpostor.depthPixelFormat
-        self.impostorBakePipelineState = try! metalDevice.makeRenderPipelineState(descriptor: impostorBakeDescriptor)
+        self.impostorBakePipelineState = try metalDevice.makeRenderPipelineState(descriptor: impostorBakeDescriptor)
 
         let shadowBakeDescriptor = MTLRenderPipelineDescriptor()
         shadowBakeDescriptor.vertexFunction = library.makeFunction(name: "treeShadowBakeVertexShader")
@@ -95,7 +95,7 @@ final class TreePipeline {
         shadowBakeDescriptor.vertexDescriptor = vertexDescriptor
         shadowBakeDescriptor.rasterSampleCount = 1
         shadowBakeDescriptor.colorAttachments[0].pixelFormat = TreeImpostor.shadowPixelFormat
-        self.shadowBakePipelineState = try! metalDevice.makeRenderPipelineState(descriptor: shadowBakeDescriptor)
+        self.shadowBakePipelineState = try metalDevice.makeRenderPipelineState(descriptor: shadowBakeDescriptor)
 
         let depthDescriptor = MTLDepthStencilDescriptor()
         depthDescriptor.depthCompareFunction = .less
@@ -122,14 +122,14 @@ final class TreePipeline {
         // The mask's red is the sun's shadow, the trees' with it. Its green
         // is the ground shade's, which a tree's shadow leaves alone.
         shadowDescriptor.colorAttachments[0].writeMask = .red
-        self.shadowPipelineState = try! metalDevice.makeRenderPipelineState(descriptor: shadowDescriptor)
+        self.shadowPipelineState = try metalDevice.makeRenderPipelineState(descriptor: shadowDescriptor)
     }
 }
 
 /// Shared by every renderer of the process (`SharedRenderResources`).
 extension TreePipeline: SharedGPUResources {
-    static func make(_ build: SharedGPUResourceBuild) -> TreePipeline {
-        TreePipeline(metalDevice: build.device,
+    static func make(_ build: SharedGPUResourceBuild) throws -> TreePipeline {
+        try TreePipeline(metalDevice: build.device,
                      resourceBundle: build.resourceBundle,
                      pixelFormat: build.pixelFormat,
                      library: build.library,

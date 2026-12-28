@@ -28,8 +28,12 @@ struct SharedGPUResourceBuild {
 /// work: a feature with several heavy pipelines declares several sets
 /// rather than one that compiles them in a row. A set never mutates after
 /// `make` returns, and is read from any thread.
+///
+/// A set that Metal refuses throws from `make`: the build then throws
+/// `RenderResourcesError.sharedResourcesUnavailable` with the set's name and
+/// Metal's reason, and the map view shows it in place of the map.
 protocol SharedGPUResources {
-    static func make(_ build: SharedGPUResourceBuild) -> Self
+    static func make(_ build: SharedGPUResourceBuild) throws -> Self
 }
 
 /// A shared set that has to be made on the main thread (one that
