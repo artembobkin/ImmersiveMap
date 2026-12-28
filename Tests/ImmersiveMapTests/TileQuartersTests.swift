@@ -160,4 +160,21 @@ final class TileQuartersTests: XCTestCase {
         XCTAssertNil(MetalTileFactory.quarterStarts([0, 4, 4, 8, 14], count: 12), "Past the count")
         XCTAssertNil(MetalTileFactory.quarterStarts([2, 4, 4, 8, 12], count: 12), "Not from zero")
     }
+
+    /// A quarter is left out only when its farthest corner lies in the hole.
+    func testTheQuartersInsideACasterHoleAreLeftOut() {
+        func outside(center: SIMD2<Float>, radius: Float, mask: UInt8 = TileQuarters.all, byQuarters: Bool = true) -> UInt8 {
+            TileQuarters.outside(ShadowCasterHole(center: center, radius: radius, maxCasterHeight: 1),
+                                 of: mask,
+                                 byQuarters: byQuarters,
+                                 origin: .zero,
+                                 size: 2)
+        }
+        XCTAssertEqual(outside(center: SIMD2<Float>(1, 1), radius: 1.5), 0)
+        XCTAssertEqual(outside(center: .zero, radius: 1.5), 0b1011, "The south-west quarter alone is inside")
+        XCTAssertEqual(outside(center: .zero, radius: 1.2), TileQuarters.all)
+        XCTAssertEqual(outside(center: .zero, radius: 1.5, mask: 0b0100), 0)
+        XCTAssertEqual(outside(center: .zero, radius: 1.5, byQuarters: false), TileQuarters.all)
+        XCTAssertEqual(outside(center: SIMD2<Float>(1, 1), radius: 1.5, byQuarters: false), 0)
+    }
 }

@@ -28,6 +28,15 @@ struct ModelTileModelRange: Equatable {
     /// (`CompactModelTile.drawHeight`): whole metres, 0 for a height not
     /// known.
     var drawHeight = 0
+    /// The model's box in tile space, of a model that casts its own shadow
+    /// (`ModelTileShadowMesh.models`): what the shadow map's far window
+    /// leaves it out by. Nil where nothing reads it.
+    var bounds: Bounds?
+
+    struct Bounds: Equatable {
+        let minimum: SIMD3<Float>
+        let maximum: SIMD3<Float>
+    }
 }
 
 /// A run of a tile's indices, one draw.

@@ -28,6 +28,10 @@ import simd
 /// crawl. The window follows the view, so turning the camera spends that
 /// slack faster than panning does: a refit is a re-render of the caster pass.
 ///
+/// The far window leaves out the casters whose whole shadow falls where the
+/// receivers read the near window alone (`farCasterHoleShare`), and goes
+/// stale when the camera's near disc no longer holds that hole.
+///
 /// A change of the casters alone may wait a frame: while the buildings rise
 /// or tiles land, the two windows take turns (`deferrableSlot`), so such a
 /// frame pays for one caster pass, not two.
@@ -37,6 +41,15 @@ final class ShadowMapReuseController {
     /// coarser texels than a frame-exact fit, on top of the √2 quantization
     /// the fit always had.
     static let radiusMargin: Float = 1.1
+
+    /// The far window's caster hole (`ShadowCasterHole`) as a share of the
+    /// radius where the receivers start reading the far window (the near
+    /// window's fade start), less the longest shadow a caster of
+    /// `ShadowSettings.maxCasterHeightMeters` throws. The rest of the radius
+    /// is the slack the camera spends before the far window is drawn again:
+    /// about half a zoom level in, or 30% of the radius of travel. Not a
+    /// setting: it changes which casters are drawn and never the picture.
+    static let farCasterHoleShare: Float = 0.7
 
     /// The steps a caster rising out of the ground (`ExtrusionRise`) casts
     /// in: the casters are keyed and drawn at their rise floored to a sixth
@@ -87,6 +100,13 @@ final class ShadowMapReuseController {
     /// The windows whose render the last frame put off: they render on
     /// this one if they still differ.
     private var casterRenderDeferred: Set<ShadowCascadeSlot> = []
+    /// The frame's inputs, from `resolveFrameState`, and the size of the
+    /// flat world they are in: the far window's hole is measured on them.
+    private var inputs: ShadowFrameStateResolver.FitInputs?
+    private var renderMapSize = 0.0
+    /// The hole the far window's slice was drawn without, in the
+    /// coordinates that move with the map, nil for one drawn whole.
+    private var renderedHole: AnchoredHole?
     /// What the ground shade's heights were last drawn of.
     private var renderedGroundShade: RenderedGroundShade?
     /// Flips every frame that plans the windows: whose turn it is to wait.
@@ -106,6 +126,7 @@ final class ShadowMapReuseController {
                            drawableLongEdge: Int? = nil,
                            zoom: Double,
                            scene: ImmersiveMapSettings.SceneSettings) -> ShadowFrameState? {
+        self.inputs = nil
         guard let inputs = ShadowFrameStateResolver.resolveInputs(renderSurfaceMode: renderSurfaceMode,
                                                                   projectionView: projectionView,
                                                                   cameraEye: cameraEye,
@@ -118,6 +139,8 @@ final class ShadowMapReuseController {
                                                                   scene: scene) else {
             return nil
         }
+        self.inputs = inputs
+        self.renderMapSize = renderMapSize
         for slot in ShadowCascadeSlot.allCases {
             // A window the frame has not got keeps no fit: when it is back
             // it is fitted afresh and its pass runs.
@@ -199,6 +222,52 @@ final class ShadowMapReuseController {
                                 mayDeferCasterChange: mayDeferCasterChange)
     }
 
+    /// A caster hole that outlives its frame: its centre less the pan.
+    private struct AnchoredHole {
+        let center: SIMD2<Double>
+        let radius: Float
+        let maxCasterHeight: Float
+        let renderMapSize: Double
+    }
+
+    /// The hole of a window whose pass runs this frame, in the frame's flat
+    /// world, nil for a window that draws every caster.
+    func casterHole(for slot: ShadowCascadeSlot) -> ShadowCasterHole? {
+        guard slot == .far, let hole = renderedHole, let inputs else { return nil }
+        let center = hole.center + SIMD2<Double>(inputs.panShift.x, inputs.panShift.y)
+        return ShadowCasterHole(center: SIMD2<Float>(center), radius: hole.radius, maxCasterHeight: hole.maxCasterHeight)
+    }
+
+    /// Where the camera stands over the ground, in the coordinates that move
+    /// with the map.
+    private static func anchoredCamera(_ inputs: ShadowFrameStateResolver.FitInputs) -> SIMD2<Double> {
+        SIMD2<Double>(Double(inputs.cameraEye.x) - inputs.panShift.x, Double(inputs.cameraEye.y) - inputs.panShift.y)
+    }
+
+    /// The far window's hole for this frame: a disc about the camera's
+    /// ground point (`farCasterHoleShare`). Nil without a far window, or
+    /// when nothing is left of the disc.
+    private func farCasterHole() -> AnchoredHole? {
+        guard let inputs, let far = inputs.far else { return nil }
+        let light = inputs.lightDirection
+        let longestShadow = far.spec.maxCasterHeight * simd_length(SIMD2<Float>(light.x, light.y)) / light.z
+        let radius = ShadowFrameStateResolver.fadeDistances(farRadius: inputs.near.radius).start * Self.farCasterHoleShare
+            - longestShadow
+        guard radius > 0, radius.isFinite else { return nil }
+        return AnchoredHole(center: Self.anchoredCamera(inputs),
+                            radius: radius,
+                            maxCasterHeight: far.spec.maxCasterHeight,
+                            renderMapSize: renderMapSize)
+    }
+
+    /// Whether this frame's receivers read the near window alone over the
+    /// whole of a hole.
+    private func serves(_ hole: AnchoredHole) -> Bool {
+        guard let inputs, hole.renderMapSize == renderMapSize else { return false }
+        let nearOnly = ShadowFrameStateResolver.fadeDistances(farRadius: inputs.near.radius).start
+        return simd_distance(Self.anchoredCamera(inputs), hole.center) + Double(hole.radius) <= Double(nearOnly)
+    }
+
     /// What the ground shade's heights hold: the window they were drawn
     /// for, the texture, and the casters, the buildings and the model tiles.
     private struct RenderedGroundShade: Equatable {
@@ -276,14 +345,19 @@ final class ShadowMapReuseController {
         // may leave its shadows on ground whose buildings are no longer
         // drawn (a cell handing over to a tile without buildings), so both
         // re-render.
-        let needsRender = hasModelCasters || previous != window
+        // A far slice drawn without the casters of a hole the receivers now
+        // read the far window over is stale, whatever else stayed.
+        let isHoleBroken = slot == .far && renderedHole.map { serves($0) == false } ?? false
+        let needsRender = hasModelCasters || previous != window || isHoleBroken
         guard needsRender else {
             casterRenderDeferred.remove(slot)
             return false
         }
         // The casters alone changed: the window may wait its turn. A
-        // change of the mountains, the fit or the texture renders at once.
+        // change of the mountains, the fit or the texture renders at once,
+        // and so does a hole that no longer serves.
         if mayDeferCasterChange,
+           isHoleBroken == false,
            hasModelCasters == false,
            let previous,
            previous.fitGeneration == window.fitGeneration,
@@ -295,6 +369,9 @@ final class ShadowMapReuseController {
         }
         casterRenderDeferred.remove(slot)
         rendered[slot] = window
+        if slot == .far {
+            renderedHole = farCasterHole()
+        }
         return true
     }
 

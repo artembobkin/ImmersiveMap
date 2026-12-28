@@ -29,7 +29,26 @@ struct ModelTileCasterItem {
     let modelMatrix: matrix_float4x4
     /// Every index of the shadow meshes, or what is left without the
     /// models the app has hidden.
-    let runs: [ModelTileRun]
+    var runs: [ModelTileRun]
+    /// Where the tile stands: its south-west corner in the flat world, and
+    /// the world units a unit of tile space takes.
+    var origin = SIMD2<Float>(0, 0)
+    var scale: Float = 0
+
+    /// The item without the models whose whole shadow falls in a hole of
+    /// the shadow map's far window, nil when none is left. A model taller
+    /// than the hole allows for may throw past it, and stays.
+    func outside(_ hole: ShadowCasterHole, hidden: Set<String>) -> ModelTileCasterItem? {
+        let models = shadow.models.filter { model in
+            guard let bounds = model.bounds, bounds.maximum.z * scale <= hole.maxCasterHeight else { return true }
+            return hole.holds(minimum: origin + SIMD2<Float>(bounds.minimum.x, bounds.minimum.y) * scale,
+                              maximum: origin + SIMD2<Float>(bounds.maximum.x, bounds.maximum.y) * scale) == false
+        }
+        if models.count == shadow.models.count { return self }
+        var item = self
+        item.runs = ModelTileCut.runs(of: models, without: hidden)
+        return item.runs.isEmpty ? nil : item
+    }
 }
 
 enum ModelTileDrawer {

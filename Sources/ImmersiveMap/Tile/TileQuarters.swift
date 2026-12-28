@@ -78,6 +78,28 @@ enum TileQuarters {
         return visible & all
     }
 
+    /// The quarters of `mask` not wholly inside a hole of the shadow map's
+    /// far window, of a tile placed as in `visible`. A tile kept whole is
+    /// tested whole.
+    static func outside(_ hole: ShadowCasterHole,
+                        of mask: UInt8,
+                        byQuarters: Bool,
+                        origin: SIMD2<Float>,
+                        size: Float) -> UInt8 {
+        guard byQuarters else {
+            return hole.holds(minimum: origin, maximum: origin + size) ? 0 : mask
+        }
+        let half = size / 2
+        var outside: UInt8 = 0
+        for quarter in 0..<count where mask & (1 << quarter) != 0 {
+            let corner = origin + SIMD2<Float>(Float(quarter & 1) * half, quarter >> 1 == 0 ? half : 0)
+            if hole.holds(minimum: corner, maximum: corner + half) == false {
+                outside |= 1 << quarter
+            }
+        }
+        return outside & all
+    }
+
     /// Whether a box may show: false only when its eight corners lie past
     /// one side of the clip volume, or all behind the eye. The depth is not
     /// tested: a caster nearer than a light's window still casts into it.

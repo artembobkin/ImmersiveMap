@@ -135,8 +135,9 @@ final class ModelTileStoreTests: XCTestCase {
                                           device: device)
         let shadow = try XCTUnwrap(mesh.shadow)
         XCTAssertEqual(mesh.modelIDs, ["house", "bridge", "statue"])
-        XCTAssertEqual(shadow.models, [ModelTileModelRange(id: "bridge", indices: 0..<6),
-                                       ModelTileModelRange(id: "statue", indices: 6..<15)])
+        XCTAssertEqual(shadow.models.map(\.id), ["bridge", "statue"])
+        XCTAssertEqual(shadow.models.map(\.indices), [0..<6, 6..<15])
+        XCTAssertTrue(shadow.models.allSatisfy { $0.bounds != nil }, "The far window leaves a model out by its box")
         XCTAssertEqual(shadow.runs, [ModelTileRun(indices: 0..<15)])
         XCTAssertEqual(ModelTileCut.runs(of: shadow.models, without: ["bridge"]), [ModelTileRun(indices: 6..<15)])
         XCTAssertEqual(Data(bytes: shadow.vertexBuffer.contents(), count: shadow.vertexBuffer.length),

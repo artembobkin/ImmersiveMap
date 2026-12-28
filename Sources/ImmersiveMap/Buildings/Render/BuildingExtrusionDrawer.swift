@@ -169,8 +169,12 @@ enum BuildingExtrusionDrawer {
     /// building that casts whole lies behind its near ones and changes
     /// nothing in the map. The light's camera keeps the handedness of the
     /// eye's, so the front face is the world pass's.
+    ///
+    /// The quarters inside `hole` are left out: no receiver reads their
+    /// shadows from the window (`ShadowCasterHole`).
     static func drawShadowCasters(renderEncoder: MTLRenderCommandEncoder,
                                   lightProjectionView: matrix_float4x4,
+                                  hole: ShadowCasterHole? = nil,
                                   items: [Item],
                                   indexBuffers: HiddenBuildingIndexBuffers,
                                   farFaceIndexBuffers: HiddenBuildingIndexBuffers,
@@ -194,6 +198,7 @@ enum BuildingExtrusionDrawer {
                          heightScale: item.shadowHeightScale,
                          indexBuffers: indexBuffers,
                          cullingBy: lightProjectionView,
+                         outside: hole,
                          flatRenderState: flatRenderState,
                          lift: lift,
                          renderEncoder: renderEncoder)
@@ -210,6 +215,7 @@ enum BuildingExtrusionDrawer {
                          heightScale: item.shadowHeightScale,
                          indexBuffers: farFaceIndexBuffers,
                          cullingBy: lightProjectionView,
+                         outside: hole,
                          flatRenderState: flatRenderState,
                          lift: lift,
                          renderEncoder: renderEncoder)
@@ -258,6 +264,7 @@ enum BuildingExtrusionDrawer {
                                      heightScale: Float,
                                      indexBuffers: HiddenBuildingIndexBuffers,
                                      cullingBy projectionView: matrix_float4x4,
+                                     outside hole: ShadowCasterHole? = nil,
                                      flatRenderState: FlatRenderState,
                                      lift: ReliefLift,
                                      renderEncoder: MTLRenderCommandEncoder) {
@@ -285,6 +292,15 @@ enum BuildingExtrusionDrawer {
                                             origin: SIMD2<Float>(originAndSize.x, originAndSize.y),
                                             size: originAndSize.z,
                                             heights: heights)
+        }
+        // The hole holds the longest shadow on the plane: a building lifted by
+        // the relief may throw farther, down a slope, and always casts.
+        if let hole, item.liftBuffer == nil {
+            quarters = TileQuarters.outside(hole,
+                                            of: quarters,
+                                            byQuarters: buildingTile.quarterIndexStarts.count == TileQuarters.count + 1,
+                                            origin: SIMD2<Float>(originAndSize.x, originAndSize.y),
+                                            size: originAndSize.z)
         }
         guard quarters != 0 else { return }
         if let liftBuffer = item.liftBuffer {

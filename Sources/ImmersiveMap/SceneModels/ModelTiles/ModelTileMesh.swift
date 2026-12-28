@@ -24,10 +24,17 @@ struct ModelTileShadowMesh {
 
     /// The ranges of the shadow indices of the models that have any.
     static func models(of contents: CompactModelTile) -> [ModelTileModelRange] {
-        ModelTileMesh.modelRanges(of: contents.models
-                                      .filter { $0.shadowIndexCount > 0 }
-                                      .map { ($0.id, $0.firstShadowIndex, $0.shadowIndexCount, 0) },
-                                  indexCount: contents.shadowIndices.count)
+        let casting = contents.models.filter { $0.shadowIndexCount > 0 }
+        let bounds = Dictionary(casting.map {
+            ($0.firstShadowIndex, ModelTileModelRange.Bounds(minimum: $0.boundsMinimum, maximum: $0.boundsMaximum))
+        }, uniquingKeysWith: { first, _ in first })
+        return ModelTileMesh.modelRanges(of: casting.map { ($0.id, $0.firstShadowIndex, $0.shadowIndexCount, 0) },
+                                         indexCount: contents.shadowIndices.count)
+            .map { range in
+                var range = range
+                range.bounds = bounds[range.indices.lowerBound]
+                return range
+            }
     }
 }
 

@@ -227,7 +227,11 @@ final class ModelTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPro
                shadowFrustum?.isSphereVisible(center: center, radius: radius) == true {
                 let runs = cut == nil ? shadow.runs : ModelTileCut.runs(of: shadow.models, without: hidden)
                 if runs.isEmpty == false {
-                    casterItems.append(ModelTileCasterItem(shadow: shadow, modelMatrix: item.modelMatrix, runs: runs))
+                    casterItems.append(ModelTileCasterItem(shadow: shadow,
+                                                           modelMatrix: item.modelMatrix,
+                                                           runs: runs,
+                                                           origin: SIMD2<Float>(placement.origin.x, placement.origin.y),
+                                                           scale: placement.scale))
                     state.staticShadowCasters.insert(StaticModelCasterKey(tile: ObjectIdentifier(mesh),
                                                                           worldWrap: worldWrap,
                                                                           cut: cut?.revision ?? 0))
@@ -365,9 +369,14 @@ final class ModelTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPro
             guard let slot = ShadowCascadeSlot(casterLayer: layer),
                   let lightProjectionView = frameContext.shadowFrameState?.lightProjectionView(for: slot),
                   casterItems.isEmpty == false else { return }
+            var items = casterItems
+            if let hole = frameContext.shadowMapReuse.casterHole(for: slot) {
+                let hidden = hiddenModelsSource.hiddenModelIDs
+                items = casterItems.compactMap { $0.outside(hole, hidden: hidden) }
+            }
             ModelTileDrawer.drawShadowCasters(renderEncoder: encoder,
                                               lightProjectionView: lightProjectionView,
-                                              items: casterItems,
+                                              items: items,
                                               pipeline: pipeline,
                                               extrudedDepthState: extrudedDepthState)
         case .groundShadeCasters:

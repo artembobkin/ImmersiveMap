@@ -107,6 +107,41 @@ final class ShadowMapReuseControllerTests: XCTestCase {
                       "The mountains gone")
     }
 
+    /// The far window leaves out what the near one draws alone: a disc about
+    /// the camera, glued to the map, until the near window no longer holds it.
+    func testTheFarWindowHasACasterHoleThatServesUntilTheNearWindowLeavesIt() throws {
+        let controller = ShadowMapReuseController()
+        let texture = try makeTexture()
+        let keys = makeKeys([DummyCaster()])
+        func planFar() -> Bool {
+            controller.planShadowRender(casterKeys: keys, hasModelCasters: false, texture: texture, slot: .far)
+        }
+        _ = try XCTUnwrap(resolve(controller))
+        XCTAssertTrue(planFar())
+        XCTAssertNil(controller.casterHole(for: .near))
+        let hole = try XCTUnwrap(controller.casterHole(for: .far))
+        XCTAssertEqual(hole.center.x, Self.baseEye.x, accuracy: 1e-5)
+        XCTAssertEqual(hole.center.y, Self.baseEye.y, accuracy: 1e-5)
+        let nearRadius = 3 * simd_length(Self.baseEye)
+        XCTAssertGreaterThan(hole.radius, 0)
+        XCTAssertLessThan(hole.radius, nearRadius * 0.75 * ShadowMapReuseController.farCasterHoleShare)
+
+        _ = try XCTUnwrap(resolve(controller))
+        XCTAssertFalse(planFar())
+
+        // The same far window, and a near one of a third of the radius: the
+        // far one is read over most of the hole now.
+        var scene = Self.scene
+        scene.shadows.nearCoverageMeters = Self.coverage(cameraDistances: 1)
+        _ = try XCTUnwrap(resolve(controller, scene: scene))
+        XCTAssertTrue(planFar())
+        if let smaller = controller.casterHole(for: .far) {
+            XCTAssertLessThan(smaller.radius, simd_length(Self.baseEye) * 0.75)
+        }
+        _ = try XCTUnwrap(resolve(controller, scene: scene))
+        XCTAssertFalse(planFar())
+    }
+
     func testSmallPanReusesAndKeepsContentGlued() throws {
         let controller = ShadowMapReuseController()
         let texture = try makeTexture()

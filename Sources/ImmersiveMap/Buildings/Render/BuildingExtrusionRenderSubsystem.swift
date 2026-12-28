@@ -227,6 +227,7 @@ final class BuildingExtrusionRenderSubsystem: RenderSubsystem {
             casterIndexBuffers.update(hidingModels: models.hiddenDrawnModelIDs)
             BuildingExtrusionDrawer.drawShadowCasters(renderEncoder: encoder,
                                                       lightProjectionView: lightProjectionView,
+                                                      hole: frameContext.shadowMapReuse.casterHole(for: slot),
                                                       items: items,
                                                       indexBuffers: hiddenBuildingIndexBuffers,
                                                       farFaceIndexBuffers: casterIndexBuffers,
