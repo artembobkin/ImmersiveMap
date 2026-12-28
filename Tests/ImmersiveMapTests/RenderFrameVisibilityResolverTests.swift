@@ -33,14 +33,28 @@ final class RenderFrameVisibilityResolverTests: XCTestCase {
         XCTAssertEqual(result.visibleTiles, [VisibleTile(x: 1, y: 1, z: 1)])
     }
 
-    private func makeCameraFrameState(zoom: Double) -> CameraFrameState {
+    /// The padding moves the view over the ground with the camera where it was.
+    func testACameraPaddingAloneResolvesTheTilesAnew() {
+        let culling = RecordingTileCulling()
+        let resolver = RenderFrameVisibilityResolver(tileCulling: culling)
+        for offset in [SIMD2<Float>(0, 0), SIMD2<Float>(0, 0.4), SIMD2<Float>(0, 0.4)] {
+            _ = resolver.resolve(cameraFrameState: makeCameraFrameState(zoom: 1.74, centerOffsetNDC: offset),
+                                 resolvedPresentation: makePresentation(renderSurfaceMode: .flat),
+                                 tileSettings: ImmersiveMapSettings.day.tiles)
+        }
+        XCTAssertEqual(culling.targetZooms.count, 2)
+    }
+
+    private func makeCameraFrameState(zoom: Double, centerOffsetNDC: SIMD2<Float> = .zero) -> CameraFrameState {
+        var matrices = FrameCameraMatrices.identity
+        matrices.centerOffsetNDC = centerOffsetNDC
         let cameraState = ImmersiveMapCameraState(centerWorldMercator: SIMD2<Double>(0.5, 0.5),
                                                   zoom: zoom,
                                                   bearing: 0,
                                                   pitch: 0)
         return CameraFrameState(drawSize: CGSize(width: 512, height: 512),
                                 viewport: SIMD2<Float>(512, 512),
-                                cameraMatrices: .identity,
+                                cameraMatrices: matrices,
                                 cameraEye: SIMD3<Float>(0, 0, 1),
                                 cameraFrustum: nil,
                                 mapCameraState: cameraState)

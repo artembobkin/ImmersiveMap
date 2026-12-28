@@ -89,6 +89,9 @@ final class RenderFrameVisibilityResolver {
         hasher.combine(cameraState.pitch.bitPattern)
         hasher.combine(cameraFrameState.drawSize.width.bitPattern)
         hasher.combine(cameraFrameState.drawSize.height.bitPattern)
+        // The camera padding moves the view over the ground with the camera
+        // where it was.
+        hasher.combine(cameraFrameState.cameraMatrices.centerOffsetNDC)
         hasher.combine(targetZoom)
         hasher.combine(rules)
         hasher.combine(resolvedPresentation.renderSurfaceMode == .flat)
