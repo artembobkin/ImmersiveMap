@@ -120,7 +120,7 @@ vertex ModelTileVertexOut modelTileVertexShader(ModelTileVertexIn vertexIn [[sta
     return out;
 }
 
-// The 20-byte vertex of a tile of version 7.
+// The 24-byte vertex of a tile of version 7.
 struct CompactModelTileVertexIn {
     // As in ModelTileVertexIn.
     float3 position [[attribute(0)]];
@@ -134,6 +134,9 @@ struct CompactModelTileVertexIn {
     uint2 cell [[attribute(4)]];
     // The drawn window and its glass, four bytes.
     uint4 windowAndGlass [[attribute(5)]];
+    // The height of the vertex's model, its top over the ground in whole
+    // metres, 0 for a height not known, which shades as a tower's.
+    uint modelMeters [[attribute(6)]];
 };
 
 struct CompactModelTileVertexOut {
@@ -163,12 +166,9 @@ static inline float3 octahedralNormal(float2 stored) {
     return float3(stored + select(float2(fold), float2(-fold), stored >= 0.0), z);
 }
 
-// A draw of a tile of version 7 is a draw of one model, and says how tall
-// the model is as its base instance: the height of the model's top over the
-// ground in whole metres, 0 for a height not known, which shades as a
-// tower's. No vertex carries it.
+// A tile's models are one mesh and one draw: each vertex says how tall its
+// own model is.
 vertex CompactModelTileVertexOut compactModelTileVertexShader(CompactModelTileVertexIn vertexIn [[stage_in]],
-                                                              uint modelMeters [[base_instance]],
                                                               constant Camera& camera [[buffer(1)]],
                                                               constant float4x4& modelMatrix [[buffer(2)]],
                                                               constant float& depthBias [[buffer(3)]]) {
@@ -182,7 +182,7 @@ vertex CompactModelTileVertexOut compactModelTileVertexShader(CompactModelTileVe
     out.color = vertexIn.color;
     out.light = vertexIn.light;
     out.cell = float2(vertexIn.cell) / 256.0;
-    out.modelMeters = modelMeters == 0 ? kWallUnknownMeters : float(modelMeters);
+    out.modelMeters = vertexIn.modelMeters == 0 ? kWallUnknownMeters : float(vertexIn.modelMeters);
     out.window = vertexIn.windowAndGlass.x | (vertexIn.windowAndGlass.y << 8) | (vertexIn.windowAndGlass.z << 16)
         | (vertexIn.windowAndGlass.w << 24);
     return out;

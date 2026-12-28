@@ -72,7 +72,7 @@ final class CompactModelTileTests: XCTestCase {
                        [[0, 7, 0, 9], [7, 7, 9, 9], [14, 7, 18, 9]])
         let statue = tile.models[2]
         for index in 0..<statue.indexCount {
-            let drawn = (statue.firstVertex + Int(tile.indices[statue.firstIndex + index])) * CompactModelTile.vertexStride
+            let drawn = Int(tile.indices[statue.firstIndex + index]) * CompactModelTile.vertexStride
             let cast = Int(tile.shadowIndices[statue.firstShadowIndex + index]) * CompactModelTile.shadowVertexStride
             XCTAssertEqual(tile.vertices[drawn..<(drawn + 6)].map { $0 }, tile.shadowVertices[cast..<(cast + 6)].map { $0 })
         }
@@ -142,7 +142,8 @@ final class CompactModelTileTests: XCTestCase {
                 guard let tile = try? CompactModelTile(decoding: changed) else { continue }
                 for model in tile.models {
                     let indices = tile.indices[model.firstIndex..<(model.firstIndex + model.indexCount)]
-                    XCTAssertTrue(indices.allSatisfy { Int($0) < model.vertexCount }, "byte \(offset) as \(value)")
+                    let own = model.firstVertex..<(model.firstVertex + model.vertexCount)
+                    XCTAssertTrue(indices.allSatisfy { own.contains(Int($0)) }, "byte \(offset) as \(value)")
                 }
                 let lights = stride(from: CompactModelTile.lightOffset, to: tile.vertices.count,
                                     by: CompactModelTile.vertexStride).map { tile.vertices[$0] }
@@ -174,12 +175,31 @@ final class CompactModelTileTests: XCTestCase {
         assertRefused(tile(changing: columns + 11 * count, to: 1), "a vertex there is not")
     }
 
+    /// The grid over a tile is the core's: its cells by the tile's zoom,
+    /// along the core's curve, every index in one of them.
+    func testTheModelsLieInTheCellsOfTheTilesGrid() throws {
+        XCTAssertEqual([13, 14, 15, 16, 20].map(CompactModelTile.cellsPerSide(zoom:)), [8, 4, 2, 2, 2])
+        XCTAssertEqual([(0, 0), (1, 0), (0, 1), (1, 1), (2, 0), (3, 0), (3, 3)].map {
+            CompactModelTile.cellOrder(column: $0.0, row: $0.1)
+        }, [0, 1, 2, 3, 4, 5, 15])
+
+        let tile = try CompactModelTile(decoding: Fixture.shadowTile)
+        XCTAssertEqual(tile.cellsPerSide, 4)
+        XCTAssertEqual(tile.cells.count, 16)
+        XCTAssertEqual([tile.cells[0].firstIndex, tile.cells[0].indexCount], [0, 27])
+        XCTAssertEqual([tile.cells[0].boundsMinimum, tile.cells[0].boundsMaximum], [SIMD3(0, 0, 0), SIMD3(410, 5, 40)])
+        XCTAssertTrue(tile.cells.dropFirst().allSatisfy { $0.firstIndex == 27 && $0.indexCount == 0 })
+        // A vertex says how tall its model is: the house 7 metres, the bridge 13.
+        let height = { (vertex: Int) in tile.vertices[vertex * CompactModelTile.vertexStride + CompactModelTile.heightOffset] }
+        XCTAssertEqual([0, 6, 7, 13, 14].map(height), [7, 7, 13, 13, 7])
+    }
+
     /// A wall's drawn windows come back as the core reads them, beside a
     /// piece that has none of their columns.
     func testAWallWithDrawnWindowsReadsBesideAPieceWithoutThem() throws {
         let tile = try CompactModelTile(decoding: Fixture.windowedTile)
 
-        XCTAssertEqual(CompactModelTile.vertexStride, 20)
+        XCTAssertEqual(CompactModelTile.vertexStride, 24)
         XCTAssertEqual(Data(tile.vertices), Fixture.windowedVertices)
         XCTAssertEqual(tile.indices, Fixture.indices)
         XCTAssertEqual(tile.models.map(\.id), ["plain", "walled"])
@@ -200,7 +220,7 @@ final class CompactModelTileTests: XCTestCase {
             return Windows(light: tile.vertices[at + CompactModelTile.lightOffset],
                            wall: [short(CompactModelTile.wallOffset), short(CompactModelTile.wallOffset + 2)],
                            window: tile.vertices[at + CompactModelTile.windowOffset],
-                           glass: Array(tile.vertices[(at + CompactModelTile.glassOffset)..<(at + CompactModelTile.vertexStride)]))
+                           glass: Array(tile.vertices[(at + CompactModelTile.glassOffset)..<(at + CompactModelTile.glassOffset + 3)]))
         }
         func none(light: UInt8) -> Windows {
             Windows(light: light, wall: [0, 0], window: 0, glass: [0, 0, 0])
@@ -209,13 +229,12 @@ final class CompactModelTileTests: XCTestCase {
         XCTAssertEqual((0..<4).map(windows), Array(repeating: none(light: CompactModelTile.unlit), count: 4))
         XCTAssertEqual((4..<7).map(windows), Array(repeating: none(light: 3), count: 3))
         // The wall's two triangles, corner by corner.
-        let first = tile.models[1].firstVertex
-        let corners = tile.indices[9..<15].map { windows(first + Int($0)) }
+        let corners = tile.indices[9..<15].map { windows(Int($0)) }
         XCTAssertEqual(corners, [[64, 0], [1344, 0], [1344, 768], [64, 0], [1344, 768], [64, 768]].map {
             Windows(light: 2, wall: $0, window: Fixture.windowedWindow, glass: Fixture.windowedGlass)
         })
         // The other face of the model has none.
-        XCTAssertEqual(tile.indices[15..<18].map { windows(first + Int($0)) },
+        XCTAssertEqual(tile.indices[15..<18].map { windows(Int($0)) },
                        Array(repeating: none(light: 3), count: 3))
     }
 

@@ -95,8 +95,8 @@ final class ModelTileStoreTests: XCTestCase {
         XCTAssertEqual(store.residentCostInBytes, mesh.costInBytes)
     }
 
-    /// A tile of version 7 has no texture, and its models are a draw each,
-    /// their indices counted from their own first vertex.
+    /// A tile of version 7 has no texture, and is one draw, its indices
+    /// counted from its first vertex.
     func testATileOfVersionSevenLoadsWithNoTexture() async throws {
         let device = try makeDevice()
         let sink = CountingEventSink()
@@ -113,12 +113,13 @@ final class ModelTileStoreTests: XCTestCase {
         XCTAssertNil(mesh.texture)
         XCTAssertEqual(mesh.modelIDs, ["west", "east"])
         XCTAssertEqual(mesh.indexCount, 18)
-        // Each run also says how tall its model is, which is not what is checked here.
-        let places = { (runs: [ModelTileRun]) in runs.map { ModelTileRun(indices: $0.indices, firstVertex: $0.firstVertex) } }
-        XCTAssertEqual(places(mesh.runs), [ModelTileRun(indices: 0..<9), ModelTileRun(indices: 9..<18, firstVertex: 7)])
-        XCTAssertEqual(places(ModelTileCut.runs(of: mesh.models, without: ["west"])),
-                       [ModelTileRun(indices: 9..<18, firstVertex: 7)])
-        XCTAssertEqual(mesh.costInBytes, 14 * CompactModelTile.vertexStride + 18 * 2)
+        XCTAssertEqual(mesh.runs, [ModelTileRun(indices: 0..<18)])
+        XCTAssertEqual(ModelTileCut.runs(of: mesh.models, without: ["west"]), [ModelTileRun(indices: 9..<18)])
+        // The grid of a tile of zoom 14, both models in its first cell.
+        XCTAssertEqual(mesh.cells.count, 16)
+        XCTAssertEqual(mesh.cells.first, ModelTileCell(indices: 0..<18, minimum: SIMD3(0, 0, 0), maximum: SIMD3(110, 5, 20)))
+        XCTAssertTrue(mesh.cells.dropFirst().allSatisfy(\.indices.isEmpty))
+        XCTAssertEqual(mesh.costInBytes, 14 * CompactModelTile.vertexStride + 18 * 4)
         XCTAssertEqual(store.residentCostInBytes, mesh.costInBytes)
         XCTAssertEqual(Data(bytes: mesh.vertexBuffer.contents(), count: mesh.vertexBuffer.length),
                        CompactModelTileFixture.vertices)

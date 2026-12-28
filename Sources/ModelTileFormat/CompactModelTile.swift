@@ -18,6 +18,13 @@ import simd
 /// counted from its own first vertex, so a tile is its header and the
 /// pieces of its models one after another.
 ///
+/// What is decoded is one mesh for the tile: its indices count from the
+/// tile's first vertex and every vertex says how tall its model is, so a
+/// tile whole in the view is one draw. The models come out in the order of
+/// the cells of a grid over the tile (`cells`), so what a camera sees of a
+/// tile at the view's edge is a few runs of its indices. None of that is in
+/// the bytes: the grid is the decoder's (`cellsPerSide(zoom:)`).
+///
 /// All integers and floats are little-endian, none aligned.
 ///
 /// Header, `headerByteCount` bytes:
@@ -133,25 +140,45 @@ public struct CompactModelTile: Equatable, Sendable {
     public static let shadowVertexStride = 8
     public static let packedIndexByteCount = 2
     /// The bytes of a decoded vertex, and the byte offsets inside it.
-    public static let vertexStride = 20
+    public static let vertexStride = 24
     public static let normalOffset = 6
     public static let colorOffset = 8
     public static let lightOffset = 11
     public static let wallOffset = 12
     public static let windowOffset = 16
     public static let glassOffset = 17
+    public static let heightOffset = 20
     /// The steps of a window's cell a wall's coordinate counts in.
     public static let wallSteps: Float = 256
     public static let maximumVertexCount = 65_535
     public static let maximumColorCount = 256
-    /// The height of a model's top over the ground as its draw says it, in
-    /// whole metres from 1 to 4095: `top` is the z of the maximum of the
-    /// model's box, in tile space, of a model at `latitude` in a tile of
-    /// `zoom`. 0 is a height not known. A port of the core's
-    /// `CompactTile::draw_height`. A draw of a model says the height as
-    /// its base instance, and `ModelTile.metal` shades the model's walls
-    /// toward the ground by it. No vertex carries it.
-    public static func drawHeight(top: Float, latitude: Double, zoom: Int) -> Int {
+    /// The cells a side of the grid over a tile of `zoom`: more in a coarser
+    /// tile, which is more ground, so a cell is some 600 metres of the
+    /// equator from zoom 15 down and half that at 16. A power of two. A
+    /// port of the core's `CompactTile::cells_per_side`.
+    public static func cellsPerSide(zoom: Int) -> Int {
+        zoom <= 13 ? 8 : zoom == 14 ? 4 : 2
+    }
+
+    /// The place on the Z-order curve of the cell in `column` and `row` of
+    /// the grid, both counted from the tile's corner at (0, 0) of tile
+    /// space: the bits of the two taken in turn, the column's lowest. A
+    /// port of the core's `CompactTile::cell_order`.
+    public static func cellOrder(column: Int, row: Int) -> Int {
+        var order = 0
+        for bit in 0..<16 {
+            order |= ((column >> bit) & 1) << (2 * bit) | ((row >> bit) & 1) << (2 * bit + 1)
+        }
+        return order
+    }
+
+    /// The height of a model's top over the ground as its vertices say it,
+    /// in whole metres from 1 to 4095, which `ModelTile.metal` shades the
+    /// model's walls toward the ground by: `top` is the z of the maximum of
+    /// the model's box, in tile space, of a model at `latitude` in a tile
+    /// of `zoom`. 0 is a height not known. A port of the core's
+    /// `CompactTile::model_height`.
+    public static func modelHeight(top: Float, latitude: Double, zoom: Int) -> Int {
         let metersPerUnit = 40_075_016.686 * cos(latitude * .pi / 180)
             / (Double(ModelTileContents.tileExtent) * pow(2, Double(zoom)))
         let meters = Double(top) * metersPerUnit
@@ -173,7 +200,7 @@ public struct CompactModelTile: Equatable, Sendable {
         public var longitude: Double
         public var altitudeMeters: Float
         public var replacedBuildings: [ModelTileContents.ReplacedBuilding]
-        /// An index of the model counts from here.
+        /// The model's first vertex of the tile's.
         public var firstVertex: Int
         public var vertexCount: Int
         public var firstIndex: Int
@@ -187,11 +214,32 @@ public struct CompactModelTile: Equatable, Sendable {
         public var shadowIndexCount: Int
     }
 
+    /// A cell of the grid over the tile: the models whose boxes' middles lie
+    /// in it, as one run of the tile's indices.
+    public struct Cell: Equatable, Sendable {
+        public var firstIndex: Int
+        /// 0 for a cell with no model.
+        public var indexCount: Int
+        /// The box of the cell's models, in tile space: what a camera sees
+        /// the cell by. A model is never cut, so the box may reach past the
+        /// cell's square and past the tile's.
+        public var boundsMinimum: SIMD3<Float>
+        public var boundsMaximum: SIMD3<Float>
+    }
+
     /// The map tile the models' origins lie in.
     public var zoom: Int
     public var x: Int
     public var y: Int
+    /// In the order of the cells, and in the tile's own order inside a cell.
     public var models: [Model]
+    /// The cells a side of the grid over the tile (`cellsPerSide(zoom:)`).
+    public var cellsPerSide: Int
+    /// The grid's cells, `cellsPerSide` squared, along the Z-order curve
+    /// (`cellOrder`): the cells one after another are the tile's indices
+    /// one after another, so cells next to each other on the curve draw as
+    /// one run, and the four cells of a quarter are four in a row.
+    public var cells: [Cell]
     /// The box of every model, in tile space: what the vertices' positions
     /// are shares of.
     public var boundsMinimum: SIMD3<Float>
@@ -206,12 +254,16 @@ public struct CompactModelTile: Equatable, Sendable {
     ///                  in 256ths of a window's cell
     ///     16  u8       the drawn window, 0 for none
     ///     17  u8 x 3   the drawn window's glass
+    ///     20  u16      the height of the model's top over the ground, whole
+    ///                  metres (`modelHeight`), 0 for one not known
+    ///     22  u16      zero
     ///
-    /// The last eight bytes are zero in a vertex of a piece without the
-    /// windows' columns.
+    /// The eight bytes of the windows are zero in a vertex of a piece
+    /// without the windows' columns.
     public var vertices: [UInt8]
-    /// A model's indices count from its first vertex.
-    public var indices: [UInt16]
+    /// A triangle list counted from the tile's first vertex, so the tile
+    /// draws in one call.
+    public var indices: [UInt32]
     /// The vertices of the meshes the tile's models cast their own shadows
     /// by, `shadowVertexStride` bytes each: the position as a vertex has
     /// it, and two bytes of zero.
@@ -261,7 +313,22 @@ public struct CompactModelTile: Equatable, Sendable {
             throw ModelTileFormatError.malformed("bytes follow the tile's last model")
         }
 
-        let pieces = try pieceBytes.map(Piece.init(reading:))
+        // The models in the order of their cells, each cell's as they came.
+        let cellsPerSide = Self.cellsPerSide(zoom: zoom)
+        func cell(of piece: Piece) -> Int {
+            func along(_ axis: Int) -> Int {
+                let middle = (Double(piece.minimum[axis]) + Double(piece.maximum[axis])) / 2
+                let place = (middle / Double(ModelTileContents.tileExtent) * Double(cellsPerSide)).rounded(.down)
+                return Int(min(max(place, 0), Double(cellsPerSide - 1)))
+            }
+            return Self.cellOrder(column: along(0), row: along(1))
+        }
+        let placed = try pieceBytes.map(Piece.init(reading:)).map { (cell: cell(of: $0), piece: $0) }
+        // The sort keeps the order of equals: the pieces of a cell stay as
+        // they came.
+        let ordered = placed.enumerated().sorted { ($0.element.cell, $0.offset) < ($1.element.cell, $1.offset) }
+        let pieces = ordered.map(\.element.piece)
+        let pieceCells = ordered.map(\.element.cell)
         var minimum = pieces.first?.minimum ?? .zero
         var maximum = pieces.first?.maximum ?? .zero
         for piece in pieces {
@@ -270,29 +337,51 @@ public struct CompactModelTile: Equatable, Sendable {
         }
         let vertexCount = pieces.reduce(0) { $0 + $1.vertexCount }
         let indexCount = pieces.reduce(0) { $0 + $1.indexCount }
+        guard vertexCount <= Int(UInt32.max) else {
+            throw ModelTileFormatError.malformed("the tile has more vertices than an index counts")
+        }
+        var cells: [Cell] = []
+        cells.reserveCapacity(cellsPerSide * cellsPerSide)
         var models: [Model] = []
         models.reserveCapacity(pieces.count)
         var vertices = [UInt8](repeating: 0, count: vertexCount * Self.vertexStride)
-        var indices = [UInt16](repeating: 0, count: indexCount)
+        var indices = [UInt32](repeating: 0, count: indexCount)
         var shadowVertices: [UInt8] = []
         var shadowIndices: [UInt32] = []
         try vertices.withUnsafeMutableBufferPointer { vertices in
             try indices.withUnsafeMutableBufferPointer { indices in
                 var firstVertex = 0
                 var firstIndex = 0
-                for piece in pieces {
+                for (piece, cell) in zip(pieces, pieceCells) {
                     let start = firstVertex * Self.vertexStride
                     let end = start + piece.vertexCount * Self.vertexStride
                     let pieceVertices = UnsafeMutableBufferPointer(rebasing: vertices[start..<end])
                     let pieceIndices = UnsafeMutableBufferPointer(
                         rebasing: indices[firstIndex..<(firstIndex + piece.indexCount)])
                     try piece.writeVertices(tileMinimum: minimum, tileMaximum: maximum, to: pieceVertices)
-                    try piece.writeIndices(to: pieceIndices)
+                    let height = UInt16(Self.modelHeight(top: piece.maximum.z, latitude: piece.latitude, zoom: zoom))
+                    for vertex in 0..<piece.vertexCount {
+                        let at = vertex * Self.vertexStride + Self.heightOffset
+                        pieceVertices[at] = UInt8(truncatingIfNeeded: height)
+                        pieceVertices[at + 1] = UInt8(truncatingIfNeeded: height >> 8)
+                    }
+                    try piece.writeIndices(first: UInt32(firstVertex), to: pieceIndices)
+                    while cells.count <= cell {
+                        cells.append(Cell(firstIndex: firstIndex, indexCount: 0, boundsMinimum: .zero, boundsMaximum: .zero))
+                    }
+                    if cells[cell].indexCount == 0 {
+                        cells[cell].boundsMinimum = piece.minimum
+                        cells[cell].boundsMaximum = piece.maximum
+                    }
+                    cells[cell].boundsMinimum = simd_min(cells[cell].boundsMinimum, piece.minimum)
+                    cells[cell].boundsMaximum = simd_max(cells[cell].boundsMaximum, piece.maximum)
+                    cells[cell].indexCount += piece.indexCount
                     let firstShadowIndex = shadowIndices.count
                     try piece.appendShadow(tileMinimum: minimum,
                                            tileMaximum: maximum,
                                            drawnVertices: pieceVertices,
                                            drawnIndices: pieceIndices,
+                                           firstDrawnVertex: UInt32(firstVertex),
                                            vertices: &shadowVertices,
                                            indices: &shadowIndices)
                     models.append(Model(id: piece.id,
@@ -314,10 +403,15 @@ public struct CompactModelTile: Equatable, Sendable {
             }
         }
 
+        while cells.count < cellsPerSide * cellsPerSide {
+            cells.append(Cell(firstIndex: indexCount, indexCount: 0, boundsMinimum: .zero, boundsMaximum: .zero))
+        }
         self.zoom = zoom
         self.x = x
         self.y = y
         self.models = models
+        self.cellsPerSide = cellsPerSide
+        self.cells = cells
         self.boundsMinimum = minimum
         self.boundsMaximum = maximum
         self.vertices = vertices
@@ -427,7 +521,8 @@ public struct CompactModelTile: Equatable, Sendable {
         func appendShadow(tileMinimum: SIMD3<Float>,
                           tileMaximum: SIMD3<Float>,
                           drawnVertices: UnsafeMutableBufferPointer<UInt8>,
-                          drawnIndices: UnsafeMutableBufferPointer<UInt16>,
+                          drawnIndices: UnsafeMutableBufferPointer<UInt32>,
+                          firstDrawnVertex: UInt32,
                           vertices: inout [UInt8],
                           indices: inout [UInt32]) throws {
             guard let shadow else { return }
@@ -440,7 +535,7 @@ public struct CompactModelTile: Equatable, Sendable {
                     vertices.append(contentsOf: drawnVertices[at..<(at + 6)])
                     vertices.append(contentsOf: [0, 0])
                 }
-                indices.append(contentsOf: drawnIndices.lazy.map { UInt32(first) + UInt32($0) })
+                indices.append(contentsOf: drawnIndices.lazy.map { UInt32(first) + ($0 - firstDrawnVertex) })
                 return
             }
             vertices.append(contentsOf: repeatElement(0, count: shadow.vertexCount * stride))
@@ -452,15 +547,16 @@ public struct CompactModelTile: Equatable, Sendable {
                                tileMaximum: tileMaximum,
                                to: UnsafeMutableBufferPointer(rebasing: vertices[(first * stride)...]))
             }
-            var own = [UInt16](repeating: 0, count: shadow.indexCount)
+            var own = [UInt32](repeating: 0, count: shadow.indexCount)
             try own.withUnsafeMutableBufferPointer { own in
                 try Self.readIndices(id: id,
                                      columns: shadow.indexColumns,
                                      count: shadow.indexCount,
                                      vertexCount: shadow.vertexCount,
+                                     first: UInt32(first),
                                      to: own)
             }
-            indices.append(contentsOf: own.lazy.map { UInt32(first) + UInt32($0) })
+            indices.append(contentsOf: own)
         }
 
         /// The positions of `count` vertices from their six columns, each a
@@ -535,7 +631,7 @@ public struct CompactModelTile: Equatable, Sendable {
                 out[at + CompactModelTile.lightOffset] = light
             }
             // A piece without the columns leaves the eight bytes as they
-            // came, zero.
+            // came, zero. The four after them are the decoder's.
             guard isWindowed else { return }
             for axis in 0..<2 {
                 let low = (11 + axis * 2) * count
@@ -560,25 +656,32 @@ public struct CompactModelTile: Equatable, Sendable {
             }
         }
 
-        /// The indices, counted from the model's first vertex.
-        func writeIndices(to out: UnsafeMutableBufferPointer<UInt16>) throws {
-            try Self.readIndices(id: id, columns: indexColumns, count: indexCount, vertexCount: vertexCount, to: out)
+        /// The indices, counted from the tile's first vertex: `first` is
+        /// the model's own first vertex of the tile's.
+        func writeIndices(first: UInt32, to out: UnsafeMutableBufferPointer<UInt32>) throws {
+            try Self.readIndices(id: id,
+                                 columns: indexColumns,
+                                 count: indexCount,
+                                 vertexCount: vertexCount,
+                                 first: first,
+                                 to: out)
         }
 
         /// `count` indices of a mesh of `vertexCount` vertices from their
-        /// two columns, counted from the mesh's first vertex.
+        /// two columns, counted from `first` before the mesh's first vertex.
         private static func readIndices(id: String,
                                         columns: UnsafeRawBufferPointer,
                                         count: Int,
                                         vertexCount: Int,
-                                        to out: UnsafeMutableBufferPointer<UInt16>) throws {
+                                        first: UInt32,
+                                        to out: UnsafeMutableBufferPointer<UInt32>) throws {
             var next = 0
             for index in 0..<count {
                 let step = Int(columns[index]) | Int(columns[count + index]) << 8
                 guard step <= next, step != 0 || next < vertexCount else {
                     throw ModelTileFormatError.malformed("model \(id): an index names a vertex there is not")
                 }
-                out[index] = UInt16(next - step)
+                out[index] = first + UInt32(next - step)
                 if step == 0 { next += 1 }
             }
         }

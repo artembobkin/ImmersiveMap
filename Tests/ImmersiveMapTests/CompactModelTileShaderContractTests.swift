@@ -9,20 +9,22 @@ import simd
 import XCTest
 
 /// The vertex of a model tile of version 7 as the decoder makes it and as
-/// ModelTile.metal reads it: 20 bytes, the last eight a wall's drawn
-/// windows, laid out as ImmersiveMapCore's `CompactTile` lays them.
+/// ModelTile.metal reads it: 24 bytes, eight of them a wall's drawn
+/// windows and the last four the model's height, laid out as
+/// ImmersiveMapCore's `CompactTile` lays them.
 final class CompactModelTileShaderContractTests: XCTestCase {
     func testTheVertexIsLaidOutAsTheCores() {
-        XCTAssertEqual(CompactModelTile.vertexStride, 20)
+        XCTAssertEqual(CompactModelTile.vertexStride, 24)
         XCTAssertEqual([CompactModelTile.normalOffset, CompactModelTile.colorOffset, CompactModelTile.lightOffset,
-                        CompactModelTile.wallOffset, CompactModelTile.windowOffset, CompactModelTile.glassOffset],
-                       [6, 8, 11, 12, 16, 17])
+                        CompactModelTile.wallOffset, CompactModelTile.windowOffset, CompactModelTile.glassOffset,
+                        CompactModelTile.heightOffset],
+                       [6, 8, 11, 12, 16, 17, 20])
         XCTAssertEqual(CompactModelTile.wallSteps, 256)
     }
 
-    /// The compiled vertex function takes the six attributes the pipeline
-    /// describes, the wall's cell and the window with its glass as whole
-    /// numbers.
+    /// The compiled vertex function takes the seven attributes the pipeline
+    /// describes, the wall's cell, the window with its glass and the
+    /// model's height as whole numbers.
     func testTheShaderReadsTheWindowsOfAVertex() throws {
         guard let device = MTLCreateSystemDefaultDevice(),
               let library = try? device.makeDefaultLibrary(bundle: ImmersiveMapResourceBundle.bundle()) else {
@@ -31,7 +33,7 @@ final class CompactModelTileShaderContractTests: XCTestCase {
         let function = try XCTUnwrap(library.makeFunction(name: "compactModelTileVertexShader"))
         let attributes = try XCTUnwrap(function.vertexAttributes)
         let types = Dictionary(uniqueKeysWithValues: attributes.filter(\.isActive).map { ($0.attributeIndex, $0.attributeType) })
-        XCTAssertEqual(types, [0: .float3, 1: .float2, 2: .float3, 3: .uint, 4: .uint2, 5: .uint4])
+        XCTAssertEqual(types, [0: .float3, 1: .float2, 2: .float3, 3: .uint, 4: .uint2, 5: .uint4, 6: .uint])
     }
 
     /// The pipelines of both versions are made of the compiled shaders and

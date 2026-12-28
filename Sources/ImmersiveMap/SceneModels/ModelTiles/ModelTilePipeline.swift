@@ -50,7 +50,8 @@ final class ModelTilePipeline {
         // The vertex of a tile of version 7, as the decoder makes it: the
         // position as above, the normal on the octahedron, the colour and
         // the light, then where on a wall with drawn windows it stands and
-        // the window with its glass, zero on any other face.
+        // the window with its glass, zero on any other face, and how tall
+        // its model is.
         let compactVertexDescriptor = MTLVertexDescriptor()
         compactVertexDescriptor.attributes[0].format = .ushort3Normalized
         compactVertexDescriptor.attributes[0].offset = 0
@@ -70,6 +71,9 @@ final class ModelTilePipeline {
         compactVertexDescriptor.attributes[5].format = .uchar4
         compactVertexDescriptor.attributes[5].offset = CompactModelTile.windowOffset
         compactVertexDescriptor.attributes[5].bufferIndex = 0
+        compactVertexDescriptor.attributes[6].format = .ushort
+        compactVertexDescriptor.attributes[6].offset = CompactModelTile.heightOffset
+        compactVertexDescriptor.attributes[6].bufferIndex = 0
         compactVertexDescriptor.layouts[0].stride = CompactModelTile.vertexStride
         compactVertexDescriptor.layouts[0].stepFunction = .perVertex
 

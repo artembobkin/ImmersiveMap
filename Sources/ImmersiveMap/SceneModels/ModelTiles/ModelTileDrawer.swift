@@ -16,8 +16,9 @@ struct ModelTileDrawItem {
     /// is below the ground is not drawn.
     var isRising = false
     /// The runs of the tile's indices the frame draws, nil for every one
-    /// (`ModelTileMesh.runs`): what is left of a tile some of whose models
-    /// the app has hidden (`ModelTileCut`).
+    /// (`ModelTileMesh.runs`): the cells of the tile the camera may see
+    /// (`ModelTileCells`), less the models the app has hidden
+    /// (`ModelTileCut`).
     var runs: [ModelTileRun]?
 }
 
@@ -59,8 +60,7 @@ enum ModelTileDrawer {
     /// (`ModelArchiveSettings.depthBias`), and lit by `lighting`, the
     /// frame's hour. A tile binds its buffer and its texture array, if it
     /// has one, once and draws a call a run: every model it holds in one
-    /// for a whole tile of version 6 of the format, a model a call for one
-    /// of version 7.
+    /// for a tile whole in the view.
     static func draw(renderEncoder: MTLRenderCommandEncoder,
                      cameraUniform: CameraUniform,
                      shadowBinding: ShadowReceiverBinding,
@@ -146,28 +146,15 @@ enum ModelTileDrawer {
         renderEncoder.setDepthClipMode(.clip)
     }
 
-    /// The tile's indices, every one or the runs left of it. A run whose
-    /// indices count from another vertex than the last one's moves the
-    /// vertex buffer to it, which every GPU takes. A run says how tall its
-    /// model is as the draw's base instance (`ModelTile.metal`).
+    /// The tile's indices, every one or the runs left of it.
     private static func drawIndices(of item: ModelTileDrawItem, renderEncoder: MTLRenderCommandEncoder) {
         let mesh = item.mesh
-        let indexStride = mesh.indexType == .uint16 ? MemoryLayout<UInt16>.stride : MemoryLayout<UInt32>.stride
-        // `bind` sets the buffer from the tile's first vertex.
-        var firstVertex = 0
         for run in item.runs ?? mesh.runs where run.indices.isEmpty == false {
-            if run.firstVertex != firstVertex {
-                firstVertex = run.firstVertex
-                renderEncoder.setVertexBufferOffset(firstVertex * mesh.vertexStride, index: 0)
-            }
             renderEncoder.drawIndexedPrimitives(type: .triangle,
                                                 indexCount: run.indices.count,
                                                 indexType: mesh.indexType,
                                                 indexBuffer: mesh.indexBuffer,
-                                                indexBufferOffset: run.indices.lowerBound * indexStride,
-                                                instanceCount: 1,
-                                                baseVertex: 0,
-                                                baseInstance: run.drawHeight)
+                                                indexBufferOffset: run.indices.lowerBound * MemoryLayout<UInt32>.stride)
         }
     }
 

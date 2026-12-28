@@ -10,9 +10,11 @@ import simd
 /// ones the store has on the GPU, and draws each in the scene models' layer.
 /// The models cast no shadow of their own: the buildings they stand in for
 /// cast it, as plain boxes. A tile's models are one mesh in the tile's
-/// space, so a tile is one draw, or a draw a model for one of version 7 of
-/// the format, under the matrix the map's own buildings of that tile take,
-/// and the models lie on the flat map as the buildings do.
+/// space, so a tile whole in the view is one draw, under the matrix the
+/// map's own buildings of that tile take, and the models lie on the flat
+/// map as the buildings do. A tile of version 7 of the format at the view's
+/// edge draws only the cells of its grid the camera may see
+/// (`ModelTileCells`), a draw for every run of them.
 /// Like the buildings, they draw on the flat map only.
 ///
 /// Which tiles those are is the map's own answer: the rings the map draws
@@ -208,7 +210,7 @@ final class ModelTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPro
             let placement = Self.placement(of: mesh.tile, worldWrap: worldWrap, flatRenderState: flatRenderState)
             // Coming up out of the ground whole (`drawItem`).
             let heightScale = rise.heightScale(of: drawnTile, time: time)
-            let item = Self.drawItem(mesh: mesh, placement: placement, heightScale: heightScale, runs: cut?.runs)
+            var item = Self.drawItem(mesh: mesh, placement: placement, heightScale: heightScale, runs: cut?.runs)
             let center = placement.origin + (mesh.boundsMinimum + mesh.boundsMaximum) * 0.5 * placement.scale
                 - SIMD3<Float>(0, 0, Self.loweredDepth(mesh: mesh, placement: placement, heightScale: heightScale))
             let radius = simd_length(mesh.boundsMaximum - mesh.boundsMinimum) * 0.5 * placement.scale
@@ -238,6 +240,21 @@ final class ModelTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPro
                 }
             }
             guard frustum.isSphereVisible(center: center, radius: radius) else { continue }
+            // Of a tile at the view's edge, the cells the camera may see.
+            // The depth is not tested, as for the buildings' quarters: a
+            // model is drawn nearer than it stands (`depthBias`). A tile
+            // coming up out of the ground stands lowered, so its cells are
+            // tested from there up to where they will stand.
+            let lowered = SIMD3<Float>(0, 0, Self.loweredDepth(mesh: mesh, placement: placement, heightScale: heightScale))
+            let projectionView = frameContext.cameraMatrices.projectionView
+            if let visible = ModelTileCells.visibleRuns(of: mesh.cells, isVisible: { cell in
+                TileQuarters.boxMayShow(projectionView: projectionView,
+                                        minimum: placement.origin + cell.minimum * placement.scale - lowered,
+                                        maximum: placement.origin + cell.maximum * placement.scale)
+            }) {
+                item.runs = item.runs.map { ModelTileCells.intersection(of: $0, and: visible) } ?? visible
+                if item.runs?.isEmpty == true { continue }
+            }
             drawItems.append(item)
         }
         state.hasDrawnModels = state.hasDrawnModels || drawItems.isEmpty == false

@@ -28,7 +28,7 @@ struct ModelTileShadowMesh {
         let bounds = Dictionary(casting.map {
             ($0.firstShadowIndex, ModelTileModelRange.Bounds(minimum: $0.boundsMinimum, maximum: $0.boundsMaximum))
         }, uniquingKeysWith: { first, _ in first })
-        return ModelTileMesh.modelRanges(of: casting.map { ($0.id, $0.firstShadowIndex, $0.shadowIndexCount, 0) },
+        return ModelTileMesh.modelRanges(of: casting.map { ($0.id, $0.firstShadowIndex, $0.shadowIndexCount) },
                                          indexCount: contents.shadowIndices.count)
             .map { range in
                 var range = range
@@ -40,12 +40,14 @@ struct ModelTileShadowMesh {
 
 /// A model tile on the GPU: one vertex buffer, one index buffer and, for a
 /// tile of version 6 of the format, one texture array for every model of
-/// the tile. The vertices are in the tile's space, so the frame binds each
-/// once, sets the tile's matrix, and draws the tile in one call.
+/// the tile. The vertices are in the tile's space and the indices count
+/// from the tile's first vertex, so the frame binds each once, sets the
+/// tile's matrix, and draws the tile in one call.
 ///
 /// A tile of version 7 (`CompactModelTile`, `isCompact`) has its colours in
-/// its vertices and no texture, and its 16-bit indices count from their
-/// model's first vertex, so it is drawn a model a call.
+/// its vertices and no texture, and its models lie in the order of the
+/// cells of a grid over it (`cells`), so a tile at the view's edge draws
+/// only the cells in view, a call for every run of them.
 ///
 /// Immutable after creation, so it is shared between the load that makes it
 /// and the frames that draw it (`@unchecked Sendable`: Metal objects are
@@ -92,8 +94,12 @@ final class ModelTileMesh: @unchecked Sendable {
     /// Whether the tile is of version 7 of the format: which vertices,
     /// indices and pipelines it draws with.
     var isCompact: Bool { texture == nil }
+    /// The grid over a tile of version 7, its cells along the Z-order curve
+    /// (`CompactModelTile.cells`). None for a tile of version 6, which
+    /// draws whole.
+    let cells: [ModelTileCell]
 
-    var indexType: MTLIndexType { isCompact ? .uint16 : .uint32 }
+    var indexType: MTLIndexType { .uint32 }
 
     var vertexStride: Int { isCompact ? CompactModelTile.vertexStride : ModelTileContents.vertexStride }
 
@@ -243,14 +249,14 @@ final class ModelTileMesh: @unchecked Sendable {
         self.boundsMaximum = contents.boundsMaximum
         self.positionMatrix = contents.positionMatrix
         self.modelIDs = Set(contents.models.map(\.id))
-        // A model of such a tile is a draw of its own, which says how tall it is.
-        let drawHeights = Dictionary(contents.models.map {
-            ($0.firstIndex, CompactModelTile.drawHeight(top: $0.boundsMaximum.z, latitude: $0.latitude, zoom: contents.zoom))
-        }, uniquingKeysWith: { first, _ in first })
-        self.models = Self.modelRanges(of: contents.models.map { ($0.id, $0.firstIndex, $0.indexCount, $0.firstVertex) },
-                                       indexCount: contents.indices.count,
-                                       drawHeights: drawHeights)
-        self.runs = ModelTileCut.runs(of: self.models, without: [])
+        self.models = Self.modelRanges(of: contents.models.map { ($0.id, $0.firstIndex, $0.indexCount) },
+                                       indexCount: contents.indices.count)
+        self.runs = [ModelTileRun(indices: 0..<contents.indices.count)]
+        self.cells = contents.cells.map {
+            ModelTileCell(indices: $0.firstIndex..<($0.firstIndex + $0.indexCount),
+                          minimum: $0.boundsMinimum,
+                          maximum: $0.boundsMaximum)
+        }
     }
 
     private init(contents: ModelTileContents,
@@ -270,30 +276,23 @@ final class ModelTileMesh: @unchecked Sendable {
         self.boundsMaximum = contents.boundsMaximum
         self.positionMatrix = contents.positionMatrix
         self.modelIDs = Set(contents.models.map(\.id))
-        self.models = Self.modelRanges(of: contents.models.map { ($0.id, $0.firstIndex, $0.indexCount, 0) },
+        self.models = Self.modelRanges(of: contents.models.map { ($0.id, $0.firstIndex, $0.indexCount) },
                                        indexCount: contents.indexCount)
         self.runs = [ModelTileRun(indices: 0..<contents.indexCount)]
+        self.cells = []
     }
 
     /// The models as ranges of the index buffer, in its order, or none when
     /// one of them does not hold whole triangles inside the buffer.
-    /// `drawHeights` is the height the draw of a model says, by the model's
-    /// first index.
-    static func modelRanges(of models: [(id: String, firstIndex: Int, indexCount: Int, firstVertex: Int)],
-                            indexCount: Int,
-                            drawHeights: [Int: Int] = [:]) -> [ModelTileModelRange] {
+    static func modelRanges(of models: [(id: String, firstIndex: Int, indexCount: Int)],
+                            indexCount: Int) -> [ModelTileModelRange] {
         let isWhole = models.allSatisfy { model in
             model.firstIndex >= 0 && model.indexCount >= 0 && model.firstIndex % 3 == 0 && model.indexCount % 3 == 0
                 && model.firstIndex + model.indexCount <= indexCount
         }
         guard isWhole else { return [] }
         return models.sorted { $0.firstIndex < $1.firstIndex }
-            .map {
-                ModelTileModelRange(id: $0.id,
-                                    indices: $0.firstIndex..<($0.firstIndex + $0.indexCount),
-                                    firstVertex: $0.firstVertex,
-                                    drawHeight: drawHeights[$0.firstIndex] ?? 0)
-            }
+            .map { ModelTileModelRange(id: $0.id, indices: $0.firstIndex..<($0.firstIndex + $0.indexCount)) }
     }
 
     /// Each texture layer of each mip level with its place in the tile's

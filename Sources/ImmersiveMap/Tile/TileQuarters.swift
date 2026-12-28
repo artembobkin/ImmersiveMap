@@ -107,11 +107,21 @@ enum TileQuarters {
                                    corner: SIMD2<Float>,
                                    side: Float,
                                    heights: ClosedRange<Float>) -> Bool {
+        boxMayShow(projectionView: m,
+                   minimum: SIMD3<Float>(corner.x, corner.y, heights.lowerBound),
+                   maximum: SIMD3<Float>(corner.x + side, corner.y + side, heights.upperBound))
+    }
+
+    /// The same of any box of the frame's world, from `minimum` to
+    /// `maximum`.
+    static func boxMayShow(projectionView m: matrix_float4x4,
+                           minimum: SIMD3<Float>,
+                           maximum: SIMD3<Float>) -> Bool {
         var (left, right, below, above, behind) = (0, 0, 0, 0, 0)
         for index in 0..<8 {
-            let point = SIMD4<Float>(corner.x + Float(index & 1) * side,
-                                     corner.y + Float((index >> 1) & 1) * side,
-                                     index >> 2 == 0 ? heights.lowerBound : heights.upperBound,
+            let point = SIMD4<Float>(index & 1 == 0 ? minimum.x : maximum.x,
+                                     (index >> 1) & 1 == 0 ? minimum.y : maximum.y,
+                                     index >> 2 == 0 ? minimum.z : maximum.z,
                                      1)
             let clip = m * point
             left += clip.x < -clip.w ? 1 : 0
