@@ -182,9 +182,16 @@ final class BuildingExtrusionRenderSubsystem: RenderSubsystem {
 
     private static func lift(_ frameContext: FrameContext) -> BuildingExtrusionDrawer.ReliefLift {
         guard let relief = frameContext.services.groundRelief else { return .plane }
+        // The frame's ground at the strength of a mountain: the most any
+        // building's foot rises or sinks.
+        let unitsPerMetre = relief.worldUnitsPerMetre * relief.strength
+        let groundHeights = relief.heightRangeMetres.map { range in
+            ((range.lowerBound - relief.datumMetres) * unitsPerMetre)...((range.upperBound - relief.datumMetres) * unitsPerMetre)
+        }
         return BuildingExtrusionDrawer.ReliefLift(unitsPerMetre: relief.worldUnitsPerMetre,
                                                   datumMetres: relief.datumMetres,
-                                                  strength: relief.strength)
+                                                  strength: relief.strength,
+                                                  groundHeights: groundHeights)
     }
 
     /// The frame's look of the buildings, nil for the plain ones
@@ -259,6 +266,7 @@ final class BuildingExtrusionRenderSubsystem: RenderSubsystem {
                                               shadowBinding: shadowBinding,
                                               items: items,
                                               indexBuffers: hiddenBuildingIndexBuffers,
+                                              projectionView: frameContext.cameraMatrices.projectionView,
                                               flatRenderState: flatRenderState,
                                               lift: Self.lift(frameContext),
                                               look: look(frameContext),

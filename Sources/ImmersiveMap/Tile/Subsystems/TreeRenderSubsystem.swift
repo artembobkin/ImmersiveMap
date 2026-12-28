@@ -103,7 +103,7 @@ final class TreeRenderSubsystem: RenderSubsystem {
             : 0
         let flatRenderState = frameContext.resolvedPresentation.flatRenderState
         let eye = frameContext.cameraEye
-        let frustum = Frustum(pv: frameContext.cameraMatrices.projectionView)
+        let projectionView = frameContext.cameraMatrices.projectionView
         // How far a shadow lies from its tree, in heights of the tree.
         let shadowReach: Float = ShadowPassGateResolver.resolve(frameContext: frameContext).map { shadows in
             let sun = shadows.projectionDirection
@@ -125,14 +125,14 @@ final class TreeRenderSubsystem: RenderSubsystem {
             // The quarters the camera may see: twice the tallest tree for a
             // stretched crown, and the room its shadow lies in.
             let ceiling = 2 * quarterCulling.tallestTree(of: placement.metalTile) * unit
-            let quarters = TreeQuarterCulling.visibleQuarters(
+            let quarters = TileQuarters.visible(
                 of: placement.quarters,
                 byQuarters: placement.metalTile.tileBuffers.treeQuarterStarts.count == TileQuarters.count + 1,
+                projectionView: projectionView,
                 origin: SIMD2<Float>(originAndSize.x, originAndSize.y),
                 size: originAndSize.z,
-                ceiling: ceiling,
-                margin: ceiling * (1 + shadowReach),
-                frustum: frustum)
+                heights: 0...ceiling,
+                margin: ceiling * (1 + shadowReach))
             guard quarters != 0 else { continue }
             guard let trees = buildingClearance.trees(of: placement.metalTile, off: roofs) else { continue }
             let ranges = TreeDrawer.Item.instanceRanges(count: trees.instances.count,

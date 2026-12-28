@@ -1,6 +1,8 @@
 // Copyright (c) 2025-2026 Artem Bobkin.
 // SPDX-License-Identifier: MIT
 
+import simd
+
 /// The four quarters of a tile: the squares of its four children, one zoom
 /// finer. A tile coarser than its tileset's deepest zoom keeps what stands
 /// on it quarter by quarter: a building tile its buildings
@@ -39,6 +41,64 @@ enum TileQuarters {
     /// The child of `tile` whose square is `quarter`.
     static func child(of tile: Tile, quarter: Int) -> Tile {
         Tile(x: tile.x * 2 + (quarter & 1), y: tile.y * 2 + (quarter >> 1), z: tile.z + 1)
+    }
+
+    /// The quarters of `mask` a camera may see, the frame's or a light's.
+    /// The tile is the square from `origin` of side `size` in the frame's
+    /// world, y up, what stands on it between `heights`, with `margin` on
+    /// the ground around each square for what hangs over its edges. A tile
+    /// kept whole (`byQuarters` false) draws all its quarters or none. A
+    /// port of the core's `visible_quarters_within`.
+    static func visible(of mask: UInt8,
+                        byQuarters: Bool,
+                        projectionView: matrix_float4x4,
+                        origin: SIMD2<Float>,
+                        size: Float,
+                        heights: ClosedRange<Float>,
+                        margin: Float = 0) -> UInt8 {
+        func inView(_ corner: SIMD2<Float>, _ side: Float) -> Bool {
+            boxMayShow(projectionView: projectionView,
+                       corner: corner - SIMD2<Float>(repeating: margin),
+                       side: side + 2 * margin,
+                       heights: heights)
+        }
+        guard byQuarters else {
+            return inView(origin, size) ? mask : 0
+        }
+        let half = size / 2
+        var visible: UInt8 = 0
+        for quarter in 0..<count where mask & (1 << quarter) != 0 {
+            // A quarter's low bit is its column from the west, its high
+            // bit its row from the north, and the world's y runs north.
+            let corner = origin + SIMD2<Float>(Float(quarter & 1) * half, quarter >> 1 == 0 ? half : 0)
+            if inView(corner, half) {
+                visible |= 1 << quarter
+            }
+        }
+        return visible & all
+    }
+
+    /// Whether a box may show: false only when its eight corners lie past
+    /// one side of the clip volume, or all behind the eye. The depth is not
+    /// tested: a caster nearer than a light's window still casts into it.
+    private static func boxMayShow(projectionView m: matrix_float4x4,
+                                   corner: SIMD2<Float>,
+                                   side: Float,
+                                   heights: ClosedRange<Float>) -> Bool {
+        var (left, right, below, above, behind) = (0, 0, 0, 0, 0)
+        for index in 0..<8 {
+            let point = SIMD4<Float>(corner.x + Float(index & 1) * side,
+                                     corner.y + Float((index >> 1) & 1) * side,
+                                     index >> 2 == 0 ? heights.lowerBound : heights.upperBound,
+                                     1)
+            let clip = m * point
+            left += clip.x < -clip.w ? 1 : 0
+            right += clip.x > clip.w ? 1 : 0
+            below += clip.y < -clip.w ? 1 : 0
+            above += clip.y > clip.w ? 1 : 0
+            behind += clip.w <= 0 ? 1 : 0
+        }
+        return left < 8 && right < 8 && below < 8 && above < 8 && behind < 8
     }
 
     /// The runs of `starts` (a tile's five quarter starts, the last one its

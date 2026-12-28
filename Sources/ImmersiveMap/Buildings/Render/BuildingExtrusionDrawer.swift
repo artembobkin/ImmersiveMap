@@ -33,6 +33,16 @@ enum BuildingExtrusionDrawer {
         let unitsPerMetre: Float
         let datumMetres: Float
         let strength: Float
+        /// The lowest and the highest the frame's ground stands, in world
+        /// units, between which a lifted building's foot is. Nil when the
+        /// relief does not know: its buildings are then never culled.
+        var groundHeights: ClosedRange<Float>? = nil
+    }
+
+    /// The height no building reaches, in the flat world's units: 2 km at
+    /// the equator, more than any tower at any latitude the map draws.
+    static func standingCeiling(renderMapSize: Double) -> Float {
+        Float(renderMapSize * 2000 / ImmersiveMapProjection.earthCircumferenceMeters)
     }
 
     /// The share of their height the buildings lying flat draw at: off zero,
@@ -50,6 +60,7 @@ enum BuildingExtrusionDrawer {
                               shadowBinding: ShadowReceiverBinding,
                               items: [Item],
                               indexBuffers: HiddenBuildingIndexBuffers,
+                              projectionView: matrix_float4x4,
                               flatRenderState: FlatRenderState,
                               lift: ReliefLift,
                               look: BuildingLook.Frame? = nil,
@@ -128,6 +139,7 @@ enum BuildingExtrusionDrawer {
             drawGeometry(of: item,
                          heightScale: item.heightScale,
                          indexBuffers: indexBuffers,
+                         cullingBy: projectionView,
                          flatRenderState: flatRenderState,
                          lift: lift,
                          renderEncoder: renderEncoder)
@@ -181,6 +193,7 @@ enum BuildingExtrusionDrawer {
             drawGeometry(of: item,
                          heightScale: item.shadowHeightScale,
                          indexBuffers: indexBuffers,
+                         cullingBy: lightProjectionView,
                          flatRenderState: flatRenderState,
                          lift: lift,
                          renderEncoder: renderEncoder)
@@ -196,6 +209,7 @@ enum BuildingExtrusionDrawer {
             drawGeometry(of: item,
                          heightScale: item.shadowHeightScale,
                          indexBuffers: farFaceIndexBuffers,
+                         cullingBy: lightProjectionView,
                          flatRenderState: flatRenderState,
                          lift: lift,
                          renderEncoder: renderEncoder)
@@ -229,6 +243,7 @@ enum BuildingExtrusionDrawer {
             drawGeometry(of: item,
                          heightScale: item.shadowHeightScale,
                          indexBuffers: indexBuffers,
+                         cullingBy: projectionView,
                          flatRenderState: flatRenderState,
                          lift: lift,
                          renderEncoder: renderEncoder)
@@ -242,16 +257,10 @@ enum BuildingExtrusionDrawer {
     private static func drawGeometry(of item: Item,
                                      heightScale: Float,
                                      indexBuffers: HiddenBuildingIndexBuffers,
+                                     cullingBy projectionView: matrix_float4x4,
                                      flatRenderState: FlatRenderState,
                                      lift: ReliefLift,
                                      renderEncoder: MTLRenderCommandEncoder) {
-        if let liftBuffer = item.liftBuffer {
-            var uniform = BuildingLiftUniform(unitsPerMetre: lift.unitsPerMetre,
-                                              datumMetres: lift.datumMetres,
-                                              strength: lift.strength)
-            renderEncoder.setVertexBuffer(liftBuffer, offset: 0, index: 4)
-            renderEncoder.setVertexBytes(&uniform, length: MemoryLayout<BuildingLiftUniform>.stride, index: 5)
-        }
         let buildingTile = item.placement.buildingTile
         let tile = buildingTile.tile
         let originAndSize = ImmersiveMapProjection.flatTileOriginAndSize(x: tile.x,
@@ -260,13 +269,38 @@ enum BuildingExtrusionDrawer {
                                                                          worldWrap: item.placement.placeIn.worldWrap,
                                                                          flatRenderPan: flatRenderState.pan,
                                                                          renderMapSize: flatRenderState.renderMapSize)
+        // The quarters the pass's camera may see, the frame's or a light's
+        // (`TileQuarters.visible`): the rest send nothing to the GPU. On the
+        // relief the buildings stand between the frame's lowest and highest
+        // ground.
+        var quarters = item.placement.quarters
+        let ceiling = standingCeiling(renderMapSize: flatRenderState.renderMapSize)
+        let heights: ClosedRange<Float>? = item.liftBuffer == nil
+            ? 0...ceiling
+            : lift.groundHeights.map { min($0.lowerBound, 0)...(max($0.upperBound, 0) + ceiling) }
+        if let heights {
+            quarters = TileQuarters.visible(of: quarters,
+                                            byQuarters: buildingTile.quarterIndexStarts.count == TileQuarters.count + 1,
+                                            projectionView: projectionView,
+                                            origin: SIMD2<Float>(originAndSize.x, originAndSize.y),
+                                            size: originAndSize.z,
+                                            heights: heights)
+        }
+        guard quarters != 0 else { return }
+        if let liftBuffer = item.liftBuffer {
+            var uniform = BuildingLiftUniform(unitsPerMetre: lift.unitsPerMetre,
+                                              datumMetres: lift.datumMetres,
+                                              strength: lift.strength)
+            renderEncoder.setVertexBuffer(liftBuffer, offset: 0, index: 4)
+            renderEncoder.setVertexBytes(&uniform, length: MemoryLayout<BuildingLiftUniform>.stride, index: 5)
+        }
         let scale = originAndSize.z / TileCoordinateSpace.tileExtent
         renderEncoder.setVertexBuffer(buildingTile.vertices.buffer, offset: buildingTile.vertices.offset, index: 0)
         var modelMatrix = Matrix.translationMatrix(x: originAndSize.x, y: originAndSize.y, z: 0)
             * Matrix.scaleMatrix(sx: scale, sy: scale, sz: scale * heightScale)
         renderEncoder.setVertexBytes(&modelMatrix, length: MemoryLayout<matrix_float4x4>.stride, index: 3)
         drawIndices(of: buildingTile,
-                    quarters: item.placement.quarters,
+                    quarters: quarters,
                     indexBuffers: indexBuffers,
                     renderEncoder: renderEncoder)
     }
