@@ -452,21 +452,10 @@ enum BuildingExtrusionResolver {
             let clampedTop = max(candidate.baseHeight, level)
             guard clampedTop < candidate.topHeight else { return measured }
 
-            let clamped = BuildingExtrusionCandidate(
-                styleKey: candidate.styleKey,
-                buildingId: candidate.buildingId,
-                isPart: candidate.isPart,
-                footprintSignature: candidate.footprintSignature,
-                clippedExterior: candidate.clippedExterior,
-                clippedInteriors: candidate.clippedInteriors,
-                roof: candidate.roof,
-                baseHeight: candidate.baseHeight,
-                topHeight: clampedTop,
-                edgeRadius: candidate.edgeRadius,
-                edgeDetail: candidate.edgeDetail,
-                quarter: candidate.quarter,
-                tone: candidate.tone
-            )
+            // A copy, so that everything else the candidate says stays: its
+            // model, its tone, its quarter.
+            var clamped = candidate
+            clamped.topHeight = clampedTop
             return MeasuredCandidate(candidate: clamped,
                                      bounds: measured.bounds,
                                      area: measured.area)

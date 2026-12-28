@@ -21,7 +21,7 @@ struct BuildingExtrusionCandidate {
     /// The flat lid's triangulation of the clipped footprint.
     let roof: ParsedPolygon
     let baseHeight: Float
-    let topHeight: Float
+    var topHeight: Float
     /// The radius its edges are rounded by, in tile units at the tile's
     /// zoom (`ExtrusionStyle.edgeRadius`), zero for a sharp box.
     var edgeRadius: Float = 0

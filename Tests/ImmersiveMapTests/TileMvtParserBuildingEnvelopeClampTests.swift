@@ -50,6 +50,7 @@ final class TileMvtParserBuildingEnvelopeClampTests: XCTestCase {
                                         exterior: square(x: 0, y: 0, size: 100),
                                         baseHeight: 0,
                                         topHeight: 60)]
+        candidates[0].modelID = "tower"
         // Four quadrant parts reach the top of the envelope (the hull), so the
         // chain walks down to their base.
         for (index, origin) in [SIMD2<Float>(0, 0), SIMD2(50, 0), SIMD2(0, 50), SIMD2(50, 50)].enumerated() {
@@ -62,6 +63,7 @@ final class TileMvtParserBuildingEnvelopeClampTests: XCTestCase {
         let resolved = BuildingExtrusionResolver.resolveExterior(candidates)
 
         XCTAssertEqual(resolvedTop(of: 1, in: resolved), 12)
+        XCTAssertEqual(resolved.first { $0.buildingId == 1 }?.modelID, "tower", "A clamped outline keeps its model")
     }
 
     func testDisconnectedLowCanopyDoesNotDragTheClampDown() {
