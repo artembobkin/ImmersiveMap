@@ -44,10 +44,9 @@ final class ZoomAnchorMathTests: XCTestCase {
         var stateAfter = stateBefore
         stateAfter.zoom = 2.6
 
-        // A point not far from the screen center: the sphere's linear approximation is accurate
-        // only near the center.
-        let pointLatitude = 12.0
-        let pointLongitude = 23.0
+        // Far from the screen center, where the sphere bends away.
+        let pointLatitude = 30.0
+        let pointLongitude = 45.0
         let anchor = try XCTUnwrap(projectToScreen(latitude: pointLatitude,
                                                    longitude: pointLongitude,
                                                    cameraState: stateBefore))
@@ -59,8 +58,30 @@ final class ZoomAnchorMathTests: XCTestCase {
                                                       longitude: pointLongitude,
                                                       cameraState: stateAfter))
 
-        XCTAssertEqual(Double(projected.x), Double(anchor.x), accuracy: 4.0)
-        XCTAssertEqual(Double(projected.y), Double(anchor.y), accuracy: 4.0)
+        XCTAssertEqual(Double(projected.x), Double(anchor.x), accuracy: 0.5)
+        XCTAssertEqual(Double(projected.y), Double(anchor.y), accuracy: 0.5)
+    }
+
+    func testTiltedZoomKeepsPointUnderCursorThroughAPitchClamp() throws {
+        try assertFlatAnchorInvariant(zoomBefore: 15.3, zoomAfter: 15.3 + 1.0 / 3.0, bearing: 0, pitch: .pi / 4)
+        try assertFlatAnchorInvariant(zoomBefore: 16.1, zoomAfter: 15.7, bearing: 0.7, pitch: 1.1, pitchAfter: 1)
+        try assertFlatAnchorInvariant(zoomBefore: 15.8, zoomAfter: 16.2, bearing: -1.3, pitch: 0.9)
+    }
+
+    func testCursorOffTheMapKeepsCenter() {
+        // Above the horizon of a tilted plane, and outside the globe's disc.
+        var tilted = makeCameraState(latitude: 55.75, longitude: 37.61, zoom: 17)
+        tilted.pitch = 1.35
+        var nearer = tilted
+        nearer.zoom = 18
+        XCTAssertEqual(compensatedCenter(stateBefore: tilted, stateAfter: nearer, anchorPoint: CGPoint(x: 650, y: 10)),
+                       tilted.centerWorldMercator)
+
+        let globe = makeCameraState(latitude: 10, longitude: 20, zoom: 1)
+        var nearerGlobe = globe
+        nearerGlobe.zoom = 1.3
+        XCTAssertEqual(compensatedCenter(stateBefore: globe, stateAfter: nearerGlobe, anchorPoint: CGPoint(x: 5, y: 5)),
+                       globe.centerWorldMercator)
     }
 
     func testAnchorFactorZeroKeepsCenter() {
@@ -112,14 +133,18 @@ final class ZoomAnchorMathTests: XCTestCase {
     private func assertFlatAnchorInvariant(zoomBefore: Double,
                                            zoomAfter: Double,
                                            bearing: Float,
+                                           pitch: Float = 0,
+                                           pitchAfter: Float? = nil,
                                            file: StaticString = #filePath,
                                            line: UInt = #line) throws {
-        let stateBefore = makeCameraState(latitude: 55.7558,
+        var stateBefore = makeCameraState(latitude: 55.7558,
                                           longitude: 37.6173,
                                           zoom: zoomBefore,
                                           bearing: bearing)
+        stateBefore.pitch = pitch
         var stateAfter = stateBefore
         stateAfter.zoom = zoomAfter
+        stateAfter.pitch = pitchAfter ?? pitch
 
         let pointLatitude = 55.7625
         let pointLongitude = 37.6300
@@ -146,20 +171,15 @@ final class ZoomAnchorMathTests: XCTestCase {
                                    stateAfter: ImmersiveMapCameraState,
                                    anchorPoint: CGPoint,
                                    anchorFactor: Double = 1.0) -> SIMD2<Double> {
-        let transitionBefore = PresentationStateResolver.resolve(cameraState: stateBefore,
-                                                                 settings: presentationSettings).presentationState.transition
-        let transitionAfter = PresentationStateResolver.resolve(cameraState: stateAfter,
-                                                                settings: presentationSettings).presentationState.transition
         return ZoomAnchorMath.compensatedCenterWorldMercator(
             ZoomAnchorMath.Input(anchorPoint: anchorPoint,
                                  viewportSize: viewport,
-                                 centerWorldMercator: stateBefore.centerWorldMercator,
-                                 zoomBefore: stateBefore.zoom,
-                                 zoomAfter: stateAfter.zoom,
-                                 bearing: stateBefore.bearing,
-                                 transitionBefore: transitionBefore,
-                                 transitionAfter: transitionAfter,
-                                 globeRadiusScale: presentationSettings.globeRadiusScale,
+                                 before: stateBefore,
+                                 after: stateAfter,
+                                 resolve: {
+                                     PresentationStateResolver.resolve(cameraState: $0,
+                                                                       settings: self.presentationSettings)
+                                 },
                                  anchorFactor: anchorFactor)
         )
     }

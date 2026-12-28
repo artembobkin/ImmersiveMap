@@ -37,9 +37,12 @@ enum GeoScreenPlaceMath {
     /// and nil where the map does not show it (the far side of the globe,
     /// behind the camera). One method serves the globe, the flat map and
     /// the morph between them, since it asks only for the projection the
-    /// frame drew with. Nil when the pixel is not on the map.
+    /// frame drew with. Nil when the pixel is not on the map. The search
+    /// ends within `tolerance` pixels, or, where the projection's own
+    /// precision allows no nearer, within a quarter of one.
     static func place(under pixel: SIMD2<Double>,
                       start: SIMD2<Double>,
+                      tolerance: Double = 0.25,
                       project: (SIMD2<Double>) -> SIMD2<Double>?) -> Place? {
         var world = start
         // The step the slope is measured over, kept near a few pixels.
@@ -63,7 +66,7 @@ enum GeoScreenPlaceMath {
             guard abs(jacobian.determinant) > .leastNonzeroMagnitude else { return nil }
             let residual = pixel - here
             let distance = simd_length(residual)
-            if distance < 0.25 {
+            if distance < tolerance {
                 return Place(world: world, pixelsPerWorld: jacobian)
             }
             let slope = max(simd_length(jacobian.columns.0), simd_length(jacobian.columns.1))
@@ -84,7 +87,9 @@ enum GeoScreenPlaceMath {
                 }
                 fraction /= 2
             }
-            guard moved else { return nil }
+            guard moved else {
+                return distance < 0.25 ? Place(world: world, pixelsPerWorld: jacobian) : nil
+            }
         }
         return nil
     }

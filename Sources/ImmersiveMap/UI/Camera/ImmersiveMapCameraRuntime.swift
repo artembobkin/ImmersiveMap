@@ -425,13 +425,9 @@ package final class ImmersiveMapCameraRuntime {
         let input = ZoomAnchorMath.Input(
             anchorPoint: anchorPoint,
             viewportSize: viewportRuntime.bounds.size,
-            centerWorldMercator: stateBefore.centerWorldMercator,
-            zoomBefore: stateBefore.zoom,
-            zoomAfter: stateAfter.zoom,
-            bearing: stateBefore.bearing,
-            transitionBefore: presentationStateResolver.resolve(cameraState: stateBefore).presentationState.transition,
-            transitionAfter: presentationStateResolver.resolve(cameraState: stateAfter).presentationState.transition,
-            globeRadiusScale: settings.presentation.globeRadiusScale,
+            before: stateBefore,
+            after: stateAfter,
+            resolve: { self.presentationStateResolver.resolve(cameraState: $0) },
             anchorFactor: settings.camera.zoomAnchorFactor,
             centerOffset: cameraPadding.centerOffset
         )

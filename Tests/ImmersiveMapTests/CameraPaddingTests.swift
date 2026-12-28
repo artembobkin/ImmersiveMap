@@ -98,16 +98,18 @@ final class CameraPaddingTests: XCTestCase {
     // MARK: - Zoom anchor
 
     private func compensatedCenter(anchor: CGPoint, centerOffset: SIMD2<Double>) -> SIMD2<Double> {
-        ZoomAnchorMath.compensatedCenterWorldMercator(
+        let before = ImmersiveMapCameraState(centerWorldMercator: SIMD2<Double>(0.5, 0.4), zoom: 12, bearing: 0, pitch: 0)
+        var after = before
+        after.zoom = 13
+        return ZoomAnchorMath.compensatedCenterWorldMercator(
             ZoomAnchorMath.Input(anchorPoint: anchor,
                                  viewportSize: CGSize(width: 400, height: 800),
-                                 centerWorldMercator: SIMD2<Double>(0.5, 0.4),
-                                 zoomBefore: 12,
-                                 zoomAfter: 13,
-                                 bearing: 0,
-                                 transitionBefore: 1,
-                                 transitionAfter: 1,
-                                 globeRadiusScale: 0.14,
+                                 before: before,
+                                 after: after,
+                                 resolve: {
+                                     PresentationStateResolver.resolve(cameraState: $0,
+                                                                       settings: ImmersiveMapSettings.day.presentation)
+                                 },
                                  anchorFactor: 1,
                                  centerOffset: centerOffset))
     }
