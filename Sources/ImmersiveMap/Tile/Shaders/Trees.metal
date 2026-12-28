@@ -601,13 +601,16 @@ vertex TreeShadowVertexOut treeShadowVertexShader(uint vertexID [[vertex_id]],
 
 // The factor the mask holds in shadow, faded with the distance as the shadow
 // map's shadows are, so the trees' shadows end where the buildings' do. The
-// pipeline keeps the smaller of it and what the mask has.
-fragment half treeShadowFragmentShader(TreeShadowVertexOut in [[stage_in]],
-                                       constant Shadow& shadow [[buffer(5)]],
-                                       texture2d<half> picture [[texture(0)]],
-                                       sampler pictureSampler [[sampler(0)]]) {
+// pipeline keeps the smaller of it and what the mask has. The mask has two
+// channels and Metal refuses a pipeline whose fragment stage returns fewer:
+// the green is the ground shade's, which the pipeline's write mask leaves
+// as it is.
+fragment half2 treeShadowFragmentShader(TreeShadowVertexOut in [[stage_in]],
+                                        constant Shadow& shadow [[buffer(5)]],
+                                        texture2d<half> picture [[texture(0)]],
+                                        sampler pictureSampler [[sampler(0)]]) {
     float cover = float(picture.sample(pictureSampler, in.uv).r);
-    return half(1.0 - cover * shadow.strength * shadowCascadeBlend(shadow, in.worldPoint).fade);
+    return half2(half(1.0 - cover * shadow.strength * shadowCascadeBlend(shadow, in.worldPoint).fade), 1.0h);
 }
 
 struct TreeShadowBakeVertexOut {
