@@ -18,9 +18,9 @@ final class BuildingLook {
     static let heightColorCount = 256
     /// The tile units of z the basemap's style packs a metre of a
     /// building's height into at its anchor zoom
-    /// (`ExtrusionStyle.heightScale`). The shader counts a building's
-    /// height by `BuildingExtrusionDrawer`'s metres, which take a tile unit
-    /// for a metre: the ramp's places are by true metres.
+    /// (`ExtrusionStyle.heightScale`): `BuildingExtrusionDrawer`'s metres
+    /// count them, so a wall's shade and the height colours are by true
+    /// metres.
     static let extrusionUnitsPerMetre: Float = 8
 
     /// A frame's look as the drawer binds it.

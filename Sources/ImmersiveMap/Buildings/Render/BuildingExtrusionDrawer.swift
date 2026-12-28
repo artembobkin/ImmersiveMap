@@ -81,13 +81,13 @@ enum BuildingExtrusionDrawer {
         renderEncoder.setFragmentTexture(shadowBinding.texture, index: 0)
 
         // World-units-per-meter along z for the depth-cue vertical gradient.
-        // Local vertex z = meters * 2^(tileZoom - anchorZoom) and the model
-        // matrix scales by renderMapSize / (4096 * 2^tileZoom), so the tile
-        // zoom cancels and one per-frame constant serves every tile (assumes
-        // the default style extrusionAnchorZoom of 16; a style with a custom
-        // anchor shifts the gradient proportionally, which is only a tonal
-        // cue).
-        let metersToWorldZ = Float(flatRenderState.renderMapSize / (4096.0 * 65536.0))
+        // Local vertex z = meters * 8 * 2^(tileZoom - anchorZoom), the
+        // style packing 8 tile units a metre, and the model matrix scales by
+        // renderMapSize / (4096 * 2^tileZoom), so the tile zoom cancels and
+        // one per-frame constant serves every tile (assumes the default
+        // style extrusionAnchorZoom of 16. A style with a custom anchor
+        // shifts the gradient proportionally, which is only a tonal cue).
+        let metersToWorldZ = Float(Double(BuildingLook.extrusionUnitsPerMetre) * flatRenderState.renderMapSize / (4096.0 * 65536.0))
 
         var selectedRelief = false
         var boundFlat: Bool?
@@ -104,7 +104,7 @@ enum BuildingExtrusionDrawer {
                     metersToWorldZ: item.isFlat ? 0 : metersToWorldZ,
                     heightColorScale: item.isFlat
                         ? 0
-                        : look.heightColorScale / (item.heightScale * BuildingLook.extrusionUnitsPerMetre))
+                        : look.heightColorScale / item.heightScale)
                 renderEncoder.setFragmentBytes(&draw, length: MemoryLayout<BuildingLookDrawUniform>.stride, index: 6)
             } else if boundFlat != item.isFlat {
                 boundFlat = item.isFlat
