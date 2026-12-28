@@ -1669,18 +1669,36 @@
         0.66,
         1
       ],
-      "horizonColor": [
-        0.97,
-        0.97,
-        0.98
-      ]
+      "horizonColor": {
+        "12": [
+          0.97,
+          0.97,
+          0.98
+        ],
+        "13": [
+          0.9,
+          0.94,
+          0.99
+        ],
+        "16": [
+          0.9,
+          0.94,
+          0.99
+        ],
+        "18": [
+          0.97,
+          0.97,
+          0.98
+        ]
+      }
     },
     "groundFog": {
       "isEnabled": true,
       "densityPerKilometer": {
         "7": 0.0019,
         "12": 0.06,
-        "16": 1.4,
+        "13": 0.15,
+        "16": 0.64,
         "22": 6,
         "interpolation": "geometric"
       },
@@ -1694,6 +1712,7 @@
       "startDistanceMeters": {
         "7": 1280000,
         "12": 40000,
+        "13": 5000,
         "16": 400,
         "22": 250,
         "interpolation": "geometric"
@@ -1701,11 +1720,33 @@
       "startSoftnessMeters": {
         "7": 4800000,
         "12": 150000,
+        "13": 7400,
         "16": 800,
         "22": 950,
         "interpolation": "geometric"
       },
-      "color": null,
+      "color": {
+        "12": [
+          0.97,
+          0.97,
+          0.98
+        ],
+        "13": [
+          0.9,
+          0.94,
+          0.99
+        ],
+        "16": [
+          0.9,
+          0.94,
+          0.99
+        ],
+        "18": [
+          0.97,
+          0.97,
+          0.98
+        ]
+      },
       "maximumOpacity": {
         "8": 0,
         "10": 1
@@ -1759,7 +1800,62 @@
       "buildingsMinimumZoom": 13,
       "riseSeconds": 0,
       "buildingsDistanceZoomDrop": 1,
-      "buildingHeightColors": []
+      "buildingHeightColors": [
+        {
+          "heightMeters": 7.5,
+          "color": [
+            0.949,
+            0.9373,
+            0.9137,
+            1
+          ]
+        },
+        {
+          "heightMeters": 22.5,
+          "color": [
+            0.9176,
+            0.9059,
+            0.8863,
+            1
+          ]
+        },
+        {
+          "heightMeters": 45,
+          "color": [
+            0.8745,
+            0.8784,
+            0.8784,
+            1
+          ]
+        },
+        {
+          "heightMeters": 80,
+          "color": [
+            0.8196,
+            0.8392,
+            0.8627,
+            1
+          ]
+        },
+        {
+          "heightMeters": 150,
+          "color": [
+            0.7451,
+            0.7922,
+            0.8471,
+            1
+          ]
+        },
+        {
+          "heightMeters": 200,
+          "color": [
+            0.6667,
+            0.7412,
+            0.8118,
+            1
+          ]
+        }
+      ]
     },
     "trees": {
       "isEnabled": true,
