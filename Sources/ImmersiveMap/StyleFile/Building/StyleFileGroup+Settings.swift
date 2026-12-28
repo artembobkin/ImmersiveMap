@@ -236,7 +236,12 @@ extension StyleFileGroup {
                                             softness: try value("softness"),
                                             tint: try value("tint"),
                                             maximumReach: try value("maximumReach"),
-                                            groundSoftness: try value("groundSoftness"))
+                                            groundSoftness: try value("groundSoftness"),
+                                            groundShadeStrength: try value("groundShadeStrength"),
+                                            groundShadeReachMeters: try value("groundShadeReachMeters"),
+                                            groundShadeContact: try value("groundShadeContact"),
+                                            groundShadeClose: try value("groundShadeClose"),
+                                            groundShadeWide: try value("groundShadeWide"))
     }
 
     func atmosphereSettings() throws -> ImmersiveMapSettings.AtmosphereSettings {
@@ -256,7 +261,21 @@ extension StyleFileGroup {
     func extrusionSettings() throws -> ImmersiveMapSettings.ExtrusionSettings {
         ImmersiveMapSettings.ExtrusionSettings(buildingsMinimumZoom: try value("buildingsMinimumZoom"),
                                                riseSeconds: try value("riseSeconds"),
-                                               buildingsDistanceZoomDrop: try value("buildingsDistanceZoomDrop"))
+                                               buildingsDistanceZoomDrop: try value("buildingsDistanceZoomDrop"),
+                                               buildingHeightColors: try list("buildingHeightColors") { try $0.buildingHeightColor() })
+    }
+
+    func buildingHeightColor() throws -> ImmersiveMapSettings.BuildingHeightColor {
+        ImmersiveMapSettings.BuildingHeightColor(heightMeters: try value("heightMeters"),
+                                                 color: try value("color"))
+    }
+
+    func cityLightingSettings() throws -> ImmersiveMapSettings.CityLightingSettings {
+        ImmersiveMapSettings.CityLightingSettings(buildingVariation: try value("buildingVariation"),
+                                                  buildingVariationTint: try value("buildingVariationTint"),
+                                                  roofLight: try value("roofLight"),
+                                                  wallTint: try value("wallTint"),
+                                                  wallTintAxis: try value("wallTintAxis"))
     }
 
     func treeSettings() throws -> ImmersiveMapSettings.TreeSettings {
@@ -265,7 +284,8 @@ extension StyleFileGroup {
                                           fullDensityZoom: try value("fullDensityZoom"),
                                           nearDetailZoom: try value("nearDetailZoom"),
                                           maximumPerTile: try value("maximumPerTile"),
-                                          spriteScreenHeight: try value("spriteScreenHeight"))
+                                          spriteScreenHeight: try value("spriteScreenHeight"),
+                                          infillGrowthZooms: try value("infillGrowthZooms"))
     }
 
     func modelLightingSettings() throws -> ImmersiveMapSettings.ModelLightingSettings {
@@ -317,7 +337,8 @@ extension StyleFileGroup {
                                            mountainGroundFog: try optionalGroup("mountainGroundFog") { try $0.groundFogSettings() },
                                            extrusion: try group("extrusion") { try $0.extrusionSettings() },
                                            trees: try group("trees") { try $0.treeSettings() },
-                                           modelLighting: try group("modelLighting") { try $0.modelLightingSettings() })
+                                           modelLighting: try group("modelLighting") { try $0.modelLightingSettings() },
+                                           cityLighting: try group("cityLighting") { try $0.cityLightingSettings() })
     }
 
     func debugSettings() throws -> ImmersiveMapSettings.DebugSettings {

@@ -169,7 +169,8 @@ extension StyleFileGroup {
                                             buildingExtrusion: try value("buildingExtrusion"),
                                             labelsStandOnRoofs: try value("labelsStandOnRoofs"),
                                             buildingEdgeRadius: try value("buildingEdgeRadius"),
-                                            buildingEdgeDetailByTileZoom: try value("buildingEdgeDetailByTileZoom"))
+                                            buildingEdgeDetailByTileZoom: try value("buildingEdgeDetailByTileZoom"),
+                                            buildingTones: try value("buildingTones"))
     }
 
     func theme() throws -> ProtomapsBasemapTheme {

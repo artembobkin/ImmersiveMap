@@ -95,6 +95,7 @@ public enum ImmersiveMapSettingsApplicationPlanner {
             || oldValue.scene.groundFog != newValue.scene.groundFog
             || oldValue.scene.mountainGroundFog != newValue.scene.mountainGroundFog
             || oldValue.scene.modelLighting != newValue.scene.modelLighting
+            || oldValue.scene.cityLighting != newValue.scene.cityLighting
         if sceneLiveChanged {
             mark(.scene, actions: [.liveApply])
         }

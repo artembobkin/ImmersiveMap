@@ -865,12 +865,21 @@ public struct ProtomapsBasemapTheme: Equatable, Sendable {
         /// the sharp boxes, and so does a detail of 0. Baked into the
         /// prepared tiles, so a change re-parses them.
         public var buildingEdgeDetailByTileZoom: [Int: Int]
+        /// Whether each plain extruded building takes one of eight tones by
+        /// its own identity (`ExtrusionStyle.variesByBuilding`), which the
+        /// frame's city lighting draws
+        /// (`ImmersiveMapSettings.CityLightingSettings.buildingVariation`).
+        /// Off, the tiles are as they are without it. Baked into the
+        /// prepared tiles, so a change re-parses them.
+        public var buildingTones: Bool
 
         public init(buildingFillColor: ImmersiveMapRGBACurve,
                     buildingExtrusion: Bool,
                     labelsStandOnRoofs: Bool,
                     buildingEdgeRadius: Float,
-                    buildingEdgeDetailByTileZoom: [Int: Int]) {
+                    buildingEdgeDetailByTileZoom: [Int: Int],
+                    buildingTones: Bool) {
+            self.buildingTones = buildingTones
             self.buildingFillColor = buildingFillColor
             self.buildingExtrusion = buildingExtrusion
             self.labelsStandOnRoofs = labelsStandOnRoofs
@@ -1025,6 +1034,7 @@ public struct ProtomapsBasemapTheme: Equatable, Sendable {
         for (zoom, detail) in features.buildingEdgeDetailByTileZoom.sorted(by: { $0.key < $1.key }) {
             out.append(contentsOf: [Float(zoom), Float(detail)])
         }
+        out.append(features.buildingTones ? 1 : 0)
         add(labels.city); add(labels.town); add(labels.district); add(labels.country); add(labels.region)
         add(labels.poi); add(labels.water); add(labels.road)
         // The labels' colours, the POIs' plates and the house numbers' are

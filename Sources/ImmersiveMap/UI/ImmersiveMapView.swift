@@ -1802,8 +1802,10 @@ public extension ImmersiveMapView {
     /// the ground to their height, the models come up out of it whole. A
     /// rise of zero seconds stands a layer up at once.
     /// `buildingsDistanceZoomDrop` is how many zooms coarser the buildings
-    /// are for each doubling of their distance from the camera. An omitted
-    /// value is left as the style file has it:
+    /// are for each doubling of their distance from the camera.
+    /// `buildingHeightColors` are the colours the buildings take by the
+    /// height of their roofs, none leaving every building the style's
+    /// colour. An omitted value is left as the style file has it:
     ///
     ///     ImmersiveMapView()
     ///         .buildingExtrusion(buildingsMinimumZoom: 13, riseSeconds: 0.6)
@@ -1811,11 +1813,42 @@ public extension ImmersiveMapView {
     /// Applies live.
     func buildingExtrusion(buildingsMinimumZoom: Double? = nil,
                            riseSeconds: TimeInterval? = nil,
-                           buildingsDistanceZoomDrop: Double? = nil) -> ImmersiveMapView {
+                           buildingsDistanceZoomDrop: Double? = nil,
+                           buildingHeightColors: [ImmersiveMapSettings.BuildingHeightColor]? = nil) -> ImmersiveMapView {
         var view = self
         view.settings = view.settings?.buildingExtrusion(buildingsMinimumZoom: buildingsMinimumZoom,
                                                         riseSeconds: riseSeconds,
-                                                        buildingsDistanceZoomDrop: buildingsDistanceZoomDrop)
+                                                        buildingsDistanceZoomDrop: buildingsDistanceZoomDrop,
+                                                        buildingHeightColors: buildingHeightColors)
+        return view
+    }
+
+    /// The daylight of a city on the flat map
+    /// (`ImmersiveMapSettings.CityLightingSettings`): `buildingVariation`
+    /// is how far the tones of the buildings are apart, along
+    /// `buildingVariationTint`, `roofLight` how much lighter a roof is, and
+    /// `wallTint` how much a wall is tinted by the side it faces, along
+    /// `wallTintAxis`. The strengths are curves over the camera zoom, held
+    /// to 0...0.1, and with all three at zero the buildings are drawn as
+    /// they are without it. The tones are the tiles' own: a theme with
+    /// `features.buildingTones` off has none. An omitted value is left as
+    /// the style file has it:
+    ///
+    ///     ImmersiveMapView()
+    ///         .cityLighting(roofLight: .init([12: 0, 13: 0.02], interpolation: .linear))
+    ///
+    /// Applies live.
+    func cityLighting(buildingVariation: ImmersiveMapZoomCurve? = nil,
+                      buildingVariationTint: SIMD3<Float>? = nil,
+                      roofLight: ImmersiveMapZoomCurve? = nil,
+                      wallTint: ImmersiveMapZoomCurve? = nil,
+                      wallTintAxis: SIMD3<Float>? = nil) -> ImmersiveMapView {
+        var view = self
+        view.settings = view.settings?.cityLighting(buildingVariation: buildingVariation,
+                                                   buildingVariationTint: buildingVariationTint,
+                                                   roofLight: roofLight,
+                                                   wallTint: wallTint,
+                                                   wallTintAxis: wallTintAxis)
         return view
     }
 
@@ -1848,8 +1881,10 @@ public extension ImmersiveMapView {
     /// tile draws (thinned below it), the zoom from which they draw in
     /// their near detail, the most a tile keeps, and how tall on the screen,
     /// as a share of the view's height, a tree must be to draw as its model
-    /// and not as a flat picture of it. An omitted value is left as
-    /// configured:
+    /// and not as a flat picture of it. `infillGrowthZooms` is over how
+    /// many camera zooms the trees a finer tile adds to its parent's grow
+    /// to their size, 0 standing them whole at once. An omitted value is
+    /// left as configured:
     ///
     ///     ImmersiveMapView()
     ///         .trees(minimumZoom: 14, fullDensityZoom: 17)   // thinned until zoom 17
@@ -1862,14 +1897,16 @@ public extension ImmersiveMapView {
                fullDensityZoom: Double? = nil,
                nearDetailZoom: Double? = nil,
                maximumPerTile: Int? = nil,
-               spriteScreenHeight: Double? = nil) -> ImmersiveMapView {
+               spriteScreenHeight: Double? = nil,
+               infillGrowthZooms: Double? = nil) -> ImmersiveMapView {
         var view = self
         view.settings = view.settings?.trees(isEnabled: isEnabled,
                                             minimumZoom: minimumZoom,
                                             fullDensityZoom: fullDensityZoom,
                                             nearDetailZoom: nearDetailZoom,
                                             maximumPerTile: maximumPerTile,
-                                            spriteScreenHeight: spriteScreenHeight)
+                                            spriteScreenHeight: spriteScreenHeight,
+                                            infillGrowthZooms: infillGrowthZooms)
         return view
     }
 
@@ -2115,7 +2152,12 @@ public extension ImmersiveMapView {
     /// and the coarse far window reach, in metres. `maximumReach` is the
     /// longest shadow under a low sun, in the caster's heights, and
     /// `groundSoftness` the share of the soft shadow on the flat ground.
-    /// Applies live.
+    /// `groundShadeStrength` is how dark the flat ground is next to what
+    /// stands on it, whatever the sun does, 0 for none of it, which costs
+    /// nothing. `groundShadeReachMeters` is the width its widest band is
+    /// blurred to, and `groundShadeContact`, `groundShadeClose` and
+    /// `groundShadeWide` how much the band at the wall, the close one and
+    /// the wide one weigh. Applies live.
     func shadows(isEnabled: Bool = true,
                  strength: ImmersiveMapZoomCurve? = nil,
                  mapResolution: Int? = nil,
@@ -2126,7 +2168,12 @@ public extension ImmersiveMapView {
                  softness: ImmersiveMapZoomCurve? = nil,
                  tint: ImmersiveMapRGBCurve? = nil,
                  maximumReach: Float? = nil,
-                 groundSoftness: Float? = nil) -> ImmersiveMapView {
+                 groundSoftness: Float? = nil,
+                 groundShadeStrength: Float? = nil,
+                 groundShadeReachMeters: Float? = nil,
+                 groundShadeContact: Float? = nil,
+                 groundShadeClose: Float? = nil,
+                 groundShadeWide: Float? = nil) -> ImmersiveMapView {
         var view = self
         view.settings = view.settings?.shadows(isEnabled: isEnabled,
                                               strength: strength,
@@ -2138,7 +2185,12 @@ public extension ImmersiveMapView {
                                               softness: softness,
                                               tint: tint,
                                               maximumReach: maximumReach,
-                                              groundSoftness: groundSoftness)
+                                              groundSoftness: groundSoftness,
+                                              groundShadeStrength: groundShadeStrength,
+                                              groundShadeReachMeters: groundShadeReachMeters,
+                                              groundShadeContact: groundShadeContact,
+                                              groundShadeClose: groundShadeClose,
+                                              groundShadeWide: groundShadeWide)
         return view
     }
 

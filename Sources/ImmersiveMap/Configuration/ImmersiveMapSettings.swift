@@ -1648,6 +1648,25 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         /// full ones, and the lit ground at a wall's foot takes a soft
         /// contact shade. 1 in the engine's style files.
         public var groundSoftness: Float
+        /// How dark the flat ground is next to what stands on it, `0...1`,
+        /// whatever the sun does: the buildings and the models around the
+        /// camera are drawn once from straight above, and the ground reads
+        /// how much of the sky their roofs block. At 0 none of it is drawn
+        /// and it costs nothing. Never over the ground relief. 0 in the
+        /// engine's style files.
+        public var groundShadeStrength: Float
+        /// The width the widest band of the ground shade is blurred to,
+        /// in metres, `1...500`. 30 in the engine's style files.
+        public var groundShadeReachMeters: Float
+        /// How much the band of the ground shade at the wall weighs,
+        /// `0...8`. 0.9 in the engine's style files.
+        public var groundShadeContact: Float
+        /// How much the close band of the ground shade weighs, `0...8`.
+        /// 1.3 in the engine's style files.
+        public var groundShadeClose: Float
+        /// How much the wide band of the ground shade weighs, `0...8`.
+        /// 1.4 in the engine's style files.
+        public var groundShadeWide: Float
 
         public init(isEnabled: Bool,
                     strength: ImmersiveMapZoomCurve,
@@ -1659,9 +1678,19 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
                     softness: ImmersiveMapZoomCurve,
                     tint: ImmersiveMapRGBCurve,
                     maximumReach: Float,
-                    groundSoftness: Float) {
+                    groundSoftness: Float,
+                    groundShadeStrength: Float,
+                    groundShadeReachMeters: Float,
+                    groundShadeContact: Float,
+                    groundShadeClose: Float,
+                    groundShadeWide: Float) {
             self.maximumReach = maximumReach
             self.groundSoftness = groundSoftness
+            self.groundShadeStrength = groundShadeStrength
+            self.groundShadeReachMeters = groundShadeReachMeters
+            self.groundShadeContact = groundShadeContact
+            self.groundShadeClose = groundShadeClose
+            self.groundShadeWide = groundShadeWide
             self.isEnabled = isEnabled
             self.strength = strength
             self.mapResolution = mapResolution
@@ -1791,13 +1820,77 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         /// the zoom the buildings begin to stand at
         /// (`buildingsMinimumZoom`). Applies live.
         public var buildingsDistanceZoomDrop: Double
+        /// The colours the extruded buildings take by the height of their
+        /// roofs, each a height and the colour a building of that height
+        /// is mixed with by the colour's alpha. A building between two
+        /// heights is between their colours, one lower than the first
+        /// fades to its own colour at the ground, and one taller than the
+        /// last takes the last. Empty, as in the engine's style files,
+        /// leaves every building the style's colour, and the buildings
+        /// are drawn as they are without it. Applies live.
+        public var buildingHeightColors: [BuildingHeightColor]
 
         public init(buildingsMinimumZoom: Double,
                     riseSeconds: TimeInterval,
-                    buildingsDistanceZoomDrop: Double) {
+                    buildingsDistanceZoomDrop: Double,
+                    buildingHeightColors: [BuildingHeightColor]) {
             self.buildingsMinimumZoom = buildingsMinimumZoom
             self.riseSeconds = riseSeconds
             self.buildingsDistanceZoomDrop = buildingsDistanceZoomDrop
+            self.buildingHeightColors = buildingHeightColors
+        }
+    }
+
+    /// A colour of the buildings of a height
+    /// (`ExtrusionSettings.buildingHeightColors`).
+    public struct BuildingHeightColor: Equatable, Sendable {
+        /// The height of the roof the colour is for, in metres.
+        public var heightMeters: Double
+        /// The colour, RGB in `0...1`, and in the alpha how much of it a
+        /// building of this height takes.
+        public var color: SIMD4<Float>
+
+        public init(heightMeters: Double, color: SIMD4<Float>) {
+            self.heightMeters = heightMeters
+            self.color = color
+        }
+    }
+
+    /// The daylight of a city on the flat map: every plain extruded
+    /// building a tone of its own, the roofs lighter and the walls tinted
+    /// by the side they face. Each strength is a curve over the camera
+    /// zoom, and with all three at zero the buildings are drawn as they
+    /// are without it, at no cost. Never over the ground relief. All
+    /// zero in the engine's style files. Applies live.
+    public struct CityLightingSettings: Equatable, Sendable {
+        /// How far the tones of the buildings are apart, `0...0.1`, by the
+        /// camera zoom. The tones are the tiles' own
+        /// (`ProtomapsBasemapTheme.FeatureStyles.buildingTones`): without
+        /// them every building is of one tone whatever this says.
+        public var buildingVariation: ImmersiveMapZoomCurve
+        /// The colour the tones move along: the lightest tone is the
+        /// building's colour times one plus this times the variation.
+        public var buildingVariationTint: SIMD3<Float>
+        /// How much lighter a roof is than its walls' top, `0...0.1`, by
+        /// the camera zoom.
+        public var roofLight: ImmersiveMapZoomCurve
+        /// How much a wall is tinted by the side it faces, `0...0.1`, by
+        /// the camera zoom: toward the sun one way, away from it the other.
+        public var wallTint: ImmersiveMapZoomCurve
+        /// The colour a wall facing the sun is tinted toward, and one
+        /// facing away from it tinted against.
+        public var wallTintAxis: SIMD3<Float>
+
+        public init(buildingVariation: ImmersiveMapZoomCurve,
+                    buildingVariationTint: SIMD3<Float>,
+                    roofLight: ImmersiveMapZoomCurve,
+                    wallTint: ImmersiveMapZoomCurve,
+                    wallTintAxis: SIMD3<Float>) {
+            self.buildingVariation = buildingVariation
+            self.buildingVariationTint = buildingVariationTint
+            self.roofLight = roofLight
+            self.wallTint = wallTint
+            self.wallTintAxis = wallTintAxis
         }
     }
 
@@ -1928,13 +2021,21 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         /// files: raise it on a map whose woods cost too much, lower it
         /// where the change from the picture to the model shows.
         public var spriteScreenHeight: Double
+        /// Over how many camera zooms the trees a finer tile adds to its
+        /// parent's grow to their size, `0...4`: where the map goes from
+        /// the trees' first tiles to the next, the new trees come up
+        /// small and reach their height this many zooms on. 0 stands
+        /// them whole at once. 0.3 in the engine's style files.
+        public var infillGrowthZooms: Double
 
         public init(isEnabled: Bool,
                     minimumZoom: Double,
                     fullDensityZoom: Double,
                     nearDetailZoom: Double,
                     maximumPerTile: Int,
-                    spriteScreenHeight: Double) {
+                    spriteScreenHeight: Double,
+                    infillGrowthZooms: Double) {
+            self.infillGrowthZooms = min(max(infillGrowthZooms, 0), 4)
             self.isEnabled = isEnabled
             self.minimumZoom = minimumZoom
             self.fullDensityZoom = fullDensityZoom
@@ -2170,6 +2271,8 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         /// How the models of the model tiles look in the evening and at
         /// night (`ModelLightingSettings`).
         public var modelLighting: ModelLightingSettings
+        /// The daylight of a city on the flat map (`CityLightingSettings`).
+        public var cityLighting: CityLightingSettings
 
         public init(space: SpaceSettings,
                     starfield: StarfieldSettings,
@@ -2182,7 +2285,9 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
                     mountainGroundFog: GroundFogSettings?,
                     extrusion: ExtrusionSettings,
                     trees: TreeSettings,
-                    modelLighting: ModelLightingSettings) {
+                    modelLighting: ModelLightingSettings,
+                    cityLighting: CityLightingSettings) {
+            self.cityLighting = cityLighting
             self.space = space
             self.starfield = starfield
             self.light = light
@@ -3850,8 +3955,10 @@ public extension ImmersiveMapSettings {
     /// to 0...8.
     func buildingExtrusion(buildingsMinimumZoom: Double? = nil,
                            riseSeconds: TimeInterval? = nil,
-                           buildingsDistanceZoomDrop: Double? = nil) -> ImmersiveMapSettings {
+                           buildingsDistanceZoomDrop: Double? = nil,
+                           buildingHeightColors: [BuildingHeightColor]? = nil) -> ImmersiveMapSettings {
         var settings = self
+        if let buildingHeightColors { settings.scene.extrusion.buildingHeightColors = buildingHeightColors }
         if let buildingsMinimumZoom {
             settings.scene.extrusion.buildingsMinimumZoom = buildingsMinimumZoom
         }
@@ -3861,6 +3968,22 @@ public extension ImmersiveMapSettings {
         if let buildingsDistanceZoomDrop {
             settings.scene.extrusion.buildingsDistanceZoomDrop = min(max(buildingsDistanceZoomDrop, 0), 8)
         }
+        return settings
+    }
+
+    /// The daylight of a city (`CityLightingSettings`), a nil leaving a
+    /// value as configured. The strengths are held to 0...0.1.
+    func cityLighting(buildingVariation: ImmersiveMapZoomCurve? = nil,
+                      buildingVariationTint: SIMD3<Float>? = nil,
+                      roofLight: ImmersiveMapZoomCurve? = nil,
+                      wallTint: ImmersiveMapZoomCurve? = nil,
+                      wallTintAxis: SIMD3<Float>? = nil) -> ImmersiveMapSettings {
+        var settings = self
+        if let buildingVariation { settings.scene.cityLighting.buildingVariation = buildingVariation }
+        if let buildingVariationTint { settings.scene.cityLighting.buildingVariationTint = buildingVariationTint }
+        if let roofLight { settings.scene.cityLighting.roofLight = roofLight }
+        if let wallTint { settings.scene.cityLighting.wallTint = wallTint }
+        if let wallTintAxis { settings.scene.cityLighting.wallTintAxis = wallTintAxis }
         return settings
     }
 
@@ -3885,8 +4008,10 @@ public extension ImmersiveMapSettings {
                fullDensityZoom: Double? = nil,
                nearDetailZoom: Double? = nil,
                maximumPerTile: Int? = nil,
-               spriteScreenHeight: Double? = nil) -> ImmersiveMapSettings {
+               spriteScreenHeight: Double? = nil,
+               infillGrowthZooms: Double? = nil) -> ImmersiveMapSettings {
         var settings = self
+        if let infillGrowthZooms { settings.scene.trees.infillGrowthZooms = min(max(infillGrowthZooms, 0), 4) }
         if let isEnabled { settings.scene.trees.isEnabled = isEnabled }
         if let minimumZoom { settings.scene.trees.minimumZoom = minimumZoom }
         if let fullDensityZoom { settings.scene.trees.fullDensityZoom = fullDensityZoom }
@@ -3908,9 +4033,19 @@ public extension ImmersiveMapSettings {
                  softness: ImmersiveMapZoomCurve? = nil,
                  tint: ImmersiveMapRGBCurve? = nil,
                  maximumReach: Float? = nil,
-                 groundSoftness: Float? = nil) -> ImmersiveMapSettings {
+                 groundSoftness: Float? = nil,
+                 groundShadeStrength: Float? = nil,
+                 groundShadeReachMeters: Float? = nil,
+                 groundShadeContact: Float? = nil,
+                 groundShadeClose: Float? = nil,
+                 groundShadeWide: Float? = nil) -> ImmersiveMapSettings {
         var settings = self
         settings.scene.shadows.isEnabled = isEnabled
+        if let groundShadeStrength { settings.scene.shadows.groundShadeStrength = min(max(groundShadeStrength, 0), 1) }
+        if let groundShadeReachMeters { settings.scene.shadows.groundShadeReachMeters = min(max(groundShadeReachMeters, 1), 500) }
+        if let groundShadeContact { settings.scene.shadows.groundShadeContact = min(max(groundShadeContact, 0), 8) }
+        if let groundShadeClose { settings.scene.shadows.groundShadeClose = min(max(groundShadeClose, 0), 8) }
+        if let groundShadeWide { settings.scene.shadows.groundShadeWide = min(max(groundShadeWide, 0), 8) }
         if let maximumReach { settings.scene.shadows.maximumReach = maximumReach }
         if let groundSoftness { settings.scene.shadows.groundSoftness = min(max(groundSoftness, 0), 1) }
         if let strength { settings.scene.shadows.strength = strength }

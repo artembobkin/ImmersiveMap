@@ -624,15 +624,15 @@
             "roadClearanceMetres": 3
           },
           "park": {
-            "spacingMetres": 22,
-            "minimumHeightMetres": 6,
-            "maximumHeightMetres": 10,
-            "roadClearanceMetres": 3
+            "spacingMetres": 9.5,
+            "minimumHeightMetres": 7,
+            "maximumHeightMetres": 11,
+            "roadClearanceMetres": 1.25
           },
           "mapped": {
             "minimumHeightMetres": 7,
             "maximumHeightMetres": 12,
-            "crownClearanceMetres": 4
+            "crownClearanceMetres": 7
           },
           "palette": {
             "crownColor": [
@@ -733,7 +733,8 @@
         "buildingEdgeRadius": 1.5,
         "buildingEdgeDetailByTileZoom": {
           "16": 3
-        }
+        },
+        "buildingTones": false
       },
       "roadMetrics": {
         "symbolWidthPoints": {
@@ -1619,7 +1620,12 @@
         1
       ],
       "maximumReach": 1,
-      "groundSoftness": 1
+      "groundSoftness": 1,
+      "groundShadeStrength": 0,
+      "groundShadeReachMeters": 30,
+      "groundShadeContact": 0.9,
+      "groundShadeClose": 1.3,
+      "groundShadeWide": 1.4
     },
     "atmosphere": {
       "isEnabled": true,
@@ -1752,7 +1758,8 @@
     "extrusion": {
       "buildingsMinimumZoom": 13,
       "riseSeconds": 0,
-      "buildingsDistanceZoomDrop": 1
+      "buildingsDistanceZoomDrop": 1,
+      "buildingHeightColors": []
     },
     "trees": {
       "isEnabled": true,
@@ -1760,7 +1767,29 @@
       "fullDensityZoom": 14,
       "nearDetailZoom": 16.5,
       "maximumPerTile": 4000,
-      "spriteScreenHeight": 0.02
+      "spriteScreenHeight": 0.02,
+      "infillGrowthZooms": 0.3
+    },
+    "cityLighting": {
+      "buildingVariation": {
+        "0": 0
+      },
+      "buildingVariationTint": [
+        1,
+        0.82,
+        0.47
+      ],
+      "roofLight": {
+        "0": 0
+      },
+      "wallTint": {
+        "0": 0
+      },
+      "wallTintAxis": [
+        1,
+        -0.19,
+        -1
+      ]
     },
     "modelLighting": {
       "darkness": 0,

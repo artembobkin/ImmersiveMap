@@ -272,7 +272,7 @@ fragment half4 modelTileFragmentShader(ModelTileVertexOut in [[stage_in]],
 // wide it is in sixteenths of a bay, in the next three how tall, (2 + n) / 10
 // of a storey, in the top bit whether its head is an arch.
 
-// A wall's light is the first of its building's lights, and each window
+// A wall's light is the first of its building's lights, and each room
 // takes one of the building's own, or none: not every room has its light on.
 // The lights' rows are the landmarks editor's lamps: a home's are the twelve
 // from row 0, which light 385 rooms of 1000 between them, an office's the
@@ -284,9 +284,8 @@ constant float kDrawnWindowHomeShare = 0.385;
 constant uint kDrawnWindowOfficeFirst = 12;
 constant uint kDrawnWindowOfficeCount = 4;
 constant float kDrawnWindowOfficeShare = 0.5;
-// An office's lights are on by the room, which is a few windows of a storey
-// side by side: runs of one to this many.
-constant float kDrawnWindowOfficeRun = 4.0;
+// Four possible office widths, from two to five windows on a floor.
+constant float kDrawnWindowOfficeWidths = 4.0;
 
 // Flush glass and measured curtain frames: 14 or 15 sixteenths wide, 9/10 high.
 static inline bool isCurtainWindow(uint window) {
@@ -323,8 +322,8 @@ static inline float3 drawnWindowGlass(uint window) {
     return float3(float((window >> 8) & 255), float((window >> 16) & 255), float(window >> 24)) / 255.0;
 }
 
-// Resolve the style's own-color flag before averaging adjacent office lights.
-static inline float4 officeLamp(constant ModelTileLighting& lighting, uint code, uint window) {
+// Resolve the style's own-color flag before averaging adjacent lights.
+static inline float4 windowLamp(constant ModelTileLighting& lighting, uint code, uint window) {
     float4 lamp = lightOfCode(lighting, code);
     if (lamp.w > 1.5) {
         return float4(drawnWindowGlass(window) * lamp.rgb, 1.0);
@@ -356,36 +355,46 @@ static float4 drawnWindowLight(constant ModelTileLighting& lighting, uint first,
     }
     float2 room = floor(cell);
     bool curtain = first == kDrawnWindowOfficeFirst && isCurtainWindow(window);
-    if (first == kDrawnWindowOfficeFirst) {
+    if (first == kDrawnWindowHomeFirst) {
+        // Twelve bays fit whole groups of two, three or four windows.
+        // Stagger the sections across floors and vary occupancy by section.
+        // Only the lamp address changes. The physical panes stay in place.
+        float offset = 5.0 * room.y;
+        float bay = room.x + offset + 0.5;
+        float2 section = drawnWindowHash(float2(-1.0 - floor(bay / 12.0), room.y), window);
+        float run = 2.0 + min(floor(section.x * 3.0), 2.0);
+        room.x = floor(bay / run) * run - offset;
+        share *= 0.55 + 0.9 * section.y;
+    } else if (first == kDrawnWindowOfficeFirst) {
         // The storey's rooms: each as many windows wide as the storey's own
         // number says, begun where it says.
         float2 storey = drawnWindowHash(float2(-7.0, room.y), window);
-        float run = (curtain ? 2.0 : 1.0) + floor(storey.x * kDrawnWindowOfficeRun * 0.999);
-        if (curtain) {
-            share *= 0.45 + 1.1 * storey.y;
-        }
+        float run = 2.0 + floor(storey.x * kDrawnWindowOfficeWidths * 0.999);
+        share *= 0.45 + 1.1 * storey.y;
         room.x = floor((room.x + floor(storey.y * run)) / run);
     }
     float2 hash = drawnWindowHash(room, window);
     if (hash.x >= share) {
         return float4(0.0);
     }
-    if (curtain) {
+    if (first == kDrawnWindowOfficeFirst) {
         // Busy and quiet floors. Two of five offices use the overnight
         // lamp, the others follow the style's three evening switches.
         uint code = first + min(uint(hash.y * 5.0), count - 1);
-        float4 lamp = officeLamp(lighting, code, window);
+        float4 lamp = windowLamp(lighting, code, window);
         if (lamp.w == 0.0) {
             return lamp;
         }
         float2 tint = drawnWindowHash(room + float2(41.0, 11.0), window);
         float3 cool = mix(float3(0.47, 0.85, 1.26), float3(0.99, 1.07, 1.2), smoothstep(0.12, 0.78, tint.x));
         float3 tone = tint.x > 0.85 ? float3(1.10, 1.0, 0.82) : cool;
-        return float4(lamp.rgb * tone * (0.92 + 0.82 * tint.y), 1.0);
+        // Framed windows show less blue than a continuous curtain wall.
+        float3 officeTone = curtain ? tone : mix(float3(1.0), tone, 0.5f);
+        return float4(lamp.rgb * officeTone * (0.92 + 0.82 * tint.y), 1.0);
     }
     uint code = first + min(uint(hash.y * float(count)), count - 1);
-    if (first == kDrawnWindowOfficeFirst) {
-        return officeLamp(lighting, code, window);
+    if (first == kDrawnWindowHomeFirst) {
+        return windowLamp(lighting, code, window);
     }
     return lightOfCode(lighting, code);
 }
@@ -398,33 +407,48 @@ static inline float2 paneArea(float2 x, float2 size) {
 
 // A box filter over the adjacent rooms. Interpolate their emitted light,
 // never their lamp codes. A full-size pane usually needs just one lookup.
-static float4 officeLight(constant ModelTileLighting& lighting, float2 cell, uint window, float2 footprint) {
+static float4 filteredWindowLight(constant ModelTileLighting& lighting, uint first, float2 cell, uint window, float2 footprint) {
     float2 local = fract(cell) - 0.5;
     float2 pixel = clamp(footprint, float2(0.0001), float2(1.0));
     float2 next = sign(local);
     float2 overlap = saturate(0.5 - (0.5 - abs(local)) / pixel);
-    float4 light = drawnWindowLight(lighting, kDrawnWindowOfficeFirst, cell, window);
+    if (first == kDrawnWindowHomeFirst || !isCurtainWindow(window)) {
+        // A pixel crossing a thick frame only carries the neighbour's
+        // light once it reaches its glass. Coverage is applied separately.
+        float2 size = float2(float(window & 15u) / 16.0, (2.0 + float((window >> 4u) & 7u)) / 10.0);
+        float2 reach = 0.5 * (size + pixel);
+        float2 here = min(min(size, pixel), reach - abs(local));
+        float2 other = max(reach + abs(local) - 1.0, float2(0.0));
+        overlap = other / max(here + other, float2(1.0e-5));
+    }
+    float4 light = drawnWindowLight(lighting, first, cell, window);
     if (overlap.x > 0.0) {
-        light = mix(light, drawnWindowLight(lighting, kDrawnWindowOfficeFirst, cell + float2(next.x, 0.0), window), overlap.x);
+        light = mix(light, drawnWindowLight(lighting, first, cell + float2(next.x, 0.0), window), overlap.x);
     }
     if (overlap.y > 0.0) {
-        float4 other = drawnWindowLight(lighting, kDrawnWindowOfficeFirst, cell + float2(0.0, next.y), window);
+        float4 other = drawnWindowLight(lighting, first, cell + float2(0.0, next.y), window);
         if (overlap.x > 0.0) {
-            other = mix(other, drawnWindowLight(lighting, kDrawnWindowOfficeFirst, cell + next, window), overlap.x);
+            other = mix(other, drawnWindowLight(lighting, first, cell + next, window), overlap.x);
         }
         light = mix(light, other, overlap.y);
     }
     // Once whole floors fall within one pixel, converge to the mean of
     // the active lamps. A disabled lamp contributes neither light nor alpha.
     float far = smoothstep(0.7, 2.5, max(footprint.x * 0.32, footprint.y));
-    if (far > 0.0) {
-        uint first = kDrawnWindowOfficeFirst;
-        float4 others = officeLamp(lighting, first, window) + officeLamp(lighting, first + 1, window)
-            + officeLamp(lighting, first + 2, window);
-        float4 overnight = officeLamp(lighting, first + 3, window);
-        float4 warm = (others + overnight) * (kDrawnWindowOfficeShare / 4.0);
-        float4 cool = (others + 2.0 * overnight) * (kDrawnWindowOfficeShare / 5.0) * float4(1.0, 1.26, 1.48, 1.0);
-        light = mix(light, isCurtainWindow(window) ? cool : warm, far);
+    if (far > 0.0 && first == kDrawnWindowHomeFirst) {
+        float4 sum = float4(0.0);
+        for (uint i = 0u; i < kDrawnWindowHomeCount; i++) {
+            sum += windowLamp(lighting, first + i, window);
+        }
+        light = mix(light, sum * (kDrawnWindowHomeShare / float(kDrawnWindowHomeCount)), far);
+    } else if (far > 0.0) {
+        float4 others = windowLamp(lighting, first, window) + windowLamp(lighting, first + 1, window)
+            + windowLamp(lighting, first + 2, window);
+        float4 overnight = windowLamp(lighting, first + 3, window);
+        // A framed office is halfway between neutral power (1.33) and curtain glass.
+        float3 tint = isCurtainWindow(window) ? float3(1.0, 1.26, 1.48) : float3(1.165, 1.295, 1.405);
+        float4 mean = (others + 2.0 * overnight) * (kDrawnWindowOfficeShare / 5.0) * float4(tint, 1.0);
+        light = mix(light, mean, far);
     }
     return light;
 }
@@ -576,8 +600,8 @@ fragment half4 compactModelTileFragmentShader(CompactModelTileVertexOut in [[sta
             // The wall does not burn: its windows do, each by its own light,
             // and the others keep a little of the night sky.
             color += (drawnWindowGlass(in.window) * kDrawnWindowNightGlass + kDrawnWindowNightSky) * glassShare * dark;
-            if (in.light == kDrawnWindowOfficeFirst) {
-                float4 glow = officeLight(lighting, in.cell, in.window, abs(cellDx) + abs(cellDy));
+            if (in.light == kDrawnWindowHomeFirst || in.light == kDrawnWindowOfficeFirst) {
+                float4 glow = filteredWindowLight(lighting, in.light, in.cell, in.window, abs(cellDx) + abs(cellDy));
                 color += (glow.rgb - color * glow.a) * glassShare;
             } else {
                 float4 light = drawnWindowLight(lighting, in.light, in.cell, in.window);
