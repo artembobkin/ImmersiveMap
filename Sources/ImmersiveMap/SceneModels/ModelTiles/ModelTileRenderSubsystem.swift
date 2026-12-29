@@ -76,7 +76,7 @@ final class ModelTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPro
     /// (`PyramidCoverage.isPastCoarsest`).
     private var shownTiles: Set<VisibleTile> = []
     /// The models' ids of the meshes last drawn (`modelIDs(of:)`).
-    private var drawnModelIDs: (meshes: Set<ObjectIdentifier>, ids: Set<String>) = ([], [])
+    private var drawnModelIDs: (meshes: Set<ObjectIdentifier>, deferred: Set<ObjectIdentifier>, ids: Set<String>) = ([], [], [])
 
     init(darknessSource: ModelTileDarknessSource,
          hiddenModelsSource: HiddenModelTileModelsSource = EmptyHiddenModelTileModelsSource(),
@@ -139,6 +139,17 @@ final class ModelTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPro
                 if let mesh = tile.generated { drawn.append((placement, mesh)) }
             }
         }
+        let hidden = hiddenModelsSource.hiddenModelIDs
+        let deferred = Self.deferredParts(drawn, frame: frameContext, hidden: hidden)
+        if !deferred.isEmpty {
+            // A tile containing only part owners costs no further work.
+            // Mixed tiles keep the independent landmarks and their shadows.
+            drawn.removeAll { item in
+                deferred.contains(ObjectIdentifier(item.mesh)) && item.mesh.partLoad?.owners == item.mesh.modelIDs
+            }
+            let kept = Set(drawn.map { $0.placement.placeIn })
+            drawnTiles.removeAll { !kept.contains($0) }
+        }
         // A local street and the source models at the same address share
         // their rise and visibility. Count their tile only once.
         frameContext.services.diagnostics.setCounter(.modelTiles, value: drawnTiles.count)
@@ -161,10 +172,9 @@ final class ModelTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPro
         var state = frameContext.state[SceneModelFrameState.self]
         // Drawn, in view or not: their buildings go.
         let drawnMeshes = drawn.map(\.mesh)
-        state.drawnModelIDs = modelIDs(of: drawnMeshes)
-        let hidden = hiddenModelsSource.hiddenModelIDs
+        state.drawnModelIDs = modelIDs(of: drawnMeshes, deferred: deferred)
         state.hiddenDrawnModelIDs = hidden.isEmpty ? [] : hidden.intersection(state.drawnModelIDs)
-        cuts.update(hidden: hidden, drawn: drawnMeshes)
+        cuts.update(hidden: hidden, drawn: drawnMeshes, deferred: deferred)
         for (buildingPlacement, mesh) in drawn {
             let drawnTile = buildingPlacement.placeIn
             // Without the models the app has hidden, and not at all when
@@ -202,6 +212,7 @@ final class ModelTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPro
             if heightScale >= 1, let shadow = mesh.shadow,
                shadowFrustum?.isSphereVisible(center: center, radius: radius) == true {
                 let runs: [ModelTileRun]
+                let hidden = cuts.excludedIDs(in: mesh)
                 if let quarters {
                     // While the finer tiles arrive, only the owners still
                     // colour-drawn by this tile cast by its shadow data.
@@ -249,12 +260,69 @@ final class ModelTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPro
         frameContext.state[SceneModelFrameState.self] = state
     }
 
-    /// The ids of every model in `meshes`, joined once and kept while the
-    /// same tiles draw.
-    private func modelIDs(of meshes: [ModelTileMesh]) -> Set<String> {
+    /// Reserve whole groups before they can hide any building. Clipping
+    /// and the app's cuts can only lower the admitted cost. Work is per
+    /// tile here, with no walk over windows or houses during a camera move.
+    private static func deferredParts(_ drawn: [(placement: BuildingPlacement, mesh: ModelTileMesh)],
+                                      frame: FrameContext, hidden: Set<String>) -> Set<ObjectIdentifier> {
+        var triangles = 320_000, placements = 65_536, calls = 1_024
+        var deferred = Set<ObjectIdentifier>()
+        var candidates: [(index: Int, visible: Bool, range: Float)] = []
+        let zoom = frame.planningZoom
+        for (index, item) in drawn.enumerated() {
+            guard item.mesh.partLoad != nil else { continue }
+            let tile = item.mesh.tile
+            // A finer child may cover a pending parent when pulling back.
+            // Its instances must not survive at the coarser camera zoom.
+            guard tile.z > BuildingTile.deepestLayeredZoom, zoom >= Double(tile.z) else {
+                deferred.insert(ObjectIdentifier(item.mesh))
+                continue
+            }
+            let p = placement(of: tile, worldWrap: item.placement.placeIn.worldWrap,
+                              flatRenderState: frame.flatRenderState)
+            // Neighbouring tiles are also loaded for overhangs. Rank
+            // them behind the visible tiles even at a grazing pitch.
+            let minimum = p.origin + item.mesh.boundsMinimum * p.scale
+            let maximum = p.origin + item.mesh.boundsMaximum * p.scale
+            let visible = TileQuarters.boxMayShow(projectionView: frame.cameraMatrices.projectionView,
+                                                  minimum: minimum, maximum: maximum)
+            let center = (minimum + maximum) * 0.5
+            candidates.append((index, visible, simd_length_squared(center - frame.cameraEye)))
+        }
+        candidates.sort { a, b in
+            if a.visible != b.visible { return a.visible }
+            if a.range != b.range { return a.range < b.range }
+            let lhs = drawn[a.index].placement.placeIn, rhs = drawn[b.index].placement.placeIn
+            return (lhs.z, lhs.x, lhs.y, lhs.worldWrap) < (rhs.z, rhs.x, rhs.y, rhs.worldWrap)
+        }
+        for candidate in candidates {
+            let mesh = drawn[candidate.index].mesh
+            guard let cost = mesh.partLoad else { continue }
+            let needed = cost.drawCalls(hiding: hidden)
+            guard cost.triangles <= triangles, cost.placements <= placements, needed <= calls else {
+                deferred.insert(ObjectIdentifier(mesh))
+                continue
+            }
+            triangles -= cost.triangles
+            placements -= cost.placements
+            calls -= needed
+        }
+        return deferred
+    }
+
+    /// Only owners admitted this frame suppress their ordinary extrusion.
+    private func modelIDs(of meshes: [ModelTileMesh], deferred: Set<ObjectIdentifier>) -> Set<String> {
         let identities = Set(meshes.map(ObjectIdentifier.init))
-        if identities != drawnModelIDs.meshes {
-            drawnModelIDs = (identities, meshes.reduce(into: []) { $0.formUnion($1.modelIDs) })
+        if identities != drawnModelIDs.meshes || deferred != drawnModelIDs.deferred {
+            var ids = Set<String>()
+            for mesh in meshes {
+                if deferred.contains(ObjectIdentifier(mesh)), let parts = mesh.partLoad {
+                    ids.formUnion(mesh.modelIDs.subtracting(parts.owners))
+                } else {
+                    ids.formUnion(mesh.modelIDs)
+                }
+            }
+            drawnModelIDs = (identities, deferred, ids)
         }
         return drawnModelIDs.ids
     }

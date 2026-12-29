@@ -50,7 +50,7 @@ final class RenderPersistentContext {
     let modelTileDarknessSource: ModelTileDarknessSource
     /// Where the frame reads the models the app has hidden from.
     let hiddenModelTileModelsSource: HiddenModelTileModelsSource
-    /// The map's buildings from zoom 13 on and the models their tiles
+    /// The map's buildings from zoom 11 on and the models their tiles
     /// carry, nil for a map without a source of them.
     private(set) var buildingTileStore: BuildingTileStore?
     /// What the store reads its tiles from, told of a refresh.

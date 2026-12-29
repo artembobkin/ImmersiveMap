@@ -91,6 +91,7 @@ final class ModelTileMesh: @unchecked Sendable {
     let shadow: ModelTileShadowMesh?
     /// Optional shared prototypes and placements of the tile's generated models.
     let instances: ModelTileInstanceMesh?
+    let partLoad: ModelTilePartLoad?
     /// What the tile holds on the GPU, the cost the store budgets by.
     let costInBytes: Int
     /// The ETag the tile came with, what it is asked for again by after a
@@ -199,6 +200,7 @@ final class ModelTileMesh: @unchecked Sendable {
     /// its file is the GPU's to load.
     static func make(compact contents: CompactModelTile,
                      instances: ModelTileInstanceMesh? = nil,
+                     partLoad: ModelTilePartLoad? = nil,
                      sourceETag: String? = nil,
                      device: MTLDevice) throws -> ModelTileMesh {
         guard !contents.vertices.isEmpty, !contents.indices.isEmpty else { throw ModelTileMeshError.allocationFailed }
@@ -232,7 +234,7 @@ final class ModelTileMesh: @unchecked Sendable {
                              vertexBuffer: vertexBuffer,
                              indexBuffer: indexBuffer,
                              shadow: shadow,
-                             instances: instances)
+                             instances: instances, partLoad: partLoad)
     }
 
     private init(contents: CompactModelTile,
@@ -240,7 +242,8 @@ final class ModelTileMesh: @unchecked Sendable {
                  vertexBuffer: MTLBuffer?,
                  indexBuffer: MTLBuffer?,
                  shadow: ModelTileShadowMesh?,
-                 instances: ModelTileInstanceMesh?) {
+                 instances: ModelTileInstanceMesh?, partLoad: ModelTilePartLoad?) {
+        self.partLoad = partLoad
         self.tile = contents.tile
         self.sourceETag = sourceETag
         self.vertexBuffer = vertexBuffer
@@ -278,6 +281,7 @@ final class ModelTileMesh: @unchecked Sendable {
         self.texture = texture
         self.shadow = nil
         self.instances = nil
+        self.partLoad = nil
         self.costInBytes = contents.vertexRange.count + contents.indexRange.count + contents.textureRange.count
         self.indexCount = contents.indexCount
         self.boundsMinimum = contents.boundsMinimum

@@ -153,22 +153,32 @@ struct ModelTileCuts {
     }
 
     private var hidden: Set<String> = []
+    private var deferred: Set<ObjectIdentifier> = []
     private var entries: [ObjectIdentifier: Entry] = [:]
     private var lastRevision = 0
 
     /// The frame's hidden ids and the tiles it draws: the cuts of the
     /// others are let go of.
-    mutating func update(hidden: Set<String>, drawn: [ModelTileMesh]) {
+    mutating func update(hidden: Set<String>, drawn: [ModelTileMesh], deferred: Set<ObjectIdentifier> = []) {
         self.hidden = hidden
+        self.deferred = deferred
         guard entries.isEmpty == false else { return }
         let identities = Set(drawn.map(ObjectIdentifier.init))
-        entries = hidden.isEmpty ? [:] : entries.filter { identities.contains($0.key) }
+        entries = hidden.isEmpty && deferred.isEmpty ? [:] : entries.filter { identities.contains($0.key) }
+    }
+
+    /// Budget exclusions apply only to this mesh. The same id may also
+    /// occur in a different zoom covering a neighbouring quarter.
+    func excludedIDs(in mesh: ModelTileMesh) -> Set<String> {
+        guard deferred.contains(ObjectIdentifier(mesh)), let parts = mesh.partLoad else { return hidden }
+        return hidden.isEmpty ? parts.owners : hidden.union(parts.owners)
     }
 
     /// What the frame draws of a tile, nil for the whole of it. A tile
     /// whose table does not cut it into models (`ModelTileMesh.models`)
     /// draws whole.
     mutating func cut(of mesh: ModelTileMesh) -> ModelTileCut? {
+        let hidden = excludedIDs(in: mesh)
         guard hidden.isEmpty == false, mesh.models.isEmpty == false else { return nil }
         let own = mesh.modelIDs.intersection(hidden)
         let identity = ObjectIdentifier(mesh)

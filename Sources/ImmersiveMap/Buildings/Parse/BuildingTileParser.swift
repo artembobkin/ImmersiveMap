@@ -89,7 +89,9 @@ struct BuildingTileParser: @unchecked Sendable {
                 layer.features.map { MvtAttributeDecoder.attributes(of: $0, in: layer, bytes: bytes) }
             }
             let buildings = properties.map(Self.building(of:))
-            let partInfo = reader.partInfo(geometry: geometry, buildings: buildings.map(\.facts))
+            // Merged features use footprint coverage, never an individual part id.
+            let partInfo: BuildingFeatureReader.PartInfo = tile.z <= BuildingTile.deepestMergedZoom
+                ? .none : reader.partInfo(geometry: geometry, buildings: buildings.map(\.facts))
             for (index, feature) in layer.features.enumerated() where feature.type == .polygon {
                 var (facts, modelID) = buildings[index]
                 let extrusion: ExtrusionStyle
@@ -157,7 +159,8 @@ struct BuildingTileParser: @unchecked Sendable {
 
         // Only once every feature is read: an outline can come after its
         // parts.
-        let (volumes, meshesByStyle) = reader.extrudedMeshes(resolving: candidates)
+        let (volumes, meshesByStyle) = reader.extrudedMeshes(
+            resolving: candidates, layered: tile.z <= BuildingTile.deepestLayeredZoom && !isFlat)
         let mesh = BuildingMeshPacking.pack(meshesByStyle: meshesByStyle, styles: styles, keepsQuarters: keepsQuarters)
         guard mesh.indices.isEmpty == false else {
             return nil

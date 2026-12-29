@@ -147,15 +147,19 @@ struct BuildingFeatureReader {
     /// quarter: the pieces of one footprint share its id, its signature
     /// and its heights, and would otherwise go as one another's
     /// duplicates.
-    func extrudedMeshes(resolving candidates: [BuildingExtrusionCandidate])
+    func extrudedMeshes(resolving candidates: [BuildingExtrusionCandidate], layered: Bool = false)
         -> (volumes: [BuildingExtrusionCandidate], meshesByStyle: [UInt8: [ParsedExtrudedMesh]]) {
-        let resolved: [BuildingExtrusionCandidate]
-        if candidates.contains(where: { $0.quarter != nil }) {
-            resolved = (0..<TileQuarters.count).flatMap { quarter in
-                BuildingExtrusionResolver.resolveExterior(candidates.filter { $0.quarter == quarter })
+        // The archive already merged each height band and cut out the
+        // marked footprints. A block can share one id across thousands
+        // of polygons. Only actual buildings need outline/part resolution.
+        let individual = layered ? candidates.filter { $0.modelID != nil } : candidates
+        var resolved = layered ? candidates.filter { $0.modelID == nil } : []
+        if individual.contains(where: { $0.quarter != nil }) {
+            for quarter in 0..<TileQuarters.count {
+                resolved += BuildingExtrusionResolver.resolveExterior(individual.filter { $0.quarter == quarter })
             }
         } else {
-            resolved = BuildingExtrusionResolver.resolveExterior(candidates)
+            resolved += BuildingExtrusionResolver.resolveExterior(individual)
         }
         var meshesByStyle: [UInt8: [ParsedExtrudedMesh]] = [:]
         for candidate in resolved {

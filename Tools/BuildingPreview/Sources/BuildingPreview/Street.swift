@@ -12,10 +12,10 @@ struct Street {
         let at: [Double]
         let bearing: Double
         let ids: [String]?
+        let name: String?
     }
 
     let tiles: [ImmersiveMapLocalTile]
-    let source: ImmersiveMapBuildingTileSource
     let ids: Set<String>
     let name: String
     let streetLevel: ImmersiveMapCameraPosition
@@ -24,7 +24,21 @@ struct Street {
     let overview: ImmersiveMapCameraPosition
     let back: ImmersiveMapCameraPosition
 
-    // The live app ships just a URL, five camera poses and the ids used by
+    /// Keep the same centre and viewing direction across the whole pyramid.
+    func level(_ zoom: Int) -> ImmersiveMapCameraPosition {
+        .init(latitudeDegrees: front.latitudeDegrees, longitudeDegrees: front.longitudeDegrees,
+              zoom: Double(zoom), bearing: -1.05, pitch: 0.84)
+    }
+
+    /// A district can include several recipe projects with different names.
+    let isDistrict: Bool
+    private static func spansProjects(_ ids: Set<String>) -> Bool {
+        guard let first = ids.first, let slash = first.lastIndex(of: "/") else { return false }
+        let prefix = first[...slash]
+        return ids.contains { !$0.hasPrefix(prefix) }
+    }
+
+    // The live app ships just five camera poses and the ids used by
     // the visibility toggle. No copy of the buildings is available at run time.
     private struct Camera: Codable {
         let latitude, longitude, zoom: Double
@@ -39,23 +53,16 @@ struct Street {
     }
 
     private struct Guide: Codable {
-        let template, name: String
+        let name: String
         let ids: [String]
         let streetLevel, roofs, front, overview, back: Camera
     }
 
-    private static func validServer(_ template: String) -> Bool {
-        guard ["{z}", "{x}", "{y}"].allSatisfy({ template.contains($0) }),
-              let url = URL(string: template), url.scheme == "https", url.host != nil,
-              url.user == nil, url.password == nil, url.query == nil, url.fragment == nil else { return false }
-        return true
-    }
-
     func saveGuide(to url: URL) throws {
-        guard tiles.isEmpty, case let .tileURLTemplate(template) = source, Self.validServer(template) else {
+        guard tiles.isEmpty else {
             throw CocoaError(.fileWriteInvalidFileName)
         }
-        let guide = Guide(template: template, name: name, ids: ids.sorted(),
+        let guide = Guide(name: name, ids: ids.sorted(),
                           streetLevel: Camera(streetLevel), roofs: Camera(roofs), front: Camera(front),
                           overview: Camera(overview), back: Camera(back))
         try JSONEncoder().encode(guide).write(to: url, options: .atomic)
@@ -63,10 +70,10 @@ struct Street {
 
     init(guide url: URL) throws {
         let guide = try JSONDecoder().decode(Guide.self, from: Data(contentsOf: url))
-        guard Self.validServer(guide.template), !guide.ids.isEmpty else { throw CocoaError(.fileReadCorruptFile) }
+        guard !guide.ids.isEmpty else { throw CocoaError(.fileReadCorruptFile) }
         tiles = []
-        source = .tileURLTemplate(guide.template)
         ids = Set(guide.ids)
+        isDistrict = Self.spansProjects(ids)
         name = guide.name
         streetLevel = guide.streetLevel.position
         roofs = guide.roofs.position
@@ -93,7 +100,7 @@ struct Street {
         var identifiers: Set<String> = []
         let selected = manifest.ids.map { Set($0) }
         var highPoint = SIMD3<Double>.zero
-        var entrance = SIMD3<Double>.zero, nearest = Double.infinity
+        var entrance = SIMD3<Double>.zero, nearest = Double.infinity, entranceHeight = 0.0
         var west = Double.infinity, south = Double.infinity
         var east = -Double.infinity, north = -Double.infinity, height = 0.0
         for t in tiles where t.z == zoom {
@@ -114,6 +121,7 @@ struct Street {
                 let dy = (model.latitude - lat) * world / (360 * cos(lat * rad))
                 if hypot(dx, dy) < nearest {
                     nearest = hypot(dx, dy)
+                    entranceHeight = peak
                     entrance = SIMD3(dx, dy, peak * 0.39)
                 }
                 if peak > highPoint.z {
@@ -125,20 +133,15 @@ struct Street {
         }
         guard !identifiers.isEmpty, west < east, south < north else { throw CocoaError(.fileReadCorruptFile) }
         self.ids = identifiers
-        // A live layer uses the export for framing only. No local models
-        // may enter the renderer when inspecting what the server publishes.
-        let args = CommandLine.arguments
-        if let i = args.firstIndex(of: "--source") {
-            guard i + 1 < args.count, ["{z}", "{x}", "{y}"].allSatisfy({ args[i + 1].contains($0) }) else {
-                throw CocoaError(.fileReadInvalidFileName)
-            }
-            self.source = .tileURLTemplate(args[i + 1])
-            self.tiles = []
-        } else {
-            self.source = .tileURLTemplate(ImmersiveMapTilesService.buildingTileURLTemplate)
-            self.tiles = tiles
+        let district = Self.spansProjects(identifiers)
+        self.isDistrict = district
+        // Both modes use the style's ordinary building service. A live
+        // guide stores only the camera and the selection, no second source.
+        self.tiles = CommandLine.arguments.contains("--save-guide") ? [] : tiles
+        if let selected, !selected.isSubset(of: identifiers) {
+            throw CocoaError(.fileReadCorruptFile)
         }
-        self.name = identifiers.first?.split(separator: "/").dropFirst().first
+        self.name = manifest.name ?? identifiers.min()?.split(separator: "/").dropFirst().first
             .map { $0.replacingOccurrences(of: "-", with: " ").capitalized } ?? ""
         let radius = try ImmersiveMapSettings(styleFile: .day).presentation.globeRadiusScale
         let span = max(hypot(east - west, north - south), 2 * height)
@@ -156,10 +159,15 @@ struct Street {
                                               bearing: Float(atan2(sin(direction), cos(direction))),
                                               pitch: Float(pitch))
         }
-        streetLevel = view(angle - 0.23, pitch: 1.13, width: max(42, height * 2.5), target: entrance)
-        front = view(angle - 0.36, pitch: 0.96, width: span * 1.06, target: center)
-        back = view(angle + .pi - 0.39, pitch: 0.92, width: span * 1.08, target: center)
-        overview = view(angle, pitch: 0.39, width: max(210, span * 3.1), target: center)
+        let streetHeight = district ? entranceHeight : height
+        streetLevel = view(angle - 0.23, pitch: 1.13, width: max(42, streetHeight * 2.5), target: entrance)
+        // Keep the selected street legible as the survey grows. The overview
+        // still fits the full district and returns to the same tilt every time.
+        let focus = district ? SIMD3(0.0, 0.0, entrance.z) : center
+        let field = district ? min(span, 370) : span
+        front = view(angle - 0.36, pitch: 0.96, width: field * 1.06, target: focus)
+        back = view(angle + .pi - 0.39, pitch: 0.92, width: field * 1.08, target: focus)
+        overview = view(angle, pitch: 0.39, width: max(210, span * (district ? 0.94 : 3.1)), target: center)
         // Include the next roof along the street when the high point is at an end.
         let along = (highPoint.x - center.x) * cos(angle) + (highPoint.y - center.y) * sin(angle)
         let context = min(4.8, max(-4.8, along))
