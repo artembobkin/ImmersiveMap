@@ -14,14 +14,11 @@ final class FrameAttachmentStore {
     // sample it is stored for the label pass to read (`keptForLabels`).
     private let transientStorageMode: MTLStorageMode
     private var colorTexture: MTLTexture?
-    private var postProcessingInputTexture: MTLTexture?
     private var depthTexture: MTLTexture?
     /// The multisampled world depth resolved to one sample for the label
     /// pass to read, on frames that keep it.
     private var sceneDepthResolveTexture: MTLTexture?
     private var overlayDepthTexture: MTLTexture?
-    /// The glow's small textures, held only while the glow is on.
-    private var bloomTextures: BloomTextures?
     private var shadowMapTexture: MTLTexture?
     private var groundShadowMaskTexture: MTLTexture?
     private var groundShadeHeightsTexture: MTLTexture?
@@ -49,14 +46,6 @@ final class FrameAttachmentStore {
 
     var currentGroundShadowMaskTexture: MTLTexture? {
         groundShadowMaskTexture
-    }
-
-    var currentPostProcessingInputTexture: MTLTexture? {
-        postProcessingInputTexture
-    }
-
-    var currentBloomTextures: BloomTextures? {
-        bloomTextures
     }
 
     var sampleCount: Int {
@@ -99,77 +88,6 @@ final class FrameAttachmentStore {
         newTexture?.label = RenderResourceName.colorTexture.rawValue
         colorTexture = newTexture
         return newTexture
-    }
-
-    func ensurePostProcessingInputTexture(drawSize: CGSize,
-                                          pixelFormat: MTLPixelFormat) -> MTLTexture? {
-        let width = Int(drawSize.width)
-        let height = Int(drawSize.height)
-        guard width > 0, height > 0 else { return nil }
-
-        if let postProcessingInputTexture,
-           postProcessingInputTexture.width == width,
-           postProcessingInputTexture.height == height,
-           postProcessingInputTexture.pixelFormat == pixelFormat {
-            return postProcessingInputTexture
-        }
-
-        let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: pixelFormat,
-                                                                  width: width,
-                                                                  height: height,
-                                                                  mipmapped: false)
-        descriptor.usage = [.renderTarget, .shaderRead]
-        descriptor.storageMode = .private
-        let newTexture = metalDevice.makeTexture(descriptor: descriptor)
-        newTexture?.label = RenderResourceName.postProcessingInputTexture.rawValue
-        postProcessingInputTexture = newTexture
-        return newTexture
-    }
-
-    /// The glow's textures for a frame of `drawSize`: three that halve from
-    /// a quarter of the frame down, and two for the mixes on the way back.
-    /// Written by one pass and read by the next, so `.private`.
-    func ensureBloomTextures(drawSize: CGSize) -> BloomTextures? {
-        var width = (Int(drawSize.width) + BloomTextures.firstDivisor - 1) / BloomTextures.firstDivisor
-        var height = (Int(drawSize.height) + BloomTextures.firstDivisor - 1) / BloomTextures.firstDivisor
-        guard width > 0, height > 0 else { return nil }
-
-        if let bloomTextures,
-           bloomTextures.downs[0].width == width,
-           bloomTextures.downs[0].height == height {
-            return bloomTextures
-        }
-
-        var downs: [MTLTexture] = []
-        var ups: [MTLTexture] = []
-        let levelCount = 3
-        for level in 0..<levelCount {
-            let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: BloomTextures.pixelFormat,
-                                                                      width: width,
-                                                                      height: height,
-                                                                      mipmapped: false)
-            descriptor.usage = [.renderTarget, .shaderRead]
-            descriptor.storageMode = .private
-            guard let down = metalDevice.makeTexture(descriptor: descriptor) else { return nil }
-            down.label = "BloomDownTexture\(level)"
-            downs.append(down)
-            // The widest is mixed into the level above it and has no mix of its own.
-            if level < levelCount - 1 {
-                guard let up = metalDevice.makeTexture(descriptor: descriptor) else { return nil }
-                up.label = "BloomUpTexture\(level)"
-                ups.append(up)
-            }
-            width = max(1, (width + 1) / 2)
-            height = max(1, (height + 1) / 2)
-        }
-        let textures = BloomTextures(downs: downs, ups: ups)
-        bloomTextures = textures
-        return textures
-    }
-
-    /// Lets the glow's textures go: the glow is off.
-    func releaseBloomTextures() {
-        bloomTextures = nil
     }
 
     /// The world pass's depth. `keptForLabels` on a single-sampled frame
@@ -376,10 +294,8 @@ final class FrameAttachmentStore {
 
     func reset() {
         colorTexture = nil
-        postProcessingInputTexture = nil
         depthTexture = nil
         overlayDepthTexture = nil
-        bloomTextures = nil
         shadowMapTexture = nil
         groundShadowMaskTexture = nil
         groundShadeHeightsTexture = nil

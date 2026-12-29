@@ -9,6 +9,7 @@ final class RenderLoopPacing {
     enum Activity: String, CaseIterable {
         case interaction = "interaction"
         case labelFade = "label fade"
+        case postProcessing = "post-processing"
         case cameraAnimation = "camera animation"
         case pinAnimation = "pin animation"
         case sceneModelAnimation = "scene model animation"
@@ -41,7 +42,7 @@ final class RenderLoopPacing {
                  .externalCameraDrive,
                  .touchDown:
                 return true
-            case .labelFade:
+            case .labelFade, .postProcessing:
                 return false
             }
         }
@@ -92,6 +93,7 @@ final class RenderLoopPacing {
     private var configuration: ImmersiveMapSettings.RenderLoopSettings
     private var powerConstraints: PowerConstraintState = .unconstrained
     private var requestedFrameReason: RenderInvalidationReason?
+    private(set) var requestGeneration: UInt64 = 0
     private var activeRenderingActivities: Set<Activity> = []
     private var externalCameraDriveDeadline: CFTimeInterval?
     // A view parked in the reuse pool has nothing to present into: rendering
@@ -133,6 +135,16 @@ final class RenderLoopPacing {
         needsFrameRendering == false
     }
 
+    /// Only a tick requested by an animated effect alone can replay the
+    /// last scene. Every one-shot request (including a tile arriving) wins.
+    var sceneDemand: RenderSceneDemand {
+        if configuration.forceContinuousRendering || activeRenderingActivities.contains(where: { $0 != .postProcessing }) {
+            return .updating
+        }
+        return requestedFrameReason == nil && activeRenderingActivities.contains(.postProcessing)
+            ? .unchanged : .invalidated
+    }
+
     var targetFramesPerSecond: Int {
         if configuration.forceContinuousRendering {
             return powerConstrained(configuration.interactionFramesPerSecond)
@@ -140,7 +152,7 @@ final class RenderLoopPacing {
         if activeRenderingActivities.contains(where: \.usesInteractionFrameRate) {
             return powerConstrained(configuration.interactionFramesPerSecond)
         }
-        if activeRenderingActivities.contains(.labelFade) {
+        if activeRenderingActivities.contains(.labelFade) || activeRenderingActivities.contains(.postProcessing) {
             return powerConstrained(configuration.labelFadeFramesPerSecond)
         }
         return 0
@@ -149,9 +161,8 @@ final class RenderLoopPacing {
     /// True when the current target rate comes from an interaction-class
     /// activity (or forced continuous rendering): the configured rate is a
     /// floor there and the display link may ride up to the display's maximum
-    /// on ProMotion hardware. The label fade keeps its deliberately low
-    /// cadence and gets no headroom, and power constraints (thermal pressure,
-    /// Low Power Mode) revoke it globally.
+    /// on ProMotion hardware. Label fades and animated post-processing
+    /// keep the lower cadence. Power constraints can revoke headroom globally.
     var allowsFrameRateHeadroom: Bool {
         guard powerConstraints.allowsProMotionHeadroom else {
             return false
@@ -168,6 +179,7 @@ final class RenderLoopPacing {
     }
 
     func requestOneFrame(reason: RenderInvalidationReason) {
+        requestGeneration &+= 1
         requestedFrameReason = reason
     }
 

@@ -13,15 +13,16 @@ using namespace metal;
 // (bloomPrefilterFragmentShader). That picture is halved twice
 // (bloomDownFragmentShader), and the three are mixed back from the smallest
 // up (bloomUpFragmentShader), each wider blur with the narrower one under
-// it. The result is added over the world as it is carried onto the
-// drawable (bloomCompositeFragmentShader, or bloomAddFragmentShader after
-// FXAA), before the overlay's layers, so the labels stay sharp.
+// it. The result is added over the picture the post-processing has carried
+// into the frame's target (bloomAddFragmentShader), before the overlay's
+// layers, so the labels stay sharp.
 //
 // Everything but the first read and the last add runs on pictures of a
 // sixteenth of the frame's pixels and less, about a sixth of the frame in all. The passes are planned only
-// when the glow is on (RenderPassGraph), so the shaders carry no switch.
+// when the glow is on (BloomEffect), so the shaders carry no switch.
 
-// The vertex stage is FXAA's (postProcessingVertexShader): this is its output.
+// The vertex stage is the post-processing's own (postProcessingVertexShader,
+// PostProcessing.metal): this is its output.
 struct BloomFragmentIn {
     float4 position [[position]];
     float2 uv;
@@ -30,7 +31,7 @@ struct BloomFragmentIn {
 struct BloomUniform {
     // One texel of the texture the pass reads, in uv.
     float2 sourceTexel;
-    // One texel of the blur one step wider: on the way up, and of the finished glow over the world.
+    // One texel of the blur one step wider, on the way up.
     float2 widerTexel;
     // The brightness a pixel glows from, by its brightest channel.
     float threshold;
@@ -106,22 +107,10 @@ fragment half4 bloomUpFragmentShader(BloomFragmentIn in [[stage_in]],
     return half4(mix(narrow, wide, half(uniform.scatter)), 1.0h);
 }
 
-// The world with the glow over it, onto the drawable, in a frame without
-// FXAA: sourceTexture is the world as it was drawn and widerTexture the
-// finished glow, a quarter of its size. One draw with no blending, five
-// reads a pixel. The alpha is the world's: with transparent space it is the
-// map's coverage, which a glow does not change.
-fragment half4 bloomCompositeFragmentShader(BloomFragmentIn in [[stage_in]],
-                                            texture2d<half> sourceTexture [[texture(0)]],
-                                            texture2d<half> widerTexture [[texture(1)]],
-                                            constant BloomUniform& uniform [[buffer(0)]]) {
-    half4 world = sourceTexture.sample(bloomSampler, in.uv);
-    half3 glow = widerBlur(widerTexture, in.uv, uniform.widerTexel);
-    return half4(world.rgb + glow * half(uniform.intensity), world.a);
-}
-
-// The glow over a frame FXAA has carried across, drawn with the blend that
-// adds a colour and keeps the alpha. sourceTexture is the finished glow.
+// The glow over the picture already in the frame's target, drawn with the
+// blend that adds a colour and keeps the alpha: with transparent space the
+// alpha is the map's coverage, which a glow does not change. sourceTexture
+// is the finished glow, a quarter of the frame's size.
 fragment half4 bloomAddFragmentShader(BloomFragmentIn in [[stage_in]],
                                       texture2d<half> sourceTexture [[texture(0)]],
                                       constant BloomUniform& uniform [[buffer(0)]]) {

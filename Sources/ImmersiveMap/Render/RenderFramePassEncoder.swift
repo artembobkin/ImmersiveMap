@@ -4,49 +4,51 @@
 import Metal
 import QuartzCore
 
-/// Encodes the render passes of one frame: acquires the render target, prepares attachments and the pass plan, and invokes subsystem encoders.
+/// Prepares attachments and the pass plan and invokes subsystem encoders
+/// for the drawable or offscreen texture supplied by the frame engine.
 final class RenderFramePassEncoder {
     private let attachments: FrameAttachmentStore
     private let passGraph = RenderPassGraph()
     private let renderGraph: RenderGraph
+    private let postProcessing: PostProcessingSystem
 
     init(attachments: FrameAttachmentStore,
-         renderGraph: RenderGraph) {
+         renderGraph: RenderGraph,
+         postProcessing: PostProcessingSystem) {
         self.attachments = attachments
         self.renderGraph = renderGraph
+        self.postProcessing = postProcessing
     }
 
     func encode(frameContext: FrameContext,
-                acquireTarget: () -> FrameRenderTarget?,
-                settings: ImmersiveMapSettings) -> FrameRenderTarget? {
+                target: FrameRenderTarget,
+                settings: ImmersiveMapSettings,
+                cacheScene: Bool) -> (didEncode: Bool, postProcessing: PostProcessingFramePlan?) {
         guard let commandBuffer = frameContext.commandBuffer else {
             frameContext.services.diagnostics.recordSkipReason(.missingCommandBuffer)
-            return nil
-        }
-
-        // The closure only wraps a target the caller already holds (the live
-        // path's display-link drawable, the export path's texture); resolving
-        // it after the command-buffer guard keeps the skip diagnostics ordered.
-        guard let target = acquireTarget() else {
-            frameContext.services.diagnostics.recordSkipReason(.missingDrawable)
-            return nil
+            return (false, nil)
         }
 
         recordDisabledLayerSkips(settings: settings,
                                  frameContext: frameContext)
 
-        let passNodes = passGraph.plan(frameContext: frameContext,
-                                       settings: settings,
-                                       attachments: attachments,
-                                       target: target,
-                                       renderGraph: renderGraph)
+        let plan = passGraph.plan(frameContext: frameContext,
+                                  settings: settings,
+                                  attachments: attachments,
+                                  target: target,
+                                  renderGraph: renderGraph,
+                                  postProcessing: postProcessing,
+                                  cacheScene: cacheScene)
 
         let signposter = MapSignposts.render
-        for passNode in passNodes {
+        for passNode in plan.nodes {
             guard let descriptor = passNode.descriptorProvider.makeRenderPassDescriptor(frameContext: frameContext,
                                                                                        attachments: attachments,
                                                                                        target: target),
                   let renderEncoder = commandBuffer.makeRenderCommandEncoder(descriptor: descriptor) else {
+                // A partial scene cannot be reused. Keep the animation
+                // active so the next tick can attempt a complete frame.
+                if plan.postProcessing?.isAnimated == true { return (false, plan.postProcessing) }
                 continue
             }
             // Names the encoder in GPU captures and Metal System Trace.
@@ -54,6 +56,7 @@ final class RenderFramePassEncoder {
 
             let passSignpostState = signposter.beginInterval("encodePass", "\(passNode.name.rawValue)")
             let passStart = CACurrentMediaTime()
+            passNode.draw?(renderEncoder)
             for layer in passNode.layers {
                 let layerStart = CACurrentMediaTime()
                 // Debug group per layer: in a GPU frame capture the pass's
@@ -74,7 +77,19 @@ final class RenderFramePassEncoder {
             signposter.endInterval("encodePass", passSignpostState)
         }
 
-        return target
+        return (true, plan.postProcessing)
+    }
+
+    /// A tick of the animation alone. The world, the effect textures and
+    /// the transparent overlay were written earlier on this command queue.
+    func encodeAnimation(_ plan: PostProcessingFramePlan, tick: PostProcessingTick,
+                         commandBuffer: MTLCommandBuffer, target: FrameRenderTarget) -> Bool {
+        guard let descriptor = RenderPassGraph.overlayDescriptor(texture: target.texture, attachments: attachments),
+              let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: descriptor) else { return false }
+        encoder.label = "postProcessingAnimation"
+        plan.drawOutput(tick, encoder)
+        encoder.endEncoding()
+        return true
     }
 
     private func recordDisabledLayerSkips(settings: ImmersiveMapSettings,

@@ -77,6 +77,7 @@ final class FrameDiagnostics: FrameDiagnosticsService {
     }
 
     private(set) var frameIndex: UInt64
+    private(set) var reusedWorldTexture = false
     /// Seconds between this frame and the previous one; 0 for the first frame
     /// of a renderer, so consumers must treat non-positive values as "unknown".
     private(set) var frameDeltaTime: TimeInterval
@@ -103,6 +104,15 @@ final class FrameDiagnostics: FrameDiagnosticsService {
 
     func recordStage(_ stage: FrameStage, duration: TimeInterval) {
         stageDurations[stage] = duration
+    }
+
+    /// The tiles and labels on screen are the same. Passes and timings
+    /// belong to the new tick alone.
+    func reuseSceneCounters(from scene: FrameDiagnostics) {
+        reusedWorldTexture = true
+        counters = scene.counters
+        counters[.encodedPasses] = 0
+        counters[.renderedTiles] = 0
     }
 
     func recordSubsystem(_ name: String, duration: TimeInterval) {

@@ -255,7 +255,7 @@ final class ImmersiveMapTileSourceSettingsTests: XCTestCase {
             $0.attributionOverride = ImmersiveMapAttribution(credits: [.init("Tiles"), .init("Copyright")])
         }
         let postProcessing = changed(ImmersiveMapSettings.day.postProcessing) {
-            $0.fxaaEnabled = true
+            $0.fxaaEnabled.toggle()
         }
         let debug = changed(ImmersiveMapSettings.day.debug) {
             $0.enableDebugPanel = true

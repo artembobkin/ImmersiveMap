@@ -18,6 +18,9 @@ public struct ImmersiveMapRenderedFrame: Equatable, Sendable {
     /// since the map view was made. It restarts when the map is rebuilt for
     /// a settings change that recreates the renderer.
     public let frameIndex: UInt64
+    /// True when only an animated post-processing effect needed a frame.
+    /// The world was reused and the tile counts describe the scene on screen.
+    public let reusedWorldTexture: Bool
     /// Main-thread seconds the frame took from the render loop's wakeup to
     /// the commit of its command buffer.
     public let cpuDuration: TimeInterval
@@ -80,8 +83,10 @@ public struct ImmersiveMapRenderedFrame: Equatable, Sendable {
                 pendingModelTileCount: Int = 0,
                 buildingTileCount: Int = 0,
                 pendingBuildingTileCount: Int = 0,
-                pendingLayerMeshCount: Int = 0) {
+                pendingLayerMeshCount: Int = 0,
+                reusedWorldTexture: Bool = false) {
         self.frameIndex = frameIndex
+        self.reusedWorldTexture = reusedWorldTexture
         self.cpuDuration = cpuDuration
         self.targetPresentationTimestamp = targetPresentationTimestamp
         self.visibleTileCount = visibleTileCount

@@ -4,7 +4,7 @@
 import Metal
 
 /// The small textures of the glow, for a frame of one size
-/// (`FrameAttachmentStore.ensureBloomTextures`): the bright parts of the
+/// (`BloomEffect`): the bright parts of the
 /// world at a quarter, an eighth and a sixteenth of the frame, and the two
 /// mixes made of them on the way back up.
 struct BloomTextures {
@@ -21,8 +21,8 @@ struct BloomTextures {
     var result: MTLTexture { ups[0] }
 }
 
-/// The passes of the glow between the world pass and the post-processing
-/// pass, in the order they run.
+/// The passes of the glow between the world pass and the overlay pass, in
+/// the order they run.
 enum BloomStep: Int, CaseIterable {
     /// The world into a quarter of its size, what is under the threshold left out.
     case prefilter
@@ -44,16 +44,9 @@ enum BloomStep: Int, CaseIterable {
     }
 }
 
-/// Which of the glow's passes is being encoded: set by the pass plan as
-/// each pass begins (`RenderPassGraph`), read by the subsystem that draws it.
-struct BloomFrameState: FrameState {
-    var step: BloomStep?
-}
-
 /// The glow around the bright parts of the world
 /// (`PostProcessingSettings.bloomEnabled`): the pipelines of `Bloom.metal`
-/// and the draws of its passes. The vertex stage is FXAA's fullscreen
-/// triangle.
+/// and the draws of its passes.
 final class BloomPipeline {
     private struct Uniform {
         var sourceTexel: SIMD2<Float>
@@ -68,47 +61,26 @@ final class BloomPipeline {
     private let downState: MTLRenderPipelineState
     private let upState: MTLRenderPipelineState
     private let addState: MTLRenderPipelineState
-    private let compositeState: MTLRenderPipelineState
 
-    init(metalDevice: MTLDevice,
-         pixelFormat: MTLPixelFormat,
-         library: MTLLibrary) throws {
-        // The last two draw in the overlay pass, over its depth, which they
-        // neither test nor write (`RenderPassGraph`).
-        func makeState(_ fragment: String,
-                       format: MTLPixelFormat,
-                       inOverlayPass: Bool = false,
-                       adds: Bool = false) throws -> MTLRenderPipelineState {
-            let descriptor = MTLRenderPipelineDescriptor()
-            descriptor.label = fragment
-            descriptor.vertexFunction = library.makeFunction(name: "postProcessingVertexShader")
-            descriptor.fragmentFunction = library.makeFunction(name: fragment)
-            let attachment = descriptor.colorAttachments[0]!
-            attachment.pixelFormat = format
-            if inOverlayPass {
-                descriptor.depthAttachmentPixelFormat = .mapDepthStencil
-                descriptor.stencilAttachmentPixelFormat = .mapDepthStencil
-            }
-            if adds {
-                // The glow's colour added, the frame's alpha kept: with
-                // transparent space it is the map's coverage.
-                attachment.isBlendingEnabled = true
-                attachment.sourceRGBBlendFactor = .one
-                attachment.destinationRGBBlendFactor = .one
-                attachment.sourceAlphaBlendFactor = .zero
-                attachment.destinationAlphaBlendFactor = .one
-            }
-            return try metalDevice.makeRenderPipelineState(descriptor: descriptor)
+    init(build: SharedGPUResourceBuild) throws {
+        func makeState(_ fragment: String) throws -> MTLRenderPipelineState {
+            try PostProcessingPipelineStates.makeState(fragment: fragment,
+                                                       pixelFormat: BloomTextures.pixelFormat,
+                                                       destination: .texture,
+                                                       build: build)
         }
-        prefilterState = try makeState("bloomPrefilterFragmentShader", format: BloomTextures.pixelFormat)
-        downState = try makeState("bloomDownFragmentShader", format: BloomTextures.pixelFormat)
-        upState = try makeState("bloomUpFragmentShader", format: BloomTextures.pixelFormat)
-        addState = try makeState("bloomAddFragmentShader", format: pixelFormat, inOverlayPass: true, adds: true)
-        compositeState = try makeState("bloomCompositeFragmentShader", format: pixelFormat, inOverlayPass: true)
+        prefilterState = try makeState("bloomPrefilterFragmentShader")
+        downState = try makeState("bloomDownFragmentShader")
+        upState = try makeState("bloomUpFragmentShader")
+        addState = try PostProcessingPipelineStates.makeState(fragment: "bloomAddFragmentShader",
+                                                              pixelFormat: build.pixelFormat,
+                                                              destination: .output,
+                                                              blend: .add,
+                                                              build: build)
     }
 
     /// One of the glow's own passes, into the texture `step` names.
-    /// `worldTexture` is the finished world, the post-processing input.
+    /// `worldTexture` is the finished world, the post-processing's input.
     func draw(step: BloomStep,
               renderEncoder: MTLRenderCommandEncoder,
               worldTexture: MTLTexture,
@@ -128,20 +100,11 @@ final class BloomPipeline {
         }
     }
 
-    /// The finished glow added over what FXAA has drawn.
+    /// The finished glow added over the picture in the frame's target.
     func drawAdd(renderEncoder: MTLRenderCommandEncoder,
                  textures: BloomTextures,
                  settings: ImmersiveMapSettings.PostProcessingSettings) {
         draw(addState, renderEncoder: renderEncoder, source: textures.result, settings: settings)
-    }
-
-    /// The world with the finished glow over it, into the pass's target in
-    /// one draw: for a frame FXAA does not carry across.
-    func drawComposite(renderEncoder: MTLRenderCommandEncoder,
-                       worldTexture: MTLTexture,
-                       textures: BloomTextures,
-                       settings: ImmersiveMapSettings.PostProcessingSettings) {
-        draw(compositeState, renderEncoder: renderEncoder, source: worldTexture, wider: textures.result, settings: settings)
     }
 
     private func draw(_ state: MTLRenderPipelineState,
@@ -172,8 +135,6 @@ final class BloomPipeline {
 /// Shared by every renderer of the process (`SharedRenderResources`).
 extension BloomPipeline: SharedGPUResources {
     static func make(_ build: SharedGPUResourceBuild) throws -> BloomPipeline {
-        try BloomPipeline(metalDevice: build.device,
-                      pixelFormat: build.pixelFormat,
-                      library: build.library)
+        try BloomPipeline(build: build)
     }
 }

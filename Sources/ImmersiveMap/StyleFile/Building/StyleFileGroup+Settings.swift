@@ -353,7 +353,11 @@ extension StyleFileGroup {
     }
 
     func postProcessingSettings() throws -> ImmersiveMapSettings.PostProcessingSettings {
-        ImmersiveMapSettings.PostProcessingSettings(fxaaEnabled: try value("fxaaEnabled"),
+        // The master switch is not in the style file's schema yet: a file
+        // says which effects are on, and the post-processing as a whole is
+        // on until the app turns it off (`ImmersiveMapView.postProcessing`).
+        ImmersiveMapSettings.PostProcessingSettings(isEnabled: true,
+                                                    fxaaEnabled: try value("fxaaEnabled"),
                                                     multisampleCount: try value("multisampleCount"),
                                                     bloomEnabled: try value("bloomEnabled"),
                                                     bloomThreshold: try value("bloomThreshold"),

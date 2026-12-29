@@ -439,6 +439,9 @@ final class DebugOverlayRenderer {
         // One value a line in every section, so a reader finds the one
         // they watch.
         var frameLines = ["frame:\(diagnostics.frameIndex)", "dt:\(frameTimeText)", "fps:\(fpsText)"]
+        if diagnostics.reusedWorldTexture {
+            frameLines.append("world:cached")
+        }
         let gpuFrameMs = diagnostics.measurementValue(.gpuFrameDurationMs)
         if gpuFrameMs > 0 {
             frameLines.append("gpu:\(String(format: "%.2f", gpuFrameMs))ms")

@@ -23,8 +23,10 @@ enum RenderGraphFactory {
             RasterTilePipeline.self,
             GlobeVectorSurfaceSharedResources.self,
             SurfaceLabelPipeline.self,
+            PostProcessingCarryPipeline.self,
             FXAAPipeline.self,
             BloomPipeline.self,
+            WeatherPipeline.self,
             StarfieldPipeline.self,
             HorizonSharedResources.self,
             SceneModelSharedResources.self,
@@ -48,8 +50,6 @@ enum RenderGraphFactory {
     static func makeDefaultGraph(context: RenderPersistentContext,
                                  settings: ImmersiveMapSettings,
                                  debugOverlayControls: DebugOverlayControlState,
-                                 postProcessingInputTextureProvider: @escaping () -> MTLTexture?,
-                                 bloomTexturesProvider: @escaping () -> BloomTextures?,
                                  shadowMapTextureProvider: @escaping () -> MTLTexture?,
                                  groundShadowMaskTextureProvider: @escaping () -> MTLTexture?,
                                  groundShadeHeightsTextureProvider: @escaping () -> MTLTexture?,
@@ -188,10 +188,6 @@ enum RenderGraphFactory {
                                                       skyDepthState: depth.sceneReadOnly,
                                                       groundDepthState: horizon.groundDepthState,
                                                       depthDisabledState: depth.disabled)
-        let postProcessingSubsystem = PostProcessingRenderSubsystem(fxaaPipeline: shared.get(FXAAPipeline.self),
-                                                                    bloomPipeline: shared.get(BloomPipeline.self),
-                                                                    inputTextureProvider: postProcessingInputTextureProvider,
-                                                                    bloomTexturesProvider: bloomTexturesProvider)
         let globeVectorSurfaceSubsystem = GlobeVectorSurfaceRenderSubsystem(pipeline: shared.get(GlobeVectorSurfaceSharedResources.self).pipeline,
                                                                             depthDisabledState: depth.disabled,
                                                                             opaqueDepthState: tileDepth.sphereOpaqueOwner,
@@ -260,7 +256,6 @@ enum RenderGraphFactory {
             surfaceLabelSubsystem,
             globeCapSubsystem,
             horizonSubsystem,
-            postProcessingSubsystem,
             debugSubsystem
         ]
         let availabilityProviders: [any RenderPassAvailabilityProvider] = [

@@ -7,7 +7,7 @@ import QuartzCore
 /// Manages the map's render loop at the view level: holds the
 /// `CAMetalDisplayLink` built from the host view's `CAMetalLayer`, enables or
 /// pauses it based on `RenderLoopPacing` state, and invokes
-/// `RenderFrameEngine.render(to:drawable:)` with the drawable each link update
+/// `RenderFrameEngine.render(to:drawable:sceneDemand:)` with the drawable each link update
 /// delivers. The system hands the drawable together with the tick, so frames
 /// never block in `nextDrawable()` mid-encode, and the link paces wakeups
 /// against actual drawable availability (the update also carries presentation
@@ -55,6 +55,7 @@ final class ImmersiveMapRenderDriver: NSObject {
 
     func detachRenderer() {
         renderer = nil
+        setActivity(.postProcessing, active: false)
     }
 
     /// Applies new frame-rate/continuity settings to an already running display link.
@@ -164,8 +165,11 @@ final class ImmersiveMapRenderDriver: NSObject {
             return false
         }
 
-        let didSchedule = renderer?.render(to: layer, drawable: drawable) ?? false
-        if didSchedule {
+        // An invalidation raised during rendering belongs to the next
+        // frame, even when its reason matches the one being serviced.
+        let generation = pacing.requestGeneration
+        let didSchedule = renderer?.render(to: layer, drawable: drawable, sceneDemand: pacing.sceneDemand) ?? false
+        if didSchedule, generation == pacing.requestGeneration {
             pacing.consumeOneFrameRequest()
         }
         applyDisplayLinkState()
@@ -185,8 +189,8 @@ final class ImmersiveMapRenderDriver: NSObject {
         let targetFramesPerSecond = pacing.targetFramesPerSecond
         if targetFramesPerSecond > 0 {
             // The configured rate is the floor. Interaction-class activities
-            // may ride up to ProMotion rates on both platforms; the label
-            // fade keeps its narrow low-power cadence.
+            // may ride up to ProMotion rates on both platforms. Label fades
+            // and animated post-processing keep their low-power cadence.
             let maximumFramesPerSecond = pacing.allowsFrameRateHeadroom
                 ? max(Float(targetFramesPerSecond), Self.proMotionMaximumFramesPerSecond)
                 : Float(targetFramesPerSecond)

@@ -12,7 +12,7 @@ final class RenderPassGraph {
              .sceneModels, .horizon:
             return true
         case .shadowCasters, .farShadowCasters, .groundShadeCasters, .groundShadeCoverage,
-             .groundShadowMask, .bloom, .postProcessing,
+             .groundShadowMask,
              .labels, .tileGrid, .pins, .debugOverlay:
             return false
         }
@@ -25,7 +25,7 @@ final class RenderPassGraph {
         case .shadowCasters, .farShadowCasters, .groundShadeCasters, .groundShadeCoverage,
              .groundShadowMask, .starfield,
              .globeVectorSurface, .globeCap, .placementStencil, .flatMapSurface, .flatMapRoads, .appLayers,
-             .surfaceLabels, .buildingExtrusion, .sceneModels, .horizon, .bloom, .postProcessing:
+             .surfaceLabels, .buildingExtrusion, .sceneModels, .horizon:
             return false
         }
     }
@@ -140,16 +140,21 @@ final class RenderPassGraph {
         /// texture itself (stored) with one sample, a resolve target with
         /// several; nil drops it when the pass ends, as always.
         private let sceneDepthTexture: MTLTexture?
-        private let outputPlan: RenderFrameOutputPlan
+        /// The post-processing's input, in a frame that has it: the world
+        /// is drawn there in place of the frame's target.
+        private let postProcessingInput: MTLTexture?
+        private let usesMultisampleResolve: Bool
 
         init(clearColor: MTLClearColor,
              depthTexture: MTLTexture?,
              sceneDepthTexture: MTLTexture? = nil,
-             outputPlan: RenderFrameOutputPlan) {
+             postProcessingInput: MTLTexture?,
+             usesMultisampleResolve: Bool) {
             self.clearColor = clearColor
             self.depthTexture = depthTexture
             self.sceneDepthTexture = sceneDepthTexture
-            self.outputPlan = outputPlan
+            self.postProcessingInput = postProcessingInput
+            self.usesMultisampleResolve = usesMultisampleResolve
         }
 
         func makeRenderPassDescriptor(frameContext: FrameContext,
@@ -159,20 +164,10 @@ final class RenderPassGraph {
                 return nil
             }
 
-            let outputTexture: MTLTexture?
-            switch outputPlan.worldColorDestination {
-            case .drawable:
-                outputTexture = target.texture
-            case .postProcessingInput:
-                outputTexture = attachments.ensurePostProcessingInputTexture(
-                    drawSize: frameContext.drawSize,
-                    pixelFormat: target.texture.pixelFormat
-                )
-            }
-            guard let outputTexture else { return nil }
+            let outputTexture = postProcessingInput ?? target.texture
 
             let descriptor = MTLRenderPassDescriptor()
-            if outputPlan.usesMultisampleResolve {
+            if usesMultisampleResolve {
                 guard let colorTexture = attachments.ensureColorTexture(
                     drawSize: frameContext.drawSize,
                     pixelFormat: target.texture.pixelFormat
@@ -216,26 +211,25 @@ final class RenderPassGraph {
         }
     }
 
-    /// One of the glow's passes: into the small texture its step names,
-    /// every texel written, stored for the next step to read. It tells the
-    /// frame which step it is, for the subsystem that draws it.
-    private final class BloomDescriptorProvider: RenderPassDescriptorProvider {
-        private let step: BloomStep
+    /// One of the post-processing's own passes: into the texture the pass
+    /// names, every texel written, stored for the pass that reads it.
+    private final class PostProcessingDescriptorProvider: RenderPassDescriptorProvider {
+        private let texture: MTLTexture
+        private let destination: PostProcessingDestination
 
-        init(step: BloomStep) {
-            self.step = step
+        init(pass: PostProcessingPass) {
+            self.texture = pass.target
+            self.destination = pass.destination
         }
 
-        func makeRenderPassDescriptor(frameContext: FrameContext,
+        func makeRenderPassDescriptor(frameContext _: FrameContext,
                                       attachments: FrameAttachmentStore,
                                       target _: FrameRenderTarget?) -> MTLRenderPassDescriptor? {
-            guard let textures = attachments.ensureBloomTextures(drawSize: frameContext.drawSize) else {
-                return nil
+            if destination == .output {
+                return RenderPassGraph.overlayDescriptor(texture: texture, attachments: attachments)
             }
-            frameContext.state[BloomFrameState.self].step = step
-
             let descriptor = MTLRenderPassDescriptor()
-            descriptor.colorAttachments[0].texture = step.target(in: textures)
+            descriptor.colorAttachments[0].texture = texture
             descriptor.colorAttachments[0].loadAction = .dontCare
             descriptor.colorAttachments[0].storeAction = .store
             return descriptor
@@ -243,46 +237,62 @@ final class RenderPassGraph {
     }
 
     private final class OverlayDescriptorProvider: RenderPassDescriptorProvider {
-        /// False when the pass begins with the post-processing layer, which
-        /// writes every pixel of the target: what the target held is not
-        /// read, so the world's colour is stored once and never loaded back.
+        /// False when the pass begins with the post-processing's output,
+        /// which writes every pixel of the target: what the target held is
+        /// not read, so the world's colour is stored once and never loaded
+        /// back.
         private let loadsColor: Bool
+        private let overlay: MTLTexture?
 
-        init(loadsColor: Bool) {
+        init(loadsColor: Bool, overlay: MTLTexture? = nil) {
             self.loadsColor = loadsColor
+            self.overlay = overlay
         }
 
-        func makeRenderPassDescriptor(frameContext: FrameContext,
+        func makeRenderPassDescriptor(frameContext _: FrameContext,
                                       attachments: FrameAttachmentStore,
                                       target: FrameRenderTarget?) -> MTLRenderPassDescriptor? {
-            guard let target,
-                  let depthTexture = attachments.ensureOverlayDepthTexture(drawSize: frameContext.drawSize) else {
+            guard let texture = overlay ?? target?.texture,
+                  let descriptor = RenderPassGraph.overlayDescriptor(texture: texture, attachments: attachments) else {
                 return nil
             }
-
-            let descriptor = MTLRenderPassDescriptor()
-            descriptor.colorAttachments[0].texture = target.texture
-            descriptor.colorAttachments[0].loadAction = loadsColor ? .load : .dontCare
-            descriptor.colorAttachments[0].storeAction = .store
-            descriptor.depthAttachment.texture = depthTexture
-            descriptor.depthAttachment.loadAction = .clear
-            descriptor.depthAttachment.storeAction = .dontCare
-            descriptor.depthAttachment.clearDepth = 1.0
-            // The overlay's pipelines are built with the world pass's
-            // depth-stencil format, so its attachment has that format too.
-            descriptor.stencilAttachment.texture = depthTexture
-            descriptor.stencilAttachment.loadAction = .clear
-            descriptor.stencilAttachment.storeAction = .dontCare
-            descriptor.stencilAttachment.clearStencil = 0
+            if overlay != nil {
+                descriptor.colorAttachments[0].loadAction = .clear
+                descriptor.colorAttachments[0].clearColor = MTLClearColorMake(0, 0, 0, 0)
+            } else if loadsColor {
+                descriptor.colorAttachments[0].loadAction = .load
+            }
             return descriptor
         }
+    }
+
+    /// The same attachments serve a full frame and a tick that only
+    /// composites the previous frame's textures with a new effect time.
+    static func overlayDescriptor(texture: MTLTexture, attachments: FrameAttachmentStore) -> MTLRenderPassDescriptor? {
+        let size = CGSize(width: texture.width, height: texture.height)
+        guard let depth = attachments.ensureOverlayDepthTexture(drawSize: size) else { return nil }
+        let descriptor = MTLRenderPassDescriptor()
+        descriptor.colorAttachments[0].texture = texture
+        descriptor.colorAttachments[0].loadAction = .dontCare
+        descriptor.colorAttachments[0].storeAction = .store
+        descriptor.depthAttachment.texture = depth
+        descriptor.depthAttachment.loadAction = .clear
+        descriptor.depthAttachment.storeAction = .dontCare
+        descriptor.depthAttachment.clearDepth = 1.0
+        descriptor.stencilAttachment.texture = depth
+        descriptor.stencilAttachment.loadAction = .clear
+        descriptor.stencilAttachment.storeAction = .dontCare
+        descriptor.stencilAttachment.clearStencil = 0
+        return descriptor
     }
 
     func plan(frameContext: FrameContext,
               settings: ImmersiveMapSettings,
               attachments: FrameAttachmentStore,
               target: FrameRenderTarget,
-              renderGraph: RenderGraph) -> [RenderPassNode] {
+              renderGraph: RenderGraph,
+              postProcessing: PostProcessingSystem,
+              cacheScene: Bool) -> (nodes: [RenderPassNode], postProcessing: PostProcessingFramePlan?) {
         // A label layer that reads the world's depth (the road names under
         // the buildings) keeps it past the world pass, on those frames only.
         let keepsSceneDepth = frameContext.state[SceneDepthFrameState.self].isRequestedForLabels
@@ -366,35 +376,40 @@ final class RenderPassGraph {
             // windows), read by every blended ground layer of the world
             // pass instead of a lookup per layer.
             if frameContext.renderSurfaceMode == .flat,
-               let maskTexture = attachments.ensureGroundShadowMaskTexture(drawSize: frameContext.drawSize) {
+               attachments.ensureGroundShadowMaskTexture(drawSize: frameContext.drawSize) != nil {
                 nodes.append(RenderPassNode(name: .groundShadowMask,
                                             descriptorProvider: GroundShadowMaskDescriptorProvider(),
                                             layers: [.groundShadowMask]))
             }
         }
         let worldLayers = Self.worldLayerOrder(layerPlan.filter(Self.isWorldLayer))
-        let overlayLayers = layerPlan.filter(Self.isOverlayLayer)
-        let outputPlan = RenderFrameOutputPlanner.plan(
-            fxaaEnabled: settings.postProcessing.fxaaEnabled,
-            // A glow of no intensity adds nothing, so its passes are not run.
-            bloomEnabled: settings.postProcessing.bloomEnabled && settings.postProcessing.bloomIntensity > 0,
-            renderSampleCount: attachments.sampleCount
-        )
+        var overlayLayers = layerPlan.filter(Self.isOverlayLayer)
+        // The post-processing of the frame, or nil when it is off: the
+        // world then goes straight into the target (`PostProcessingSystem`).
+        let cache: PostProcessingSystem.Cache = cacheScene ? (overlayLayers.isEmpty ? .world : .worldAndOverlay) : .none
+        let postProcessingPlan = postProcessing.plan(settings: settings.postProcessing,
+                                                     drawSize: frameContext.drawSize,
+                                                     pixelFormat: target.texture.pixelFormat,
+                                                     pixelsPerPoint: frameContext.pixelsPerPoint,
+                                                     cache: cache)
 
         nodes.append(RenderPassNode(name: .world,
                                     descriptorProvider: WorldDescriptorProvider(clearColor: clearColor,
                                                                                 depthTexture: depthTexture,
                                                                                 sceneDepthTexture: sceneDepthTexture,
-                                                                                outputPlan: outputPlan),
+                                                                                postProcessingInput: postProcessingPlan?.input,
+                                                                                usesMultisampleResolve: attachments.sampleCount > 1),
                                     layers: worldLayers))
-        if outputPlan.includesBloomPasses {
-            for step in BloomStep.allCases {
-                nodes.append(RenderPassNode(name: .bloom,
-                                            descriptorProvider: BloomDescriptorProvider(step: step),
-                                            layers: [.bloom]))
-            }
-        } else {
-            attachments.releaseBloomTextures()
+        for pass in postProcessingPlan?.passes ?? [] {
+            nodes.append(RenderPassNode(name: .postProcessing,
+                                        descriptorProvider: PostProcessingDescriptorProvider(pass: pass),
+                                        layers: [],
+                                        draw: { encoder in
+                // Names the pass in a GPU capture: the passes share an encoder label.
+                encoder.pushDebugGroup(pass.label)
+                pass.draw(encoder)
+                encoder.popDebugGroup()
+            }))
         }
         // The overlay always keeps its own pass over its own cleared depth:
         // the labels draw fill and halo in one pass and use that depth to
@@ -402,17 +417,30 @@ final class RenderPassGraph {
         // (TextShader.metal), which the world pass's depth, full of the
         // ground's layer ranks and the buildings, cannot host.
         //
-        // With post-processing the pass begins by carrying the finished
-        // world from the post-processing input into the target (FXAA, the
-        // glow), in place of loading the target. So the post-processing
-        // has no pass of its own, and the pass runs for it in a frame with
-        // no overlay.
-        let postProcessingLayers: [RenderLayer] = outputPlan.includesPostProcessingPass ? [.postProcessing] : []
-        if overlayLayers.isEmpty == false || postProcessingLayers.isEmpty == false {
+        // Normally the output starts this pass in place of loading the
+        // target. For a cached animation, draw labels and pins separately
+        // so they stay above it without retaining any frame-slot buffers.
+        if let overlay = postProcessingPlan?.overlay {
             nodes.append(RenderPassNode(name: .overlay,
-                                        descriptorProvider: OverlayDescriptorProvider(loadsColor: postProcessingLayers.isEmpty),
-                                        layers: postProcessingLayers + overlayLayers))
+                                        descriptorProvider: OverlayDescriptorProvider(loadsColor: false, overlay: overlay),
+                                        layers: overlayLayers))
+            overlayLayers = []
         }
-        return nodes
+        if overlayLayers.isEmpty == false || postProcessingPlan != nil {
+            var draw: ((MTLRenderCommandEncoder) -> Void)?
+            if let drawOutput = postProcessingPlan?.drawOutput {
+                let tick = PostProcessingTick(time: frameContext.time, settings: settings.postProcessing)
+                draw = { encoder in
+                    encoder.pushDebugGroup("postProcessingOutput")
+                    drawOutput(tick, encoder)
+                    encoder.popDebugGroup()
+                }
+            }
+            nodes.append(RenderPassNode(name: postProcessingPlan?.overlay == nil ? .overlay : .postProcessing,
+                                        descriptorProvider: OverlayDescriptorProvider(loadsColor: postProcessingPlan == nil),
+                                        layers: overlayLayers,
+                                        draw: draw))
+        }
+        return (nodes, postProcessingPlan)
     }
 }

@@ -2311,10 +2311,20 @@ public extension ImmersiveMapView {
         return view
     }
 
-    /// FXAA over the finished frame, applied as the last pass. Off in
-    /// the engine's style files: the map's own lines are antialiased analytically, and FXAA
-    /// adds the optional smoothing of geometry silhouettes (building edges
-    /// most visibly) at the price of one fullscreen pass.
+    /// The master switch of the post-processing: the effects applied to the
+    /// finished world before the labels and the pins are drawn over it
+    /// (`fxaa`, `bloom`, `weather`). Off, none of them runs whatever its own switch
+    /// says, and the post-processing costs the frame nothing. On, each
+    /// runs by its own switch. On in the engine's style files.
+    func postProcessing(isEnabled: Bool) -> ImmersiveMapView {
+        var view = self
+        view.settings = view.settings?.postProcessing(isEnabled: isEnabled)
+        return view
+    }
+
+    /// FXAA smooths geometry silhouettes before weather, labels and pins.
+    /// Both bundled styles enable it. Use `.fxaa(isEnabled: false)` to
+    /// skip this fullscreen draw.
     func fxaa(isEnabled: Bool = true) -> ImmersiveMapView {
         var view = self
         view.settings = view.settings?.fxaa(isEnabled: isEnabled)
@@ -2337,6 +2347,20 @@ public extension ImmersiveMapView {
                                              threshold: threshold,
                                              intensity: intensity,
                                              scatter: scatter)
+        return view
+    }
+
+    /// Animates `.rain` or `.snow` over the map, under the labels and pins.
+    /// The map starts with `.clear`. A stationary map reuses the finished
+    /// world while only the weather moves.
+    ///
+    /// `intensity` ranges from 0 (off) to 1 (heavy), and `wind` from -1
+    /// (left) to 1 (right). Omitted values stay as configured.
+    func weather(_ weather: ImmersiveMapSettings.PostProcessingSettings.Weather,
+                 intensity: Double? = nil,
+                 wind: Double? = nil) -> ImmersiveMapView {
+        var view = self
+        view.settings = view.settings?.weather(weather, intensity: intensity, wind: wind)
         return view
     }
 

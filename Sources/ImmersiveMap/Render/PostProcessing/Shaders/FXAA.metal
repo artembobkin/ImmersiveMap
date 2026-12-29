@@ -4,35 +4,23 @@
 #include <metal_stdlib>
 using namespace metal;
 
-struct PostProcessingVertexOut {
+// The vertex stage is the post-processing's own (postProcessingVertexShader,
+// PostProcessing.metal): this is its output.
+struct FXAAFragmentIn {
     float4 position [[position]];
     float2 uv;
 };
 
-// The pass itself is planned only when FXAA is enabled (RenderPassGraph), so
-// the shader carries no enabled flag.
+// The draw is planned only when FXAA is on (FXAAEffect), so the shader
+// carries no enabled flag.
 struct FXAAUniform {
     float2 inverseViewportSize;
 };
 
-vertex PostProcessingVertexOut postProcessingVertexShader(uint vertexID [[vertex_id]]) {
-    float2 positions[3] = {
-        float2(-1.0, -1.0),
-        float2(3.0, -1.0),
-        float2(-1.0, 3.0)
-    };
-
-    PostProcessingVertexOut out;
-    float2 clip = positions[vertexID];
-    out.position = float4(clip, 0.0, 1.0);
-    out.uv = float2(clip.x * 0.5 + 0.5, 0.5 - clip.y * 0.5);
-    return out;
-}
-
 // Luma and color math runs in half: the source is an 8-bit target, so half's
 // precision exceeds what the samples carry. UV offsets stay float, texel
 // steps are far below half's normal range.
-fragment half4 fxaaFragmentShader(PostProcessingVertexOut in [[stage_in]],
+fragment half4 fxaaFragmentShader(FXAAFragmentIn in [[stage_in]],
                                   texture2d<half> sourceTexture [[texture(0)]],
                                   constant FXAAUniform& uniform [[buffer(0)]]) {
     constexpr sampler sourceSampler(coord::normalized,

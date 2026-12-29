@@ -30,7 +30,7 @@ package struct DebugOverlayHUDContentRequest: OptionSet, Sendable, Equatable {
 
 package struct DebugOverlayHUDSnapshot: Equatable {
     package let coordinateLines: DebugOverlayCoordinateLines
-    package let diagnosticsLines: [String]
+    package private(set) var diagnosticsLines: [String]
     package let tileLoadingStatusLines: [String]
     package let tileLoadingStatusTiles: [TileLoadingStatusTileSnapshot]
     package let coordinateScale: Float
@@ -57,6 +57,15 @@ package struct DebugOverlayHUDSnapshot: Equatable {
     package var reliefStatus: GroundReliefStatusSnapshot? = nil
     /// The terrain from above, for the relief tab's map.
     package var reliefCoverage: DebugOverlayReliefCoverage? = nil
+    /// The camera section stays the same across ticks of a cached scene.
+    var cameraDebugLines: [String] = []
+
+    func replacingDiagnostics(_ diagnostics: FrameDiagnostics) -> Self {
+        var copy = self
+        copy.diagnosticsLines = DebugOverlayRenderer.makeOverlayDiagnosticsTextLines(
+            cameraDebugLines: cameraDebugLines, diagnostics: diagnostics)
+        return copy
+    }
 
     /// The same frame snapshot with the tile list read again from the
     /// reporter: what the panel applies between frames.
@@ -76,7 +85,8 @@ package struct DebugOverlayHUDSnapshot: Equatable {
                                 viewAzimuthDegrees: viewAzimuthDegrees,
                                 tileCoverage: tileCoverage,
                                 reliefStatus: reliefStatus,
-                                reliefCoverage: reliefCoverage)
+                                reliefCoverage: reliefCoverage,
+                                cameraDebugLines: cameraDebugLines)
     }
 
     static func make(settings: ImmersiveMapSettings.DebugSettings,
@@ -120,7 +130,8 @@ package struct DebugOverlayHUDSnapshot: Equatable {
             viewAzimuthDegrees: viewAzimuthDegrees,
             tileCoverage: content.contains(.tiles) ? tileCoverage : nil,
             reliefStatus: content.contains(.relief) ? reliefStatus : nil,
-            reliefCoverage: content.contains(.relief) ? reliefCoverage : nil
+            reliefCoverage: content.contains(.relief) ? reliefCoverage : nil,
+            cameraDebugLines: content.contains(.stats) ? cameraDebugLines : []
         )
     }
 

@@ -7,6 +7,16 @@ import MetalKit
 import os
 import QuartzCore
 
+/// Only a tick requested solely by post-processing can reuse a scene.
+enum RenderSceneDemand {
+    /// A gesture, a scene animation or continuous rendering needs the full pipeline.
+    case updating
+    /// Something changed. Draw a new scene and keep it if an effect needs it.
+    case invalidated
+    /// Try to replay the previous scene. Rebuild it if it is unavailable.
+    case unchanged
+}
+
 /// The `Render` folder: the frame engine and nothing feature-specific. It
 /// owns the frame loop, the render graph and its passes, the frame context
 /// and attachments, the subsystem registry, the shared GPU resources and
@@ -50,6 +60,20 @@ final class RenderFrameEngine {
     private let renderGraph: RenderGraph
     private let eventSink: RenderFrameEventSink
     private let passEncoder: RenderFramePassEncoder
+    private let postProcessing: PostProcessingSystem
+    /// Retain only the textures and output draws, never a drawable, a
+    /// command buffer or a frame slot's mutable scene buffers.
+    private struct SettledScene {
+        let plan: PostProcessingFramePlan
+        let camera: ImmersiveMapCameraState
+        let padding: ImmersiveMapCameraPadding
+        let pixelsPerPoint: CGFloat
+        let diagnostics: FrameDiagnostics
+        #if DEBUG
+        var hud: DebugOverlayHUDSnapshot?
+        #endif
+    }
+    private var settledScene: SettledScene?
     private let visibilityResolver: RenderFrameVisibilityResolver
     private let debugOverlayControls: DebugOverlayControlState
 
@@ -152,12 +176,6 @@ final class RenderFrameEngine {
         let renderGraph = RenderGraphFactory.makeDefaultGraph(context: persistentContext,
                                                               settings: settings,
                                                               debugOverlayControls: debugOverlayControls,
-                                                              postProcessingInputTextureProvider: { [attachments] in
-                                                                  attachments.currentPostProcessingInputTexture
-                                                              },
-                                                              bloomTexturesProvider: { [attachments] in
-                                                                  attachments.currentBloomTextures
-                                                              },
                                                               shadowMapTextureProvider: { [attachments] in
                                                                   attachments.currentShadowMapTexture
                                                               },
@@ -180,8 +198,12 @@ final class RenderFrameEngine {
         self.attachments = attachments
         self.renderGraph = renderGraph
         self.eventSink = eventSink
+        let postProcessing = PostProcessingSystem(metalDevice: persistentContext.metalContext.device,
+                                                  shared: persistentContext.shared)
+        self.postProcessing = postProcessing
         self.passEncoder = RenderFramePassEncoder(attachments: attachments,
-                                                  renderGraph: renderGraph)
+                                                  renderGraph: renderGraph,
+                                                  postProcessing: postProcessing)
         self.visibilityResolver = RenderFrameVisibilityResolver()
         // The HUD reads the loader's state between frames through this; the
         // reporter is held weakly so a discarded engine's reporter answers
@@ -213,7 +235,8 @@ final class RenderFrameEngine {
     /// so the frame is measured against the texture it actually renders into
     /// and never blocks in `nextDrawable()` mid-encode.
     @discardableResult
-    func render(to layer: CAMetalLayer, drawable: any CAMetalDrawable) -> Bool {
+    func render(to layer: CAMetalLayer, drawable: any CAMetalDrawable,
+                sceneDemand: RenderSceneDemand = .updating) -> Bool {
         updatePresentationSyncMode(layer: layer)
         guard let frameSlotIndex = inFlightFramePool.tryAcquire() else {
             recordSkippedFrame(reason: .inFlightSlotsExhausted)
@@ -224,7 +247,8 @@ final class RenderFrameEngine {
                                                        height: drawable.texture.height),
                                       pixelsPerPoint: layer.contentsScale,
                                       frameSlotIndex: frameSlotIndex,
-                                      acquireTarget: { FrameRenderTarget(drawable: drawable) },
+                                      sceneDemand: sceneDemand,
+                                      target: FrameRenderTarget(drawable: drawable),
                                       onGPUComplete: nil)
         if didSchedule == false {
             inFlightFramePool.release(slot: frameSlotIndex)
@@ -268,7 +292,7 @@ final class RenderFrameEngine {
         let didSchedule = renderFrame(drawSize: request.drawSize,
                                       pixelsPerPoint: request.pixelsPerPoint,
                                       frameSlotIndex: frameSlotIndex,
-                                      acquireTarget: { FrameRenderTarget(texture: request.texture) },
+                                      target: FrameRenderTarget(texture: request.texture),
                                       onGPUComplete: request.onGPUComplete)
         if didSchedule == false {
             inFlightFramePool.release(slot: frameSlotIndex)
@@ -278,7 +302,16 @@ final class RenderFrameEngine {
 
     // MARK: - Settings
 
+    /// An existing animation already has a tick scheduled. Its controls
+    /// can change without discarding the textures it will draw over.
+    func updatePostProcessingAnimation(_ next: ImmersiveMapSettings.PostProcessingSettings) -> Bool {
+        guard settledScene != nil, settings.postProcessing.canUpdateAnimation(to: next) else { return false }
+        settings.postProcessing = next
+        return true
+    }
+
     func applySettings(_ settings: ImmersiveMapSettings) {
+        settledScene = nil
         renderCamera.applyCameraSettings(settings.camera)
         presentationStateResolver.applySettings(settings)
         persistentContext.applySettings(settings)
@@ -306,8 +339,10 @@ final class RenderFrameEngine {
     // MARK: - Memory
 
     func handleMemoryWarning() {
+        settledScene = nil
         renderGraph.handleMemoryWarning()
         attachments.reset()
+        postProcessing.releaseResources()
     }
 
     // MARK: - Frame Workflow
@@ -315,17 +350,30 @@ final class RenderFrameEngine {
     private func renderFrame(drawSize: CGSize,
                              pixelsPerPoint: CGFloat,
                              frameSlotIndex: Int,
-                             acquireTarget: () -> FrameRenderTarget?,
+                             sceneDemand: RenderSceneDemand = .updating,
+                             target: FrameRenderTarget,
                              onGPUComplete: (@Sendable (Bool) -> Void)?) -> Bool {
         let signposter = MapSignposts.render
         let frameSignpostState = signposter.beginInterval("frame")
         defer { signposter.endInterval("frame", frameSignpostState) }
 
+        let tick = clock.nextFrameTick()
+        if sceneDemand == .unchanged, let scene = settledScene,
+           scene.camera == renderCamera.currentCameraState(),
+           scene.padding == renderCamera.cameraPadding,
+           scene.pixelsPerPoint == pixelsPerPoint,
+           scene.plan.input.width == target.texture.width,
+           scene.plan.input.height == target.texture.height,
+           scene.plan.input.pixelFormat == target.texture.pixelFormat {
+            return renderAnimation(scene, tick: tick, target: target, frameSlotIndex: frameSlotIndex)
+        }
+        settledScene = nil
         let collectSignpostState = signposter.beginInterval("stage", "collectInput")
         let collectStart = CACurrentMediaTime()
         let collectedContext = collectInput(drawSize: drawSize,
                                             pixelsPerPoint: pixelsPerPoint,
-                                            frameSlotIndex: frameSlotIndex)
+                                            frameSlotIndex: frameSlotIndex,
+                                            frameTick: tick)
         signposter.endInterval("stage", collectSignpostState)
         guard let frameContext = collectedContext else {
             return false
@@ -341,18 +389,29 @@ final class RenderFrameEngine {
         }
         let encodeSignpostState = signposter.beginInterval("stage", "encodePasses")
         let encodeStart = CACurrentMediaTime()
-        let target = passEncoder.encode(frameContext: frameContext,
-                                        acquireTarget: acquireTarget,
-                                        settings: settings)
+        let encoded = passEncoder.encode(frameContext: frameContext,
+                                         target: target,
+                                         settings: settings,
+                                         cacheScene: sceneDemand != .updating)
         frameContext.diagnostics.recordStage(.encodePasses, duration: CACurrentMediaTime() - encodeStart)
         signposter.endInterval("stage", encodeSignpostState)
 
         let presentSignpostState = signposter.beginInterval("stage", "presentFrame")
         let presentStart = CACurrentMediaTime()
-        let didSchedule = presentFrame(frameContext: frameContext,
-                                       target: target,
-                                       frameSlotIndex: frameSlotIndex,
-                                       onGPUComplete: onGPUComplete)
+        let didSchedule = encoded.didEncode && presentFrame(
+            commandBuffer: frameContext.commandBuffer,
+            target: target,
+            selectionPickData: frameContext.state[SelectionFrameState.self].pickData,
+            frameSlotIndex: frameSlotIndex,
+            onGPUComplete: onGPUComplete)
+        if didSchedule {
+            renderGraph.frameCommitted()
+            if let plan = encoded.postProcessing, plan.canReplay {
+                settledScene = SettledScene(plan: plan, camera: frameContext.mapCameraState,
+                                            padding: renderCamera.cameraPadding, pixelsPerPoint: pixelsPerPoint,
+                                            diagnostics: frameContext.diagnostics)
+            }
+        }
         frameContext.diagnostics.recordStage(.presentFrame, duration: CACurrentMediaTime() - presentStart)
         signposter.endInterval("stage", presentSignpostState)
 
@@ -372,7 +431,8 @@ final class RenderFrameEngine {
                                                          extrusionRiseRenderingActive: frameContext.state[ExtrusionRiseFrameState.self].isRising
                                                              || frameContext.state[ShadowRenderFrameState.self].isRenderDeferred,
                                                          animatedZoomRenderingActive: animatedZoom.isSettling
-                                                             || (persistentContext.groundRelief?.isTransitioning ?? false)))
+                                                             || (persistentContext.groundRelief?.isTransitioning ?? false),
+                                                         postProcessingActive: encoded.postProcessing?.isAnimated == true))
         // Independent of `didSchedule`: the animation advanced in `update`
         // whether or not this frame reached a drawable.
         let pathAnimationResults = frameContext.state[SceneModelFrameState.self].pathAnimationResults
@@ -395,10 +455,38 @@ final class RenderFrameEngine {
         return didSchedule
     }
 
+    private func renderAnimation(_ scene: SettledScene, tick: RenderFrameTick,
+                                 target: FrameRenderTarget, frameSlotIndex: Int) -> Bool {
+        let diagnostics = FrameDiagnostics(frameIndex: tick.index, frameDeltaTime: tick.deltaTime)
+        diagnostics.reuseSceneCounters(from: scene.diagnostics)
+        diagnostics.setMeasurement(.gpuFrameDurationMs,
+                                   value: lastCompletedGPUFrameDuration.withLock { $0 } * 1000.0)
+        currentDiagnostics = diagnostics
+        let start = CACurrentMediaTime()
+        let effectTick = PostProcessingTick(time: tick.time, settings: settings.postProcessing)
+        guard let commandBuffer = persistentContext.metalContext.makeCommandBuffer(),
+              passEncoder.encodeAnimation(scene.plan, tick: effectTick, commandBuffer: commandBuffer, target: target) else {
+            settledScene = nil
+            return false
+        }
+        let present = CACurrentMediaTime()
+        diagnostics.recordStage(.encodePasses, duration: present - start)
+        diagnostics.recordMetalPass(.postProcessing, duration: present - start)
+        let scheduled = presentFrame(commandBuffer: commandBuffer, target: target, selectionPickData: [],
+                                     frameSlotIndex: frameSlotIndex, onGPUComplete: nil)
+        diagnostics.recordStage(.presentFrame, duration: CACurrentMediaTime() - present)
+        #if DEBUG
+        if let hud = scene.hud, eventSink.debugOverlayHUDContentRequest().contains(.stats) {
+            eventSink.updateDebugOverlayHUDSnapshot(hud.replacingDiagnostics(diagnostics))
+        }
+        #endif
+        return scheduled
+    }
+
     private func collectInput(drawSize: CGSize,
                               pixelsPerPoint: CGFloat,
-                              frameSlotIndex: Int) -> FrameContext? {
-        let frameTick = clock.nextFrameTick()
+                              frameSlotIndex: Int,
+                              frameTick: RenderFrameTick) -> FrameContext? {
         let diagnostics = FrameDiagnostics(frameIndex: frameTick.index, frameDeltaTime: frameTick.deltaTime)
         diagnostics.setMeasurement(.gpuFrameDurationMs,
                                    value: lastCompletedGPUFrameDuration.withLock { $0 } * 1000.0)
@@ -606,13 +694,15 @@ final class RenderFrameEngine {
                                            snapshot: tileLoadingStatus)
             )
         }
-        eventSink.updateDebugOverlayHUDSnapshot(
-            DebugOverlayHUDSnapshot.make(settings: settings.debug,
-                                         frameContext: frameContext,
-                                         diagnostics: diagnosticsOverlay,
-                                         tileLoadingStatus: tileLoadingStatus,
-                                         content: content)
-        )
+        let snapshot = DebugOverlayHUDSnapshot.make(settings: settings.debug,
+                                                    frameContext: frameContext,
+                                                    diagnostics: diagnosticsOverlay,
+                                                    tileLoadingStatus: tileLoadingStatus,
+                                                    content: content)
+        #if DEBUG
+        if content.contains(.stats) { settledScene?.hud = snapshot }
+        #endif
+        eventSink.updateDebugOverlayHUDSnapshot(snapshot)
     }
 
     private func publishDisplayedTilesForDebug(frameContext: FrameContext) {
@@ -624,16 +714,16 @@ final class RenderFrameEngine {
         tileLoadingStatusReporter.recordDisplayedTiles(displayedTiles)
     }
 
-    private func presentFrame(frameContext: FrameContext,
-                              target: FrameRenderTarget?,
+    private func presentFrame(commandBuffer: MTLCommandBuffer?,
+                              target: FrameRenderTarget,
+                              selectionPickData: [any SelectionPickData],
                               frameSlotIndex: Int,
                               onGPUComplete: (@Sendable (Bool) -> Void)?) -> Bool {
-        guard let commandBuffer = frameContext.commandBuffer,
-              let target else {
+        guard let commandBuffer else {
             return false
         }
 
-        let selectionPickData = frameContext.state[SelectionFrameState.self].pickData
+        let isLive = target.drawable != nil
         // The handler runs on a Metal thread, so it takes the engine's
         // thread-safe parts and never the engine itself.
         commandBuffer.addCompletedHandler { [lastCompletedGPUFrameDuration, inFlightFramePool, eventSink] completedBuffer in
@@ -642,6 +732,10 @@ final class RenderFrameEngine {
             let gpuFrameDuration = completedBuffer.gpuEndTime - completedBuffer.gpuStartTime
             lastCompletedGPUFrameDuration.withLock { $0 = gpuFrameDuration }
             inFlightFramePool.release(slot: frameSlotIndex)
+            if isLive, completedBuffer.error != nil {
+                // A failed command buffer may have left cached textures unwritten.
+                eventSink.invalidate(.externalStateChanged)
+            }
             eventSink.updateSelectionPickData(selectionPickData)
             onGPUComplete?(completedBuffer.error == nil)
         }
@@ -661,7 +755,6 @@ final class RenderFrameEngine {
         } else {
             commandBuffer.commit()
         }
-        renderGraph.frameCommitted()
         return true
     }
 

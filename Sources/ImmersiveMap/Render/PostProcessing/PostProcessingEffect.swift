@@ -1,0 +1,103 @@
+// Copyright (c) 2025-2026 Artem Bobkin.
+// SPDX-License-Identifier: MIT
+
+import CoreGraphics
+import Metal
+
+/// One effect of the post-processing (`PostProcessingSystem`): FXAA, the
+/// glow, and whatever is added after them.
+///
+/// To add an effect, write a type of this protocol in `Effects/`, with its
+/// pipelines as a shared set of its own (`SharedGPUResources`, listed in
+/// `RenderGraphFactory.sharedResourceTypes`) and its shaders in `Shaders/`,
+/// and name it in `PostProcessingSystem.standardEffects`. Nothing else of
+/// the renderer changes: the pass plan, the attachments and the other
+/// effects do not know it.
+///
+/// An effect holds the textures it draws into itself, makes them when a
+/// frame first needs them, and lets them go in `releaseResources`.
+protocol PostProcessingEffect: AnyObject {
+    /// Names the effect's passes in a GPU capture.
+    var name: String { get }
+
+    /// Whether the effect runs by these settings. The system asks only when
+    /// the post-processing as a whole is on
+    /// (`PostProcessingSettings.isEnabled`).
+    func isEnabled(in settings: ImmersiveMapSettings.PostProcessingSettings) -> Bool
+
+    /// The effect's part of the frame, or nil when it cannot draw in it (a
+    /// texture Metal refused): the frame then goes on without it.
+    func plan(frame: PostProcessingFrame) -> PostProcessingEffectPlan?
+
+    /// Lets go of the textures the effect holds: it is off, or the renderer
+    /// frees its memory.
+    func releaseResources()
+}
+
+extension PostProcessingEffect {
+    func releaseResources() {}
+}
+
+/// One frame as an effect sees it.
+struct PostProcessingFrame {
+    /// The finished world, as the world pass drew it: the system's input.
+    let world: MTLTexture
+    /// The size of the frame's target and of `world`, in pixels.
+    let drawSize: CGSize
+    /// Screen-space effects move in points at every display scale.
+    let pixelsPerPoint: CGFloat
+    let settings: ImmersiveMapSettings.PostProcessingSettings
+}
+
+/// What can change between two draws of the same scene. An animated
+/// effect reads its live controls here, even while the camera is still.
+struct PostProcessingTick {
+    let time: TimeInterval
+    let settings: ImmersiveMapSettings.PostProcessingSettings
+}
+
+/// Where a draw of the post-processing lands. A pipeline is built for one
+/// of the two (`PostProcessingPipelineStates`), since the attachments differ.
+enum PostProcessingDestination {
+    /// A texture of the post-processing's own, in a pass with no depth.
+    case texture
+    /// The frame's target, in the overlay pass, over that pass's depth,
+    /// which the draw neither tests nor writes.
+    case output
+}
+
+/// What an effect does to a frame.
+enum PostProcessingEffectPlan {
+    /// The effect rewrites the picture: it reads the picture so far and
+    /// writes every pixel of the next one. The rewrites run in the order of
+    /// the effects, the first reading the world and the last writing the
+    /// frame's target. `draw` is called once, with the texture to read and
+    /// the kind of place it draws into.
+    case rewrite(draw: (_ source: MTLTexture,
+                        _ destination: PostProcessingDestination,
+                        _ encoder: MTLRenderCommandEncoder) -> Void)
+
+    /// The effect adds something over the finished picture. It makes it of
+    /// the world as it came in, in `passes` of its own, each into a texture
+    /// it owns, and `draw` blends the result over the frame's target after
+    /// the last rewrite (a pipeline for `PostProcessingDestination.output`).
+    case addition(passes: [PostProcessingPass],
+                  draw: (_ encoder: MTLRenderCommandEncoder) -> Void)
+
+    /// An addition that moves even while the world stands still. These
+    /// draws run after all static additions so that only the animation
+    /// needs a new time, and its background can be kept.
+    case animation(draw: (_ tick: PostProcessingTick, _ encoder: MTLRenderCommandEncoder) -> Void)
+}
+
+/// A render pass of the post-processing between the world pass and the
+/// overlay pass. It writes every texel of its target.
+struct PostProcessingPass {
+    /// Names the pass in a GPU capture.
+    let label: String
+    let target: MTLTexture
+    /// A cached composite uses the output pipelines, which expect the
+    /// overlay's depth and stencil attachments.
+    var destination: PostProcessingDestination = .texture
+    let draw: (MTLRenderCommandEncoder) -> Void
+}

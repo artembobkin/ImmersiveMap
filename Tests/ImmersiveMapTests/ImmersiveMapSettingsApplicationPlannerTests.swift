@@ -148,7 +148,7 @@ final class ImmersiveMapSettingsApplicationPlannerTests: XCTestCase {
 
     func testPostProcessingFXAAChangeIsLiveApplied() {
         let oldSettings = ImmersiveMapSettings.day
-        let newSettings = oldSettings.fxaa(isEnabled: true)
+        let newSettings = oldSettings.fxaa(isEnabled: !oldSettings.postProcessing.fxaaEnabled)
 
         let plan = ImmersiveMapSettingsApplicationPlanner.makePlan(from: oldSettings, to: newSettings)
 

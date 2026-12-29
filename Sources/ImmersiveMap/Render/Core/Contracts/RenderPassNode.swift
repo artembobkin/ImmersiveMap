@@ -12,8 +12,9 @@ enum RenderPassName: String, CaseIterable {
     case groundShadeCoverage
     case groundShadowMask
     case world
-    /// One of the glow's own passes (`BloomStep`), five a frame.
-    case bloom
+    /// One of the post-processing's own passes between the world and the
+    /// overlay (`PostProcessingFramePlan.passes`).
+    case postProcessing
     case overlay
 }
 
@@ -27,6 +28,9 @@ struct RenderPassNode {
     let name: RenderPassName
     let descriptorProvider: any RenderPassDescriptorProvider
     let layers: [RenderLayer]
+    /// What the pass draws before its layers and by no subsystem: the
+    /// post-processing's draws (`PostProcessingSystem`).
+    var draw: ((MTLRenderCommandEncoder) -> Void)?
     /// Work that follows the pass on the frame's command buffer and is no
     /// render pass, a blit that makes the levels of what the pass drew.
     var afterPass: ((MTLCommandBuffer) -> Void)?

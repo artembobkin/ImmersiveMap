@@ -255,6 +255,16 @@ final class ImmersiveMapHostRuntime {
             return
         }
 
+        // A slider driving a live effect needs neither a new layout nor a
+        // scene invalidation. The display link will pick it up on its next tick.
+        if currentSettings.postProcessing != settings.postProcessing,
+           currentSettings.postProcessingSettings(settings.postProcessing) == settings,
+           renderer?.updatePostProcessingAnimation(settings.postProcessing) == true {
+            runtimeGraph.cameraRuntime.updateSettings(settings, notifiesCameraPositionChanged: false)
+            runtimeGraph.debugPanelRuntime?.apply(settings: settings)
+            return
+        }
+
         let plan = ImmersiveMapSettingsApplicationPlanner.makePlan(from: currentSettings,
                                                                    to: settings)
         if currentSettings.scene.space.isTransparent != settings.scene.space.isTransparent {

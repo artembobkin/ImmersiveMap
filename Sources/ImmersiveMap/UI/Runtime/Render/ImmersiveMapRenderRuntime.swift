@@ -158,6 +158,7 @@ package final class ImmersiveMapRenderRuntime {
         setSceneModelAnimationRenderingActive(state.sceneModelAnimationRenderingActive)
         setExtrusionRiseRenderingActive(state.extrusionRiseRenderingActive)
         setAnimatedZoomRenderingActive(state.animatedZoomRenderingActive)
+        driver.setActivity(.postProcessing, active: state.postProcessingActive)
     }
 
     func beginFrame() -> Bool {
@@ -198,7 +199,8 @@ package final class ImmersiveMapRenderRuntime {
             pendingModelTileCount: diagnostics?.counterValue(.pendingModelTiles) ?? 0,
             buildingTileCount: diagnostics?.counterValue(.buildingTiles) ?? 0,
             pendingBuildingTileCount: diagnostics?.counterValue(.pendingBuildingTiles) ?? 0,
-            pendingLayerMeshCount: diagnostics?.counterValue(.pendingLayerMeshes) ?? 0)
+            pendingLayerMeshCount: diagnostics?.counterValue(.pendingLayerMeshes) ?? 0,
+            reusedWorldTexture: diagnostics?.reusedWorldTexture ?? false)
         frameRenderedAction(frame)
         return didSchedule
     }

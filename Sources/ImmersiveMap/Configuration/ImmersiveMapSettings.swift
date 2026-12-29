@@ -181,8 +181,8 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         /// the effective rate below this value
         /// (`RenderLoopPacing.PowerConstraintState`).
         public var interactionFramesPerSecond: Int
-        /// Exact low-power cadence for label fade animations; it gets no
-        /// ProMotion headroom.
+        /// Low-power cadence for label fades and animated post-processing
+        /// such as weather. These get no ProMotion headroom.
         public var labelFadeFramesPerSecond: Int
 
         public init(forceContinuousRendering: Bool,
@@ -2337,11 +2337,26 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
     }
 
     public struct PostProcessingSettings: Equatable, Sendable {
-        /// FXAA over the finished frame, off in the engine's style files: the engine renders
-        /// at one sample per pixel with the ground lines antialiased
-        /// analytically in the tile shaders, and FXAA is the optional extra
-        /// smoothing of geometry silhouettes (building edges most visibly),
-        /// at the price of one fullscreen pass.
+        /// Screen-space precipitation over the world, under labels and pins.
+        public enum Weather: String, CaseIterable, Sendable {
+            case clear
+            case rain
+            case snow
+        }
+
+        /// The master switch of the post-processing: the effects applied to
+        /// the finished world before the labels and the pins are drawn over
+        /// it (FXAA, the glow and weather). When off, the world is drawn
+        /// straight into the frame regardless of the effect settings. The
+        /// post-processing holds no texture and runs no pass. On, each
+        /// effect runs by its own switch. It does not touch
+        /// `multisampleCount`, which is part of the world pass. Turn it off
+        /// to compare a frame with and without its effects, or to take
+        /// their whole cost away at once.
+        public var isEnabled: Bool
+        /// FXAA smooths geometry silhouettes, most visibly building edges.
+        /// Both bundled styles enable it over the finished world, before
+        /// weather, labels and pins. A cached scene keeps the smoothed image.
         public var fxaaEnabled: Bool
         /// Multisampling of the world pass: 1 (as in the engine's style files) renders one
         /// sample per pixel, 4 is MSAA 4x. The device decides what it can
@@ -2375,19 +2390,34 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         /// in the mix with the narrower one under it. 0 keeps a tight halo
         /// around each light, 1 only the widest haze.
         public var bloomScatter: Double
+        /// Live weather chosen by the app. Loading a style starts with clear skies.
+        public var weather: Weather
+        /// Precipitation density from 0 to 1. Zero also stops the animation.
+        public var weatherIntensity: Double
+        /// Horizontal wind in screen space, from -1 (left) to 1 (right).
+        /// At zero, rain falls straight down and snow drifts gently.
+        public var weatherWind: Double
 
-        public init(fxaaEnabled: Bool,
+        public init(isEnabled: Bool,
+                    fxaaEnabled: Bool,
                     multisampleCount: Int,
                     bloomEnabled: Bool,
                     bloomThreshold: Double,
                     bloomIntensity: Double,
-                    bloomScatter: Double) {
+                    bloomScatter: Double,
+                    weather: Weather = .clear,
+                    weatherIntensity: Double = 0.7,
+                    weatherWind: Double = 0.25) {
+            self.isEnabled = isEnabled
             self.fxaaEnabled = fxaaEnabled
             self.multisampleCount = multisampleCount
             self.bloomEnabled = bloomEnabled
             self.bloomThreshold = bloomThreshold
             self.bloomIntensity = bloomIntensity
             self.bloomScatter = bloomScatter
+            self.weather = weather
+            self.weatherIntensity = weatherIntensity
+            self.weatherWind = weatherWind
         }
     }
 
@@ -4306,8 +4336,16 @@ public extension ImmersiveMapSettings {
         return settings
     }
 
-    /// FXAA over the finished frame, applied as the last pass. Off in
-    /// the engine's style files; see `PostProcessingSettings.fxaaEnabled`.
+    /// The master switch of the post-processing: off, no effect runs
+    /// whatever its own switch says. See `PostProcessingSettings.isEnabled`.
+    func postProcessing(isEnabled: Bool) -> ImmersiveMapSettings {
+        var settings = self
+        settings.postProcessing.isEnabled = isEnabled
+        return settings
+    }
+
+    /// FXAA over the finished world, enabled in both bundled styles.
+    /// See `PostProcessingSettings.fxaaEnabled`.
     func fxaa(isEnabled: Bool = true) -> ImmersiveMapSettings {
         var settings = self
         settings.postProcessing.fxaaEnabled = isEnabled
@@ -4326,6 +4364,18 @@ public extension ImmersiveMapSettings {
         if let threshold { settings.postProcessing.bloomThreshold = threshold }
         if let intensity { settings.postProcessing.bloomIntensity = intensity }
         if let scatter { settings.postProcessing.bloomScatter = scatter }
+        return settings
+    }
+
+    /// Draws precipitation under the labels and pins. Omitted values keep
+    /// their previous settings. Use `.clear` to stop the animation.
+    func weather(_ weather: PostProcessingSettings.Weather,
+                 intensity: Double? = nil,
+                 wind: Double? = nil) -> ImmersiveMapSettings {
+        var settings = self
+        settings.postProcessing.weather = weather
+        if let intensity { settings.postProcessing.weatherIntensity = intensity }
+        if let wind { settings.postProcessing.weatherWind = wind }
         return settings
     }
 
