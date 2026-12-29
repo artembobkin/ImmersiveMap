@@ -24,6 +24,57 @@ struct Street {
     let overview: ImmersiveMapCameraPosition
     let back: ImmersiveMapCameraPosition
 
+    // The live app ships just a URL, five camera poses and the ids used by
+    // the visibility toggle. No copy of the buildings is available at run time.
+    private struct Camera: Codable {
+        let latitude, longitude, zoom: Double
+        let bearing, pitch: Float
+        init(_ p: ImmersiveMapCameraPosition) {
+            (latitude, longitude, zoom) = (p.latitudeDegrees, p.longitudeDegrees, p.zoom)
+            (bearing, pitch) = (p.bearing, p.pitch)
+        }
+        var position: ImmersiveMapCameraPosition {
+            .init(latitudeDegrees: latitude, longitudeDegrees: longitude, zoom: zoom, bearing: bearing, pitch: pitch)
+        }
+    }
+
+    private struct Guide: Codable {
+        let template, name: String
+        let ids: [String]
+        let streetLevel, roofs, front, overview, back: Camera
+    }
+
+    private static func validServer(_ template: String) -> Bool {
+        guard ["{z}", "{x}", "{y}"].allSatisfy({ template.contains($0) }),
+              let url = URL(string: template), url.scheme == "https", url.host != nil,
+              url.user == nil, url.password == nil, url.query == nil, url.fragment == nil else { return false }
+        return true
+    }
+
+    func saveGuide(to url: URL) throws {
+        guard tiles.isEmpty, case let .tileURLTemplate(template) = source, Self.validServer(template) else {
+            throw CocoaError(.fileWriteInvalidFileName)
+        }
+        let guide = Guide(template: template, name: name, ids: ids.sorted(),
+                          streetLevel: Camera(streetLevel), roofs: Camera(roofs), front: Camera(front),
+                          overview: Camera(overview), back: Camera(back))
+        try JSONEncoder().encode(guide).write(to: url, options: .atomic)
+    }
+
+    init(guide url: URL) throws {
+        let guide = try JSONDecoder().decode(Guide.self, from: Data(contentsOf: url))
+        guard Self.validServer(guide.template), !guide.ids.isEmpty else { throw CocoaError(.fileReadCorruptFile) }
+        tiles = []
+        source = .tileURLTemplate(guide.template)
+        ids = Set(guide.ids)
+        name = guide.name
+        streetLevel = guide.streetLevel.position
+        roofs = guide.roofs.position
+        front = guide.front.position
+        overview = guide.overview.position
+        back = guide.back.position
+    }
+
     init(directory: URL) throws {
         let data = try Data(contentsOf: directory.appendingPathComponent("manifest.json"))
         let manifest = try JSONDecoder().decode(Manifest.self, from: data)

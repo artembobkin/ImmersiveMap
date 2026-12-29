@@ -15,6 +15,9 @@ enum PreviewLauncher {
         if let i = args.firstIndex(of: "--tiles"), i + 1 < args.count {
             return try Street(directory: URL(fileURLWithPath: args[i + 1], isDirectory: true))
         }
+        if let live = Bundle.main.url(forResource: "Server", withExtension: "json") {
+            return try Street(guide: live)
+        }
         guard let url = Bundle.main.url(forResource: "Preview", withExtension: "tiles") else {
             throw CocoaError(.fileNoSuchFile)
         }
@@ -22,6 +25,17 @@ enum PreviewLauncher {
     }
 
     static func main() {
+        let args = CommandLine.arguments
+        if let i = args.firstIndex(of: "--save-guide") {
+            do {
+                guard i + 1 < args.count else { throw CocoaError(.fileWriteInvalidFileName) }
+                try loadStreet().saveGuide(to: URL(fileURLWithPath: args[i + 1]))
+                return
+            } catch {
+                FileHandle.standardError.write(Data((error.localizedDescription + "\n").utf8))
+                exit(1)
+            }
+        }
         // AppKit owns the main run loop in interactive mode. Only the
         // command-line exporter needs to run an asynchronous task here.
         guard CommandLine.arguments.contains("--export") else {
@@ -117,8 +131,10 @@ private struct StreetView: View {
             .cameraController(camera)
             .modelTiles(models)
             .frame(minWidth: 870, minHeight: 520)
-            .navigationSubtitle(street.name)
-            .task { await models.setLocalTiles(buildings: street.tiles) }
+            .navigationSubtitle(street.tiles.isEmpty ? street.name + " · Сервер" : street.name)
+            .task {
+                if !street.tiles.isEmpty { await models.setLocalTiles(buildings: street.tiles) }
+            }
             .onChange(of: showHouses) { _, visible in
                 models.setHiddenModelIDs(visible ? Set<String>() : street.ids)
             }
