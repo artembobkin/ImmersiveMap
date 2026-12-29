@@ -217,7 +217,11 @@ vertex CompactModelTileVertexOut instancedModelTileVertexShader(ModelPartIn part
     CompactModelTileVertexOut out;
     out.position = camera.matrix * float4(world + (camera.eye - world) * depthBias, 1.0);
     out.worldPosition = world;
-    out.worldNormal = normalize(modelPartTurn(part.normalBlend.xyz, part.turn));
+    // The same bevel can span different window widths and heights. For
+    // positive scales the cofactor gives the inverse transpose up to a
+    // common factor, removed by normalize. No per-vertex division.
+    float3 normal = part.normalBlend.xyz * part.partScale.yzx * part.partScale.zxy;
+    out.worldNormal = normalize(modelPartTurn(normal, part.turn));
     out.color = mix(part.colorLight.rgb, part.tint.rgb, part.normalBlend.w);
     out.light = uint(round(part.colorLight.w * 255.0));
     out.cell = part.uvTransform.xy + part.uv * part.uvTransform.zw;

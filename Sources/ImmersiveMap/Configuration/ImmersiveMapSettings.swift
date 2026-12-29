@@ -2637,13 +2637,13 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
     /// (`BuildingTilesSettings`) once it is loaded, and the models of the tiles left behind are released when
     /// the memory budget is passed.
     ///
-    /// There are model tiles at zooms 12 to 16, lighter in the coarser
+    /// There are model tiles at zooms 12 to 17, lighter in the coarser
     /// ones. The models follow the map's rings, as the
     /// buildings do: ground the map shows in tiles of a zoom shows the
     /// models of the model tiles of that zoom, or of a coarser one far
     /// from the camera (`distanceZoomDrop`), so they get lighter
     /// toward the horizon and end where the rings pass zoom 12. A camera
-    /// closer than zoom 16 sees the zoom 16 tiles. No zoom shows another's
+    /// closer than zoom 17 sees the zoom 17 tiles. No zoom shows another's
     /// tiles: where a zoom has no tile there are no models. While a tile
     /// is on its way, the models that stood on its ground stay.
     public struct ModelArchiveSettings: Equatable, Sendable {
@@ -2758,7 +2758,7 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
     }
 
     /// Where the map's buildings come from: tiles of their own, zooms 11 to
-    /// 16, which can also carry the models at zooms 12 and up.
+    /// 17, which can also carry the models at zooms 12 and up.
     /// From zoom 11 on the buildings of the map's
     /// own tiles are never drawn, so a map with no source here stands no
     /// building there. Under zoom 11 the map's tiles still paint theirs

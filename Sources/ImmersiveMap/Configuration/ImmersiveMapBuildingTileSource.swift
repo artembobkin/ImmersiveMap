@@ -8,8 +8,8 @@ import Foundation
 /// among them (`ImmersiveMapView.buildingTiles(_:headers:)`).
 ///
 /// A tile is MVT with one layer, `buildings`, of polygons at zooms 11
-/// to 16. Zooms 11 and 12 stack volumes of whole blocks by height. Zooms
-/// 13 and 14 merge neighbours of similar height. At 15 and 16 every
+/// to 17. Zooms 11 and 12 stack volumes of whole blocks by height. Zooms
+/// 13 and 14 merge neighbours of similar height. At 15 through 17 every
 /// building stands apart, as does any building with a model at its zoom.
 /// An individual shape's id is its OSM element. Its tags:
 ///
