@@ -33,7 +33,7 @@ final class BuildingTile: @unchecked Sendable {
     /// building is a shape of its own.
     static let deepestMergedZoom = 14
     /// The deepest zoom. A closer camera draws the tiles of this one.
-    static let deepestZoom = 16
+    static let deepestZoom = 17
     static let zooms = coarsestZoom...deepestZoom
 
     let tile: Tile

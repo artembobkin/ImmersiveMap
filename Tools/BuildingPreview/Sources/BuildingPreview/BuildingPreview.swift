@@ -77,7 +77,7 @@ enum PreviewLauncher {
                 ("day", .day, street.front), ("night", .night, street.front)
             ]
             if street.isDistrict {
-                for zoom in 11...16 {
+                for zoom in 11...17 {
                     views.append(("z" + String(zoom), .day, street.level(zoom)))
                 }
             }
@@ -238,12 +238,12 @@ private struct StreetView: View {
                 }
                 ToolbarItem {
                     Menu("Зум", systemImage: "magnifyingglass") {
-                        ForEach(11...16, id: \.self) { zoom in
+                        ForEach(11...17, id: \.self) { zoom in
                             Button("z\(zoom)") { camera.fly(to: street.level(zoom)) }
                                 .keyboardShortcut(KeyEquivalent(Character(String(zoom - 10))), modifiers: [.command, .option])
                         }
                     }
-                    .help("Показать один участок на зумах от 11 до 16")
+                    .help("Показать один участок на зумах от 11 до 17")
                 }
                 ToolbarItemGroup {
                     Button(street.isDistrict ? "Район" : "Квартал", systemImage: "map") { camera.fly(to: street.overview) }

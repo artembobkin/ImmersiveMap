@@ -43,7 +43,7 @@ public enum ImmersiveMapTilesService {
     /// request sends back.
     public static let modelTileURLTemplate = "https://tiles.immersivemap.dev/models/{z}/{x}/{y}.tile"
 
-    /// The hosted buildings by address, zooms 11 to 16, with the models
+    /// The hosted buildings by address, zooms 11 to 17, with the models
     /// that stand in for some of them named
     /// (`ImmersiveMapBuildingTileSource`). The `2` is the format's version.
     /// HTTP 204 is a tile with no buildings, and each tile carries an ETag
