@@ -1209,7 +1209,7 @@ public extension ImmersiveMapView {
     ///
     /// The archive is one PMTiles v3 file whose tiles hold models
     /// ready for the GPU (`ModelTileContents` is the format), in the
-    /// tiles of zooms 13 to 16, lighter in the coarser ones. It is read over HTTP
+    /// tiles of zooms 12 to 17, lighter in the coarser ones. It is read over HTTP
     /// range requests like the map's archive, and apart from it: the models
     /// of the tiles in view are requested as the camera moves, kept on disk
     /// once loaded, and released from memory when the camera has left them
@@ -1242,7 +1242,7 @@ public extension ImmersiveMapView {
     ///         .modelTileURLTemplate("https://tiles.example.com/models/{z}/{x}/{y}.tile")
     ///
     /// The template is a URL with `{z}`, `{x}` and `{y}` in it, in the XYZ
-    /// scheme, asked for at zooms 13 to 16. A tile is what a tile of the
+    /// scheme, asked for at zooms 12 to 17. A tile is what a tile of the
     /// archive is (`ModelTileContents` is the format). The query string is
     /// sent as written, so a key can live in the URL, and `headers` are
     /// added to every request, for credentials that travel as headers. An
@@ -1437,6 +1437,41 @@ public extension ImmersiveMapView {
         var view = self
         view.settings = view.settings?.buildingTilesSettings(memoryBudgetInBytes: memoryBudgetInBytes,
                                                             diskCacheSizeInBytes: diskCacheSizeInBytes)
+        return view
+    }
+
+    /// How much of the modelled parts of the houses the engine takes: the
+    /// window surrounds, rails and fire escapes a building tile carries for
+    /// its generated houses
+    /// (``ImmersiveMapSettings/ModelPartLimits``). An omitted value is left
+    /// as configured.
+    ///
+    ///     ImmersiveMapView()
+    ///         .modelPartLimits(frameTriangles: 160_000, frameDrawCalls: 512)
+    ///
+    /// The limits of a frame apply live: the tiles past one of them, the
+    /// farthest first, keep their houses as the buildings' boxes. Lower
+    /// them for a device that drops frames over a dense street, raise them
+    /// where far houses stay boxes on a device with room to spare. The
+    /// limits of a tile are checked when a tile loads, a tile over one of
+    /// them draws its houses by their painted walls, and a change of one
+    /// loads the building tiles again behind the ones on screen. The hosted
+    /// tiles hold at most 122,880 triangles of parts.
+    func modelPartLimits(tileTriangles: Int? = nil,
+                         tilePlacements: Int? = nil,
+                         tileShapes: Int? = nil,
+                         tileBytes: Int? = nil,
+                         frameTriangles: Int? = nil,
+                         framePlacements: Int? = nil,
+                         frameDrawCalls: Int? = nil) -> ImmersiveMapView {
+        var view = self
+        view.settings = view.settings?.modelPartLimits(tileTriangles: tileTriangles,
+                                                      tilePlacements: tilePlacements,
+                                                      tileShapes: tileShapes,
+                                                      tileBytes: tileBytes,
+                                                      frameTriangles: frameTriangles,
+                                                      framePlacements: framePlacements,
+                                                      frameDrawCalls: frameDrawCalls)
         return view
     }
 
@@ -2313,7 +2348,7 @@ public extension ImmersiveMapView {
 
     /// The master switch of the post-processing: the effects applied to the
     /// finished world before the labels and the pins are drawn over it
-    /// (`fxaa`, `bloom`, `weather`). Off, none of them runs whatever its own switch
+    /// (`fxaa`, `bloom`, `clouds`, `weather`). Off, none of them runs whatever its own switch
     /// says, and the post-processing costs the frame nothing. On, each
     /// runs by its own switch. On in the engine's style files.
     func postProcessing(isEnabled: Bool) -> ImmersiveMapView {
@@ -2350,12 +2385,26 @@ public extension ImmersiveMapView {
         return view
     }
 
-    /// Animates `.rain` or `.snow` over the map, under the labels and pins.
+    /// Drifting clouds from the archived NASA Blue Marble composite, under
+    /// the labels and pins. They fade out as the camera approaches the
+    /// surface. A stationary camera reuses the finished world texture.
+    /// Coverage ranges from 0 (clear) to 1 (densest), initially 0.5.
+    /// Independent of `weather`. Call `.clouds()` to turn them on.
+    func clouds(isEnabled: Bool = true, coverage: Double? = nil) -> ImmersiveMapView {
+        var view = self
+        view.settings = view.settings?.clouds(isEnabled: isEnabled, coverage: coverage)
+        return view
+    }
+
+    /// Animates `.rain` or `.snow` under the labels and pins. Precipitation
+    /// fades in over the first zoom level after the globe unrolls. When
+    /// the globe is disabled, precipitation is visible at every zoom.
     /// The map starts with `.clear`. A stationary map reuses the finished
     /// world while only the weather moves.
     ///
-    /// `intensity` ranges from 0 (off) to 1 (heavy), and `wind` from -1
-    /// (left) to 1 (right). Omitted values stay as configured.
+    /// The camera projects falling drops and flakes. Looking straight down
+    /// foreshortens the trails. `intensity` ranges from 0 (off) to 1 (heavy),
+    /// and `wind` from -1 (west) to 1 (east). Omitted values stay as configured.
     func weather(_ weather: ImmersiveMapSettings.PostProcessingSettings.Weather,
                  intensity: Double? = nil,
                  wind: Double? = nil) -> ImmersiveMapView {

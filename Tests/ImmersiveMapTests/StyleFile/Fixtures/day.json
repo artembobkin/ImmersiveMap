@@ -2187,7 +2187,16 @@
     "archiveURL": null,
     "requestHeaders": {},
     "memoryBudgetInBytes": 67108864,
-    "diskCacheSizeInBytes": 134217728
+    "diskCacheSizeInBytes": 134217728,
+    "partLimits": {
+      "tileTriangles": 150000,
+      "tilePlacements": 32768,
+      "tileShapes": 512,
+      "tileBytes": 4194304,
+      "frameTriangles": 320000,
+      "framePlacements": 65536,
+      "frameDrawCalls": 1024
+    }
   },
   "tileGrid": {
     "zoomRange": [

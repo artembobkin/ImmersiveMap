@@ -160,8 +160,9 @@ public struct CompactModelTile: Equatable, Sendable {
     public static let maximumColorCount = 256
     /// The cells a side of the grid over a tile of `zoom`: more in a coarser
     /// tile, which is more ground, so a cell is some 600 metres of the
-    /// equator from zoom 15 down and half that at 16. A power of two. A
-    /// port of the core's `CompactTile::cells_per_side`.
+    /// equator from zoom 15 down to 12, half that at 16 and a quarter at
+    /// 17. Under zoom 12 the grid stays 16 a side. A power of two. A port
+    /// of the core's `CompactTile::cells_per_side`.
     public static func cellsPerSide(zoom: Int) -> Int {
         zoom <= 12 ? 16 : zoom == 13 ? 8 : zoom == 14 ? 4 : 2
     }
@@ -263,8 +264,9 @@ public struct CompactModelTile: Equatable, Sendable {
     /// lies in the cell of its origin, as it lies in the tile of its
     /// origin, so the cells over the ground of a finer tile hold that
     /// tile's models and no others: a tile gives a finer one its ground by
-    /// leaving those cells out. From zoom 15 down a cell is the ground of a
-    /// tile of zoom 16.
+    /// leaving those cells out. From zoom 15 down to 12 a cell is the
+    /// ground of a tile of zoom 16, and in a deeper tile the ground of a
+    /// tile a zoom deeper than it.
     public var cells: [Cell]
     /// The box of every model, in tile space: what the vertices' positions
     /// are shares of.

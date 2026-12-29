@@ -4,6 +4,7 @@
 import Foundation
 @testable import ImmersiveMap
 import PMTiles
+import ModelTileFormat
 import ModelTileFormatTestSupport
 import PMTilesTestSupport
 import XCTest
@@ -282,15 +283,16 @@ final class ModelTileSourceTests: XCTestCase {
         XCTAssertNil(host.asked.withLock { $0[0].ifNoneMatch }, "nothing on disk yet")
     }
 
-    /// Model tiles cover zooms 12 to 16: another zoom is asked
-    /// of no one.
+    /// Model tiles cover the zooms of `ModelTileContents.zooms`: another
+    /// zoom is asked of no one.
     func testOnlyTheZoomsOfTheModelsAreAsked() async throws {
         let host = AddressedHost()
         let source = makeSource(addressed: host)
 
-        let coarser = try await source.tileBytes(Tile(x: 1238, y: 640, z: 11))
+        let zooms = ModelTileContents.zooms
+        let coarser = try await source.tileBytes(Tile(x: 0, y: 0, z: zooms.lowerBound - 1))
         XCTAssertEqual(coarser, .zoomMissing)
-        let finer = try await source.tileBytes(Tile(x: 79232, y: 40968, z: 17))
+        let finer = try await source.tileBytes(Tile(x: 0, y: 0, z: zooms.upperBound + 1))
         XCTAssertEqual(finer, .zoomMissing)
         XCTAssertTrue(host.asked.withLock { $0.isEmpty })
     }

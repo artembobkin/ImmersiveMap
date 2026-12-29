@@ -121,4 +121,57 @@ enum BuildingCoveragePlanner {
         }
         return order.compactMap { placements[$0] }
     }
+
+    /// Of `placements`, what stands on the ground of `squares`: each
+    /// placement with the quarters of it that share ground with one of the
+    /// squares, and none of a placement that shares no ground with any.
+    ///
+    /// The frame places the tiles next to the view too, for the models they
+    /// carry, which reach over a tile's edge and cast by a mesh of their
+    /// own. The buildings of those tiles are not the frame's: the shadow
+    /// windows are wider than the view, so every one of them would be drawn
+    /// into each window. The buildings draw and cast over the ground in
+    /// view alone, and `squares` are the squares of that ground
+    /// (`PyramidCoverage.squares`).
+    static func placements(_ placements: [BuildingPlacement],
+                           onGroundOf squares: [VisibleTile]) -> [BuildingPlacement] {
+        let ground = Set(squares)
+        // Every square over one of the ground's.
+        var overGround = Set<VisibleTile>()
+        for square in squares {
+            for parent in squaresOver(square) {
+                overGround.insert(parent)
+            }
+        }
+
+        return placements.compactMap { placement in
+            let square = placement.placeIn
+            // A tile that is a square of the ground, or lies under one, is
+            // on it whole.
+            if ground.contains(square) || squaresOver(square).contains(where: ground.contains) {
+                return placement
+            }
+            // A coarser tile is on it by the quarters that are squares of
+            // the ground or have some under them.
+            var quarters: UInt8 = 0
+            for quarter in 0..<TileQuarters.count where placement.quarters & (1 << quarter) != 0 {
+                let child = VisibleTile(tile: TileQuarters.child(of: square.tile, quarter: quarter),
+                                        worldWrap: square.worldWrap)
+                if ground.contains(child) || overGround.contains(child) {
+                    quarters |= 1 << quarter
+                }
+            }
+            guard quarters != 0 else { return nil }
+            var onGround = placement
+            onGround.quarters = quarters
+            return onGround
+        }
+    }
+
+    /// The squares of the buildings' zooms over `square`, the nearest first.
+    private static func squaresOver(_ square: VisibleTile) -> [VisibleTile] {
+        stride(from: square.z - 1, through: BuildingTile.coarsestZoom, by: -1).compactMap { zoom in
+            square.tile.findParentTile(atZoom: zoom).map { VisibleTile(tile: $0, worldWrap: square.worldWrap) }
+        }
+    }
 }

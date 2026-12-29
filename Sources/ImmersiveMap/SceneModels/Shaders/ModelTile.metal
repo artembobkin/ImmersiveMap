@@ -345,6 +345,11 @@ static inline bool isCurtainWindow(uint window) {
 // a positive width. On this solid face RGB is the strength-scaled tint and
 // the vertical coordinate is in 64ths of the wash height (cells use 256).
 constant uint kUplight = 16;
+// The other zero-width codes of a face (CompactModelTile.sharedSurface,
+// modelledPane): a surface of the shared library, and a modelled pane lit
+// as the painted window of its room.
+constant uint kSharedSurface = 0x20;
+constant uint kModelledPane = 0x30;
 
 static inline float3 wallUplight(float3 base, float3 tint, float height, float dark) {
     float fade = saturate(1.0 - height * 4.0);
@@ -686,7 +691,7 @@ fragment half4 compactModelTileFragmentShader(CompactModelTileVertexOut in [[sta
     bool drawsWindows = (shape & 15) != 0;
     float3 base = in.color;
     float3 normal = geometric;
-    if (shape == 0x20u) {
+    if (shape == kSharedSurface) {
         uint albedo = (in.window >> 8) & 255;
         uint relief = (in.window >> 16) & 255;
         float strength = float(in.window >> 24) / 255.0;
@@ -740,7 +745,7 @@ fragment half4 compactModelTileFragmentShader(CompactModelTileVertexOut in [[sta
         float dark = saturate(1.0 - max(lighting.wall.x, max(lighting.wall.y, lighting.wall.z)));
         if (shape == kUplight) {
             color = wallUplight(color, drawnWindowGlass(in.window), in.cell.y, dark);
-        } else if (shape == 0x30u) {
+        } else if (shape == kModelledPane) {
             // A physical pane carries the exact same logical room address
             // and shape as its painted counterpart, at every detail level.
             uint pane = ((in.window >> 8) & 255u) | (uint(round(in.color.r * 255.0)) << 8)

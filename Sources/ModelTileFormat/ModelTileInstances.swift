@@ -115,7 +115,8 @@ public struct ModelTileInstances: Sendable {
         for i in stride(from: 0, to: placements.count, by: placementStride) {
             let c = value(placements, i + 32), s = value(placements, i + 36)
             guard [0, 4, 8, 12, 16, 20, 24, 48, 52, 56, 60].allSatisfy({ value(placements, i + $0).isFinite }),
-                  abs(c * c + s * s - 1) < 0.001, placements[i + 31] == 255 || placements[i + 31] < 24
+                  abs(c * c + s * s - 1) < 0.001,
+                  placements[i + 31] == CompactModelTile.unlit || placements[i + 31] < CompactModelTile.lightCount
             else { throw invalid("invalid placement") }
         }
 

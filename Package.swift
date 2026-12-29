@@ -128,6 +128,8 @@ let package = Package(
             resources: [
                 .process("Pins/Resources/pin_sdf.json"),
                 .process("Pins/Resources/pin_sdf.png"),
+                // NASA Blue Marble cloud cover, sampled as a density mask.
+                .copy("Render/PostProcessing/Resources/blue_marble_clouds.ktx"),
                 // The overview of the globe laid into the tiles of zooms 0 to 5
                 // (`OverviewTileSource`): copied whole, a PMTiles archive.
                 .copy("Tile/Overview/Resources/overview.pmtiles"),

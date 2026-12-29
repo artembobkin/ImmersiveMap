@@ -97,6 +97,8 @@ The default map is built from open data, and three of its sources ask to be cred
 
 The map's badge shows these credits on its own. The engine is MIT licensed, and its "Powered by ImmersiveMap" credit is not required.
 
+The optional `.clouds()` layer uses the [Blue Marble cloud composite](https://science.nasa.gov/earth/earth-observatory/the-blue-marble-true-color-global-imagery-at-1km-resolution/) by Reto Stöckli, NASA Goddard Space Flight Center. The engine animates the archived image locally. It does not report current weather.
+
 ## Contributing
 
 ImmersiveMap is made and maintained by Artem Bobkin, as a single-maintainer project. Pull requests are accepted.

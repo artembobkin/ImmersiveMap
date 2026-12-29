@@ -391,6 +391,7 @@ final class RenderPassGraph {
                                                      drawSize: frameContext.drawSize,
                                                      pixelFormat: target.texture.pixelFormat,
                                                      pixelsPerPoint: frameContext.pixelsPerPoint,
+                                                     scene: PostProcessingScene(frameContext),
                                                      cache: cache)
 
         nodes.append(RenderPassNode(name: .world,

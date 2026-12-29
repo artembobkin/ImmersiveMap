@@ -15,9 +15,9 @@ extension ProtomapsBasemapDefaultMapStyle {
     /// (three metres a storey plus two).
     static let buildingFallbackHeightMetres: Float = 8
 
-    /// A footprint on every tile that ships one: the basemap's merged
-    /// blocks of z12 and z13 draw too, flat or raised as the engine's
-    /// building coverage decides.
+    /// A footprint on every tile that ships one: flat on the basemap's
+    /// coarse tiles, and from zoom 11 on in the building tiles, flat or
+    /// raised as the engine's building coverage decides.
     func buildingStyle(facts: ImmersiveMapFeatureFacts) -> FeatureStyle {
         guard facts.building != nil else {
             return hiddenStyle

@@ -72,6 +72,7 @@ final class PostProcessingSystem {
         [
             FXAAEffect(pipeline: shared.get(FXAAPipeline.self)),
             BloomEffect(metalDevice: metalDevice, pipeline: shared.get(BloomPipeline.self)),
+            CloudEffect(pipeline: shared.get(CloudPipeline.self)),
             WeatherEffect(pipeline: shared.get(WeatherPipeline.self))
         ]
     }
@@ -91,13 +92,19 @@ final class PostProcessingSystem {
               drawSize: CGSize,
               pixelFormat: MTLPixelFormat,
               pixelsPerPoint: CGFloat = 1,
+              scene: PostProcessingScene? = nil,
               cache: Cache = .none) -> PostProcessingFramePlan? {
-        var enabledEffects: [any PostProcessingEffect] = []
+        var enabledEffects: [(any PostProcessingEffect, Float)] = []
         for effect in effects {
-            if settings.isEnabled, effect.isEnabled(in: settings) {
-                enabledEffects.append(effect)
-            } else {
+            guard settings.isEnabled, effect.isEnabled(in: settings) else {
                 effect.releaseResources()
+                continue
+            }
+            // Crossing a zoom threshold can hide an effect temporarily.
+            // Keep its loaded assets, but skip its draws and animation.
+            let visibility = effect.visibility(in: scene)
+            if visibility > 0 {
+                enabledEffects.append((effect, visibility))
             }
         }
         guard enabledEffects.isEmpty == false,
@@ -106,8 +113,6 @@ final class PostProcessingSystem {
             return nil
         }
 
-        let frame = PostProcessingFrame(world: input, drawSize: drawSize,
-                                        pixelsPerPoint: pixelsPerPoint, settings: settings)
         typealias Rewrite = (name: String,
                              draw: (MTLTexture, PostProcessingDestination, MTLRenderCommandEncoder) -> Void)
         var rewrites: [Rewrite] = []
@@ -116,7 +121,9 @@ final class PostProcessingSystem {
         // The additions are made of the world as it came in, so their
         // passes come first, before anything is rewritten.
         var passes: [PostProcessingPass] = []
-        for effect in enabledEffects {
+        for (effect, visibility) in enabledEffects {
+            let frame = PostProcessingFrame(world: input, drawSize: drawSize, pixelsPerPoint: pixelsPerPoint,
+                                            settings: settings, scene: scene, visibility: visibility)
             switch effect.plan(frame: frame) {
             case .rewrite(let draw):
                 rewrites.append((effect.name, draw))

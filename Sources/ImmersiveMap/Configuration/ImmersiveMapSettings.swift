@@ -2336,7 +2336,7 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
     }
 
     public struct PostProcessingSettings: Equatable, Sendable {
-        /// Screen-space precipitation over the world, under labels and pins.
+        /// Camera-projected precipitation on the flat map, under labels and pins.
         public enum Weather: String, CaseIterable, Sendable {
             case clear
             case rain
@@ -2345,8 +2345,8 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
 
         /// The master switch of the post-processing: the effects applied to
         /// the finished world before the labels and the pins are drawn over
-        /// it (FXAA, the glow and weather). When off, the world is drawn
-        /// straight into the frame regardless of the effect settings. The
+        /// it (FXAA, the glow, clouds and precipitation). When off, the world
+        /// is drawn straight into the frame regardless of the effect settings. The
         /// post-processing holds no texture and runs no pass. On, each
         /// effect runs by its own switch. It does not touch
         /// `multisampleCount`, which is part of the world pass. Turn it off
@@ -2393,9 +2393,15 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         public var weather: Weather
         /// Precipitation density from 0 to 1. Zero also stops the animation.
         public var weatherIntensity: Double
-        /// Horizontal wind in screen space, from -1 (left) to 1 (right).
-        /// At zero, rain falls straight down and snow drifts gently.
+        /// Drift along the map's east-west axis, from -1 (west) to 1 (east).
+        /// At zero, rain falls vertically and snow drifts gently.
         public var weatherWind: Double
+        /// Drifting clouds from the archived NASA Blue Marble composite.
+        /// Off by default and independent of precipitation. The layer
+        /// fades out before the globe unrolls.
+        public var cloudsEnabled: Bool
+        /// Cloud cover from 0 (clear) to 1 (densest). Defaults to 0.5.
+        public var cloudCoverage: Double
 
         public init(isEnabled: Bool,
                     fxaaEnabled: Bool,
@@ -2406,7 +2412,9 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
                     bloomScatter: Double,
                     weather: Weather = .clear,
                     weatherIntensity: Double = 0.7,
-                    weatherWind: Double = 0.25) {
+                    weatherWind: Double = 0.25,
+                    cloudsEnabled: Bool = false,
+                    cloudCoverage: Double = 0.5) {
             self.isEnabled = isEnabled
             self.fxaaEnabled = fxaaEnabled
             self.multisampleCount = multisampleCount
@@ -2417,6 +2425,8 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
             self.weather = weather
             self.weatherIntensity = weatherIntensity
             self.weatherWind = weatherWind
+            self.cloudsEnabled = cloudsEnabled
+            self.cloudCoverage = cloudCoverage
         }
     }
 
@@ -2650,7 +2660,7 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         public static let maximumDepthBias: Float = 0.25
 
         /// The tiles by address: a URL over HTTP(S) with `{z}`, `{x}` and
-        /// `{y}` in it, in the XYZ scheme, asked for at zooms 13 to 16, nil
+        /// `{y}` in it, in the XYZ scheme, asked for at zooms 12 to 17, nil
         /// for none. Read unless `archiveURL` names an archive. HTTP 204 is
         /// a tile with no models. A tile may change under its address, and
         /// its ETag changes with it. A query string is sent as written, so a
@@ -2781,15 +2791,87 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         /// The byte quota of the building tiles kept on disk, where a tile
         /// seen before comes back from without the network.
         public var diskCacheSizeInBytes: Int
+        /// How much of the modelled parts of a tile's houses the engine
+        /// takes.
+        public var partLimits: ModelPartLimits
 
         public init(source: ImmersiveMapBuildingTileSource?,
                     requestHeaders: [String: String],
                     memoryBudgetInBytes: Int,
-                    diskCacheSizeInBytes: Int) {
+                    diskCacheSizeInBytes: Int,
+                    partLimits: ModelPartLimits) {
             self.source = source
             self.requestHeaders = requestHeaders
             self.memoryBudgetInBytes = memoryBudgetInBytes
             self.diskCacheSizeInBytes = diskCacheSizeInBytes
+            self.partLimits = partLimits
+        }
+
+        /// The settings loading as `other` does by the frame: its limits of
+        /// a frame, which every frame reads from the settings. What tells a
+        /// change of those alone, applied live, from a change of the source,
+        /// its budgets or a tile's limits, which makes the buildings' store
+        /// again in place (`BuildingTileStore.servesAlike`).
+        func withFrameLimits(of other: BuildingTilesSettings) -> BuildingTilesSettings {
+            var settings = self
+            settings.partLimits.frameTriangles = other.partLimits.frameTriangles
+            settings.partLimits.framePlacements = other.partLimits.framePlacements
+            settings.partLimits.frameDrawCalls = other.partLimits.frameDrawCalls
+            return settings
+        }
+    }
+
+    /// How much of the modelled parts the engine takes. A building tile may
+    /// carry the parts its generated houses repeat (a window's surround, a
+    /// rail, a fire escape), each shape once with the places it stands at,
+    /// and a house without its parts is drawn by its painted walls.
+    ///
+    /// The limits of a tile are checked when the tile loads, and a tile
+    /// over one of them draws every house of its own painted. The limits of
+    /// a frame are counted over the tiles drawn with parts, the nearest in
+    /// view first, and the tiles past one of them keep their houses as the
+    /// buildings' boxes for that frame. A caster of shadows counts twice,
+    /// once more for the shadow pass.
+    ///
+    /// The hosted tiles keep a tile's triangles and placements under limits
+    /// of their maker's own (122,880 triangles at the most), so a tile
+    /// limit under those turns published tiles to their painted walls.
+    /// Lower the frame's limits for a device that drops frames over a dense
+    /// street, and raise them where far houses stay boxes on a device with
+    /// room to spare.
+    public struct ModelPartLimits: Equatable, Sendable {
+        /// The triangles the parts of one tile may draw, every placement of
+        /// a shape counted. A change loads the tiles again.
+        public var tileTriangles: Int
+        /// The placements one tile may hold. A change loads the tiles again.
+        public var tilePlacements: Int
+        /// The distinct shapes one tile may hold. A change loads the tiles
+        /// again.
+        public var tileShapes: Int
+        /// The bytes the shapes and the placements of one tile may take. A
+        /// change loads the tiles again.
+        public var tileBytes: Int
+        /// The triangles the parts may draw in one frame. Applies live.
+        public var frameTriangles: Int
+        /// The placements the parts may draw in one frame. Applies live.
+        public var framePlacements: Int
+        /// The draw calls the parts may take in one frame. Applies live.
+        public var frameDrawCalls: Int
+
+        public init(tileTriangles: Int,
+                    tilePlacements: Int,
+                    tileShapes: Int,
+                    tileBytes: Int,
+                    frameTriangles: Int,
+                    framePlacements: Int,
+                    frameDrawCalls: Int) {
+            self.tileTriangles = tileTriangles
+            self.tilePlacements = tilePlacements
+            self.tileShapes = tileShapes
+            self.tileBytes = tileBytes
+            self.frameTriangles = frameTriangles
+            self.framePlacements = framePlacements
+            self.frameDrawCalls = frameDrawCalls
         }
     }
 
@@ -3510,6 +3592,32 @@ public extension ImmersiveMapSettings {
         if let diskCacheSizeInBytes {
             settings.buildingTiles.diskCacheSizeInBytes = diskCacheSizeInBytes
         }
+        return settings
+    }
+
+    /// How much of the modelled parts of the houses the engine takes
+    /// (`ModelPartLimits`), a nil leaving a value as configured and a
+    /// negative one taken as zero.
+    func modelPartLimits(tileTriangles: Int? = nil,
+                         tilePlacements: Int? = nil,
+                         tileShapes: Int? = nil,
+                         tileBytes: Int? = nil,
+                         frameTriangles: Int? = nil,
+                         framePlacements: Int? = nil,
+                         frameDrawCalls: Int? = nil) -> ImmersiveMapSettings {
+        var settings = self
+        func set(_ path: WritableKeyPath<ModelPartLimits, Int>, _ value: Int?) {
+            if let value {
+                settings.buildingTiles.partLimits[keyPath: path] = max(value, 0)
+            }
+        }
+        set(\.tileTriangles, tileTriangles)
+        set(\.tilePlacements, tilePlacements)
+        set(\.tileShapes, tileShapes)
+        set(\.tileBytes, tileBytes)
+        set(\.frameTriangles, frameTriangles)
+        set(\.framePlacements, framePlacements)
+        set(\.frameDrawCalls, frameDrawCalls)
         return settings
     }
 
@@ -4366,8 +4474,20 @@ public extension ImmersiveMapSettings {
         return settings
     }
 
-    /// Draws precipitation under the labels and pins. Omitted values keep
-    /// their previous settings. Use `.clear` to stop the animation.
+    /// Animates an archived satellite image of clouds on the globe.
+    /// Off by default. Coverage runs from 0 (clear) to 1 (densest).
+    /// Omit it to keep the current value, initially 0.5.
+    func clouds(isEnabled: Bool = true, coverage: Double? = nil) -> ImmersiveMapSettings {
+        var settings = self
+        settings.postProcessing.cloudsEnabled = isEnabled
+        if let coverage { settings.postProcessing.cloudCoverage = coverage }
+        return settings
+    }
+
+    /// Precipitation fades in over one zoom level after the globe unrolls.
+    /// With the globe disabled it is visible at all zooms. The camera
+    /// projects the fall and wind, from -1 (west) to 1 (east). Omitted
+    /// values keep their previous settings. Use `.clear` to stop precipitation.
     func weather(_ weather: PostProcessingSettings.Weather,
                  intensity: Double? = nil,
                  wind: Double? = nil) -> ImmersiveMapSettings {

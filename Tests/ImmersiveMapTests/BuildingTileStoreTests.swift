@@ -35,6 +35,7 @@ final class BuildingTileStoreTests: XCTestCase {
         let store = BuildingTileStore(device: device,
                                       parser: .forTests(settings: .day),
                                       costLimitBytes: 1 << 20,
+                                      partLimits: ImmersiveMapSettings.day.buildingTiles.partLimits,
                                       predecessor: predecessor,
                                       loadTile: load,
                                       discardCachedTile: discard,

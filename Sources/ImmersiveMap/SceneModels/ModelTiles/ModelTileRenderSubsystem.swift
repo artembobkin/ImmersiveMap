@@ -265,7 +265,11 @@ final class ModelTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPro
     /// tile here, with no walk over windows or houses during a camera move.
     private static func deferredParts(_ drawn: [(placement: BuildingPlacement, mesh: ModelTileMesh)],
                                       frame: FrameContext, hidden: Set<String>) -> Set<ObjectIdentifier> {
-        var triangles = 320_000, placements = 65_536, calls = 1_024
+        // The frame's settings: a change applies to the open map.
+        let limits = frame.services.settings.buildingTiles.partLimits
+        var triangles = limits.frameTriangles
+        var placements = limits.framePlacements
+        var calls = limits.frameDrawCalls
         var deferred = Set<ObjectIdentifier>()
         var candidates: [(index: Int, visible: Bool, range: Float)] = []
         let zoom = frame.planningZoom

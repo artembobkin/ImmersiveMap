@@ -21,12 +21,12 @@ final class ModelTileWantedTilesTests: XCTestCase {
     func testTheModelsFollowTheRings() {
         let near = VisibleTile(x: 19808, y: 10240, z: 15)
         let far = VisibleTile(x: 9905, y: 5120, z: 14)
-        let beyond = VisibleTile(x: 1240, y: 640, z: 11)
+        let beyond = VisibleTile(x: 620, y: 320, z: BuildingTile.coarsestZoom - 1)
         let tiles = PyramidCoverage.wantedTiles(
             visibleContent: content([near, far, beyond], center: (near.x, near.y),
                                     bands: [FlatRingBand(zoom: 15, distance: 1, tileCount: 1),
                                             FlatRingBand(zoom: 14, distance: 3, tileCount: 1),
-                                            FlatRingBand(zoom: 11, distance: 13, tileCount: 1)]),
+                                            FlatRingBand(zoom: beyond.z, distance: 13, tileCount: 1)]),
             cameraZoom: 16.2,
             distance: PyramidCoverage.Distance(eye: SIMD3(0, 0, 1),
                                                flatRenderState: FlatRenderState(pan: .zero, renderMapSize: 65536),
@@ -38,7 +38,7 @@ final class ModelTileWantedTilesTests: XCTestCase {
         XCTAssertEqual(Set(tiles.prefix(4)), Set((0..<4).map { VisibleTile(tile: TileQuarters.child(of: near.tile, quarter: $0)) }))
         XCTAssertEqual(tiles[4], far)
         XCTAssertEqual(Set(tiles).count, tiles.count)
-        XCTAssertTrue(tiles.allSatisfy { (12...16).contains($0.z) })
+        XCTAssertTrue(tiles.allSatisfy { BuildingTile.zooms.contains($0.z) })
         XCTAssertFalse(tiles.contains { $0.z == 14 && $0.x > 9905 }, "Past the third ring")
     }
 

@@ -17,6 +17,10 @@ struct ImmersiveMapDevIOSApp: App {
 private struct MapScreen: View {
     var body: some View {
         ImmersiveMapView()
-            .ignoresSafeArea()
+            // New York, Central Park: the trees up close.
+            .cameraPosition(ImmersiveMapCameraPosition(latitudeDegrees: 40.7725,
+                                                       longitudeDegrees: -73.9712,
+                                                       zoom: 17,
+                                                       pitch: 1.0))
     }
 }

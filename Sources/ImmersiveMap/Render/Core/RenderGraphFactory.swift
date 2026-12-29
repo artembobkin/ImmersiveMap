@@ -26,6 +26,7 @@ enum RenderGraphFactory {
             PostProcessingCarryPipeline.self,
             FXAAPipeline.self,
             BloomPipeline.self,
+            CloudPipeline.self,
             WeatherPipeline.self,
             StarfieldPipeline.self,
             HorizonSharedResources.self,

@@ -4,7 +4,7 @@
 import Foundation
 import Metal
 
-/// Draws the map's buildings from zoom 13 on: opaque geometry straight into
+/// Draws the map's buildings from zoom 11 on: opaque geometry straight into
 /// the world pass, before the ground, which then fails its depth test under
 /// them. Always solid, there is no translucent path. Each frame it names the
 /// building tiles in view, takes the ones the store has on the GPU and what
@@ -86,19 +86,25 @@ final class BuildingExtrusionRenderSubsystem: RenderSubsystem {
     func update(frameContext: FrameContext) {
         let planned = planPlacements(frameContext: frameContext)
         // A tile with models alone is placed as any other, and has no
-        // building to draw.
-        let placements = planned.filter(\.buildingTile.hasBuildings)
+        // building to draw. The tiles next to the view are placed for
+        // their models: the buildings draw, and cast, over the ground in
+        // view alone (`BuildingCoveragePlanner.placements(_:onGroundOf:)`).
+        let placed = planned.filter(\.buildingTile.hasBuildings)
+        let placements = BuildingCoveragePlanner.placements(placed, onGroundOf: wantedSquares)
         // The frame's settings: a change applies to the open map.
         let extrusion = frameContext.services.settings.scene.extrusion
         let cameraRaises = frameContext.planningZoom >= extrusion.buildingsMinimumZoom
         let coarsestRaisedZoom = BuildingCoveragePlanner.coarsestRaisedZoom(minimumZoom: extrusion.buildingsMinimumZoom)
-        let stands = placements.map { placement in
+        func isStanding(_ placement: BuildingPlacement) -> Bool {
             cameraRaises && placement.placeIn.z >= coarsestRaisedZoom && placement.buildingTile.isFlat == false
         }
+        let stands = placements.map(isStanding)
         let time = frameContext.time
         // A tile taking over the ground of standing buildings (a coarser
-        // tile's children, or the other way) keeps their height.
-        rise.advance(keys: zip(placements, stands).lazy.filter(\.1).map(\.0.placeIn),
+        // tile's children, or the other way) keeps their height. The tiles
+        // next to the view rise with the rest, undrawn, so their buildings
+        // stand when the view reaches them.
+        rise.advance(keys: placed.lazy.filter(isStanding).map(\.placeIn),
                      time: time,
                      seconds: extrusion.riseSeconds,
                      overlaps: { $0.worldWrap == $1.worldWrap && $0.tile.sharesGround(with: $1.tile) })

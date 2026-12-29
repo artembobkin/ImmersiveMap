@@ -191,8 +191,12 @@ struct ModelTilePartLoad {
         return min(colorCalls + removed, colorRuns - removed) + shadowCalls
     }
 
-    var canUpload: Bool {
-        triangles <= 150_000 && placements <= 32_768 && shapes <= 512 && bytes <= 4 * 1024 * 1024
+    /// Whether the tile's parts are within the limits of a tile
+    /// (`ImmersiveMapSettings.ModelPartLimits`). A tile over one of them
+    /// draws its painted pieces.
+    func canUpload(within limits: ImmersiveMapSettings.ModelPartLimits) -> Bool {
+        triangles <= limits.tileTriangles && placements <= limits.tilePlacements
+            && shapes <= limits.tileShapes && bytes <= limits.tileBytes
     }
 }
 

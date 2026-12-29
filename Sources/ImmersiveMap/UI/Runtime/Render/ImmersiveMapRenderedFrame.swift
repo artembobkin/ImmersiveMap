@@ -55,7 +55,7 @@ public struct ImmersiveMapRenderedFrame: Equatable, Sendable {
     public let pendingModelTileCount: Int
     /// Tiles of the buildings' own source the frame wants
     /// (``ImmersiveMapView/buildingTiles(_:headers:)``). Zero on a map
-    /// without one, on the globe and below zoom 13.
+    /// without one, on the globe and below zoom 11.
     public let buildingTileCount: Int
     /// Those of `buildingTileCount` that are not loaded yet. Their ground
     /// shows the buildings that stood there before, or none.

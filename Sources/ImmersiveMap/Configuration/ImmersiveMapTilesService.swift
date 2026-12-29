@@ -36,7 +36,7 @@ public enum ImmersiveMapTilesService {
     /// (`TileSettings.CoverageSettings.provisionalMaximumZoomLevel`).
     static let maximumTileZoomLevel = 15
 
-    /// The hosted building models by address, zooms 13 to 16, which the
+    /// The hosted building models by address, zooms 12 to 17, which the
     /// style files the engine ships name
     /// (`ModelArchiveSettings.tileURLTemplate`). HTTP 204 is a tile with no
     /// models, and each tile carries an ETag of its own that a later

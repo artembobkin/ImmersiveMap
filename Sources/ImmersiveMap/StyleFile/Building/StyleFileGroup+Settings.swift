@@ -453,7 +453,18 @@ extension StyleFileGroup {
         return ImmersiveMapSettings.BuildingTilesSettings(source: archive.map { .archive($0) } ?? template.map { .tileURLTemplate($0) },
                                                           requestHeaders: try value("requestHeaders"),
                                                           memoryBudgetInBytes: try value("memoryBudgetInBytes"),
-                                                          diskCacheSizeInBytes: try value("diskCacheSizeInBytes"))
+                                                          diskCacheSizeInBytes: try value("diskCacheSizeInBytes"),
+                                                          partLimits: try group("partLimits") { try $0.modelPartLimits() })
+    }
+
+    func modelPartLimits() throws -> ImmersiveMapSettings.ModelPartLimits {
+        ImmersiveMapSettings.ModelPartLimits(tileTriangles: try value("tileTriangles"),
+                                             tilePlacements: try value("tilePlacements"),
+                                             tileShapes: try value("tileShapes"),
+                                             tileBytes: try value("tileBytes"),
+                                             frameTriangles: try value("frameTriangles"),
+                                             framePlacements: try value("framePlacements"),
+                                             frameDrawCalls: try value("frameDrawCalls"))
     }
 
     func tileGridSettings() throws -> ImmersiveMapSettings.TileGridSettings {

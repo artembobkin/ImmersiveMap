@@ -111,4 +111,49 @@ final class BuildingCoveragePlannerTests: XCTestCase {
         XCTAssertEqual(BuildingCoveragePlanner.coarsestRaisedZoom(minimumZoom: 17), 17)
         XCTAssertEqual(BuildingCoveragePlanner.coarsestRaisedZoom(minimumZoom: .infinity), 17)
     }
+
+    /// The draws of `placed`, each tile whole unless `quarters` says less,
+    /// that stand on the ground of `ground`.
+    private func onGround(_ placed: [Tile],
+                          quarters: [Tile: UInt8] = [:],
+                          ground: [Tile]) throws -> [VisibleTile: UInt8] {
+        let placements = try placed.map { tile in
+            BuildingPlacement(buildingTile: try BuildingTileFixture.tile(tile),
+                              placeIn: VisibleTile(tile: tile),
+                              quarters: quarters[tile] ?? TileQuarters.all)
+        }
+        let kept = BuildingCoveragePlanner.placements(placements, onGroundOf: visible(ground))
+        return Dictionary(uniqueKeysWithValues: kept.map { ($0.placeIn, $0.quarters) })
+    }
+
+    /// A tile next to the view is placed for its models: its buildings are
+    /// not drawn, and cast nothing.
+    func testATileBesideTheGroundInViewDrawsNoBuilding() throws {
+        let beside = Tile(x: cell.x + 1, y: cell.y, z: cell.z)
+        XCTAssertEqual(try onGround([cell, beside], ground: [cell]),
+                       [VisibleTile(tile: cell): TileQuarters.all])
+    }
+
+    /// A coarser tile standing in for finer ones keeps the quarters with
+    /// ground in view, and gives up the quarters of the tiles beside it.
+    func testAStandInKeepsTheQuartersOfTheGroundInView() throws {
+        XCTAssertEqual(try onGround([cell], ground: [children[0], children[3]]),
+                       [VisibleTile(tile: cell): 0b1001])
+        XCTAssertEqual(try onGround([cell], quarters: [cell: 0b0011], ground: [children[0], children[3]]),
+                       [VisibleTile(tile: cell): 0b0001],
+                       "A quarter the stand-in does not draw is not brought back")
+    }
+
+    /// Finer tiles standing in under a wanted square are on its ground whole.
+    func testFinerTilesUnderTheGroundInViewDrawWhole() throws {
+        XCTAssertEqual(try onGround([children[1]], ground: [cell]),
+                       [VisibleTile(tile: children[1]): TileQuarters.all])
+    }
+
+    /// A stand-in two zooms over the ground keeps the quarter the ground is in.
+    func testAStandInTwoZoomsCoarserKeepsTheQuarterOverTheGround() throws {
+        let fine = TileQuarters.child(of: children[2], quarter: 0)
+        XCTAssertEqual(try onGround([cell], ground: [fine]),
+                       [VisibleTile(tile: cell): 0b0100])
+    }
 }

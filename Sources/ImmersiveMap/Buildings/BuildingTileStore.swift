@@ -67,6 +67,7 @@ extension VersionedTileStore where Contents == BuildingTile {
         let store = BuildingTileStore(device: device,
                                       parser: BuildingTileParser(mapStyle: MapStyleRuntime(settings: settings)),
                                       costLimitBytes: buildings.memoryBudgetInBytes,
+                                      partLimits: buildings.partLimits,
                                       predecessor: predecessor,
                                       localTiles: localTiles,
                                       answer: { tile, held in try await source.tile(tile, held: held) },
@@ -77,7 +78,8 @@ extension VersionedTileStore where Contents == BuildingTile {
     /// Whether a store made with `lhs` serves a map of `rhs`: the same
     /// source and budgets, and a style that prepares the tiles alike.
     static func servesAlike(_ lhs: ImmersiveMapSettings, _ rhs: ImmersiveMapSettings) -> Bool {
-        var headless = lhs.buildingTiles
+        // The limits of a frame are read by the frame, not by a store.
+        var headless = lhs.buildingTiles.withFrameLimits(of: rhs.buildingTiles)
         headless.requestHeaders = rhs.buildingTiles.requestHeaders
         return headless == rhs.buildingTiles && lhs.mapStyle.preparesTilesAlike(rhs.mapStyle)
     }
@@ -86,6 +88,7 @@ extension VersionedTileStore where Contents == BuildingTile {
     convenience init(device: MTLDevice,
                      parser: BuildingTileParser,
                      costLimitBytes: Int,
+                     partLimits: ImmersiveMapSettings.ModelPartLimits,
                      predecessor: BuildingTileStore? = nil,
                      localTiles: any LocalTilesSource = EmptyLocalTilesSource(),
                      loadTile: @escaping @Sendable (Tile) async throws -> VersionedTileSource.Outcome,
@@ -95,6 +98,7 @@ extension VersionedTileStore where Contents == BuildingTile {
         self.init(device: device,
                   parser: parser,
                   costLimitBytes: costLimitBytes,
+                  partLimits: partLimits,
                   predecessor: predecessor,
                   localTiles: localTiles,
                   answer: { tile, _ in
@@ -117,6 +121,7 @@ extension VersionedTileStore where Contents == BuildingTile {
     convenience init(device: MTLDevice,
                      parser: BuildingTileParser,
                      costLimitBytes: Int,
+                     partLimits: ImmersiveMapSettings.ModelPartLimits,
                      predecessor: BuildingTileStore? = nil,
                      localTiles: any LocalTilesSource = EmptyLocalTilesSource(),
                      answer: @escaping @Sendable (Tile, VersionedTileSource.Held?) async throws -> VersionedTileSource.Answer,
@@ -139,13 +144,13 @@ extension VersionedTileStore where Contents == BuildingTile {
                 guard local.data.isEmpty == false else {
                     return .empty
                 }
-                return try Self.contents(of: tile, data: local.data, sourceETag: local.tag, isConfirmed: true, parser: parser, device: device, discardCachedTile: { _ in })
+                return try Self.contents(of: tile, data: local.data, sourceETag: local.tag, isConfirmed: true, parser: parser, partLimits: partLimits, device: device, discardCachedTile: { _ in })
             }
             // A recipe export adds only its own models. Keep the source
             // buildings, their roofs, and any landmarks at this address.
             let overlay: ModelTileMesh?
             if let local {
-                overlay = try Self.modelMesh(in: local.data, tile: tile, sourceETag: local.tag, device: device)
+                overlay = try Self.modelMesh(in: local.data, tile: tile, sourceETag: local.tag, partLimits: partLimits, device: device)
             } else {
                 overlay = nil
             }
@@ -166,13 +171,13 @@ extension VersionedTileStore where Contents == BuildingTile {
             }
             switch outcome {
             case .tile(let data, _, let etag, let isConfirmed):
-                return try Self.contents(of: tile, data: data, generated: overlay, sourceETag: local?.tag ?? etag, isConfirmed: isConfirmed, parser: parser, device: device, discardCachedTile: discardCachedTile)
+                return try Self.contents(of: tile, data: data, generated: overlay, sourceETag: local?.tag ?? etag, isConfirmed: isConfirmed, parser: parser, partLimits: partLimits, device: device, discardCachedTile: discardCachedTile)
             case .unchanged:
                 return .unchanged
             case .missing, .zoomMissing:
                 if let overlay {
                     return try Self.contents(of: tile, data: Data(), generated: overlay, sourceETag: local?.tag,
-                                             isConfirmed: true, parser: parser, device: device, discardCachedTile: { _ in })
+                                             isConfirmed: true, parser: parser, partLimits: partLimits, device: device, discardCachedTile: { _ in })
                 }
                 if case .zoomMissing = outcome { return .zoomMissing }
                 return .empty
@@ -180,7 +185,8 @@ extension VersionedTileStore where Contents == BuildingTile {
         }
     }
 
-    private static func modelMesh(in data: Data, tile: Tile, sourceETag: String?, device: MTLDevice) throws -> ModelTileMesh? {
+    private static func modelMesh(in data: Data, tile: Tile, sourceETag: String?,
+                                  partLimits: ImmersiveMapSettings.ModelPartLimits, device: MTLDevice) throws -> ModelTileMesh? {
         let fields = try BuildingTileModels.fields(of: data)
         if let bytes = fields.models {
             let decoded = try CompactModelTile(decoding: bytes)
@@ -196,7 +202,7 @@ extension VersionedTileStore where Contents == BuildingTile {
                     let data = try ModelTileInstances(decoding: parts, owners: decoded)
                     let load = ModelTilePartLoad(data, in: decoded)
                     partLoad = load
-                    if load.canUpload && tile.z > BuildingTile.deepestLayeredZoom {
+                    if load.canUpload(within: partLimits) && tile.z > BuildingTile.deepestLayeredZoom {
                         instances = try ModelTileInstanceMesh(data, indexCount: decoded.indices.count,
                                                               shadowIndexCount: decoded.shadowIndices.count, device: device)
                     }
@@ -219,13 +225,14 @@ extension VersionedTileStore where Contents == BuildingTile {
                                  sourceETag: String?,
                                  isConfirmed: Bool,
                                  parser: BuildingTileParser,
+                                 partLimits: ImmersiveMapSettings.ModelPartLimits,
                                  device: MTLDevice,
                                  discardCachedTile: @Sendable (Tile) -> Void) throws -> Loaded {
         let parsed: ParsedBuildingTile?
         var models: ModelTileMesh?
         do {
             parsed = data.isEmpty ? nil : try parser.parse(tile: tile, mvtData: data)
-            models = try Self.modelMesh(in: data, tile: tile, sourceETag: sourceETag, device: device)
+            models = try Self.modelMesh(in: data, tile: tile, sourceETag: sourceETag, partLimits: partLimits, device: device)
         } catch ModelTileMeshError.allocationFailed {
             throw BuildingTileError.allocationFailed
         } catch {

@@ -71,8 +71,12 @@ final class PyramidCoverageTests: XCTestCase {
         XCTAssertFalse(isSplit(-0.06, last: children(cell)))
     }
 
-    func testBothPyramidsHaveTheSameZooms() {
-        XCTAssertEqual(BuildingTile.zooms, ModelTileContents.zooms)
+    /// The models come in the building tiles, so their zooms are among
+    /// the buildings' and end with them. The buildings begin coarser, with
+    /// the blocks, which carry no model.
+    func testTheModelsZoomsAreAmongTheBuildings() {
+        XCTAssertEqual(ModelTileContents.zooms.upperBound, BuildingTile.deepestZoom)
+        XCTAssertGreaterThanOrEqual(ModelTileContents.zooms.lowerBound, BuildingTile.coarsestZoom)
     }
 
     func testEachTargetShowsTheTileOfItsOwnZoom() {

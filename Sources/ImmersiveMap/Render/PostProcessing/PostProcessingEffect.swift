@@ -3,6 +3,7 @@
 
 import CoreGraphics
 import Metal
+import simd
 
 /// One effect of the post-processing (`PostProcessingSystem`): FXAA, the
 /// glow, and whatever is added after them.
@@ -25,6 +26,10 @@ protocol PostProcessingEffect: AnyObject {
     /// (`PostProcessingSettings.isEnabled`).
     func isEnabled(in settings: ImmersiveMapSettings.PostProcessingSettings) -> Bool
 
+    /// Visibility at this camera. At zero the effect needs no world
+    /// texture, no draw and no animation tick.
+    func visibility(in scene: PostProcessingScene?) -> Float
+
     /// The effect's part of the frame, or nil when it cannot draw in it (a
     /// texture Metal refused): the frame then goes on without it.
     func plan(frame: PostProcessingFrame) -> PostProcessingEffectPlan?
@@ -35,7 +40,36 @@ protocol PostProcessingEffect: AnyObject {
 }
 
 extension PostProcessingEffect {
+    func visibility(in scene: PostProcessingScene?) -> Float { 1 }
     func releaseResources() {}
+}
+
+/// Projection data for effects tied to the camera. Cached draws never
+/// retain the frame context, its command buffer or the scene resources.
+struct PostProcessingScene {
+    let surface: ViewMode
+    let globe: GlobeUniform
+    let eye: SIMD3<Float>
+    let projectionView: matrix_float4x4
+    let light: ImmersiveMapSettings.GlobeLightSettings
+    let zoom: Double
+    let presentation: ImmersiveMapSettings.PresentationSettings
+
+    /// The world origin is on the front of the globe, one radius from
+    /// its center. Used only while the surface is spherical.
+    var eyeInGlobeRadii: SIMD3<Float> {
+        eye / globe.radius + SIMD3<Float>(0, 0, 1)
+    }
+
+    init(_ frame: FrameContext) {
+        surface = frame.renderSurfaceMode
+        globe = frame.globeRenderUniform
+        eye = frame.cameraEye
+        projectionView = frame.cameraMatrices.projectionView
+        light = frame.services.settings.scene.globeLight
+        zoom = frame.zoom
+        presentation = frame.services.settings.presentation
+    }
 }
 
 /// One frame as an effect sees it.
@@ -47,6 +81,8 @@ struct PostProcessingFrame {
     /// Screen-space effects move in points at every display scale.
     let pixelsPerPoint: CGFloat
     let settings: ImmersiveMapSettings.PostProcessingSettings
+    let scene: PostProcessingScene?
+    let visibility: Float
 }
 
 /// What can change between two draws of the same scene. An animated
@@ -54,6 +90,29 @@ struct PostProcessingFrame {
 struct PostProcessingTick {
     let time: TimeInterval
     let settings: ImmersiveMapSettings.PostProcessingSettings
+}
+
+extension ImmersiveMapSettings.PostProcessingSettings {
+    var hasClouds: Bool {
+        cloudsEnabled && cloudCoverage.isFinite && cloudCoverage > 0
+    }
+
+    var hasPrecipitation: Bool {
+        weather != .clear && weatherIntensity.isFinite && weatherIntensity > 0
+    }
+
+    /// The cached scene can follow slider changes while the same draws
+    /// remain active. Adding or removing a draw needs a new frame plan.
+    func canUpdateAnimation(to next: Self) -> Bool {
+        guard isEnabled, hasClouds || hasPrecipitation,
+              hasClouds == next.hasClouds, hasPrecipitation == next.hasPrecipitation else { return false }
+        var updated = self
+        updated.cloudCoverage = next.cloudCoverage
+        updated.weather = next.weather
+        updated.weatherIntensity = next.weatherIntensity
+        updated.weatherWind = next.weatherWind
+        return updated == next
+    }
 }
 
 /// Where a draw of the post-processing lands. A pipeline is built for one
