@@ -6,9 +6,10 @@ import ModelTileFormat
 
 extension ImmersiveMapLocalTile {
     /// Loads a local street exported by the recipe compiler with "at".
-    /// Pass the resulting set to setLocalTiles(buildings:). Unlike a complete
-    /// tile replacement, the street leaves the other buildings and models
-    /// at those addresses visible. No files are copied to the map cache.
+    /// Pass the resulting set to setLocalTiles(buildings:). An ordinary
+    /// export adds models to the map. A complete snapshot includes the
+    /// marked footprints and other models, so it supplies the whole tile.
+    /// No files are copied to the map cache.
     ///
     ///     let street = try ImmersiveMapLocalTile.generatedBuildings(in: folder)
     ///     await modelTiles.setLocalTiles(buildings: street)
@@ -21,6 +22,7 @@ extension ImmersiveMapLocalTile {
                 let bytes: Int
             }
             let tiles: [Entry]
+            let complete: Bool?
         }
         guard directory.isFileURL else { throw CocoaError(.fileReadUnsupportedScheme) }
         let folder = directory.resolvingSymlinksInPath().standardizedFileURL
@@ -41,7 +43,12 @@ extension ImmersiveMapLocalTile {
             let bytes = try read(entry.path)
             guard bytes.count == entry.bytes else { throw ModelTileFormatError.truncated }
             let fields = try BuildingTileModels.fields(of: bytes)
-            guard let data = fields.models, fields.instances != nil else {
+            let complete = manifest.complete == true
+            if complete && fields.models == nil && fields.instances == nil {
+                // A neighbouring tile can carry only a mark across the seam.
+                return ImmersiveMapLocalTile(z: z, x: x, y: y, data: bytes)
+            }
+            guard let data = fields.models, complete || fields.instances != nil else {
                 throw ModelTileFormatError.malformed("missing generated model fields")
             }
             let contents = try CompactModelTile(decoding: data)
@@ -49,7 +56,7 @@ extension ImmersiveMapLocalTile {
                 throw ModelTileFormatError.malformed("generated tile address mismatch")
             }
             var tile = ImmersiveMapLocalTile(z: z, x: x, y: y, data: bytes)
-            tile.addsBuildingModels = true
+            tile.addsBuildingModels = !complete
             return tile
         }
     }
