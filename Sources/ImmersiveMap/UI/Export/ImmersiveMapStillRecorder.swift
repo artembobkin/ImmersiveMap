@@ -67,6 +67,8 @@ public final class ImmersiveMapStillRecorder {
     ///   - layers: the controller whose layers of the app's own data to
     ///     draw, as they are when the capture starts. The capture waits
     ///     for their sources to be read and for them to be prepared.
+    ///   - localBuildingTiles: a private snapshot of the building tiles for
+    ///     this image. Generated buildings augment the regular map.
     ///   - configuration: output geometry and timing.
     /// - Throws: ``ImmersiveMapStillCaptureError``.
     public func capture(settings: ImmersiveMapSettings,
@@ -74,6 +76,7 @@ public final class ImmersiveMapStillRecorder {
                         pins: [ImmersiveMapPin] = [],
                         sceneModels: [ImmersiveMapSceneModel] = [],
                         layers: ImmersiveMapLayersController? = nil,
+                        localBuildingTiles: [ImmersiveMapLocalTile] = [],
                         configuration: ImmersiveMapStillConfiguration = .default) async throws -> CGImage {
         guard isCapturing == false else {
             throw ImmersiveMapStillCaptureError.captureAlreadyInProgress
@@ -88,6 +91,7 @@ public final class ImmersiveMapStillRecorder {
                                                    pins: pins,
                                                    sceneModels: sceneModels,
                                                    layers: layers,
+                                                   localBuildingTiles: localBuildingTiles,
                                                    configuration: configuration)
         return try await runtime.captureImage()
     }
@@ -173,6 +177,7 @@ final class ImmersiveMapStillRuntime {
          pins: [ImmersiveMapPin],
          sceneModels: [ImmersiveMapSceneModel],
          layers: ImmersiveMapLayersController? = nil,
+         localBuildingTiles: [ImmersiveMapLocalTile] = [],
          configuration: ImmersiveMapStillConfiguration) throws {
         // Planned by the archive's depth as last read (`TileArchiveDepths`).
         let settings = settings.resolvingArchiveDepth()
@@ -233,6 +238,13 @@ final class ImmersiveMapStillRuntime {
         let layerSource = FixedLayerRenderSource(layers)
         self.layerSource = layerSource
 
+        var sources = LocalTileSources()
+        if !localBuildingTiles.isEmpty {
+            let buildings = LocalTiles()
+            _ = buildings.set(localBuildingTiles)
+            sources.buildings = buildings
+        }
+
         // Device and pixel-format carrier only: the offscreen path never asks
         // this layer for a drawable.
         let metalLayer = CAMetalLayer()
@@ -243,6 +255,7 @@ final class ImmersiveMapStillRuntime {
                                                 annotationSource: annotationSource,
                                                 sceneModelSource: sceneModelSource,
                                                 layerSource: layerSource,
+                                                localTiles: sources,
                                                 styleRuntime: MapStyleRuntime(settings: settings),
                                                 settings: settings,
                                                 debugOverlayControls: DebugOverlayControlState(),
