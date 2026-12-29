@@ -1506,8 +1506,7 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         public var isEnabled: Bool
         /// How dark the shadows are, 0 to 1, by the camera zoom: nothing
         /// up to zoom 12.5, and 0.22 from zoom 13 on in the engine's style
-        /// files, the buildings' first zoom
-        /// (`ExtrusionSettings.buildingsMinimumZoom`), rising smoothly between the two stops so the
+        /// files. The shadow strength rises between the two stops so the
         /// shadows never appear at one frame. Where the curve is zero no shadow pass
         /// runs. From an overview the shadows of the mountains and the
         /// buildings read as stains on the map, and the hillshade carries
@@ -1801,8 +1800,8 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
     public struct ExtrusionSettings: Equatable, Sendable {
         /// The camera zoom the extruded buildings draw from. Below it the
         /// map is flat, and reaching it they rise out of the ground. The
-        /// buildings' tiles begin at zoom 13, so a zoom below that raises
-        /// none sooner. 13 in the engine's style files.
+        /// buildings' tiles begin at zoom 11, so a zoom below that raises
+        /// none sooner. 11 in the engine's style files.
         public var buildingsMinimumZoom: Double
         /// How long a layer takes to rise out of the ground when the
         /// camera reaches its zoom. Zero stands it up at once, as the
@@ -2608,12 +2607,12 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
     /// (`BuildingTilesSettings`) once it is loaded, and the models of the tiles left behind are released when
     /// the memory budget is passed.
     ///
-    /// There are model tiles at zooms 13 to 16, lighter in the coarser
+    /// There are model tiles at zooms 12 to 16, lighter in the coarser
     /// ones. The models follow the map's rings, as the
     /// buildings do: ground the map shows in tiles of a zoom shows the
     /// models of the model tiles of that zoom, or of a coarser one far
     /// from the camera (`distanceZoomDrop`), so they get lighter
-    /// toward the horizon and end where the rings pass zoom 13. A camera
+    /// toward the horizon and end where the rings pass zoom 12. A camera
     /// closer than zoom 16 sees the zoom 16 tiles. No zoom shows another's
     /// tiles: where a zoom has no tile there are no models. While a tile
     /// is on its way, the models that stood on its ground stay.
@@ -2665,8 +2664,8 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         /// The camera zoom the models draw from. Below it they are not
         /// drawn and stand in for no building, and reaching it they rise out
         /// of the ground (`ExtrusionSettings.riseSeconds`). There are no
-        /// model tiles under zoom 13. 13 in the engine's style files, the
-        /// buildings' zoom. Applies live.
+        /// model tiles below zoom 12. The bundled styles use 12, one zoom
+        /// above the first blocks. Applies live.
         public var minimumZoom: Double
         /// How many zooms coarser the models' tiles are for each doubling
         /// of their distance from the camera's eye, counted from the
@@ -2674,7 +2673,7 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         /// style files, keeps the detail the same size on the screen. More
         /// drops it sooner, where far models shimmer or cost too much,
         /// less keeps it farther, and 0 leaves the zooms of the map's rings.
-        /// No tile is finer than the rings', and the coarsest is zoom 13.
+        /// No tile is finer than the rings', and the coarsest is zoom 12.
         /// Applies live.
         public var distanceZoomDrop: Double
 
@@ -2728,18 +2727,18 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         }
     }
 
-    /// Where the map's buildings come from: tiles of their own, zooms 13 to
-    /// 16, read apart from the map's tiles and from the models'
-    /// (`ModelArchiveSettings`). From zoom 13 on the buildings of the map's
+    /// Where the map's buildings come from: tiles of their own, zooms 11 to
+    /// 16, which can also carry the models at zooms 12 and up.
+    /// From zoom 11 on the buildings of the map's
     /// own tiles are never drawn, so a map with no source here stands no
-    /// building there. Under zoom 13 the map's tiles still paint theirs
+    /// building there. Under zoom 11 the map's tiles still paint theirs
     /// flat.
     ///
     /// A building may name the model that stands in for it. While that
     /// model is drawn the building is not, and in every other case it is
     /// drawn as any other.
     public struct BuildingTilesSettings: Equatable, Sendable {
-        /// The tiles, nil for a map without buildings from zoom 13 on.
+        /// The tiles, nil for a map without buildings from zoom 11 on.
         public var source: ImmersiveMapBuildingTileSource?
         /// HTTP header fields added to every request, for credentials that
         /// travel as headers.
@@ -3066,7 +3065,7 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
     /// `ImmersiveMapTileGridController` is attached. See
     /// `TileGridSettings`.
     public var tileGrid: TileGridSettings
-    /// The tiles the map's buildings come from at zoom 13 and deeper, and
+    /// The tiles the map's buildings come from at zoom 11 and deeper, and
     /// how they load. See `BuildingTilesSettings`.
     public var buildingTiles: BuildingTilesSettings
     /// The tiles the roads drawn as meshes come from, and their colours.
@@ -3454,7 +3453,7 @@ public extension ImmersiveMapSettings {
     }
 
     /// Points the map at the tiles its buildings come from, nil for no
-    /// buildings from zoom 13 on, keeping how they load as set. See
+    /// buildings from zoom 11 on, keeping how they load as set. See
     /// `BuildingTilesSettings`.
     func buildingTiles(_ source: ImmersiveMapBuildingTileSource?,
                        headers: [String: String] = [:]) -> ImmersiveMapSettings {

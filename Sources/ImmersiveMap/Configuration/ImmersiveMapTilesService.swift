@@ -4,7 +4,7 @@
 import Foundation
 
 /// The hosted ImmersiveMap tiles: vector tiles built from OpenStreetMap
-/// data, under ODbL, the tiles of the buildings from zoom 13 on, and the
+/// data, under ODbL, the tiles of the buildings from zoom 11 on, and the
 /// tiles of building models, each at an address of its own. The style files
 /// the engine ships name all three, so a bare `ImmersiveMapView()` renders
 /// with them, `.modelArchive(nil)` leaves the models out and
@@ -43,9 +43,9 @@ public enum ImmersiveMapTilesService {
     /// request sends back.
     public static let modelTileURLTemplate = "https://tiles.immersivemap.dev/models/{z}/{x}/{y}.tile"
 
-    /// The hosted buildings by address, zooms 13 to 16, with the models
+    /// The hosted buildings by address, zooms 11 to 16, with the models
     /// that stand in for some of them named
-    /// (`ImmersiveMapBuildingTileSource`). The `1` is the format's version.
+    /// (`ImmersiveMapBuildingTileSource`). The `2` is the format's version.
     /// HTTP 204 is a tile with no buildings, and each tile carries an ETag
     /// of its own.
     public static let buildingTileURLTemplate = "https://tiles.immersivemap.dev/buildings/2/{z}/{x}/{y}.mvt"

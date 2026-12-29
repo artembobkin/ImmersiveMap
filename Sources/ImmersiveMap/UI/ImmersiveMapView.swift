@@ -1401,7 +1401,7 @@ public extension ImmersiveMapView {
     ///         .tileArchive(Bundle.main.url(forResource: "city", withExtension: "pmtiles")!)
     ///         .buildingTiles(.archive(Bundle.main.url(forResource: "buildings", withExtension: "pmtiles")!))
     ///
-    /// The buildings of the map's own tiles are never drawn from zoom 13
+    /// The buildings of the map's own tiles are never drawn from zoom 11
     /// on, so `buildingTiles(nil)` is a map without buildings there. The
     /// tiles load apart from the map's and from the models', none waiting
     /// for another. Each is kept on disk with its ETag, and a session asks

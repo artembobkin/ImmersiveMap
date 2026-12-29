@@ -1097,7 +1097,8 @@ final class PreparedTileDiskCaching {
     // corners over the ground, which is built no more.
     // 177: the building tiles own zoom 12 too. A v176 map tile at that
     // zoom still carries the flat footprints of those buildings.
-    static let preparedFormatVersion: UInt32 = 177
+    // 178: remove the old map tile footprints under the blocks at zoom 11.
+    static let preparedFormatVersion: UInt32 = 178
 
     private let cacheDirectory: URL
     private let cacheIdentity: PreparedTileCacheIdentity

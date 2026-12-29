@@ -91,6 +91,111 @@ private final class ModelPartLibrary: @unchecked Sendable {
     }
 }
 
+/// Count every placement of every prototype, including depth-only work
+/// in both shadow cascades. Resolve the owners once at decode time so a
+/// busy frame can keep the ordinary landmarks of a mixed tile.
+struct ModelTilePartLoad {
+    let owners: Set<String>
+    let triangles: Int
+    let placements: Int
+    let shapes: Int
+    let bytes: Int
+
+    private let colorCalls: Int
+    private let shadowCalls: Int
+    private let colorRuns: Int
+    private let runsByID: [String: Int]
+
+    init(_ data: ModelTileInstances, in tile: CompactModelTile) {
+        var cells: [Int: Int] = [:]
+        var cell = 0
+        // Compact owners are in cell order. The culler accepts or drops
+        // a whole cell, even during a parent/child transition.
+        for model in tile.models where model.indexCount > 0 {
+            while cell < tile.cells.count && tile.cells[cell].firstIndex + tile.cells[cell].indexCount <= model.firstIndex {
+                cell += 1
+            }
+            cells[model.firstIndex] = cell
+        }
+        var starts: [Int: Int] = [:]
+        var triangles = 0, placements = 0
+        var colorCalls = 0, shadowCalls = 0, colorRuns = 0
+        var shape = -1, lastCell = -1, groups = 0
+        for run in data.runs {
+            let count = run.instances.count * (run.shadow ? 2 : 1)
+            placements += count
+            triangles += count * (data.prototypes[run.prototype].indexCount / 3)
+            if run.shadow {
+                // Each shadow window can cut an arbitrary set of casters.
+                shadowCalls += 2
+                shape = -1
+                continue
+            }
+            colorRuns += 1
+            let start = run.owner.lowerBound
+            starts[start, default: 0] += 1
+            let current = cells[start] ?? start
+            if run.prototype != shape {
+                shape = run.prototype
+                groups = 0
+            }
+            // N consecutive cell groups of a shape can yield at most
+            // ceil(N/2) draws: two kept groups need a gap to split them.
+            if groups == 0 || lastCell != current {
+                if groups.isMultiple(of: 2) { colorCalls += 1 }
+                groups += 1
+                lastCell = current
+            }
+        }
+        var byID: [String: Int] = [:]
+        for model in tile.models where model.indexCount > 0 {
+            if let count = starts[model.firstIndex] { byID[model.id] = count }
+        }
+        self.runsByID = byID
+        self.colorCalls = colorCalls
+        self.shadowCalls = shadowCalls
+        self.colorRuns = colorRuns
+        self.owners = Set(byID.keys)
+        self.triangles = triangles
+        self.placements = placements
+        self.shapes = data.prototypes.count
+        self.bytes = data.placements.count + data.prototypes.reduce(0) { $0 + $1.data.count }
+    }
+
+    /// Charge the painted owners alone if the optional extension cannot
+    /// fit the per-tile allowance or its Metal buffers cannot be allocated.
+    func painted(in tile: CompactModelTile) -> Self {
+        let count = tile.models.reduce(0) { result, model in
+            result + (owners.contains(model.id) ? model.indexCount + 2 * model.shadowIndexCount : 0)
+        }
+        return Self(owners: owners, triangles: count / 3)
+    }
+
+    private init(owners: Set<String>, triangles: Int) {
+        self.owners = owners
+        self.triangles = triangles
+        colorCalls = 0
+        shadowCalls = 0
+        colorRuns = 0
+        runsByID = [:]
+        placements = 0
+        shapes = 0
+        bytes = 0
+    }
+
+    /// Hiding one owner run can split an otherwise contiguous draw in
+    /// two. In all cases at most one draw per remaining run is needed.
+    func drawCalls(hiding hidden: Set<String>) -> Int {
+        guard !hidden.isEmpty, colorRuns > 0 else { return colorCalls + shadowCalls }
+        let removed = owners.intersection(hidden).reduce(0) { $0 + (runsByID[$1] ?? 0) }
+        return min(colorCalls + removed, colorRuns - removed) + shadowCalls
+    }
+
+    var canUpload: Bool {
+        triangles <= 150_000 && placements <= 32_768 && shapes <= 512 && bytes <= 4 * 1024 * 1024
+    }
+}
+
 /// A tile keeps just its placements and references to the shared shapes.
 /// Visibility uses exactly the compact piece ranges already chosen by
 /// culling, zoom transitions and hidden-model cuts.
@@ -109,6 +214,15 @@ struct ModelTileInstanceMesh {
     private let shadows: [ModelTileInstances.Run]
     private let whole: [Batch]
     private let wholeShadows: [Batch]
+
+    // A pan usually preserves the visible cells for many frames. Retain
+    // only the last partial selection, owned and released by this tile.
+    private final class Selection {
+        let lock = NSLock()
+        var visible: [ModelTileRun]?
+        var batches: [Batch] = []
+    }
+    private let selection = Selection()
 
     init(_ data: ModelTileInstances, indexCount: Int, shadowIndexCount: Int, device: MTLDevice) throws {
         guard let buffer = data.placements.withUnsafeBytes({ bytes in
@@ -145,7 +259,14 @@ struct ModelTileInstanceMesh {
 
     func batches(visible: [ModelTileRun]?, shadow: Bool = false) -> [Batch] {
         guard let visible else { return shadow ? wholeShadows : whole }
-        return Self.group(shadow ? shadows : runs, shapes: shapes, visible: visible)
+        if shadow { return Self.group(shadows, shapes: shapes, visible: visible) }
+        selection.lock.lock()
+        defer { selection.lock.unlock() }
+        if selection.visible != visible {
+            selection.batches = Self.group(runs, shapes: shapes, visible: visible)
+            selection.visible = visible
+        }
+        return selection.batches
     }
 
     private static func group(_ runs: [ModelTileInstances.Run],

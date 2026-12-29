@@ -1797,7 +1797,7 @@
       "baseAltitudeMeters": 1500
     },
     "extrusion": {
-      "buildingsMinimumZoom": 12,
+      "buildingsMinimumZoom": 11,
       "riseSeconds": 0,
       "buildingsDistanceZoomDrop": 1,
       "buildingHeightColors": [

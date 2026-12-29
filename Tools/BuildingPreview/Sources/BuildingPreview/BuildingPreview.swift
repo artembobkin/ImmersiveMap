@@ -26,6 +26,23 @@ enum PreviewLauncher {
 
     static func main() {
         let args = CommandLine.arguments
+        if args.contains("--close-viewers") {
+            // Run only after the next app is built and signed. Limit this
+            // to interactive viewers. A command-line export can finish.
+            let viewers = NSRunningApplication.runningApplications(
+                withBundleIdentifier: "dev.immersivemap.BuildingPreview"
+            ).filter { $0.processIdentifier != ProcessInfo.processInfo.processIdentifier && $0.activationPolicy == .regular }
+            for viewer in viewers { viewer.terminate() }
+            let deadline = Date(timeIntervalSinceNow: 5)
+            while viewers.contains(where: { !$0.isTerminated }) {
+                if Date() >= deadline {
+                    FileHandle.standardError.write(Data("The previous building viewer is still closing.\n".utf8))
+                    exit(1)
+                }
+                RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+            }
+            return
+        }
         if let i = args.firstIndex(of: "--save-guide") {
             do {
                 guard i + 1 < args.count else { throw CocoaError(.fileWriteInvalidFileName) }
@@ -54,16 +71,23 @@ enum PreviewLauncher {
             }
             let street = try loadStreet()
             let recorder = ImmersiveMapStillRecorder()
-            let views: [(String, Hour, ImmersiveMapCameraPosition)] = [
-                ("street", .day, street.streetLevel), ("lights", .evening, street.streetLevel),
+            var views: [(String, Hour, ImmersiveMapCameraPosition)] = [
+                ("overview", .day, street.overview), ("street", .day, street.streetLevel), ("lights", .evening, street.streetLevel),
                 ("roofs", .evening, street.roofs), ("evening", .evening, street.front),
                 ("day", .day, street.front), ("night", .night, street.front)
             ]
+            if street.isDistrict {
+                for zoom in 11...16 {
+                    views.append(("z" + String(zoom), .day, street.level(zoom)))
+                }
+            }
+            if args.contains("--levels") {
+                views.removeAll { !$0.0.hasPrefix("z") }
+            }
             for (name, hour, camera) in views {
                 let settings = try ImmersiveMapSettings(styleFile: hour == .day ? .day : .night)
                     .modelLighting(darkness: hour.darkness)
                     .labels(isEnabled: false)
-                    .buildingTiles(street.source)
                 let image = try await recorder.capture(
                     settings: settings, camera: camera, localBuildingTiles: street.tiles,
                     configuration: ImmersiveMapStillConfiguration(width: 1920, height: 1200, pixelsPerPoint: 1.5))
@@ -116,26 +140,76 @@ private enum Hour: String, CaseIterable {
 
 private struct StreetView: View {
     let street: Street
-    @State private var hour = Hour.evening
+    @State private var hour: Hour
+    @State private var showStats: Bool
+    @State private var frames = PreviewFrames()
+    @State private var flight: UUID?
     @State private var showHouses = true
     @State private var showLabels = false
     @State private var camera = ImmersiveMapCameraController()
     @State private var models = ImmersiveMapModelTilesController()
 
-    var body: some View {
-        ImmersiveMapView(styleFile: hour == .day ? .day : .night)
+    init(street: Street) {
+        self.street = street
+        _hour = State(initialValue: street.isDistrict ? .day : .evening)
+        _showStats = State(initialValue: street.isDistrict)
+    }
+
+    private var map: ImmersiveMapView {
+        let view = ImmersiveMapView(styleFile: hour == .day ? .day : .night)
             .modelLighting(darkness: hour.darkness)
             .labels(isEnabled: showLabels)
-            .buildingTiles(street.source)
             .cameraPosition(street.front)
             .cameraController(camera)
             .modelTiles(models)
+        guard showStats else { return view }
+        return view.onFrameRendered { [frames] frame in frames.record(frame) }
+    }
+
+    // A single user-initiated move. Always begin from the same pose so
+    // changing the lighting or hiding a layer does not change the route.
+    private func toggleFlight() {
+        if flight != nil {
+            camera.cancelFlight()
+            frames.finishFlight(completed: false)
+            flight = nil
+            return
+        }
+        let id = UUID()
+        flight = id
+        let options = CameraFlightOptions(duration: 18, passingThrough: [
+            .init(at: 4, position: street.back),
+            .init(at: 9, position: street.roofs),
+            .init(at: 14, position: street.front)
+        ])
+        camera.jump(to: street.overview)
+        if showStats { frames.beginFlight(houses: showHouses) }
+        camera.fly(to: street.streetLevel, options: options) { completed in
+            guard flight == id else { return }
+            frames.finishFlight(completed: completed)
+            flight = nil
+        }
+    }
+
+    var body: some View {
+        map
             .frame(minWidth: 870, minHeight: 520)
-            .navigationSubtitle(street.tiles.isEmpty ? street.name + " · Сервер" : street.name)
+            .overlay(alignment: .topLeading) {
+                if showStats { PreviewReadout(frames: frames, camera: camera) }
+            }
+            .onChange(of: showStats) { _, _ in frames.resetComparison() }
+            .onChange(of: hour) { _, _ in frames.resetComparison() }
+            .onChange(of: showLabels) { _, _ in frames.resetComparison() }
+            .onGeometryChange(for: CGSize.self, of: { $0.size }) { _ in
+                frames.resetComparison()
+            }
+            .navigationSubtitle(street.tiles.isEmpty ? street.name + " · Общая карта" : street.name)
             .task {
                 if !street.tiles.isEmpty { await models.setLocalTiles(buildings: street.tiles) }
             }
             .onChange(of: showHouses) { _, visible in
+                frames.finishFlight(completed: false)
+                frames.clear()
                 models.setHiddenModelIDs(visible ? Set<String>() : street.ids)
             }
             .toolbar {
@@ -145,7 +219,7 @@ private struct StreetView: View {
                     }
                     .toggleStyle(.button)
                     .labelStyle(.titleAndIcon)
-                    .help("Показать или скрыть выбранную застройку")
+                    .help("Показать или скрыть выбранные дома в том же тайле")
                     .keyboardShortcut("b", modifiers: [.command])
                 }
                 ToolbarItem {
@@ -162,9 +236,18 @@ private struct StreetView: View {
                     .pickerStyle(.segmented)
                     .labelsHidden()
                 }
+                ToolbarItem {
+                    Menu("Зум", systemImage: "magnifyingglass") {
+                        ForEach(11...16, id: \.self) { zoom in
+                            Button("z\(zoom)") { camera.fly(to: street.level(zoom)) }
+                                .keyboardShortcut(KeyEquivalent(Character(String(zoom - 10))), modifiers: [.command, .option])
+                        }
+                    }
+                    .help("Показать один участок на зумах от 11 до 16")
+                }
                 ToolbarItemGroup {
-                    Button("Квартал", systemImage: "map") { camera.fly(to: street.overview) }
-                        .help("Показать квартал")
+                    Button(street.isDistrict ? "Район" : "Квартал", systemImage: "map") { camera.fly(to: street.overview) }
+                        .help(street.isDistrict ? "Показать весь район" : "Показать квартал")
                         .keyboardShortcut("1", modifiers: [.command])
                     Button("Фасад", systemImage: "storefront") { camera.fly(to: street.front) }
                         .help("Вернуться к фасадам")
@@ -178,6 +261,18 @@ private struct StreetView: View {
                     Button("Витрины", systemImage: "door.left.hand.open") { camera.fly(to: street.streetLevel) }
                         .help("Рассмотреть фасады с улицы")
                         .keyboardShortcut("5", modifiers: [.command])
+                }
+                ToolbarItemGroup {
+                    Button(flight == nil ? "Пролёт" : "Остановить", systemImage: flight == nil ? "play.fill" : "stop.fill") {
+                        toggleFlight()
+                    }
+                    .help(flight == nil ? "Пролететь от общего плана до витрин за 18 секунд" : "Остановить пролёт")
+                    .keyboardShortcut("6", modifiers: [.command])
+                    Toggle("FPS", systemImage: "speedometer", isOn: $showStats)
+                        .toggleStyle(.button)
+                        .labelStyle(.titleAndIcon)
+                        .help("Кадры, переданные в Metal за секунду, время CPU и загруженные тайлы зданий")
+                        .keyboardShortcut("i", modifiers: [.command])
                 }
             }
     }

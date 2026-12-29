@@ -12,21 +12,23 @@ import simd
 /// buildings', so the two are asked for, kept, placed and let go of as one.
 ///
 /// The `Buildings` folder: everything of the buildings the map stands from
-/// zoom 12 on. They come from tiles of their own (`BuildingTileStore`),
+/// zoom 11 on. They come from tiles of their own (`BuildingTileStore`),
 /// apart from the map's tiles, and neither waits for the other. `Parse/` turns a tile's bytes into this mesh,
 /// `Coverage/` says which tiles draw over which ground and what roof is over
 /// a point, `Render/` draws them and their shadows. The buildings the map's
 /// own tiles carry are not its business: the map's parser lays them flat
-/// under zoom 12 and drops them from there on (`TileMvtParser`).
+/// under zoom 11 and drops them from there on (`TileMvtParser`).
 ///
 /// Immutable after creation, so it is shared between the load that makes it
 /// and the frames that draw it (`@unchecked Sendable`: Metal objects are
 /// safe to use from any thread, and nothing here changes).
 final class BuildingTile: @unchecked Sendable {
     /// The coarsest zoom of the building tiles, the one the map's own
-    /// buildings end at. Its tiles merge the buildings of a block, except
-    /// the ones with a model.
-    static let coarsestZoom = 12
+    /// buildings end at.
+    static let coarsestZoom = 11
+    /// At 11 and 12 the unmarked polygons are already resolved into
+    /// stacked volumes of whole blocks.
+    static let deepestLayeredZoom = 12
     /// The last zoom whose tiles merge buildings. In the finer ones each
     /// building is a shape of its own.
     static let deepestMergedZoom = 14

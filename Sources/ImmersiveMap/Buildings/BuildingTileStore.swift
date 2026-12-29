@@ -190,16 +190,23 @@ extension VersionedTileStore where Contents == BuildingTile {
             // An unknown or incomplete optional stream must never hide
             // an otherwise usable painted building.
             var instances: ModelTileInstanceMesh?
+            var partLoad: ModelTilePartLoad?
             if let parts = fields.instances {
                 do {
                     let data = try ModelTileInstances(decoding: parts, owners: decoded)
-                    instances = try ModelTileInstanceMesh(data, indexCount: decoded.indices.count,
-                                                          shadowIndexCount: decoded.shadowIndices.count, device: device)
+                    let load = ModelTilePartLoad(data, in: decoded)
+                    partLoad = load
+                    if load.canUpload && tile.z > BuildingTile.deepestLayeredZoom {
+                        instances = try ModelTileInstanceMesh(data, indexCount: decoded.indices.count,
+                                                              shadowIndexCount: decoded.shadowIndices.count, device: device)
+                    }
                 } catch {
                     BuildingTileNotices.logger.warning("ImmersiveMap: using compact buildings for \(tile.z)/\(tile.x)/\(tile.y) (\(String(describing: error), privacy: .public)).")
                 }
             }
-            return try ModelTileMesh.make(compact: decoded, instances: instances, sourceETag: sourceETag, device: device)
+            if instances == nil { partLoad = partLoad?.painted(in: decoded) }
+            return try ModelTileMesh.make(compact: decoded, instances: instances, partLoad: partLoad,
+                                          sourceETag: sourceETag, device: device)
         }
         return nil
     }
