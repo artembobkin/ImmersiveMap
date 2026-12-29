@@ -188,6 +188,44 @@ vertex CompactModelTileVertexOut compactModelTileVertexShader(CompactModelTileVe
     return out;
 }
 
+// IMSI v1. The first three attributes are shared by all placements.
+// Metal advances the other stream once per instance, including baseInstance.
+struct ModelPartIn {
+    float3 position [[attribute(0)]];
+    float4 normalBlend [[attribute(1)]];
+    float2 uv [[attribute(2)]];
+    float4 originHeight [[attribute(3)]];
+    float3 partScale [[attribute(4)]];
+    float4 colorLight [[attribute(5)]];
+    float2 turn [[attribute(6)]];
+    uint4 material [[attribute(7)]];
+    float4 tint [[attribute(8)]];
+    float4 uvTransform [[attribute(9)]];
+};
+
+// Local axes right, up, front. Tile axes east, north, up.
+static inline float3 modelPartTurn(float3 v, float2 t) {
+    return float3(v.x * t.x - v.z * t.y, -v.x * t.y - v.z * t.x, v.y);
+}
+
+vertex CompactModelTileVertexOut instancedModelTileVertexShader(ModelPartIn part [[stage_in]],
+                                                                constant Camera& camera [[buffer(1)]],
+                                                                constant float4x4& tileMatrix [[buffer(2)]],
+                                                                constant float& depthBias [[buffer(3)]]) {
+    float3 point = part.originHeight.xyz + modelPartTurn(part.position * part.partScale, part.turn);
+    float3 world = (tileMatrix * float4(point, 1.0)).xyz;
+    CompactModelTileVertexOut out;
+    out.position = camera.matrix * float4(world + (camera.eye - world) * depthBias, 1.0);
+    out.worldPosition = world;
+    out.worldNormal = normalize(modelPartTurn(part.normalBlend.xyz, part.turn));
+    out.color = mix(part.colorLight.rgb, part.tint.rgb, part.normalBlend.w);
+    out.light = uint(round(part.colorLight.w * 255.0));
+    out.cell = part.uvTransform.xy + part.uv * part.uvTransform.zw;
+    out.modelMeters = part.originHeight.w == 0.0 ? kWallUnknownMeters : part.originHeight.w;
+    out.window = part.material.x | (part.material.y << 8) | (part.material.z << 16) | (part.material.w << 24);
+    return out;
+}
+
 // A vertex of the meshes the models that stand in for no building cast
 // their own shadows by (CompactModelTile.shadowVertices): a position alone,
 // as in ModelTileVertexIn.
@@ -201,6 +239,13 @@ vertex float4 modelTileShadowVertexShader(ModelTileShadowVertexIn vertexIn [[sta
                                           constant ShadowCasterMatrices& casters [[buffer(1)]],
                                           constant float4x4& modelMatrix [[buffer(2)]]) {
     return casters.lightProjectionView * (modelMatrix * float4(vertexIn.position, 1.0));
+}
+
+vertex float4 instancedModelTileShadowVertexShader(ModelPartIn part [[stage_in]],
+                                                    constant ShadowCasterMatrices& casters [[buffer(1)]],
+                                                    constant float4x4& tileMatrix [[buffer(2)]]) {
+    float3 point = part.originHeight.xyz + modelPartTurn(part.position * part.partScale, part.turn);
+    return casters.lightProjectionView * (tileMatrix * float4(point, 1.0));
 }
 
 // The light of a code, unlit for one past the lights.
@@ -620,6 +665,8 @@ fragment half4 compactModelTileFragmentShader(CompactModelTileVertexOut in [[sta
                                               constant Shadow& shadow [[buffer(4)]],
                                               constant ModelTileLighting& lighting [[buffer(5)]],
                                               constant GroundFog& groundFog [[buffer(kGroundFogBufferIndex)]],
+                                              texture2d_array<half> surfaces [[texture(0)]],
+                                              sampler surfaceSampler [[sampler(0)]],
                                               depth2d_array<float> shadowMap [[texture(1)]]) {
     // Taken before the discard.
     float2 cellDx = dfdx(in.cell);
@@ -629,14 +676,44 @@ fragment half4 compactModelTileFragmentShader(CompactModelTileVertexOut in [[sta
     if (kModelTileClipsBelowGround && in.worldPosition.z < 0.0) {
         discard_fragment();
     }
-    float3 normal = normalize(in.worldNormal);
-    float shadowFactor = sampleShadowFactor(shadow, shadowMap, in.worldPosition, normal);
-    float faceLight = modelTileFaceLight(normal, shadow.lightDirection);
-    float3 lit = faceLight * shadowColorMultiplier(shadow, shadowFactor) * lighting.wall.xyz
-        * modelWallShade(lighting, normal, in.worldPosition.z, in.modelMeters);
+    float3 geometric = normalize(in.worldNormal);
+    float shadowFactor = sampleShadowFactor(shadow, shadowMap, in.worldPosition, geometric);
     uint shape = in.window & 255;
     bool drawsWindows = (shape & 15) != 0;
     float3 base = in.color;
+    float3 normal = geometric;
+    if (shape == 0x20u) {
+        uint albedo = (in.window >> 8) & 255;
+        uint relief = (in.window >> 16) & 255;
+        float strength = float(in.window >> 24) / 255.0;
+        uint layers = surfaces.get_width() > 1 ? surfaces.get_array_size() : 0u;
+        if (albedo < layers) {
+            float4 texel = float4(surfaces.sample(surfaceSampler, in.cell, albedo, gradient2d(cellDx, cellDy)));
+            base *= albedo == relief ? texel.aaa : texel.rgb;
+            if (relief < layers && strength > 0.0) {
+                float3 map = texel.rgb;
+                if (albedo != relief) {
+                    map = float3(surfaces.sample(surfaceSampler, in.cell, relief, gradient2d(cellDx, cellDy)).rgb);
+                }
+                // Tangents from the actual surface coordinates, including
+                // mirrored faces and curved returns. Keep the geometric
+                // normal for shadow bias and for the shade at street level.
+                float side = sign(cellDx.x * cellDy.y - cellDx.y * cellDy.x);
+                float3 du = (placeDx * cellDy.y - placeDy * cellDx.y) * side;
+                float3 dv = (placeDy * cellDx.x - placeDx * cellDy.x) * side;
+                float3 t = du - geometric * dot(geometric, du);
+                float3 b = dv - geometric * dot(geometric, dv);
+                float3 delta = map * 2.0 - 1.0;
+                if (min(dot(t, t), dot(b, b)) > 1e-30f) {
+                    normal = normalize(geometric * max(0.001f, delta.z) +
+                        (normalize(t) * delta.x + normalize(b) * delta.y) * strength);
+                }
+            }
+        }
+    }
+    float faceLight = modelTileFaceLight(normal, shadow.lightDirection);
+    float3 lit = faceLight * shadowColorMultiplier(shadow, shadowFactor) * lighting.wall.xyz
+        * modelWallShade(lighting, geometric, in.worldPosition.z, in.modelMeters);
     float glassShare = 0.0;
     if (drawsWindows) {
         // Gradient lengths are independent of screen rotation. The box and
@@ -659,6 +736,16 @@ fragment half4 compactModelTileFragmentShader(CompactModelTileVertexOut in [[sta
         float dark = saturate(1.0 - max(lighting.wall.x, max(lighting.wall.y, lighting.wall.z)));
         if (shape == kUplight) {
             color = wallUplight(color, drawnWindowGlass(in.window), in.cell.y, dark);
+        } else if (shape == 0x30u) {
+            // A physical pane carries the exact same logical room address
+            // and shape as its painted counterpart, at every detail level.
+            uint pane = ((in.window >> 8) & 255u) | (uint(round(in.color.r * 255.0)) << 8)
+                | (uint(round(in.color.g * 255.0)) << 16) | (uint(round(in.color.b * 255.0)) << 24);
+            color += (in.color * kDrawnWindowNightGlass + kDrawnWindowNightSky) * dark;
+            float4 light = drawnWindowLight(lighting, in.light, in.cell, pane);
+            if (light.w > 0.0) {
+                color = light.w > 1.5 ? in.color * light.xyz : light.xyz;
+            }
         } else if (drawsWindows) {
             // The wall does not burn: its windows do, each by its own light,
             // and the others keep a little of the night sky.

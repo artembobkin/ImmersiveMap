@@ -12,6 +12,8 @@ public struct ImmersiveMapLocalTile: Equatable, Sendable {
     public var x: Int
     public var y: Int
     public var data: Data
+    /// A generated street accompanies the source buildings at this address.
+    var addsBuildingModels = false
 
     public init(z: Int, x: Int, y: Int, data: Data) {
         self.z = z
@@ -28,6 +30,7 @@ struct LocalTile: Equatable, Sendable {
     /// What the tile is told apart by from every other given one. No
     /// server's ETag: those are in quotes.
     let tag: String
+    var addsBuildingModels = false
 
     /// Whether a tile held on the GPU was the app's own: a source is not
     /// asked for it by this tag.
@@ -109,10 +112,10 @@ final class LocalTiles: LocalTilesSource, @unchecked Sendable {
         var changed: [Tile] = []
         for local in given {
             let address = Tile(x: local.x, y: local.y, z: local.z)
-            if let last = tiles[address], last.data == local.data {
+            if let last = tiles[address], last.addsBuildingModels == local.addsBuildingModels, last.data == local.data {
                 next[address] = last
             } else {
-                next[address] = LocalTile(data: local.data, tag: "local:\(Self.lastTag.next())")
+                next[address] = LocalTile(data: local.data, tag: "local:\(Self.lastTag.next())", addsBuildingModels: local.addsBuildingModels)
             }
         }
         for (address, tile) in next where tiles[address] != tile {

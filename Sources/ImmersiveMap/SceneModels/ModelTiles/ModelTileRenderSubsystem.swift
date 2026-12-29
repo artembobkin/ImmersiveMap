@@ -14,9 +14,9 @@ import simd
 /// buildings' answer (`BuildingCoveragePlanner`), and a tile's models come,
 /// stand and go with its buildings.
 ///
-/// A tile's models are one mesh in the tile's space, so a tile whole in the
-/// view is one draw, under the matrix the buildings of that tile take, and
-/// the models lie on the flat map as the buildings do. A tile at the view's
+/// Ordinary models share a mesh in tile space. Generated ones draw in
+/// groups of instances of the same form. Both take the matrix of the
+/// buildings and lie on the same flat ground. A tile at the view's
 /// edge draws only the cells of its grid the camera may see
 /// (`ModelTileCells`), and one standing in for finer tiles the cells of the
 /// quarters still its own, a draw for every run of them. Past the distance
@@ -123,28 +123,27 @@ final class ModelTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPro
         // coarser than any there are, none is drawn, and the buildings
         // stand there as plain boxes.
         let buildingState = frameContext.state[BuildingFrameState.self]
-        let drawn: [(placement: BuildingPlacement, mesh: ModelTileMesh)] = isRaised
-            ? buildingState.placements.compactMap { placement in
-                guard let mesh = placement.buildingTile.models,
-                      PyramidCoverage.isPastCoarsest(placement.placeIn,
+        var drawn: [(placement: BuildingPlacement, mesh: ModelTileMesh)] = []
+        var drawnTiles: [VisibleTile] = []
+        if isRaised {
+            for placement in buildingState.placements {
+                let tile = placement.buildingTile
+                guard tile.models != nil || tile.generated != nil,
+                      !PyramidCoverage.isPastCoarsest(placement.placeIn,
                                                      by: Self.zoomsPastCoarsestDrawn,
                                                      cameraZoom: frameContext.planningZoom,
                                                      distance: distance,
-                                                     wasShown: shownTiles.contains(placement.placeIn)) == false else {
-                    return nil
-                }
-                return (placement, mesh)
+                                                     wasShown: shownTiles.contains(placement.placeIn)) else { continue }
+                drawnTiles.append(placement.placeIn)
+                if let mesh = tile.models { drawn.append((placement, mesh)) }
+                if let mesh = tile.generated { drawn.append((placement, mesh)) }
             }
-            : []
-        // Counted apart from the scene models' own meshes: an app tells the
-        // city's tiles from its own models. None is on its way alone: a
-        // tile's models come with its buildings.
-        frameContext.services.diagnostics.setCounter(.modelTiles, value: drawn.count)
+        }
+        // A local street and the source models at the same address share
+        // their rise and visibility. Count their tile only once.
+        frameContext.services.diagnostics.setCounter(.modelTiles, value: drawnTiles.count)
         frameContext.services.diagnostics.setCounter(.pendingModelTiles, value: 0)
-        let drawnTiles = drawn.map(\.placement.placeIn)
         shownTiles = Set(drawnTiles)
-        // A model coming in over standing buildings replaces them at their
-        // height, at once.
         let buildings = buildingState.standing
         rise.advance(keys: drawnTiles, time: time, seconds: riseSeconds, overlaps: Self.overlap, standingSince: { tile in
             buildings.lazy
@@ -202,16 +201,29 @@ final class ModelTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPro
             // when the tiles that cast or what the app hides of them change.
             if heightScale >= 1, let shadow = mesh.shadow,
                shadowFrustum?.isSphereVisible(center: center, radius: radius) == true {
-                let runs = cut == nil ? shadow.runs : ModelTileCut.runs(of: shadow.models, without: hidden)
+                let runs: [ModelTileRun]
+                if let quarters {
+                    // While the finer tiles arrive, only the owners still
+                    // colour-drawn by this tile cast by its shadow data.
+                    let active = shadow.models.filter { model in
+                        guard let first = model.bounds?.firstIndex else { return true }
+                        return quarters.contains { $0.indices.contains(first) }
+                    }
+                    runs = ModelTileCut.runs(of: active, without: hidden)
+                } else {
+                    runs = cut == nil ? shadow.runs : ModelTileCut.runs(of: shadow.models, without: hidden)
+                }
                 if runs.isEmpty == false {
                     casterItems.append(ModelTileCasterItem(shadow: shadow,
                                                            modelMatrix: item.modelMatrix,
+                                                           tileMatrix: item.tileMatrix,
                                                            runs: runs,
                                                            origin: SIMD2<Float>(placement.origin.x, placement.origin.y),
                                                            scale: placement.scale))
                     state.staticShadowCasters.insert(StaticModelCasterKey(tile: ObjectIdentifier(mesh),
                                                                           worldWrap: worldWrap,
-                                                                          cut: cut?.revision ?? 0))
+                                                                          cut: cut?.revision ?? 0,
+                                                                          quarters: buildingPlacement.quarters))
                 }
             }
             guard frustum.isSphereVisible(center: center, radius: radius) else { continue }
@@ -255,9 +267,10 @@ final class ModelTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPro
                                  heightScale: Float,
                                  runs: [ModelTileRun]?) -> ModelTileDrawItem {
         let depth = loweredDepth(mesh: mesh, placement: placement, heightScale: heightScale)
+        let tileMatrix = Matrix.translationMatrix(x: 0, y: 0, z: -depth) * placement.modelMatrix
         return ModelTileDrawItem(mesh: mesh,
-                                 modelMatrix: Matrix.translationMatrix(x: 0, y: 0, z: -depth) * placement.modelMatrix
-                                     * mesh.positionMatrix,
+                                 modelMatrix: tileMatrix * mesh.positionMatrix,
+                                 tileMatrix: tileMatrix,
                                  isRising: heightScale < 1,
                                  runs: runs)
     }

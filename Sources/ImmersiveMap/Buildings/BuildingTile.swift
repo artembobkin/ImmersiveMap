@@ -12,12 +12,12 @@ import simd
 /// buildings', so the two are asked for, kept, placed and let go of as one.
 ///
 /// The `Buildings` folder: everything of the buildings the map stands from
-/// zoom 13 on. They come from tiles of their own (`BuildingTileStore`),
+/// zoom 12 on. They come from tiles of their own (`BuildingTileStore`),
 /// apart from the map's tiles, and neither waits for the other. `Parse/` turns a tile's bytes into this mesh,
 /// `Coverage/` says which tiles draw over which ground and what roof is over
 /// a point, `Render/` draws them and their shadows. The buildings the map's
 /// own tiles carry are not its business: the map's parser lays them flat
-/// under zoom 13 and drops them from there on (`TileMvtParser`).
+/// under zoom 12 and drops them from there on (`TileMvtParser`).
 ///
 /// Immutable after creation, so it is shared between the load that makes it
 /// and the frames that draw it (`@unchecked Sendable`: Metal objects are
@@ -26,7 +26,7 @@ final class BuildingTile: @unchecked Sendable {
     /// The coarsest zoom of the building tiles, the one the map's own
     /// buildings end at. Its tiles merge the buildings of a block, except
     /// the ones with a model.
-    static let coarsestZoom = 13
+    static let coarsestZoom = 12
     /// The last zoom whose tiles merge buildings. In the finer ones each
     /// building is a shape of its own.
     static let deepestMergedZoom = 14
@@ -56,6 +56,8 @@ final class BuildingTile: @unchecked Sendable {
     let isFlat: Bool
     /// The models the tile carries, nil for a tile with none.
     let models: ModelTileMesh?
+    /// Locally generated models alongside the source models.
+    let generated: ModelTileMesh?
     /// The ETag the tile came with, nil when its source gave none: what a
     /// refresh asks the source by.
     let sourceETag: String?
@@ -73,9 +75,11 @@ final class BuildingTile: @unchecked Sendable {
 
     /// The GPU side of a tile: its buildings as parsed, nil for a tile with
     /// none, and its models. Nil when it could not be allocated.
-    init?(tile: Tile, parsed: ParsedBuildingTile?, models: ModelTileMesh?, sourceETag: String?, device: MTLDevice) {
+    init?(tile: Tile, parsed: ParsedBuildingTile?, models: ModelTileMesh?, generated: ModelTileMesh? = nil, sourceETag: String?, device: MTLDevice) {
         self.tile = tile
         self.models = models
+        self.generated = generated
+        let modelBytes = (models?.costInBytes ?? 0) + (generated?.costInBytes ?? 0)
         self.sourceETag = sourceETag
         guard let parsed else {
             // No buildings: the views are of nothing, and nothing draws by
@@ -87,7 +91,7 @@ final class BuildingTile: @unchecked Sendable {
             (vertices, indices, styles, indexType) = (view, view, view, .uint16)
             (modelRanges, buildingAnchors, quarterIndexStarts) = ([:], [], [])
             (roofs, isFlat) = (.none, false)
-            costInBytes = models?.costInBytes ?? 0
+            costInBytes = modelBytes
             return
         }
         let mesh = parsed.mesh
@@ -106,7 +110,7 @@ final class BuildingTile: @unchecked Sendable {
         quarterIndexStarts = mesh.quarterIndexStarts.map(Int.init)
         roofs = parsed.roofs
         isFlat = parsed.isFlat
-        costInBytes = vertices.buffer.length + indices.buffer.length + styles.buffer.length + (models?.costInBytes ?? 0)
+        costInBytes = vertices.buffer.length + indices.buffer.length + styles.buffer.length + modelBytes
         vertices.buffer.label = "Buildings \(tile.z)/\(tile.x)/\(tile.y)"
     }
 

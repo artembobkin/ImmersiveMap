@@ -12,6 +12,8 @@ struct ModelTileDrawItem {
     /// the matrix the map's own buildings of the same tile take, lowered
     /// while the tile comes up out of the ground (`ExtrusionRise`).
     let modelMatrix: matrix_float4x4
+    /// IMSI placements are already in tile units, before box normalization.
+    var tileMatrix: matrix_float4x4 = matrix_identity_float4x4
     /// Whether the tile is still partly under the ground, coming up: what
     /// is below the ground is not drawn.
     var isRising = false
@@ -28,6 +30,7 @@ struct ModelTileCasterItem {
     let shadow: ModelTileShadowMesh
     /// As `ModelTileDrawItem.modelMatrix`, of a tile that stands.
     let modelMatrix: matrix_float4x4
+    var tileMatrix: matrix_float4x4 = matrix_identity_float4x4
     /// Every index of the shadow meshes, or what is left without the
     /// models the app has hidden.
     var runs: [ModelTileRun]
@@ -47,7 +50,9 @@ struct ModelTileCasterItem {
         }
         if models.count == shadow.models.count { return self }
         var item = self
-        item.runs = ModelTileCut.runs(of: models, without: hidden)
+        // Intersect with the original runs so a neighbouring finer
+        // tile's casters do not reappear outside the near shadow window.
+        item.runs = ModelTileCells.intersection(of: runs, and: ModelTileCut.runs(of: models, without: hidden))
         return item.runs.isEmpty ? nil : item
     }
 }
@@ -88,8 +93,6 @@ enum ModelTileDrawer {
                                        length: MemoryLayout<SIMD4<Float>>.stride * lighting.vectors.count,
                                        index: 5)
         renderEncoder.setFragmentTexture(shadowBinding.texture, index: 1)
-        renderEncoder.setFragmentSamplerState(pipeline.baseColorSampler, index: 0)
-
         renderEncoder.setDepthStencilState(surfaceMaskState)
         renderEncoder.setStencilReferenceValue(TileSourceStencilPriority.surfaceMaskBit)
         // The tiles of a pipeline together: the standing ones, then the
@@ -101,9 +104,26 @@ enum ModelTileDrawer {
             }
             guard drawn.isEmpty == false else { continue }
             renderEncoder.setRenderPipelineState(pipeline.state(isCompact: isCompact, clipsBelowGround: isRising))
+            if isCompact {
+                renderEncoder.setFragmentTexture(pipeline.surfaces.texture, index: 0)
+                renderEncoder.setFragmentSamplerState(pipeline.surfaces.sampler, index: 0)
+            } else {
+                renderEncoder.setFragmentSamplerState(pipeline.baseColorSampler, index: 0)
+            }
             for item in drawn {
+                var runs = item.runs ?? item.mesh.runs
+                if let parts = item.mesh.instances {
+                    runs = ModelTileCells.intersection(of: runs, and: parts.ordinary)
+                }
+                guard !runs.isEmpty else { continue }
                 bind(item, renderEncoder: renderEncoder, withTextures: true)
-                drawIndices(of: item, renderEncoder: renderEncoder)
+                drawIndices(of: item, runs: runs, renderEncoder: renderEncoder)
+            }
+            guard isCompact, drawn.contains(where: { $0.mesh.instances != nil }) else { continue }
+            renderEncoder.setRenderPipelineState(isRising ? pipeline.instancedClipped : pipeline.instanced)
+            for item in drawn {
+                guard let parts = item.mesh.instances else { continue }
+                drawParts(parts, matrix: item.tileMatrix, runs: item.runs, shadow: false, renderEncoder: renderEncoder)
             }
         }
 
@@ -131,29 +151,65 @@ enum ModelTileDrawer {
         renderEncoder.setVertexBytes(&castersValue, length: MemoryLayout<ShadowCasterUniform>.stride, index: 1)
 
         for item in items {
+            guard let indexBuffer = item.shadow.indexBuffer else { continue }
+            var runs = item.runs
+            if let parts = item.shadow.instances {
+                runs = ModelTileCells.intersection(of: runs, and: parts.ordinaryShadows)
+            }
             var modelMatrix = item.modelMatrix
             renderEncoder.setVertexBuffer(item.shadow.vertexBuffer, offset: 0, index: 0)
             renderEncoder.setVertexBytes(&modelMatrix, length: MemoryLayout<matrix_float4x4>.stride, index: 2)
-            for run in item.runs where run.indices.isEmpty == false {
+            for run in runs where run.indices.isEmpty == false {
                 renderEncoder.drawIndexedPrimitives(type: .triangle,
                                                     indexCount: run.indices.count,
                                                     indexType: .uint32,
-                                                    indexBuffer: item.shadow.indexBuffer,
+                                                    indexBuffer: indexBuffer,
                                                     indexBufferOffset: run.indices.lowerBound * MemoryLayout<UInt32>.stride)
             }
         }
 
+        if items.contains(where: { $0.shadow.instances != nil }) {
+            renderEncoder.setRenderPipelineState(pipeline.instancedShadow)
+            for item in items {
+                guard let parts = item.shadow.instances else { continue }
+                drawParts(parts, matrix: item.tileMatrix, runs: item.runs == item.shadow.runs ? nil : item.runs,
+                          shadow: true, renderEncoder: renderEncoder)
+            }
+        }
         renderEncoder.setDepthClipMode(.clip)
     }
 
+    private static func drawParts(_ parts: ModelTileInstanceMesh,
+                                  matrix: matrix_float4x4,
+                                  runs: [ModelTileRun]?,
+                                  shadow: Bool,
+                                  renderEncoder: MTLRenderCommandEncoder) {
+        var matrix = matrix
+        renderEncoder.setVertexBytes(&matrix, length: MemoryLayout<matrix_float4x4>.stride, index: 2)
+        renderEncoder.setVertexBuffer(parts.placements, offset: 0, index: 4)
+        for batch in parts.batches(visible: runs, shadow: shadow) {
+            let shape = batch.shape
+            renderEncoder.setVertexBuffer(shape.buffer, offset: shape.vertexOffset, index: 0)
+            renderEncoder.drawIndexedPrimitives(type: .triangle,
+                                                indexCount: shape.indexCount,
+                                                indexType: .uint32,
+                                                indexBuffer: shape.buffer,
+                                                indexBufferOffset: shape.indexOffset,
+                                                instanceCount: batch.instances.count,
+                                                baseVertex: 0,
+                                                baseInstance: batch.instances.lowerBound)
+        }
+    }
+
     /// The tile's indices, every one or the runs left of it.
-    private static func drawIndices(of item: ModelTileDrawItem, renderEncoder: MTLRenderCommandEncoder) {
+    private static func drawIndices(of item: ModelTileDrawItem, runs: [ModelTileRun], renderEncoder: MTLRenderCommandEncoder) {
         let mesh = item.mesh
-        for run in item.runs ?? mesh.runs where run.indices.isEmpty == false {
+        guard let indexBuffer = mesh.indexBuffer else { return }
+        for run in runs where run.indices.isEmpty == false {
             renderEncoder.drawIndexedPrimitives(type: .triangle,
                                                 indexCount: run.indices.count,
                                                 indexType: mesh.indexType,
-                                                indexBuffer: mesh.indexBuffer,
+                                                indexBuffer: indexBuffer,
                                                 indexBufferOffset: run.indices.lowerBound * MemoryLayout<UInt32>.stride)
         }
     }

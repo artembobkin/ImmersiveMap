@@ -131,7 +131,8 @@ extension VersionedTileStore where Contents == BuildingTile {
                   networkAvailability: networkAvailability) { tile, held in
             // A tile the app gave is parsed in place of the source's, and
             // never kept on disk.
-            if let local = localTiles.tile(tile) {
+            let local = localTiles.tile(tile)
+            if let local, !local.addsBuildingModels {
                 if let held, held.sourceETag == local.tag {
                     return .unchanged
                 }
@@ -140,34 +141,74 @@ extension VersionedTileStore where Contents == BuildingTile {
                 }
                 return try Self.contents(of: tile, data: local.data, sourceETag: local.tag, isConfirmed: true, parser: parser, device: device, discardCachedTile: { _ in })
             }
+            // A recipe export adds only its own models. Keep the source
+            // buildings, their roofs, and any landmarks at this address.
+            let overlay: ModelTileMesh?
+            if let local {
+                overlay = try Self.modelMesh(in: local.data, tile: tile, sourceETag: local.tag, device: device)
+            } else {
+                overlay = nil
+            }
             let outcome: VersionedTileSource.Answer
             do {
                 // The source is not asked by the tag of a tile the app gave
                 // before.
-                outcome = try await answer(tile, held.map { VersionedTileSource.Held(etag: LocalTile.isLocalTag($0.sourceETag) ? nil : $0.sourceETag) })
+                let prior: VersionedTileSource.Held? = held.flatMap {
+                    LocalTile.isLocalTag($0.sourceETag) ? nil : VersionedTileSource.Held(etag: $0.sourceETag)
+                }
+                outcome = try await answer(tile, overlay == nil ? prior : nil)
             } catch {
                 if BuildingTileNotices.loadFailed.shouldLog() {
                     BuildingTileNotices.logger.warning("ImmersiveMap: the building tiles could not be read (\(String(describing: error), privacy: .public)). The map stands without them until they are. Check that buildingTiles(_:headers:) points at building tiles.")
                 }
-                throw error
+                guard overlay != nil, !Task.isCancelled else { throw error }
+                outcome = .missing
             }
             switch outcome {
             case .tile(let data, _, let etag, let isConfirmed):
-                return try Self.contents(of: tile, data: data, sourceETag: etag, isConfirmed: isConfirmed, parser: parser, device: device, discardCachedTile: discardCachedTile)
+                return try Self.contents(of: tile, data: data, generated: overlay, sourceETag: local?.tag ?? etag, isConfirmed: isConfirmed, parser: parser, device: device, discardCachedTile: discardCachedTile)
             case .unchanged:
                 return .unchanged
-            case .missing:
+            case .missing, .zoomMissing:
+                if let overlay {
+                    return try Self.contents(of: tile, data: Data(), generated: overlay, sourceETag: local?.tag,
+                                             isConfirmed: true, parser: parser, device: device, discardCachedTile: { _ in })
+                }
+                if case .zoomMissing = outcome { return .zoomMissing }
                 return .empty
-            case .zoomMissing:
-                return .zoomMissing
             }
         }
+    }
+
+    private static func modelMesh(in data: Data, tile: Tile, sourceETag: String?, device: MTLDevice) throws -> ModelTileMesh? {
+        let fields = try BuildingTileModels.fields(of: data)
+        if let bytes = fields.models {
+            let decoded = try CompactModelTile(decoding: bytes)
+            guard decoded.tile == tile else {
+                throw ModelTileFormatError.malformed("the models say they are of \(decoded.tile.z)/\(decoded.tile.x)/\(decoded.tile.y)")
+            }
+            // An unknown or incomplete optional stream must never hide
+            // an otherwise usable painted building.
+            var instances: ModelTileInstanceMesh?
+            if let parts = fields.instances {
+                do {
+                    let data = try ModelTileInstances(decoding: parts, owners: decoded)
+                    instances = try ModelTileInstanceMesh(data, indexCount: decoded.indices.count,
+                                                          shadowIndexCount: decoded.shadowIndices.count, device: device)
+                } catch {
+                    BuildingTileNotices.logger.warning("ImmersiveMap: using compact buildings for \(tile.z)/\(tile.x)/\(tile.y) (\(String(describing: error), privacy: .public)).")
+                }
+            }
+            return try ModelTileMesh.make(compact: decoded, instances: instances, sourceETag: sourceETag, device: device)
+        }
+        return nil
     }
 
     /// The tile's bytes parsed and put on the GPU, its buildings and the
     /// models it carries, or word that they cannot be.
     private static func contents(of tile: Tile,
                                  data: Data,
+                                 generated: ModelTileMesh? = nil,
                                  sourceETag: String?,
                                  isConfirmed: Bool,
                                  parser: BuildingTileParser,
@@ -176,14 +217,8 @@ extension VersionedTileStore where Contents == BuildingTile {
         let parsed: ParsedBuildingTile?
         var models: ModelTileMesh?
         do {
-            parsed = try parser.parse(tile: tile, mvtData: data)
-            if let bytes = try BuildingTileModels.models(of: data) {
-                let decoded = try CompactModelTile(decoding: bytes)
-                guard decoded.tile == tile else {
-                    throw ModelTileFormatError.malformed("the models say they are of \(decoded.tile.z)/\(decoded.tile.x)/\(decoded.tile.y)")
-                }
-                models = try ModelTileMesh.make(compact: decoded, sourceETag: sourceETag, device: device)
-            }
+            parsed = data.isEmpty ? nil : try parser.parse(tile: tile, mvtData: data)
+            models = try Self.modelMesh(in: data, tile: tile, sourceETag: sourceETag, device: device)
         } catch ModelTileMeshError.allocationFailed {
             throw BuildingTileError.allocationFailed
         } catch {
@@ -193,8 +228,8 @@ extension VersionedTileStore where Contents == BuildingTile {
             BuildingTileNotices.logger.warning("ImmersiveMap: building tile \(tile.z, privacy: .public)/\(tile.x, privacy: .public)/\(tile.y, privacy: .public) cannot be read (\(String(describing: error), privacy: .public)). Its buildings are not drawn.")
             return .unreadable
         }
-        guard parsed != nil || models != nil else { return .empty }
-        guard let contents = BuildingTile(tile: tile, parsed: parsed, models: models, sourceETag: sourceETag, device: device) else {
+        guard parsed != nil || models != nil || generated != nil else { return .empty }
+        guard let contents = BuildingTile(tile: tile, parsed: parsed, models: models, generated: generated, sourceETag: sourceETag, device: device) else {
             throw BuildingTileError.allocationFailed
         }
         return .contents(contents, costInBytes: contents.costInBytes, isConfirmed: isConfirmed)

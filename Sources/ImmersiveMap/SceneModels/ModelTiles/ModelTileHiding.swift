@@ -29,6 +29,8 @@ struct ModelTileModelRange: Equatable {
     struct Bounds: Equatable {
         let minimum: SIMD3<Float>
         let maximum: SIMD3<Float>
+        /// The same piece in the colour pass, for its quarter of the tile.
+        var firstIndex: Int = 0
     }
 }
 

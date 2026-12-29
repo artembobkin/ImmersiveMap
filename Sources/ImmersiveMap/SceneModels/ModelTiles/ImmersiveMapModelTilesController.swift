@@ -123,6 +123,14 @@ public final class ImmersiveMapModelTilesController: @unchecked Sendable {
     /// the same formats. For an app that puts a tile together itself and
     /// shows it before its server has it.
     ///
+    /// A local street from `ImmersiveMapLocalTile.generatedBuildings(in:)`
+    /// adds its models to the source tile. It keeps the source's other
+    /// buildings, models and roofs. The usual transitions, hidden ids and
+    /// the map's day and night lighting apply to these models too.
+    ///
+    ///     let street = try ImmersiveMapLocalTile.generatedBuildings(in: folder)
+    ///     await modelTiles.setLocalTiles(buildings: street)
+    ///
     /// The tiles given take the place of all those given before, and a
     /// layer left out has none. An address no longer given is the source's
     /// again. What is drawn at an address stays until its new tile is on

@@ -148,6 +148,12 @@ public struct CompactModelTile: Equatable, Sendable {
     public static let windowOffset = 16
     public static let glassOffset = 17
     public static let heightOffset = 20
+    /// Zero-width codes. For a shared surface the glass bytes name its
+    /// colour layer, normal layer (255 for none) and strength. For a pane
+    /// the first byte names the matching painted window shape, and the
+    /// grid carries the address of that room for the night lighting.
+    public static let sharedSurface: UInt8 = 0x20
+    public static let modelledPane: UInt8 = 0x30
     /// The steps of a window's cell a wall's coordinate counts in.
     public static let wallSteps: Float = 256
     public static let maximumVertexCount = 65_535
@@ -157,7 +163,7 @@ public struct CompactModelTile: Equatable, Sendable {
     /// equator from zoom 15 down and half that at 16. A power of two. A
     /// port of the core's `CompactTile::cells_per_side`.
     public static func cellsPerSide(zoom: Int) -> Int {
-        zoom <= 13 ? 8 : zoom == 14 ? 4 : 2
+        zoom <= 12 ? 16 : zoom == 13 ? 8 : zoom == 14 ? 4 : 2
     }
 
     /// The cell of the grid of the tile `zoom`/`x`/`y` a model with its

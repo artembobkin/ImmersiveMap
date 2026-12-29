@@ -1095,7 +1095,9 @@ final class PreparedTileDiskCaching {
     // 176: a rounded building's bevels run down to the ground. A v175
     // building of the full detail widens its walls to the footprint's
     // corners over the ground, which is built no more.
-    static let preparedFormatVersion: UInt32 = 176
+    // 177: the building tiles own zoom 12 too. A v176 map tile at that
+    // zoom still carries the flat footprints of those buildings.
+    static let preparedFormatVersion: UInt32 = 177
 
     private let cacheDirectory: URL
     private let cacheIdentity: PreparedTileCacheIdentity

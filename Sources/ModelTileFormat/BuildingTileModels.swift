@@ -25,11 +25,20 @@ public enum BuildingTileModels {
     /// length-delimited.
     public static let field: UInt64 = 16
 
+    /// Optional prototype and placement data for the pieces of field 16.
+    public static let instanceField: UInt64 = 17
+
     /// The model tile a building tile carries, nil for a tile with none.
     /// The last one, if the tile has the field more than once, as protobuf
     /// reads a field said twice.
     public static func models(of tile: Data) throws -> Data? {
+        try fields(of: tile).models
+    }
+
+    /// Read both model fields in one pass, whichever order they arrive in.
+    public static func fields(of tile: Data) throws -> (models: Data?, instances: Data?) {
         var models: Data?
+        var instances: Data?
         var offset = tile.startIndex
         while offset < tile.endIndex {
             let key = try varint(tile, &offset)
@@ -54,10 +63,12 @@ public enum BuildingTileModels {
                     throw ModelTileFormatError.malformed("the building tile's models are not bytes")
                 }
                 models = length == 0 ? nil : tile.subdata(in: offset..<(offset + length))
+            } else if key >> 3 == instanceField && key & 7 == 2 {
+                instances = length == 0 ? nil : tile.subdata(in: offset..<(offset + length))
             }
             offset += length
         }
-        return models
+        return (models, instances)
     }
 
     private static func varint(_ data: Data, _ offset: inout Data.Index) throws -> UInt64 {

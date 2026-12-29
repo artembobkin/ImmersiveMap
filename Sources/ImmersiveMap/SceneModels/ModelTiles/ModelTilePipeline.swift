@@ -1,6 +1,7 @@
 // Copyright (c) 2025-2026 Artem Bobkin.
 // SPDX-License-Identifier: MIT
 
+import Foundation
 import Metal
 import ModelTileFormat
 
@@ -19,15 +20,21 @@ final class ModelTilePipeline {
     /// The same two for the tiles of version 7 (`CompactModelTile`).
     let compactPipelineState: MTLRenderPipelineState
     let compactBelowGroundClippedPipelineState: MTLRenderPipelineState
+    let instanced: MTLRenderPipelineState
+    let instancedClipped: MTLRenderPipelineState
+    let surfaces: ModelTileSurfaces
     /// Depth-only into the shadow map, of the shadow meshes a tile of
     /// version 7 carries (`CompactModelTile.shadowVertices`).
     let shadowPipelineState: MTLRenderPipelineState
+    let instancedShadow: MTLRenderPipelineState
     let baseColorSampler: MTLSamplerState
 
     init(metalDevice: MTLDevice,
          pixelFormat: MTLPixelFormat,
          library: MTLLibrary,
+         resourceBundle: Bundle,
          sampleCount: Int = 1) throws {
+        surfaces = try ModelTileSurfaces.shared(device: metalDevice, bundle: resourceBundle)
         // The vertex of a model tile, as the baker wrote it.
         let vertexDescriptor = MTLVertexDescriptor()
         // A place in the tile's bounding box: the tile's draw puts it into
@@ -108,6 +115,38 @@ final class ModelTilePipeline {
         self.compactBelowGroundClippedPipelineState = try metalDevice.makeRenderPipelineState(
             descriptor: makeMainDescriptor(isCompact: true, clipsBelowGround: true))
 
+        // One stream of static vertices and one stepped by Metal once
+        // per placement. Slots 1, 2 and 3 stay the camera, matrix and bias.
+        let parts = MTLVertexDescriptor()
+        func attribute(_ i: Int, _ slot: Int, _ offset: Int, _ format: MTLVertexFormat) {
+            parts.attributes[i].format = format
+            parts.attributes[i].offset = offset
+            parts.attributes[i].bufferIndex = slot
+        }
+        attribute(0, 0, 0, .float3)           // position
+        attribute(1, 0, 12, .char4Normalized) // normal, tint blend
+        attribute(2, 0, 16, .float2)          // local UV
+        parts.layouts[0].stride = ModelTileInstances.vertexStride
+        parts.layouts[0].stepFunction = .perVertex
+        attribute(3, 4, 0, .float4)           // origin, building height
+        attribute(4, 4, 16, .float3)          // scale
+        attribute(5, 4, 28, .uchar4Normalized)
+        attribute(6, 4, 32, .float2)          // turn
+        attribute(7, 4, 40, .uchar4)          // material
+        attribute(8, 4, 44, .uchar4Normalized)
+        attribute(9, 4, 48, .float4)          // UV offset and scale
+        parts.layouts[4].stride = ModelTileInstances.placementStride
+        parts.layouts[4].stepFunction = .perInstance
+        parts.layouts[4].stepRate = 1
+        func makeInstanced(clipped: Bool) throws -> MTLRenderPipelineState {
+            let descriptor = try makeMainDescriptor(isCompact: true, clipsBelowGround: clipped)
+            descriptor.vertexFunction = library.makeFunction(name: "instancedModelTileVertexShader")
+            descriptor.vertexDescriptor = parts
+            return try metalDevice.makeRenderPipelineState(descriptor: descriptor)
+        }
+        instanced = try makeInstanced(clipped: false)
+        instancedClipped = try makeInstanced(clipped: true)
+
         let shadowDescriptor = MTLRenderPipelineDescriptor()
         shadowDescriptor.vertexFunction = library.makeFunction(name: "modelTileShadowVertexShader")
         shadowDescriptor.fragmentFunction = nil
@@ -122,6 +161,9 @@ final class ModelTilePipeline {
         shadowDescriptor.depthAttachmentPixelFormat = ShadowCascadeAtlas.depthPixelFormat
         shadowDescriptor.inputPrimitiveTopology = .triangle
         self.shadowPipelineState = try metalDevice.makeRenderPipelineState(descriptor: shadowDescriptor)
+        shadowDescriptor.vertexFunction = library.makeFunction(name: "instancedModelTileShadowVertexShader")
+        shadowDescriptor.vertexDescriptor = parts
+        instancedShadow = try metalDevice.makeRenderPipelineState(descriptor: shadowDescriptor)
 
         // The array has no repeat: a model tile's texture coordinates stay
         // inside the unit square, so the edge is clamped and a layer never
@@ -153,6 +195,7 @@ extension ModelTilePipeline: SharedGPUResources {
         try ModelTilePipeline(metalDevice: build.device,
                           pixelFormat: build.pixelFormat,
                           library: build.library,
+                          resourceBundle: build.resourceBundle,
                           sampleCount: build.sampleCount)
     }
 }

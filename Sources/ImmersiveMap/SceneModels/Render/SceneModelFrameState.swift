@@ -18,6 +18,8 @@ struct StaticModelCasterKey: Hashable {
     /// (`ModelTileCut.revision`), 0 for the whole tile: a model hidden or
     /// shown changes the casters.
     var cut = 0
+    /// A finer tile taking a quarter changes which models cast.
+    var quarters: UInt8 = TileQuarters.all
 }
 
 struct SceneModelFrameState {

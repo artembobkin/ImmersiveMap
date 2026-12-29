@@ -31,14 +31,14 @@ final class ModelTileWantedTilesTests: XCTestCase {
             distance: PyramidCoverage.Distance(eye: SIMD3(0, 0, 1),
                                                flatRenderState: FlatRenderState(pan: .zero, renderMapSize: 65536),
                                                zoomDrop: 0,
-                                               coarsest: 13),
+                                               coarsest: BuildingTile.coarsestZoom),
             last: [],
             zooms: BuildingTile.zooms)
 
         XCTAssertEqual(Set(tiles.prefix(4)), Set((0..<4).map { VisibleTile(tile: TileQuarters.child(of: near.tile, quarter: $0)) }))
         XCTAssertEqual(tiles[4], far)
         XCTAssertEqual(Set(tiles).count, tiles.count)
-        XCTAssertTrue(tiles.allSatisfy { (13...16).contains($0.z) })
+        XCTAssertTrue(tiles.allSatisfy { (12...16).contains($0.z) })
         XCTAssertFalse(tiles.contains { $0.z == 14 && $0.x > 9905 }, "Past the third ring")
     }
 

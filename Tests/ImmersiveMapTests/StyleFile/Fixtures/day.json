@@ -1797,7 +1797,7 @@
       "baseAltitudeMeters": 1500
     },
     "extrusion": {
-      "buildingsMinimumZoom": 13,
+      "buildingsMinimumZoom": 12,
       "riseSeconds": 0,
       "buildingsDistanceZoomDrop": 1,
       "buildingHeightColors": [
@@ -2142,7 +2142,7 @@
     "scrollPauseSeconds": 2
   },
   "postProcessing": {
-    "fxaaEnabled": false,
+    "fxaaEnabled": true,
     "multisampleCount": 1,
     "bloomEnabled": false,
     "bloomThreshold": 0.6,
@@ -2179,7 +2179,7 @@
     "depthBias": {
       "0": 0
     },
-    "minimumZoom": 13,
+    "minimumZoom": 12,
     "distanceZoomDrop": 2
   },
   "buildingTiles": {

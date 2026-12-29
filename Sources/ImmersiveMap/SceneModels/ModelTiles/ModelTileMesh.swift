@@ -14,8 +14,10 @@ enum ModelTileMeshError: Error, Equatable {
 /// own shadows by, on the GPU: positions alone, `shadowVertexStride` bytes
 /// each, and 32-bit indices counted from the first of them.
 struct ModelTileShadowMesh {
-    let vertexBuffer: MTLBuffer
-    let indexBuffer: MTLBuffer
+    let instances: ModelTileInstanceMesh?
+    // Absent if every owner has a placement table.
+    let vertexBuffer: MTLBuffer?
+    let indexBuffer: MTLBuffer?
     /// The models that cast, each with its range of the index buffer, in
     /// its order: what a hidden model's shadow is left out by.
     let models: [ModelTileModelRange]
@@ -26,7 +28,7 @@ struct ModelTileShadowMesh {
     static func models(of contents: CompactModelTile) -> [ModelTileModelRange] {
         let casting = contents.models.filter { $0.shadowIndexCount > 0 }
         let bounds = Dictionary(casting.map {
-            ($0.firstShadowIndex, ModelTileModelRange.Bounds(minimum: $0.boundsMinimum, maximum: $0.boundsMaximum))
+            ($0.firstShadowIndex, ModelTileModelRange.Bounds(minimum: $0.boundsMinimum, maximum: $0.boundsMaximum, firstIndex: $0.firstIndex))
         }, uniquingKeysWith: { first, _ in first })
         return ModelTileMesh.modelRanges(of: casting.map { ($0.id, $0.firstShadowIndex, $0.shadowIndexCount) },
                                          indexCount: contents.shadowIndices.count)
@@ -42,10 +44,12 @@ struct ModelTileShadowMesh {
 /// tile of version 6 of the format, one texture array for every model of
 /// the tile. The vertices are in the tile's space and the indices count
 /// from the tile's first vertex, so the frame binds each once, sets the
-/// tile's matrix, and draws the tile in one call.
+/// tile's matrix, and draws the ordinary models in one call. IMSI
+/// pieces keep the same ranges for visibility, with a placement buffer
+/// and device-wide forms in place of their fallback vertices.
 ///
 /// A tile of version 7 (`CompactModelTile`, `isCompact`) has its colours in
-/// its vertices and no texture, and its models lie in the order of the
+/// its vertices and no tile-local texture. Its models lie in the order of the
 /// cells of a grid over it (`cells`), so a tile at the view's edge draws
 /// only the cells in view, a call for every run of them.
 ///
@@ -75,8 +79,9 @@ final class ModelTileMesh: @unchecked Sendable {
     /// (`ModelTileContents.positionMatrix`): the first matrix a vertex of
     /// the tile takes.
     let positionMatrix: matrix_float4x4
-    let vertexBuffer: MTLBuffer
-    let indexBuffer: MTLBuffer
+    // Absent if every owner has a placement table.
+    let vertexBuffer: MTLBuffer?
+    let indexBuffer: MTLBuffer?
     /// The array of the tile's textures, one layer per source atlas, nil
     /// for a tile of version 7.
     let texture: MTLTexture?
@@ -84,6 +89,8 @@ final class ModelTileMesh: @unchecked Sendable {
     /// own, nil for a tile that has none: a model that stands in for a
     /// building casts nothing itself, the building's box does.
     let shadow: ModelTileShadowMesh?
+    /// Optional shared prototypes and placements of the tile's generated models.
+    let instances: ModelTileInstanceMesh?
     /// What the tile holds on the GPU, the cost the store budgets by.
     let costInBytes: Int
     /// The ETag the tile came with, what it is asked for again by after a
@@ -191,36 +198,32 @@ final class ModelTileMesh: @unchecked Sendable {
     /// vertices and indices, and checked, as it was decoded, so nothing of
     /// its file is the GPU's to load.
     static func make(compact contents: CompactModelTile,
+                     instances: ModelTileInstanceMesh? = nil,
                      sourceETag: String? = nil,
                      device: MTLDevice) throws -> ModelTileMesh {
-        guard contents.vertices.isEmpty == false,
-              contents.indices.isEmpty == false,
-              let vertexBuffer = contents.vertices.withUnsafeBytes({ bytes in
-                  bytes.baseAddress.flatMap { device.makeBuffer(bytes: $0, length: bytes.count, options: .storageModeShared) }
-              }),
-              let indexBuffer = contents.indices.withUnsafeBytes({ bytes in
-                  bytes.baseAddress.flatMap { device.makeBuffer(bytes: $0, length: bytes.count, options: .storageModeShared) }
-              }) else {
-            throw ModelTileMeshError.allocationFailed
-        }
+        guard !contents.vertices.isEmpty, !contents.indices.isEmpty else { throw ModelTileMeshError.allocationFailed }
         let name = "ModelTile \(contents.tile.z)/\(contents.tile.x)/\(contents.tile.y)"
-        vertexBuffer.label = "\(name) vertices"
-        indexBuffer.label = "\(name) indices"
+        func upload<T>(_ data: [T], _ label: String) throws -> MTLBuffer {
+            guard let buffer = data.withUnsafeBytes({ bytes in
+                bytes.baseAddress.flatMap { device.makeBuffer(bytes: $0, length: bytes.count, options: .storageModeShared) }
+            }) else { throw ModelTileMeshError.allocationFailed }
+            buffer.label = name + " " + label
+            return buffer
+        }
+        // Keep the compact ranges for visibility even on an all-instance
+        // tile, but put neither its painted fallback nor its shadow on the
+        // GPU when the whole pass can draw the prototype buffers instead.
+        let usesCompact = instances?.ordinary.isEmpty != true
+        let vertexBuffer = usesCompact ? try upload(contents.vertices, "vertices") : nil
+        let indexBuffer = usesCompact ? try upload(contents.indices, "indices") : nil
         var shadow: ModelTileShadowMesh?
         let shadowModels = ModelTileShadowMesh.models(of: contents)
-        if shadowModels.isEmpty == false {
-            guard let shadowVertexBuffer = contents.shadowVertices.withUnsafeBytes({ bytes in
-                      bytes.baseAddress.flatMap { device.makeBuffer(bytes: $0, length: bytes.count, options: .storageModeShared) }
-                  }),
-                  let shadowIndexBuffer = contents.shadowIndices.withUnsafeBytes({ bytes in
-                      bytes.baseAddress.flatMap { device.makeBuffer(bytes: $0, length: bytes.count, options: .storageModeShared) }
-                  }) else {
-                throw ModelTileMeshError.allocationFailed
-            }
-            shadowVertexBuffer.label = "\(name) shadow vertices"
-            shadowIndexBuffer.label = "\(name) shadow indices"
-            shadow = ModelTileShadowMesh(vertexBuffer: shadowVertexBuffer,
-                                         indexBuffer: shadowIndexBuffer,
+        if !shadowModels.isEmpty {
+            let usesShadow = instances?.ordinaryShadows.isEmpty != true
+            let positions = usesShadow ? try upload(contents.shadowVertices, "shadow vertices") : nil
+            let triangles = usesShadow ? try upload(contents.shadowIndices, "shadow indices") : nil
+            shadow = ModelTileShadowMesh(instances: instances?.casts == true ? instances : nil,
+                                         vertexBuffer: positions, indexBuffer: triangles,
                                          models: shadowModels,
                                          runs: ModelTileCut.runs(of: shadowModels, without: []))
         }
@@ -228,22 +231,26 @@ final class ModelTileMesh: @unchecked Sendable {
                              sourceETag: sourceETag,
                              vertexBuffer: vertexBuffer,
                              indexBuffer: indexBuffer,
-                             shadow: shadow)
+                             shadow: shadow,
+                             instances: instances)
     }
 
     private init(contents: CompactModelTile,
                  sourceETag: String?,
-                 vertexBuffer: MTLBuffer,
-                 indexBuffer: MTLBuffer,
-                 shadow: ModelTileShadowMesh?) {
+                 vertexBuffer: MTLBuffer?,
+                 indexBuffer: MTLBuffer?,
+                 shadow: ModelTileShadowMesh?,
+                 instances: ModelTileInstanceMesh?) {
         self.tile = contents.tile
         self.sourceETag = sourceETag
         self.vertexBuffer = vertexBuffer
         self.indexBuffer = indexBuffer
         self.texture = nil
         self.shadow = shadow
-        self.costInBytes = vertexBuffer.length + indexBuffer.length
-            + (shadow.map { $0.vertexBuffer.length + $0.indexBuffer.length } ?? 0)
+        self.instances = instances
+        let geometryBytes = (vertexBuffer?.length ?? 0) + (indexBuffer?.length ?? 0)
+        let shadowBytes = (shadow?.vertexBuffer?.length ?? 0) + (shadow?.indexBuffer?.length ?? 0)
+        self.costInBytes = geometryBytes + shadowBytes + (instances?.costInBytes ?? 0)
         self.indexCount = contents.indices.count
         self.boundsMinimum = contents.boundsMinimum
         self.boundsMaximum = contents.boundsMaximum
@@ -270,6 +277,7 @@ final class ModelTileMesh: @unchecked Sendable {
         self.indexBuffer = indexBuffer
         self.texture = texture
         self.shadow = nil
+        self.instances = nil
         self.costInBytes = contents.vertexRange.count + contents.indexRange.count + contents.textureRange.count
         self.indexCount = contents.indexCount
         self.boundsMinimum = contents.boundsMinimum
