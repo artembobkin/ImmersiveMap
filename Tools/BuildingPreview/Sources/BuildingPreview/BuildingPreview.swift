@@ -41,6 +41,7 @@ enum PreviewLauncher {
             let street = try loadStreet()
             let recorder = ImmersiveMapStillRecorder()
             let views: [(String, Hour, ImmersiveMapCameraPosition)] = [
+                ("street", .day, street.streetLevel), ("lights", .evening, street.streetLevel),
                 ("roofs", .evening, street.roofs), ("evening", .evening, street.front),
                 ("day", .day, street.front), ("night", .night, street.front)
             ]
@@ -48,6 +49,7 @@ enum PreviewLauncher {
                 let settings = try ImmersiveMapSettings(styleFile: hour == .day ? .day : .night)
                     .modelLighting(darkness: hour.darkness)
                     .labels(isEnabled: false)
+                    .buildingTiles(street.source)
                 let image = try await recorder.capture(
                     settings: settings, camera: camera, localBuildingTiles: street.tiles,
                     configuration: ImmersiveMapStillConfiguration(width: 1920, height: 1200, pixelsPerPoint: 1.5))
@@ -110,6 +112,7 @@ private struct StreetView: View {
         ImmersiveMapView(styleFile: hour == .day ? .day : .night)
             .modelLighting(darkness: hour.darkness)
             .labels(isEnabled: showLabels)
+            .buildingTiles(street.source)
             .cameraPosition(street.front)
             .cameraController(camera)
             .modelTiles(models)
@@ -126,7 +129,7 @@ private struct StreetView: View {
                     }
                     .toggleStyle(.button)
                     .labelStyle(.titleAndIcon)
-                    .help("Показать или скрыть локальную застройку")
+                    .help("Показать или скрыть выбранную застройку")
                     .keyboardShortcut("b", modifiers: [.command])
                 }
                 ToolbarItem {
@@ -156,6 +159,9 @@ private struct StreetView: View {
                     Button("Крыши", systemImage: "house.lodge") { camera.fly(to: street.roofs) }
                         .help("Рассмотреть крышу самого высокого дома")
                         .keyboardShortcut("4", modifiers: [.command])
+                    Button("Витрины", systemImage: "door.left.hand.open") { camera.fly(to: street.streetLevel) }
+                        .help("Рассмотреть фасады с улицы")
+                        .keyboardShortcut("5", modifiers: [.command])
                 }
             }
     }

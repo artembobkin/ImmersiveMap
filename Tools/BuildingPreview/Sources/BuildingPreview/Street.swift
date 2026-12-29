@@ -11,11 +11,14 @@ struct Street {
     private struct Manifest: Decodable {
         let at: [Double]
         let bearing: Double
+        let ids: [String]?
     }
 
     let tiles: [ImmersiveMapLocalTile]
+    let source: ImmersiveMapBuildingTileSource
     let ids: Set<String>
     let name: String
+    let streetLevel: ImmersiveMapCameraPosition
     let roofs: ImmersiveMapCameraPosition
     let front: ImmersiveMapCameraPosition
     let overview: ImmersiveMapCameraPosition
@@ -37,32 +40,53 @@ struct Street {
 
         // Fit all pieces, including a street split between two tiles.
         var identifiers: Set<String> = []
+        let selected = manifest.ids.map { Set($0) }
         var highPoint = SIMD3<Double>.zero
+        var entrance = SIMD3<Double>.zero, nearest = Double.infinity
         var west = Double.infinity, south = Double.infinity
         var east = -Double.infinity, north = -Double.infinity, height = 0.0
         for t in tiles where t.z == zoom {
-            guard let bytes = try BuildingTileModels.models(of: t.data) else { throw CocoaError(.fileReadCorruptFile) }
+            guard let bytes = try BuildingTileModels.models(of: t.data) else { continue }
             let models = try CompactModelTile(decoding: bytes)
-            identifiers.formUnion(models.models.map(\.id))
-            let lo = models.boundsMinimum, hi = models.boundsMaximum
             let x = Double(t.x) - centerX, y = centerY - Double(t.y + 1)
-            for model in models.models {
+            for model in models.models where selected?.contains(model.id) ?? model.id.hasPrefix("nyc/") {
+                identifiers.insert(model.id)
+                let lo = model.boundsMinimum, hi = model.boundsMaximum
+                west = min(west, (x + Double(lo.x) / 4096) * metres)
+                east = max(east, (x + Double(hi.x) / 4096) * metres)
+                south = min(south, (y + Double(lo.y) / 4096) * metres)
+                north = max(north, (y + Double(hi.y) / 4096) * metres)
+                height = max(height, Double(hi.z) / 4096 * metres)
                 let peak = Double(model.boundsMaximum.z) * metres / 4096
+                // Surveyed model origins are the middle of the street facade.
+                let dx = (model.longitude - lon) * world / 360
+                let dy = (model.latitude - lat) * world / (360 * cos(lat * rad))
+                if hypot(dx, dy) < nearest {
+                    nearest = hypot(dx, dy)
+                    entrance = SIMD3(dx, dy, peak * 0.39)
+                }
                 if peak > highPoint.z {
                     let mid = (model.boundsMinimum + model.boundsMaximum) / 2
                     highPoint = SIMD3((x + Double(mid.x) / 4096) * metres,
                                       (y + Double(mid.y) / 4096) * metres, peak)
                 }
             }
-            west = min(west, (x + Double(lo.x) / 4096) * metres)
-            east = max(east, (x + Double(hi.x) / 4096) * metres)
-            south = min(south, (y + Double(lo.y) / 4096) * metres)
-            north = max(north, (y + Double(hi.y) / 4096) * metres)
-            height = max(height, Double(hi.z) / 4096 * metres)
         }
         guard !identifiers.isEmpty, west < east, south < north else { throw CocoaError(.fileReadCorruptFile) }
         self.ids = identifiers
-        self.tiles = tiles
+        // A live layer uses the export for framing only. No local models
+        // may enter the renderer when inspecting what the server publishes.
+        let args = CommandLine.arguments
+        if let i = args.firstIndex(of: "--source") {
+            guard i + 1 < args.count, ["{z}", "{x}", "{y}"].allSatisfy({ args[i + 1].contains($0) }) else {
+                throw CocoaError(.fileReadInvalidFileName)
+            }
+            self.source = .tileURLTemplate(args[i + 1])
+            self.tiles = []
+        } else {
+            self.source = .tileURLTemplate(ImmersiveMapTilesService.buildingTileURLTemplate)
+            self.tiles = tiles
+        }
         self.name = identifiers.first?.split(separator: "/").dropFirst().first
             .map { $0.replacingOccurrences(of: "-", with: " ").capitalized } ?? ""
         let radius = try ImmersiveMapSettings(styleFile: .day).presentation.globeRadiusScale
@@ -81,6 +105,7 @@ struct Street {
                                               bearing: Float(atan2(sin(direction), cos(direction))),
                                               pitch: Float(pitch))
         }
+        streetLevel = view(angle - 0.23, pitch: 1.13, width: max(42, height * 2.5), target: entrance)
         front = view(angle - 0.36, pitch: 0.96, width: span * 1.06, target: center)
         back = view(angle + .pi - 0.39, pitch: 0.92, width: span * 1.08, target: center)
         overview = view(angle, pitch: 0.39, width: max(210, span * 3.1), target: center)
