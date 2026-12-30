@@ -259,10 +259,7 @@ extension StyleFileGroup {
     }
 
     func extrusionSettings() throws -> ImmersiveMapSettings.ExtrusionSettings {
-        // The schema still names the fall of the detail with the distance,
-        // which no frame reads: it goes with the schema's next change.
-        let _: Double = try value("buildingsDistanceZoomDrop")
-        return ImmersiveMapSettings.ExtrusionSettings(buildingsMinimumZoom: try value("buildingsMinimumZoom"),
+        ImmersiveMapSettings.ExtrusionSettings(buildingsMinimumZoom: try value("buildingsMinimumZoom"),
                                                riseSeconds: try value("riseSeconds"),
                                                buildingHeightColors: try list("buildingHeightColors") { try $0.buildingHeightColor() })
     }
@@ -364,7 +361,9 @@ extension StyleFileGroup {
                                                     bloomEnabled: try value("bloomEnabled"),
                                                     bloomThreshold: try value("bloomThreshold"),
                                                     bloomIntensity: try value("bloomIntensity"),
-                                                    bloomScatter: try value("bloomScatter"))
+                                                    bloomScatter: try value("bloomScatter"),
+                                                    cloudsEnabled: try value("cloudsEnabled"),
+                                                    cloudCoverage: try value("cloudCoverage"))
     }
 
     func attributionSettings() throws -> ImmersiveMapSettings.AttributionSettings {
@@ -405,10 +404,7 @@ extension StyleFileGroup {
     }
 
     func modelArchiveSettings() throws -> ImmersiveMapSettings.ModelArchiveSettings {
-        // The schema still names the fall of the detail with the distance,
-        // which no frame reads: it goes with the schema's next change.
-        let _: Double = try value("distanceZoomDrop")
-        return ImmersiveMapSettings.ModelArchiveSettings(tileURLTemplate: try nullable("tileURLTemplate"),
+        ImmersiveMapSettings.ModelArchiveSettings(tileURLTemplate: try nullable("tileURLTemplate"),
                                                   archiveURL: try nullable("archiveURL"),
                                                   requestHeaders: try value("requestHeaders"),
                                                   memoryBudgetInBytes: try value("memoryBudgetInBytes"),
@@ -418,10 +414,7 @@ extension StyleFileGroup {
     }
 
     func roadArchiveSettings() throws -> ImmersiveMapSettings.RoadArchiveSettings {
-        // The schema still names the fall of the detail with the distance,
-        // which no frame reads: it goes with the schema's next change.
-        let _: Double = try value("distanceZoomDrop")
-        return ImmersiveMapSettings.RoadArchiveSettings(archiveURL: try nullable("archiveURL"),
+        ImmersiveMapSettings.RoadArchiveSettings(archiveURL: try nullable("archiveURL"),
                                                  tileURLTemplate: try nullable("tileURLTemplate"),
                                                  requestHeaders: try value("requestHeaders"),
                                                  memoryBudgetInBytes: try value("memoryBudgetInBytes"),

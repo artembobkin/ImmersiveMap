@@ -2384,11 +2384,13 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         /// Drift along the map's east-west axis, from -1 (west) to 1 (east).
         /// At zero, rain falls vertically and snow drifts gently.
         public var weatherWind: Double
-        /// Drifting clouds from the archived NASA Blue Marble composite.
-        /// Off by default and independent of precipitation. The layer
-        /// fades out before the globe unrolls.
+        /// Drifting clouds from the archived NASA Blue Marble composite,
+        /// on in both bundled styles and independent of precipitation.
+        /// The layer fades out before the globe unrolls. One pass over
+        /// the frame while the globe shows, which redraws as they drift.
         public var cloudsEnabled: Bool
-        /// Cloud cover from 0 (clear) to 1 (densest). Defaults to 0.5.
+        /// Cloud cover from 0 (clear, nothing is drawn) to 1 (densest).
+        /// 0.5 in both bundled styles.
         public var cloudCoverage: Double
 
         public init(isEnabled: Bool,
@@ -2398,11 +2400,11 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
                     bloomThreshold: Double,
                     bloomIntensity: Double,
                     bloomScatter: Double,
+                    cloudsEnabled: Bool,
+                    cloudCoverage: Double,
                     weather: Weather = .clear,
                     weatherIntensity: Double = 0.7,
-                    weatherWind: Double = 0.25,
-                    cloudsEnabled: Bool = false,
-                    cloudCoverage: Double = 0.5) {
+                    weatherWind: Double = 0.25) {
             self.isEnabled = isEnabled
             self.fxaaEnabled = fxaaEnabled
             self.multisampleCount = multisampleCount
@@ -4427,9 +4429,10 @@ public extension ImmersiveMapSettings {
         return settings
     }
 
-    /// Animates an archived satellite image of clouds on the globe.
-    /// Off by default. Coverage runs from 0 (clear) to 1 (densest).
-    /// Omit it to keep the current value, initially 0.5.
+    /// Animates an archived satellite image of clouds on the globe, on in
+    /// both bundled styles. Coverage runs from 0 (clear) to 1 (densest),
+    /// and an omitted one stays as configured.
+    /// See `PostProcessingSettings.cloudsEnabled`.
     func clouds(isEnabled: Bool = true, coverage: Double? = nil) -> ImmersiveMapSettings {
         var settings = self
         settings.postProcessing.cloudsEnabled = isEnabled

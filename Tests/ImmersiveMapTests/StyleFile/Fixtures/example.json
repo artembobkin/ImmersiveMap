@@ -1793,7 +1793,6 @@
     "extrusion": {
       "buildingsMinimumZoom": 14,
       "riseSeconds": 0.6,
-      "buildingsDistanceZoomDrop": 0.5,
       "buildingHeightColors": []
     },
     "trees": {
@@ -1925,7 +1924,9 @@
     "bloomEnabled": false,
     "bloomThreshold": 0.6,
     "bloomIntensity": 0.8,
-    "bloomScatter": 0.6
+    "bloomScatter": 0.6,
+    "cloudsEnabled": true,
+    "cloudCoverage": 0.4
   },
   "viewReuse": {
     "isEnabled": true,
@@ -1958,8 +1959,7 @@
       "14": 0.05,
       "15.5": 0.01
     },
-    "minimumZoom": 14,
-    "distanceZoomDrop": 1.5
+    "minimumZoom": 14
   },
   "buildingTiles": {
     "tileURLTemplate": null,
@@ -2028,7 +2028,6 @@
     "diskCacheSizeInBytes": 134217728,
     "isEnabled": true,
     "minimumZoom": 14,
-    "distanceZoomDrop": 1.5,
     "materials": {
       "asphalt": [
         0.42,

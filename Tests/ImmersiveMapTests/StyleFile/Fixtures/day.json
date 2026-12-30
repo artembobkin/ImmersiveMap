@@ -1799,7 +1799,6 @@
     "extrusion": {
       "buildingsMinimumZoom": 11,
       "riseSeconds": 0,
-      "buildingsDistanceZoomDrop": 1,
       "buildingHeightColors": [
         {
           "heightMeters": 7.5,
@@ -2147,7 +2146,9 @@
     "bloomEnabled": false,
     "bloomThreshold": 0.6,
     "bloomIntensity": 0.8,
-    "bloomScatter": 0.6
+    "bloomScatter": 0.6,
+    "cloudsEnabled": true,
+    "cloudCoverage": 0.5
   },
   "viewReuse": {
     "isEnabled": true,
@@ -2179,8 +2180,7 @@
     "depthBias": {
       "0": 0
     },
-    "minimumZoom": 12,
-    "distanceZoomDrop": 2
+    "minimumZoom": 12
   },
   "buildingTiles": {
     "tileURLTemplate": "https://tiles.immersivemap.dev/buildings/2/{z}/{x}/{y}.mvt",
@@ -2249,7 +2249,6 @@
     "diskCacheSizeInBytes": 134217728,
     "isEnabled": true,
     "minimumZoom": 13,
-    "distanceZoomDrop": 1.5,
     "materials": {
       "asphalt": [
         0.42,
