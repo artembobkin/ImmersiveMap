@@ -356,6 +356,18 @@ final class VersionedTileStore<Contents: AnyObject & Sendable>: @unchecked Senda
         return cache.keys + standIns.keys.filter { emptyTiles.contains($0) == false && cache.peekValue(forKey: $0) == nil }
     }
 
+    /// Every tile on the GPU, for the debug panel to look at: it holds
+    /// nothing for the frame and moves nothing in the cache's order.
+    func heldContentsForInspection() -> [Tile: Contents] {
+        lock.lock()
+        defer { lock.unlock() }
+        var held = standIns.filter { emptyTiles.contains($0.key) == false }
+        for tile in cache.keys {
+            held[tile] = cache.peekValue(forKey: tile)
+        }
+        return held
+    }
+
     /// Whether the source is known to have nothing in a tile.
     func isKnownEmpty(_ tile: Tile) -> Bool {
         lock.lock()

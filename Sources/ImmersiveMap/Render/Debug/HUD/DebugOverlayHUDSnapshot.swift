@@ -25,7 +25,9 @@ package struct DebugOverlayHUDContentRequest: OptionSet, Sendable, Equatable {
     package static let tiles = DebugOverlayHUDContentRequest(rawValue: 1 << 1)
     /// The terrain store's status, the terrain cards and their map.
     package static let relief = DebugOverlayHUDContentRequest(rawValue: 1 << 2)
-    package static let all: DebugOverlayHUDContentRequest = [.stats, .tiles, .relief]
+    /// The building tiles and their geometry (`DebugOverlayBuildingTiles`).
+    package static let buildings = DebugOverlayHUDContentRequest(rawValue: 1 << 3)
+    package static let all: DebugOverlayHUDContentRequest = [.stats, .tiles, .relief, .buildings]
 }
 
 package struct DebugOverlayHUDSnapshot: Equatable {
@@ -57,6 +59,9 @@ package struct DebugOverlayHUDSnapshot: Equatable {
     package var reliefStatus: GroundReliefStatusSnapshot? = nil
     /// The terrain from above, for the relief tab's map.
     package var reliefCoverage: DebugOverlayReliefCoverage? = nil
+    /// The frame's building tiles, nil with their tab not shown or on a map
+    /// without a source of buildings.
+    package var buildingTiles: DebugOverlayBuildingTiles? = nil
     /// The camera section stays the same across ticks of a cached scene.
     var cameraDebugLines: [String] = []
 
@@ -86,6 +91,7 @@ package struct DebugOverlayHUDSnapshot: Equatable {
                                 tileCoverage: tileCoverage,
                                 reliefStatus: reliefStatus,
                                 reliefCoverage: reliefCoverage,
+                                buildingTiles: buildingTiles,
                                 cameraDebugLines: cameraDebugLines)
     }
 
@@ -101,6 +107,7 @@ package struct DebugOverlayHUDSnapshot: Equatable {
                      tileCoverage: DebugOverlayTileCoverage? = nil,
                      reliefStatus: GroundReliefStatusSnapshot? = nil,
                      reliefCoverage: DebugOverlayReliefCoverage? = nil,
+                     buildingTiles: DebugOverlayBuildingTiles? = nil,
                      content: DebugOverlayHUDContentRequest = .all) -> DebugOverlayHUDSnapshot? {
         guard settings.enableDebugPanel else {
             return nil
@@ -131,6 +138,7 @@ package struct DebugOverlayHUDSnapshot: Equatable {
             tileCoverage: content.contains(.tiles) ? tileCoverage : nil,
             reliefStatus: content.contains(.relief) ? reliefStatus : nil,
             reliefCoverage: content.contains(.relief) ? reliefCoverage : nil,
+            buildingTiles: content.contains(.buildings) ? buildingTiles : nil,
             cameraDebugLines: content.contains(.stats) ? cameraDebugLines : []
         )
     }
@@ -151,11 +159,13 @@ package struct DebugOverlayHUDSnapshot: Equatable {
                      frameContext: FrameContext,
                      diagnostics: FrameDiagnostics?,
                      tileLoadingStatus: TileLoadingStatusSnapshot? = nil,
+                     buildingTileStore: BuildingTileStore? = nil,
                      content: DebugOverlayHUDContentRequest = .all) -> DebugOverlayHUDSnapshot? {
         let cameraPosition = frameContext.mapCameraState.cameraPosition()
         var reliefStatus = content.contains(.relief) ? frameContext.services.groundRelief?.statusSnapshot() : nil
         reliefStatus?.surroundings = frameContext.terrainSurroundings
-        let viewCoverage = content.contains(.tiles) || reliefStatus != nil
+        let buildingTileStore = content.contains(.buildings) ? buildingTileStore : nil
+        let viewCoverage = content.contains(.tiles) || reliefStatus != nil || buildingTileStore != nil
             ? DebugOverlayTileCoverage.make(frameContext: frameContext) : nil
         return make(settings: settings,
                     zoom: frameContext.mapCameraState.zoom,
@@ -170,6 +180,9 @@ package struct DebugOverlayHUDSnapshot: Equatable {
                     reliefStatus: reliefStatus,
                     reliefCoverage: reliefStatus.flatMap { status in
                         viewCoverage.map { DebugOverlayReliefCoverage.make(status: status, view: $0) }
+                    },
+                    buildingTiles: buildingTileStore.flatMap { store in
+                        viewCoverage.map { DebugOverlayBuildingTiles.make(frameContext: frameContext, store: store, view: $0) }
                     },
                     content: content)
     }

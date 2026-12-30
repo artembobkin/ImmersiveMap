@@ -273,6 +273,13 @@ struct ModelTileInstanceMesh {
         return selection.batches
     }
 
+    /// The triangles the placements in `visible` draw, for the debug panel:
+    /// it leaves the selection the drawing keeps as it is.
+    func triangleCount(visible: [ModelTileRun]?) -> Int {
+        let batches = visible.map { Self.group(runs, shapes: shapes, visible: $0) } ?? whole
+        return batches.reduce(0) { $0 + $1.instances.count * ($1.shape.indexCount / 3) }
+    }
+
     private static func group(_ runs: [ModelTileInstances.Run],
                               shapes: [ModelPartPrototype],
                               visible: [ModelTileRun]?) -> [Batch] {

@@ -318,6 +318,13 @@ final class DebugOverlayHUDView: NSView {
     /// a darkness controller of the app's holds over), a note in their
     /// place on a map without a source of them.
     private let modelsGroupLabel = NSTextField(labelWithString: "3D building models")
+    /// The same tab's building tiles (`DebugOverlayBuildingTiles`): the
+    /// frame's triangles, the tiles from above, and a card a tile.
+    private let buildingGeometryGroupLabel = NSTextField(labelWithString: "Building geometry")
+    private let buildingGeometryLabel = NSTextField(wrappingLabelWithString: "")
+    private let buildingCoverageView = DebugOverlayTileCoverageView()
+    private let buildingTilesGroupLabel = NSTextField(labelWithString: "Building tiles")
+    private let buildingListView = DebugOverlayTilesStatusListView()
     private let modelDepthBiasLabel = NSTextField(labelWithString: "")
     private let modelDepthBiasGraph = DebugOverlayZoomCurveView()
     private let modelDarknessLabel = NSTextField(labelWithString: "")
@@ -482,11 +489,13 @@ final class DebugOverlayHUDView: NSView {
 
     var shownContent: DebugOverlayHUDContentRequest {
         switch selectedCategory {
-        case .all: .all
+        // A folded panel shows no building tile, and none is counted.
+        case .all: isCollapsed ? DebugOverlayHUDContentRequest.all.subtracting(.buildings) : .all
+        case .buildingModels: isCollapsed ? [] : .buildings
         case .stats: .stats
         case .tiles: .tiles
         case .relief, .occlusion: .relief
-        case .labels, .light, .shadows, .sky, .globe, .air, .map, .buildingModels, .export: []
+        case .labels, .light, .shadows, .sky, .globe, .air, .map, .export: []
         }
     }
     /// The labels' reach by camera zoom, on every edit.
@@ -598,7 +607,7 @@ final class DebugOverlayHUDView: NSView {
         [statsGroupLabel, tilesGroupLabel, reliefGroupLabel, reliefLoadingGroupLabel, reliefMemoryGroupLabel, reliefTilesGroupLabel,
          surroundingsGroupLabel, baseLabelsGroupLabel, labelDistanceGroupLabel,
          lightGroupLabel, shadowsGroupLabel, hillshadeGroupLabel, occlusionGroupLabel, fogGroupLabel, groundFogGroupLabel,
-         atmosphereGroupLabel, globeLightGroupLabel, modelsGroupLabel,
+         atmosphereGroupLabel, globeLightGroupLabel, modelsGroupLabel, buildingGeometryGroupLabel, buildingTilesGroupLabel,
          controlsGroupLabel, ringRulesGroupLabel,
          exportGroupLabel].forEach(configureGroupLabel)
 
@@ -925,7 +934,7 @@ final class DebugOverlayHUDView: NSView {
 
         [zoomLabel, latLonLabel, diagnosticsLabel, tilesStatusLabel, reliefStatusLabel,
          reliefLoadingLabel, reliefMemoryLabel, reliefTilesCountLabel, surroundingsStatusLabel,
-         occlusionStatusLabel].forEach { label in
+         occlusionStatusLabel, buildingGeometryLabel].forEach { label in
             label.textColor = .white
         }
 
@@ -1026,6 +1035,7 @@ final class DebugOverlayHUDView: NSView {
          ringRuleSetsAddButton, ringRuleSetsRemoveButton,
          ringRulesAddButton, ringRulesRemoveButton,
          surfaceModeButton,
+         buildingGeometryGroupLabel, buildingGeometryLabel, buildingCoverageView, buildingTilesGroupLabel, buildingListView,
          reliefGroupLabel, reliefStatusLabel,
          reliefLoadingGroupLabel, reliefLoadingLabel,
          reliefMemoryGroupLabel, reliefMemoryLabel,
@@ -1748,7 +1758,9 @@ final class DebugOverlayHUDView: NSView {
             cursor = layoutControlsGroup(at: cursor, contentWidth: contentWidth)
         }
         if tab.shows(.buildingModels) {
+            cursor = layoutBuildingGeometryGroup(at: cursor, contentWidth: contentWidth, constrainedSize: constrainedSize)
             cursor = layoutModelsGroup(at: cursor, contentWidth: contentWidth)
+            cursor = layoutBuildingTilesGroup(at: cursor, contentWidth: contentWidth)
         }
         if tab.shows(.export) {
             cursor = layoutExportGroup(at: cursor, contentWidth: contentWidth, constrainedSize: constrainedSize)
@@ -2039,6 +2051,29 @@ final class DebugOverlayHUDView: NSView {
         return cursor + Layout.controlSpacing
     }
 
+    /// The buildings' geometry: the summary and the tiles from above.
+    private func layoutBuildingGeometryGroup(at top: CGFloat, contentWidth: CGFloat, constrainedSize: CGSize) -> CGFloat {
+        var cursor = layoutGroupHeader(buildingGeometryGroupLabel, at: top, contentWidth: contentWidth)
+        cursor = layoutTextRow(buildingGeometryLabel, at: cursor, contentWidth: contentWidth, constrainedSize: constrainedSize)
+        cursor += Layout.controlSpacing
+        cursor = layoutFullWidthRow(buildingCoverageView,
+                                    at: cursor,
+                                    contentWidth: contentWidth,
+                                    height: min(DebugOverlayTileCoverageLayout.side, contentWidth))
+        buildingCoverageView.frame.size.width = buildingCoverageView.frame.height
+        return cursor + Layout.groupSpacing
+    }
+
+    /// A card a building tile, the last group of its tab.
+    private func layoutBuildingTilesGroup(at top: CGFloat, contentWidth: CGFloat) -> CGFloat {
+        var cursor = layoutGroupHeader(buildingTilesGroupLabel, at: top, contentWidth: contentWidth)
+        cursor = layoutFullWidthRow(buildingListView,
+                                    at: cursor,
+                                    contentWidth: contentWidth,
+                                    height: buildingListView.preferredHeight(forWidth: contentWidth))
+        return cursor + Layout.groupSpacing
+    }
+
     /// The Surroundings group: the reading, then the four sliders of
     /// `TerrainSurroundingsSettings`.
     private func layoutSurroundingsGroup(at top: CGFloat, contentWidth: CGFloat, constrainedSize: CGSize) -> CGFloat {
@@ -2171,11 +2206,13 @@ final class DebugOverlayHUDView: NSView {
             tileCoverageView.apply(coverage: nil)
             applyTiles([])
             [reliefStatusLabel, reliefLoadingLabel, reliefMemoryLabel, reliefTilesCountLabel, surroundingsStatusLabel,
-             occlusionStatusLabel].forEach {
+             occlusionStatusLabel, buildingGeometryLabel].forEach {
                 $0.attributedStringValue = NSAttributedString(string: "")
             }
             reliefCoverageView.apply(coverage: nil)
             applyRelief(nil)
+            buildingCoverageView.apply(coverage: nil)
+            applyBuildings(nil)
             return
         }
 
@@ -2221,6 +2258,19 @@ final class DebugOverlayHUDView: NSView {
                                                                      color: .systemYellow)
         reliefCoverageView.apply(coverage: snapshot.reliefCoverage)
         applyRelief(status)
+
+        buildingGeometryLabel.attributedStringValue = groupText(snapshot.buildingTiles?.lines ?? ["buildings: off"])
+        buildingCoverageView.apply(coverage: snapshot.buildingTiles?.coverage)
+        applyBuildings(snapshot.buildingTiles)
+    }
+
+    /// The building tiles' cards, laid out again when their count changes.
+    private func applyBuildings(_ tiles: DebugOverlayBuildingTiles?) {
+        let countBefore = buildingListView.rowCount
+        buildingListView.apply(cards: tiles.map(DebugOverlayTileCard.buildingCards(for:)) ?? [])
+        if buildingListView.rowCount != countBefore {
+            needsLayout = true
+        }
     }
 
     /// The terrain cards, laid out again when their count changes.
@@ -2647,6 +2697,7 @@ final class DebugOverlayHUDView: NSView {
 
     @objc private func toggleCollapsed() {
         isCollapsed.toggle()
+        onShownContentChanged?(shownContent)
         updateCollapseButtonImage()
         scrollView.isHidden = isCollapsed
         tabScrollView.isHidden = isCollapsed

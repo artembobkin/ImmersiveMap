@@ -180,6 +180,37 @@ struct DebugOverlayTileCard: Equatable {
         }
     }
 
+    /// The cards of the 3D buildings tab, one per building tile: what it is
+    /// to the frame, the triangles it draws and what of them are buildings
+    /// and models, the models it carries and its memory. The bar along the
+    /// bottom is its share of the heaviest tile's triangles.
+    static func buildingCards(for tiles: DebugOverlayBuildingTiles) -> [DebugOverlayTileCard] {
+        let heaviest = max(tiles.rows.map(\.triangles).max() ?? 0, 1)
+        return tiles.rows.map { row in
+            let statusText = switch row.state {
+            case .drawn: (row.isStandIn ? "stand-in" : "drawn") + (row.quarters < 4 ? " \(row.quarters)/4" : "")
+            case .loading: "loading"
+            case .beside: "beside the view"
+            case .kept: "kept"
+            case .empty: "empty"
+            }
+            let isInFrame = row.state == .drawn || row.state == .beside
+            let geometry = isInFrame ? [
+                "\(DebugOverlayBuildingTiles.format(count: row.triangles)) tri",
+                "bld \(DebugOverlayBuildingTiles.format(count: row.buildingTriangles))",
+                "mdl \(DebugOverlayBuildingTiles.format(count: row.modelTriangles))"
+            ] : []
+            let holds = row.bytes > 0 ? ["\(row.models) models", DebugOverlayBuildingTiles.format(bytes: row.bytes)] : []
+            return DebugOverlayTileCard(tile: row.tile,
+                                        status: row.state == .loading ? .loading : .ready,
+                                        progress: Double(row.triangles) / Double(heaviest),
+                                        title: "z\(row.tile.z)/\(row.tile.x)/\(row.tile.y)",
+                                        statusText: statusText,
+                                        stagesText: geometry.joined(separator: separator),
+                                        layersText: holds.joined(separator: separator))
+        }
+    }
+
     static func statusText(_ status: TileLoadingTileStatus) -> String {
         switch status {
         case .queued:
