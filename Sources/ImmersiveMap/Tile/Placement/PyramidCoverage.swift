@@ -35,7 +35,7 @@ enum PyramidCoverage {
     /// the tiles go where the camera looks, and none to ground beside it or
     /// behind.
     struct Near: Equatable {
-        static let standardCount = 4
+        static let standardCount = 6
         /// The counts the debug panel offers.
         static let counts = [0, 1, 2, 4, 6, 9]
         /// How much larger another tile must be to take the place of one the

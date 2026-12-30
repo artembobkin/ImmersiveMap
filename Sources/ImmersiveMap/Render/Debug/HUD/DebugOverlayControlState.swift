@@ -37,7 +37,7 @@ package struct DebugOverlayControlSnapshot: Equatable {
          labelDistanceRules: LabelDistanceRules = .default,
          localLabelMaximumDistanceMeters: Float? = nil,
          labelPerspectiveMinimumScale: Float? = nil,
-         nearBuildingTileCount: Int = 4) {
+         nearBuildingTileCount: Int = PyramidCoverage.Near.standardCount) {
         self.axesEnabled = axesEnabled
         self.tileLayersEnabled = tileLayersEnabled
         self.wireframeEnabled = wireframeEnabled

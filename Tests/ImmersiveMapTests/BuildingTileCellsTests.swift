@@ -11,7 +11,7 @@ final class BuildingTileCellsTests: XCTestCase {
     private let tile = Tile(x: 1205, y: 1539, z: 12)
 
     func testTheFarTilesAreCutFinest() {
-        XCTAssertEqual(BuildingTile.zooms.map(BuildingTileCells.depth(tileZoom:)), [3, 3, 2, 2, 1, 0])
+        XCTAssertEqual((11...17).map(BuildingTileCells.depth(tileZoom:)), [3, 3, 2, 2, 2, 1, 0])
     }
 
     /// The squares of a depth share the tile's bits between them, and each
@@ -76,7 +76,7 @@ final class BuildingTileCellsTests: XCTestCase {
             BuildingTileFixture.building(id: 1, ring: across, height: 30, model: "across")
         ])
         let parser = BuildingTileParser.forTests(settings: .day)
-        for (zoom, pieces) in [(12, 2), (14, 2), (15, 2), (16, 1)] {
+        for (zoom, pieces) in [(12, 2), (14, 2), (16, 2), (17, 1)] {
             let mesh = try XCTUnwrap(parser.parse(tile: Tile(x: 1 << (zoom - 1), y: 1 << (zoom - 2), z: zoom), mvtData: data)).mesh
             let depth = BuildingTileCells.depth(tileZoom: zoom)
             XCTAssertEqual(mesh.modelRanges["across"]?.count, pieces, "Zoom \(zoom)")

@@ -31,11 +31,11 @@ final class PyramidCoverageTests: XCTestCase {
         }
     }
 
-    /// The models come in the building tiles, so the deepest of those has
-    /// them. The buildings begin coarser, with the blocks, which carry no
-    /// model.
+    /// The models come in the building tiles, so their zooms are among
+    /// the buildings' and end with them. The buildings begin coarser, with
+    /// the blocks, which carry no model.
     func testTheModelsZoomsAreAmongTheBuildings() {
-        XCTAssertTrue(ModelTileContents.zooms.contains(BuildingTile.deepestZoom))
+        XCTAssertEqual(ModelTileContents.zooms.upperBound, BuildingTile.deepestZoom)
         XCTAssertGreaterThanOrEqual(ModelTileContents.zooms.lowerBound, BuildingTile.coarsestZoom)
     }
 
@@ -78,7 +78,7 @@ final class PyramidCoverageTests: XCTestCase {
     /// cells the near one leaves it. No tile of a zoom between is wanted.
     func testACoarseTileIsShownByTheCellsAFinerOneLeavesIt() {
         func cells(_ tiles: [Tile], base: Int) -> [Tile: UInt64] {
-            let pieces = PyramidCoverage.pieces(targets: visible(tiles), baseZoom: base, cameraZoom: Double(base), zooms: BuildingTile.zooms,
+            let pieces = PyramidCoverage.pieces(targets: visible(tiles), baseZoom: base, cameraZoom: Double(base), zooms: 11...17,
                                                 near: PyramidCoverage.Near(count: 4, footprint: [], eye: .zero, eyeHeight: 0))
             assertNoSharedGround(pieces.map(\.square))
             return Dictionary(pieces.map { ($0.tile.tile, $0.cells) }, uniquingKeysWith: |)
@@ -111,7 +111,7 @@ final class PyramidCoverageTests: XCTestCase {
             return PyramidCoverage.Near(count: count, footprint: footprint, eye: eye / world, eyeHeight: 0.2 / world, shown: shown)
         }
         func tiles(_ camera: Double, _ near: PyramidCoverage.Near) -> [Int: Set<VisibleTile>] {
-            let pieces = PyramidCoverage.pieces(targets: targets, baseZoom: 15, cameraZoom: camera, zooms: BuildingTile.zooms, near: near)
+            let pieces = PyramidCoverage.pieces(targets: targets, baseZoom: 15, cameraZoom: camera, zooms: 11...17, near: near)
             assertNoSharedGround(pieces.map(\.square))
             XCTAssertEqual(pieces.reduce(0) { $0 + exp2(-2 * Double($1.square.z)) }, 9 * exp2(-30), accuracy: 1e-15, "No bare ground")
             return Dictionary(grouping: Set(pieces.map(\.tile)), by: \.z).mapValues(Set.init)
@@ -126,8 +126,8 @@ final class PyramidCoverageTests: XCTestCase {
                 XCTAssertGreaterThan(simd_dot(middle - eye, ahead), 0, "\(tile) is behind a camera turned \(quarter)")
             }
             let close = tiles(17.6, near(heading: heading))
-            XCTAssertEqual(close[16]?.count, 4)
-            XCTAssertNil(close[17], "None deeper than the pyramid")
+            XCTAssertEqual(close[17]?.count, 4)
+            XCTAssertLessThanOrEqual(close[16]?.count ?? 0, 4)
         }
         XCTAssertEqual(tiles(16.4, near(count: 0, heading: 0)).mapValues(\.count), [15: 9])
         XCTAssertEqual(tiles(15.9, near(heading: 0)).mapValues(\.count), [15: 9], "A camera of the map's own zoom")
@@ -137,7 +137,7 @@ final class PyramidCoverageTests: XCTestCase {
         XCTAssertEqual(tiles(16.4, near(heading: 0.02, shown: north))[16], north)
 
         // Beside the view no tile is deeper than the map's.
-        let pieces = PyramidCoverage.pieces(targets: targets, baseZoom: 15, cameraZoom: 16.4, zooms: BuildingTile.zooms, near: near(heading: 0))
+        let pieces = PyramidCoverage.pieces(targets: targets, baseZoom: 15, cameraZoom: 16.4, zooms: 11...17, near: near(heading: 0))
         let beside = PyramidCoverage.neighbours(of: pieces, baseZoom: 15, center: (9650, 12314), reach: nil)
         XCTAssertEqual(Set(beside.map(\.tile.z)), [15])
         XCTAssertEqual(beside.count, 16)
@@ -152,7 +152,7 @@ final class PyramidCoverageTests: XCTestCase {
                                Tile(x: 2411, y: 3079, z: 13), Tile(x: 2412, y: 3079, z: 13), Tile(x: 2412, y: 3080, z: 13),
                                Tile(x: 1205, y: 1539, z: 12), Tile(x: 1206, y: 1539, z: 12), Tile(x: 1206, y: 1540, z: 12),
                                Tile(x: 301, y: 384, z: 10)])
-        let pieces = PyramidCoverage.pieces(targets: targets, baseZoom: 14, cameraZoom: 14.09, zooms: BuildingTile.zooms,
+        let pieces = PyramidCoverage.pieces(targets: targets, baseZoom: 14, cameraZoom: 14.09, zooms: 11...17,
                                             near: PyramidCoverage.Near(count: 4, footprint: [], eye: .zero, eyeHeight: 0))
         assertNoSharedGround(pieces.map(\.square))
         XCTAssertEqual(Set(pieces.map(\.tile)), Set(targets.filter { $0.z >= 11 }))
