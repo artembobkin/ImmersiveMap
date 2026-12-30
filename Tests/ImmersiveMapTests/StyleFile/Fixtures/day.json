@@ -1623,9 +1623,9 @@
       "groundSoftness": 1,
       "groundShadeStrength": 0.6,
       "groundShadeReachMeters": 30,
-      "groundShadeContact": 0.9,
-      "groundShadeClose": 1.3,
-      "groundShadeWide": 1.4
+      "groundShadeContact": 0.2,
+      "groundShadeClose": 0.3,
+      "groundShadeWide": 2.4
     },
     "atmosphere": {
       "isEnabled": true,
