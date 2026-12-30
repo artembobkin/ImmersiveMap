@@ -12,15 +12,6 @@ final class NightThemeTests: XCTestCase {
     /// The night's theme, as the file sets it.
     private static let night: ProtomapsBasemapTheme = nightSettings.mapStyle.basemapTheme ?? .day
 
-    /// The night with the day's tones of the buildings. Whether a building
-    /// takes a tone of its own is baked into a tile, and it is the one thing
-    /// of the kind the two files may set apart.
-    private static let nightInTheDaysTones: ProtomapsBasemapTheme = {
-        var theme = night
-        theme.features.buildingTones = ProtomapsBasemapTheme.day.features.buildingTones
-        return theme
-    }()
-
     /// The night is its own palette over the day's tiles: a dark land
     /// and water, light grey labels, the globe's biomes sunk into the dark,
     /// with the day's metrics and visibility.
@@ -28,7 +19,7 @@ final class NightThemeTests: XCTestCase {
         let day = ProtomapsBasemapTheme.day
         let night = Self.night
 
-        XCTAssertEqual(Self.nightInTheDaysTones.cacheFingerprint, day.cacheFingerprint)
+        XCTAssertEqual(Self.night.cacheFingerprint, day.cacheFingerprint)
         XCTAssertLessThan(night.layers.land.streets.x + night.layers.land.streets.y + night.layers.land.streets.z, 0.5)
         XCTAssertLessThan(night.layers.water.streets.y, day.layers.water.streets.y)
         XCTAssertGreaterThan(night.labels.city.fillColor.streets.x, 0.75, "Labels are light on the dark")
@@ -108,17 +99,17 @@ final class NightThemeTests: XCTestCase {
         XCTAssertEqual(frame.color(ImmersiveMapColorID(index: 9)), SIMD4<Float>(repeating: 0))
     }
 
-    /// Day and night are one map in two sets of colours: with the buildings'
-    /// tones alike the night draws from the day's prepared tiles, and the
-    /// switch applies to an open map. The tones alone set the tiles apart.
+    /// Day and night are one map in two sets of colours: the night draws
+    /// from the day's prepared tiles, and the switch applies to an open map.
+    /// A theme that bakes the buildings otherwise is other tiles.
     func testTheNightIsTheDayRecoloured() {
         let day = AnyImmersiveMapMapStyle(ProtomapsBasemapMapStyle(theme: .day))
-        let night = AnyImmersiveMapMapStyle(ProtomapsBasemapMapStyle(theme: Self.nightInTheDaysTones))
-        XCTAssertEqual(Self.nightInTheDaysTones.cacheFingerprint, ProtomapsBasemapTheme.day.cacheFingerprint)
+        let night = AnyImmersiveMapMapStyle(ProtomapsBasemapMapStyle(theme: Self.night))
+        XCTAssertEqual(Self.night.cacheFingerprint, ProtomapsBasemapTheme.day.cacheFingerprint)
         XCTAssertTrue(day.preparesTilesAlike(night))
         XCTAssertNotEqual(day, night)
         let plan = ImmersiveMapSettingsApplicationPlanner.makePlan(from: ImmersiveMapSettings.day.mapStyle(ProtomapsBasemapMapStyle(theme: .day)),
-                                                                   to: ImmersiveMapSettings.day.mapStyle(ProtomapsBasemapMapStyle(theme: Self.nightInTheDaysTones)))
+                                                                   to: ImmersiveMapSettings.day.mapStyle(ProtomapsBasemapMapStyle(theme: Self.night)))
         XCTAssertEqual(plan.actions, [.liveApply])
         var otherTones = ProtomapsBasemapTheme.day
         otherTones.features.buildingTones.toggle()
@@ -142,14 +133,13 @@ final class NightThemeTests: XCTestCase {
     }
 
     /// The night is a change of style that the frame reads, the palette
-    /// and the air alike, so with the buildings' tones alike it applies live with no tile
-    /// prepared again.
+    /// and the air alike, so it applies live with no tile prepared again.
     func testTheNightIsAStyleChangeForThePlanner() {
         let day = ImmersiveMapSettings.day
-        let plan = ImmersiveMapSettingsApplicationPlanner.makePlan(from: day, to: Self.nightSettings.mapStyle(ProtomapsBasemapMapStyle(theme: Self.nightInTheDaysTones)))
+        let plan = ImmersiveMapSettingsApplicationPlanner.makePlan(from: day, to: Self.nightSettings)
 
         XCTAssertTrue(plan.changedDomains.contains(.style))
-        XCTAssertFalse(plan.actions.contains(.rebuildPreparedData))
+        XCTAssertEqual(plan.actions, [.liveApply])
         XCTAssertFalse(plan.requiresRendererRecreation)
     }
 }
