@@ -116,26 +116,46 @@ enum BuildingExtrusionResolver {
         for (index, measured) in candidates.enumerated() {
             grid.insert(index, bounds: measured.bounds)
         }
-        return candidates.enumerated().map { index, measured in
+        // A volume's rings are made once, for itself and for every
+        // neighbour that asks for them.
+        var ringsByCandidate = [[WallRing]?](repeating: nil, count: candidates.count)
+        func rings(of index: Int) -> [WallRing] {
+            if let made = ringsByCandidate[index] {
+                return made
+            }
+            let made = wallRings(of: candidates[index].candidate)
+            ringsByCandidate[index] = made
+            return made
+        }
+        // A point stands on an edge within `sharedWallDistance` of it, so
+        // one farther than this from the edge's box is on no edge, and is
+        // told so without the line test.
+        let reach = 4 * sharedWallDistance
+        func box(around a: SIMD2<Float>, _ b: SIMD2<Float>) -> FootprintBounds {
+            FootprintBounds(minX: min(a.x, b.x) - reach, minY: min(a.y, b.y) - reach,
+                            maxX: max(a.x, b.x) + reach, maxY: max(a.y, b.y) + reach)
+        }
+        return candidates.indices.map { index in
+            let measured = candidates[index]
             let base = measured.candidate.baseHeight
             let top = measured.candidate.topHeight
             // The volumes whose walls span this one's, and whether each is
             // the one to keep a wall both have.
-            var covers: [(rings: [WallRing], keepsShared: Bool)] = []
+            var covers: [(rings: [WallRing], keepsShared: Bool, bounds: FootprintBounds)] = []
             for other in grid.indices(near: measured.bounds) where other != index {
-                let cover = candidates[other]
-                guard cover.candidate.baseHeight <= base + heightEpsilon,
-                      cover.candidate.topHeight >= top - heightEpsilon,
-                      cover.bounds.intersects(measured.bounds) else { continue }
-                let isSameSpan = cover.candidate.baseHeight >= base - heightEpsilon
-                    && cover.candidate.topHeight <= top + heightEpsilon
-                covers.append((wallRings(of: cover.candidate), isSameSpan == false || other < index))
+                let coverBase = candidates[other].candidate.baseHeight
+                let coverTop = candidates[other].candidate.topHeight
+                guard coverBase <= base + heightEpsilon,
+                      coverTop >= top - heightEpsilon else { continue }
+                let isSameSpan = coverBase >= base - heightEpsilon
+                    && coverTop <= top + heightEpsilon
+                covers.append((rings(of: other), isSameSpan == false || other < index, candidates[other].bounds))
             }
             guard covers.isEmpty == false else { return measured }
 
             var coveredEdges: [BuildingWallEdge] = []
             var splitRings: [[SIMD2<Float>]] = []
-            for ring in wallRings(of: measured.candidate) {
+            for ring in rings(of: index) {
                 let points = ring.points
                 var split: [SIMD2<Float>] = []
                 split.reserveCapacity(points.count)
@@ -145,9 +165,10 @@ enum BuildingExtrusionResolver {
                     split.append(a)
                     // The other volumes' corners inside the edge, in its order.
                     var inside: [(position: Float, corner: SIMD2<Float>)] = []
-                    for cover in covers {
+                    let edgeBox = box(around: a, b)
+                    for cover in covers where cover.bounds.intersects(edgeBox) {
                         for other in cover.rings {
-                            for corner in other.points where corner != a && corner != b {
+                            for corner in other.points where edgeBox.contains(corner) && corner != a && corner != b {
                                 if let position = position(of: corner, alongEdgeFrom: a, to: b),
                                    position > 0, position < 1 {
                                     inside.append((position, corner))
@@ -164,12 +185,14 @@ enum BuildingExtrusionResolver {
                     let a = split[edge]
                     let b = split[(edge + 1) % split.count]
                     guard a != b else { continue }
+                    let edgeBox = box(around: a, b)
                     let isCovered = covers.contains { cover in
-                        cover.rings.contains { other in
+                        cover.bounds.intersects(edgeBox) && cover.rings.contains { other in
                             other.points.indices.contains { start in
                                 let p = other.points[start]
                                 let q = other.points[(start + 1) % other.points.count]
-                                guard position(of: a, alongEdgeFrom: p, to: q) != nil,
+                                guard box(around: p, q).contains(a),
+                                      position(of: a, alongEdgeFrom: p, to: q) != nil,
                                       position(of: b, alongEdgeFrom: p, to: q) != nil else { return false }
                                 let runsAlong = simd_dot(b - a, q - p) > 0
                                 let facesTheSameWay = runsAlong == (ring.materialOnLeft == other.materialOnLeft)
@@ -211,8 +234,11 @@ enum BuildingExtrusionResolver {
     private static func dropVolumesHiddenInsideOthers(_ candidates: [MeasuredCandidate]) -> [MeasuredCandidate] {
         guard candidates.count > 1 else { return candidates }
         let heightEpsilon: Float = 0.01
-        let ordered = candidates.enumerated().sorted { lhs, rhs in
-            let left = lhs.element, right = rhs.element
+        // The candidates are named by their place in `candidates` throughout:
+        // a candidate is a dozen references, and a copy of each neighbour
+        // for every volume cost more than the geometry did.
+        let ordered = candidates.indices.sorted { lhs, rhs in
+            let left = candidates[lhs], right = candidates[rhs]
             if left.area != right.area {
                 return left.area > right.area
             }
@@ -225,35 +251,40 @@ enum BuildingExtrusionResolver {
             if left.candidate.buildingId != right.candidate.buildingId {
                 return left.candidate.buildingId < right.candidate.buildingId
             }
-            return lhs.offset < rhs.offset
+            return lhs < rhs
         }
-        var kept: [MeasuredCandidate] = []
-        kept.reserveCapacity(candidates.count)
         var keptOffsets: [Int] = []
         keptOffsets.reserveCapacity(candidates.count)
         var keptGrid = BoundsGrid()
-        for (offset, measured) in ordered {
-            let enclosing = keptGrid.indices(near: measured.bounds).map { kept[$0] }.filter { other in
-                other.candidate.baseHeight <= measured.candidate.baseHeight + heightEpsilon
-                    && other.candidate.topHeight >= measured.candidate.topHeight - heightEpsilon
-                    && other.bounds.intersects(measured.bounds)
-            }
+        var enclosing: [Int] = []
+        for offset in ordered {
+            let bounds = candidates[offset].bounds
+            let base = candidates[offset].candidate.baseHeight
+            let top = candidates[offset].candidate.topHeight
+            enclosing.removeAll(keepingCapacity: true)
             // Only a lid in the plane of another lid flickers. A volume hidden
             // under taller ones is not seen either way, so it is not worth a
             // coverage measurement.
-            let sharesLidPlane = enclosing.contains {
-                abs($0.candidate.topHeight - measured.candidate.topHeight) <= heightEpsilon
+            var sharesLidPlane = false
+            for other in keptGrid.indices(near: bounds) {
+                let otherTop = candidates[other].candidate.topHeight
+                guard candidates[other].candidate.baseHeight <= base + heightEpsilon,
+                      otherTop >= top - heightEpsilon else { continue }
+                enclosing.append(other)
+                if abs(otherTop - top) <= heightEpsilon {
+                    sharesLidPlane = true
+                }
             }
             if sharesLidPlane == false
-                || isCovered(measured, by: enclosing, atLeast: hiddenVolumeCoverage) == false {
-                keptGrid.insert(kept.count, bounds: measured.bounds)
-                kept.append(measured)
+                || isCovered(candidates[offset], by: enclosing, of: candidates, atLeast: hiddenVolumeCoverage) == false {
+                keptGrid.insert(offset, bounds: bounds)
                 keptOffsets.append(offset)
             }
         }
         // Back to the tile's order, so the mesh order does not depend on
         // which volumes went.
-        return zip(keptOffsets, kept).sorted { $0.0 < $1.0 }.map(\.1)
+        keptOffsets.sort()
+        return keptOffsets.map { candidates[$0] }
     }
 
     /// Share of an outline's footprint that ground-standing parts must cover
@@ -304,10 +335,8 @@ enum BuildingExtrusionResolver {
         return candidates.filter { measured in
             guard measured.candidate.isPart == false else { return true }
             let overlapping = groundParts.indices(near: measured.bounds)
-                .map { candidates[$0] }
-                .filter { $0.bounds.intersects(measured.bounds) }
             guard overlapping.isEmpty == false else { return true }
-            return isCovered(measured, by: overlapping, atLeast: partCoverageToDropOutline) == false
+            return isCovered(measured, by: overlapping, of: candidates, atLeast: partCoverageToDropOutline) == false
         }
     }
 
@@ -315,9 +344,11 @@ enum BuildingExtrusionResolver {
     /// courtyards) lies inside the covers, measured on low-discrepancy
     /// samples over its bounds. The walk stops once the misses rule the
     /// answer out, so a volume that plainly stands out of its neighbours
-    /// costs a handful of samples.
+    /// costs a handful of samples. The covers are named by their places in
+    /// `pool`, so none is copied to be asked.
     private static func isCovered(_ candidate: MeasuredCandidate,
-                                  by covers: [MeasuredCandidate],
+                                  by covers: [Int],
+                                  of pool: [MeasuredCandidate],
                                   atLeast share: Float) -> Bool {
         let bounds = candidate.bounds
         let width = bounds.maxX - bounds.minX
@@ -325,14 +356,14 @@ enum BuildingExtrusionResolver {
         guard width > 0, height > 0, candidate.area > 0, covers.isEmpty == false else { return false }
         // The common case needs no samples: a footprint standing wholly
         // inside one cover (a rooftop part in its building's outline).
-        if covers.contains(where: { isWhollyInside(candidate, $0) }) {
+        if covers.contains(where: { isWhollyInside(candidate, pool[$0]) }) {
             return true
         }
         // Cheap rejection first: a footprint mostly inside the covers lies,
         // up to a thin margin, inside the box around them. A neighbour whose
         // box merely touches this one fails here without a single sample.
         let margin = coverageBoundsMargin * max(width, height)
-        let coverBounds = covers.dropFirst().reduce(covers[0].bounds) { $0.union($1.bounds) }
+        let coverBounds = covers.dropFirst().reduce(pool[covers[0]].bounds) { $0.union(pool[$1].bounds) }
         guard bounds.minX >= coverBounds.minX - margin, bounds.maxX <= coverBounds.maxX + margin,
               bounds.minY >= coverBounds.minY - margin, bounds.maxY <= coverBounds.maxY + margin else {
             return false
@@ -360,7 +391,12 @@ enum BuildingExtrusionResolver {
             let point = SIMD2<Float>(bounds.minX + unitX * width, bounds.minY + unitY * height)
             guard isInFootprint(point, of: candidate.candidate) else { continue }
             inside += 1
-            if covers.contains(where: { isInFootprint(point, of: $0.candidate) }) == false {
+            // A cover's box first: most samples lie outside most covers,
+            // and a ring is walked only for the ones they may be in.
+            let isInACover = covers.contains {
+                pool[$0].bounds.contains(point, margin: coverBoxMargin) && isInFootprint(point, of: pool[$0].candidate)
+            }
+            if isInACover == false {
                 misses += 1
                 if misses > allowedMisses {
                     return false
@@ -370,6 +406,11 @@ enum BuildingExtrusionResolver {
         guard inside > 0 else { return false }
         return Float(inside - misses) >= share * Float(inside)
     }
+
+    /// How far outside a cover's box a sample is still tested against its
+    /// ring: `pointInRing` takes a point on an edge as inside, within a
+    /// tolerance that grows as the edge gets shorter.
+    private static let coverBoxMargin: Float = 1
 
     /// Every vertex of the candidate's exterior inside the cover's footprint
     /// (its exterior and none of its courtyards), and no courtyard of the
@@ -610,30 +651,35 @@ enum BuildingExtrusionResolver {
     }
 
     /// A uniform grid over tile space that finds the candidates whose boxes
-    /// may meet a given box, so the coverage passes compare a footprint with
+    /// meet a given box, so the coverage passes compare a footprint with
     /// its neighbourhood instead of with every building of the tile.
     private struct BoundsGrid {
         private static let cellSize: Float = 256
-        private var cells: [Int64: [Int]] = [:]
+        private var cells: [Int64: [(index: Int, bounds: FootprintBounds)]] = [:]
 
         var isEmpty: Bool {
             cells.isEmpty
         }
 
         mutating func insert(_ index: Int, bounds: FootprintBounds) {
-            forEachCell(of: bounds) { cells[$0, default: []].append(index) }
+            forEachCell(of: bounds) { cells[$0, default: []].append((index, bounds)) }
         }
 
-        /// Every index stored in a cell the box touches, each once, in
-        /// ascending order.
+        /// Every index whose box meets `bounds`, each once, in ascending
+        /// order when the indices were inserted so. A cell of a city holds
+        /// dozens of buildings and a box meets a few of them, so the boxes
+        /// are compared here, before anything is sorted or handed back.
         func indices(near bounds: FootprintBounds) -> [Int] {
             var found: [Int] = []
+            var cellCount = 0
             forEachCell(of: bounds) { key in
-                if let stored = cells[key] {
-                    found.append(contentsOf: stored)
+                cellCount += 1
+                for stored in cells[key] ?? [] where stored.bounds.intersects(bounds) {
+                    found.append(stored.index)
                 }
             }
-            guard found.count > 1 else { return found }
+            // One cell holds an index once, in the order it was inserted.
+            guard cellCount > 1, found.count > 1 else { return found }
             found.sort()
             var unique: [Int] = []
             unique.reserveCapacity(found.count)
@@ -669,6 +715,11 @@ enum BuildingExtrusionResolver {
 
         func intersects(_ other: FootprintBounds) -> Bool {
             minX <= other.maxX && maxX >= other.minX && minY <= other.maxY && maxY >= other.minY
+        }
+
+        func contains(_ point: SIMD2<Float>, margin: Float = 0) -> Bool {
+            point.x >= minX - margin && point.x <= maxX + margin
+                && point.y >= minY - margin && point.y <= maxY + margin
         }
 
         func isInsideOrEqual(to other: FootprintBounds) -> Bool {

@@ -147,11 +147,13 @@ enum BuildingExtrusionMeshBuilder {
     /// those stand as no wall either.
     static func isBoundaryEdge(_ a: SIMD2<Float>, _ b: SIMD2<Float>, cutSquare: ParsePolygon.ClipSquare) -> Bool {
         let epsilon: Float = 0.001
-        func bothOn(_ value: Float, _ coordinate: (SIMD2<Float>) -> Float) -> Bool {
-            abs(coordinate(a) - value) <= epsilon && abs(coordinate(b) - value) <= epsilon
+        // The coordinates are passed as values: a key path here is looked
+        // up at run time, for every edge of every building.
+        func bothOn(_ value: Float, _ first: Float, _ second: Float) -> Bool {
+            abs(first - value) <= epsilon && abs(second - value) <= epsilon
         }
-        return bothOn(cutSquare.minimum.x, \.x) || bothOn(cutSquare.maximum.x, \.x)
-            || bothOn(cutSquare.minimum.y, \.y) || bothOn(cutSquare.maximum.y, \.y)
+        return bothOn(cutSquare.minimum.x, a.x, b.x) || bothOn(cutSquare.maximum.x, a.x, b.x)
+            || bothOn(cutSquare.minimum.y, a.y, b.y) || bothOn(cutSquare.maximum.y, a.y, b.y)
     }
 
     static func ringArea(_ ring: [SIMD2<Float>]) -> Float {
