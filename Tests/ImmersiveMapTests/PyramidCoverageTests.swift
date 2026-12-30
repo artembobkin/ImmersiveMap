@@ -74,24 +74,26 @@ final class PyramidCoverageTests: XCTestCase {
     }
 
     /// The buildings and the models: the far tile stays, and draws the
-    /// quarters the near one leaves it.
-    func testACoarseTileIsShownByTheQuartersAFinerOneLeavesIt() {
-        func pieces(_ tiles: [Tile], base: Int) -> [PyramidCoverage.Piece] {
-            PyramidCoverage.pieces(targets: visible(tiles), baseZoom: base, cameraZoom: Double(base), zooms: 13...16)
+    /// cells the near one leaves it. No tile of a zoom between is wanted.
+    func testACoarseTileIsShownByTheCellsAFinerOneLeavesIt() {
+        func cells(_ tiles: [Tile], base: Int) -> [Tile: UInt64] {
+            let pieces = PyramidCoverage.pieces(targets: visible(tiles), baseZoom: base, cameraZoom: Double(base), zooms: 11...17)
+            assertNoSharedGround(pieces.map(\.square))
+            return Dictionary(pieces.map { ($0.tile.tile, $0.cells) }, uniquingKeysWith: |)
         }
-        func quarters(_ pieces: [PyramidCoverage.Piece]) -> [Tile: UInt8] {
-            Dictionary(pieces.map { ($0.tile.tile, $0.quarters) }, uniquingKeysWith: |)
+        for near in [children(cell)[1], cell] {
+            for depth in 1...3 where near.z - depth >= 11 && BuildingTileCells.depth(tileZoom: near.z - depth) >= depth {
+                let far = near.findParentTile(atZoom: near.z - depth)!
+                XCTAssertEqual(cells([near, far], base: near.z),
+                               [near: BuildingTileCells.all, far: ~BuildingTileCells.mask(of: near, in: far)], "\(near) in \(far)")
+            }
         }
-        let near = children(cell)[1]
-        XCTAssertEqual(quarters(pieces([near, cell], base: 15)), [near: TileQuarters.all, cell: 0b1101])
 
-        // Two zooms apart: the zoom between them shows what is left of the
-        // quarter the near tile is in.
-        let parent = Tile(x: cell.x / 2, y: cell.y / 2, z: 13)
-        let quarter = UInt8(1 << ((cell.y & 1) * 2 + (cell.x & 1)))
-        let apart = pieces([near, parent], base: 15)
-        assertNoSharedGround(apart.map(\.square))
-        XCTAssertEqual(quarters(apart), [near: TileQuarters.all, cell: 0b1101, parent: TileQuarters.all & ~quarter])
+        // Finer than the coarse tile's cells: the rest of the cell is bare.
+        let near = children(children(cell)[0])[0]
+        let far = near.findParentTile(atZoom: 13)!
+        XCTAssertEqual(cells([near, far], base: 16),
+                       [near: BuildingTileCells.all, far: ~BuildingTileCells.mask(of: near.findParentTile(atZoom: 15)!, in: far)])
     }
 
     /// The tiles of a view over Lower Manhattan: the buildings' are the

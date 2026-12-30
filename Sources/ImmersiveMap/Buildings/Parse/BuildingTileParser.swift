@@ -3,6 +3,7 @@
 
 import Foundation
 import Mvt
+import simd
 
 /// A building tile parsed on the CPU: its mesh and its roofs.
 struct ParsedBuildingTile {
@@ -24,8 +25,8 @@ struct ParsedBuildingTile {
 /// leaves the building out.
 ///
 /// A tile coarser than the deepest (`BuildingTile.deepestZoom`) keeps its
-/// buildings quarter by quarter, each cut at the quarters' edges as the
-/// tile's children cut theirs (`TileQuarters`).
+/// buildings cell by cell, each cut at the cells' edges as the finer tiles of
+/// those squares cut theirs (`BuildingTileCells`).
 ///
 /// One parser serves every parse of a map, from any thread: it holds
 /// nothing per tile (`@unchecked Sendable`: the style is a value that only
@@ -57,7 +58,7 @@ struct BuildingTileParser: @unchecked Sendable {
     }
 
     /// A building's tone, 1 to 8, by its source identity, before the
-    /// feature is cut into quarters: the same for every copy of it and at
+    /// feature is cut into cells: the same for every copy of it and at
     /// every zoom. A part takes its parent's where the source names it.
     /// A building the data colours keeps the style's colour, 0, and so
     /// does one with no identity.
@@ -72,12 +73,24 @@ struct BuildingTileParser: @unchecked Sendable {
         return identity == 0 ? 0 : 1 + UInt8((identity &* 0x9E37_79B9_7F4A_7C15) >> 61)
     }
 
+    /// The cells of `depth` the polygon may have a piece in.
+    private static func cells(of polygon: Polygon, depth: Int) -> [Int] {
+        guard let first = polygon.exteriorRing.first else { return [] }
+        var minimum = SIMD2<Float>(Float(first.x), Float(first.y))
+        var maximum = minimum
+        for point in polygon.exteriorRing {
+            minimum = simd_min(minimum, SIMD2<Float>(Float(point.x), Float(point.y)))
+            maximum = simd_max(maximum, SIMD2<Float>(Float(point.x), Float(point.y)))
+        }
+        return BuildingTileCells.cells(depth: depth, minimum: minimum, maximum: maximum)
+    }
+
     /// The tile's buildings, nil for a tile with none to draw.
     func parse(tile: Tile, mvtData: Data) throws -> ParsedBuildingTile? {
         let decoded = try MvtTileDecoder.decode(data: mvtData)
         let tools = TileParseTools()
         let extent = TileCoordinateSpace.tileExtent
-        let keepsQuarters = tile.z < BuildingTile.deepestZoom
+        let cellDepth = BuildingTileCells.depth(tileZoom: tile.z)
         var candidates: [BuildingExtrusionCandidate] = []
         var outlineIDs = Set<UInt64>()
         var styles: [UInt8: TilePolygonStyle] = [:]
@@ -130,17 +143,17 @@ struct BuildingTileParser: @unchecked Sendable {
                     continue
                 }
                 // One table and one draw a tile. The tone is chosen before
-                // the feature is cut, its quarters among the cuts.
+                // the feature is cut, its cells among the cuts.
                 if extrusion.variesByBuilding, modelID == nil {
                     volume.tone = Self.buildingTone(id: volume.buildingId, properties: properties[index])
                 }
                 styles[extrusion.key] = BakedStyle(extrusion: extrusion, palette: mapStyle.palette).tableEntry
                 for polygon in polygons {
-                    for quarter in keepsQuarters ? (0..<TileQuarters.count).map(Optional.some) : [nil] {
-                        let piece = if let quarter {
+                    for cell in cellDepth > 0 ? Self.cells(of: polygon, depth: cellDepth).map(Optional.some) : [nil] {
+                        let piece = if let cell {
                             tools.parsePolygon.parseGeometry(polygon: polygon,
                                                              tileExtent: extent,
-                                                             within: TileQuarters.square(of: quarter))
+                                                             within: BuildingTileCells.square(of: cell, depth: cellDepth))
                         } else {
                             tools.parsePolygon.parseGeometry(polygon: polygon, tileExtent: extent)
                         }
@@ -149,7 +162,7 @@ struct BuildingTileParser: @unchecked Sendable {
                                                             parsedGeometry: piece,
                                                             styleKey: extrusion.key,
                                                             extrusion: volume,
-                                                            quarter: quarter) {
+                                                            cell: cell) {
                             candidates.append(candidate)
                         }
                     }
@@ -160,8 +173,8 @@ struct BuildingTileParser: @unchecked Sendable {
         // Only once every feature is read: an outline can come after its
         // parts.
         let (volumes, meshesByStyle) = reader.extrudedMeshes(
-            resolving: candidates, layered: tile.z <= BuildingTile.deepestLayeredZoom && !isFlat)
-        let mesh = BuildingMeshPacking.pack(meshesByStyle: meshesByStyle, styles: styles, keepsQuarters: keepsQuarters)
+            resolving: candidates, cellDepth: cellDepth, layered: tile.z <= BuildingTile.deepestLayeredZoom && !isFlat)
+        let mesh = BuildingMeshPacking.pack(meshesByStyle: meshesByStyle, styles: styles, cellDepth: cellDepth)
         guard mesh.indices.isEmpty == false else {
             return nil
         }

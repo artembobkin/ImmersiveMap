@@ -111,13 +111,13 @@ struct BuildingFeatureReader {
     /// The candidate for one polygon of an extruded feature, nil for a
     /// polygon with no height or no usable footprint. The extrusion path's
     /// ONE entry into render space: the candidate's rings all flip here.
-    /// `quarter` is the quarter of the tile `parsedGeometry` was cut to,
+    /// `cell` is the cell of the tile `parsedGeometry` was cut to,
     /// nil for a tile kept whole.
     func candidate(polygon: Polygon,
                    parsedGeometry: ParsePolygon.ParsedGeometry,
                    styleKey: UInt8,
                    extrusion: Extrusion,
-                   quarter: Int? = nil) -> BuildingExtrusionCandidate? {
+                   cell: Int? = nil) -> BuildingExtrusionCandidate? {
         let heights = extrusion.heights
         guard heights.top > heights.base,
               let footprintSignature = BuildingFootprintSignature(polygon: polygon) else {
@@ -134,7 +134,7 @@ struct BuildingFeatureReader {
                                           topHeight: heights.top,
                                           edgeRadius: heights.edgeRadius,
                                           edgeDetail: heights.edgeDetail,
-                                          quarter: quarter,
+                                          cell: cell,
                                           modelID: extrusion.modelID,
                                           tone: extrusion.tone)
     }
@@ -143,23 +143,19 @@ struct BuildingFeatureReader {
     /// other and builds a mesh for each survivor, marked with the model
     /// that stands in for its building. Returns the survivors, the volumes
     /// the tile draws, and their meshes by style key.
-    /// The pieces of a tile kept by quarters are resolved quarter by
-    /// quarter: the pieces of one footprint share its id, its signature
+    /// The pieces of a tile kept by cells are resolved cell by cell: the pieces of one footprint share its id, its signature
     /// and its heights, and would otherwise go as one another's
     /// duplicates.
-    func extrudedMeshes(resolving candidates: [BuildingExtrusionCandidate], layered: Bool = false)
+    /// `cellDepth` is the depth of those cells.
+    func extrudedMeshes(resolving candidates: [BuildingExtrusionCandidate], cellDepth: Int = 0, layered: Bool = false)
         -> (volumes: [BuildingExtrusionCandidate], meshesByStyle: [UInt8: [ParsedExtrudedMesh]]) {
         // The archive already merged each height band and cut out the
         // marked footprints. A block can share one id across thousands
         // of polygons. Only actual buildings need outline/part resolution.
         let individual = layered ? candidates.filter { $0.modelID != nil } : candidates
         var resolved = layered ? candidates.filter { $0.modelID == nil } : []
-        if individual.contains(where: { $0.quarter != nil }) {
-            for quarter in 0..<TileQuarters.count {
-                resolved += BuildingExtrusionResolver.resolveExterior(individual.filter { $0.quarter == quarter })
-            }
-        } else {
-            resolved += BuildingExtrusionResolver.resolveExterior(individual)
+        for (_, pieces) in Dictionary(grouping: individual, by: \.cell).sorted(by: { ($0.key ?? 0) < ($1.key ?? 0) }) {
+            resolved += BuildingExtrusionResolver.resolveExterior(pieces)
         }
         var meshesByStyle: [UInt8: [ParsedExtrudedMesh]] = [:]
         for candidate in resolved {
@@ -171,10 +167,10 @@ struct BuildingFeatureReader {
                                                                      edgeRadius: candidate.edgeRadius,
                                                                      edgeDetail: candidate.edgeDetail,
                                                                      tileExtent: Float(tileExtent),
-                                                                     quarter: candidate.quarter,
+                                                                     cutSquare: candidate.cell.map { BuildingTileCells.square(of: $0, depth: cellDepth) },
                                                                      coveredEdges: candidate.coveredEdges) {
                 extrudedMesh.modelID = candidate.modelID
-                extrudedMesh.quarter = candidate.quarter
+                extrudedMesh.cell = candidate.cell
                 extrudedMesh.tone = candidate.tone
                 meshesByStyle[candidate.styleKey, default: []].append(extrudedMesh)
             }

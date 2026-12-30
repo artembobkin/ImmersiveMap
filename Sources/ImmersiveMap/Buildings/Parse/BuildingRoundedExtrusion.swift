@@ -27,7 +27,7 @@ import simd
 /// height. A corner draws its walls back at most a third of either edge.
 /// Where the footprint was clipped at the edge of its tile or of its
 /// quarter nothing is rounded, so the building meets its continuation in
-/// the next tile or quarter. A corner where the footprint turns back on
+/// the next tile or cell. A corner where the footprint turns back on
 /// itself stays sharp: it has no outward side to round toward.
 extension BuildingExtrusionMeshBuilder {
     /// How much of the rounding a building is built with

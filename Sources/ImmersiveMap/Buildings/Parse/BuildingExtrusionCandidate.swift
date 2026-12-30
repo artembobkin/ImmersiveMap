@@ -28,9 +28,9 @@ struct BuildingExtrusionCandidate {
     /// How much of the rounding it is built with
     /// (`BuildingExtrusionMeshBuilder.EdgeDetail`).
     var edgeDetail = BuildingExtrusionMeshBuilder.EdgeDetail.corners
-    /// The quarter of its tile the footprint was cut to (`TileQuarters`),
+    /// The cell of its tile the footprint was cut to (`BuildingTileCells`),
     /// nil for a tile kept whole.
-    var quarter: Int? = nil
+    var cell: Int? = nil
     /// The model that stands in for the building, nil for none.
     var modelID: String? = nil
     /// Which of its style's tones the building takes, whatever the order of

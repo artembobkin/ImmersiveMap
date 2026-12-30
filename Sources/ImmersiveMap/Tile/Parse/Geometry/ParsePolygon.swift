@@ -28,7 +28,7 @@ class ParsePolygon {
     }
 
     /// A square of tile space a polygon is clipped to: the tile's own, or
-    /// one of its quarters (`TileQuarters`).
+    /// one of its cells (`BuildingTileCells`).
     struct ClipSquare: Equatable {
         let minimum: SIMD2<Float>
         let maximum: SIMD2<Float>
@@ -104,7 +104,7 @@ class ParsePolygon {
 
     /// The polygon clipped to `square` of its tile and tessellated, nil
     /// where none of it lies in the square: a building's piece in one
-    /// quarter of its tile (`TileQuarters`).
+    /// cell of its tile (`BuildingTileCells`).
     func parseGeometry(polygon: Polygon, tileExtent: Float, within square: ClipSquare) -> ParsedGeometry? {
         guard let clipped = clip(polygon: polygon, square: square) else { return nil }
         return triangulateGeometry(clipped: clipped, tileExtent: tileExtent)

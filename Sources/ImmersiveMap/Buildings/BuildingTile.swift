@@ -49,10 +49,10 @@ final class BuildingTile: @unchecked Sendable {
     /// (`DrawingExtrudedBytes.buildingAnchors`), where the relief lifts it
     /// from.
     let buildingAnchors: [SIMD2<Float>]
-    /// Where each quarter's volumes start in `indices`, and their count
-    /// last, for a tile coarser than the deepest (`TileQuarters`), empty
+    /// Where each cell's volumes start in `indices`, and their count
+    /// last, for a tile coarser than the deepest (`BuildingTileCells`), empty
     /// for one of the deepest zoom, kept whole.
-    let quarterIndexStarts: [Int]
+    let cellIndexStarts: [Int]
     let roofs: BuildingRoofs
     /// `ParsedBuildingTile.isFlat`.
     let isFlat: Bool
@@ -91,7 +91,7 @@ final class BuildingTile: @unchecked Sendable {
             }
             let view = TileBufferView(buffer: nothing, offset: 0, count: 0)
             (vertices, indices, styles, indexType) = (view, view, view, .uint16)
-            (modelRanges, buildingAnchors, quarterIndexStarts) = ([:], [], [])
+            (modelRanges, buildingAnchors, cellIndexStarts) = ([:], [], [])
             (roofs, isFlat) = (.none, false)
             costInBytes = modelBytes
             return
@@ -109,7 +109,7 @@ final class BuildingTile: @unchecked Sendable {
         indexType = narrowed == nil ? .uint32 : .uint16
         modelRanges = mesh.modelRanges
         buildingAnchors = mesh.buildingAnchors
-        quarterIndexStarts = mesh.quarterIndexStarts.map(Int.init)
+        cellIndexStarts = mesh.cellIndexStarts.map(Int.init)
         roofs = parsed.roofs
         isFlat = parsed.isFlat
         costInBytes = vertices.buffer.length + indices.buffer.length + styles.buffer.length + modelBytes

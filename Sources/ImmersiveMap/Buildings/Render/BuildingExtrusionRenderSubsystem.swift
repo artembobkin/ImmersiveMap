@@ -129,7 +129,7 @@ final class BuildingExtrusionRenderSubsystem: RenderSubsystem {
                                                       liftBuffer: liftBuffers[index]))
             state.roofs.add(placement, rise: scale)
             signature.combine(ObjectIdentifier(placement.buildingTile))
-            signature.combine(placement.quarters)
+            signature.combine(placement.cells)
             signature.combine(scale)
             if stands[index], let since = rise.startTime(of: placement.placeIn) {
                 state.standingPlacements.append(placement)

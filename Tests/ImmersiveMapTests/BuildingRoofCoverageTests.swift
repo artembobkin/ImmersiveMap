@@ -18,7 +18,7 @@ final class BuildingRoofCoverageTests: XCTestCase {
                            features: [VectorTileFixture.Feature]) throws -> BuildingPlacement {
         BuildingPlacement(buildingTile: try BuildingTileFixture.tile(tile, features: features),
                           placeIn: VisibleTile(tile: tile, worldWrap: 0),
-                          quarters: quarters)
+                          cells: BuildingTileCells.mask(ofQuarters: quarters))
     }
 
     /// The cell draws its southern quarters, its north-west child its own:

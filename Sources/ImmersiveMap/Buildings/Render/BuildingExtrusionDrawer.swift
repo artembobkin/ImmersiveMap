@@ -280,14 +280,15 @@ enum BuildingExtrusionDrawer {
         // (`TileQuarters.visible`): the rest send nothing to the GPU. On the
         // relief the buildings stand between the frame's lowest and highest
         // ground.
-        var quarters = item.placement.quarters
+        var quarters = BuildingTileCells.quarters(of: item.placement.cells)
+        let byQuarters = buildingTile.cellIndexStarts.isEmpty == false
         let ceiling = standingCeiling(renderMapSize: flatRenderState.renderMapSize)
         let heights: ClosedRange<Float>? = item.liftBuffer == nil
             ? 0...ceiling
             : lift.groundHeights.map { min($0.lowerBound, 0)...(max($0.upperBound, 0) + ceiling) }
         if let heights {
             quarters = TileQuarters.visible(of: quarters,
-                                            byQuarters: buildingTile.quarterIndexStarts.count == TileQuarters.count + 1,
+                                            byQuarters: byQuarters,
                                             projectionView: projectionView,
                                             origin: SIMD2<Float>(originAndSize.x, originAndSize.y),
                                             size: originAndSize.z,
@@ -298,7 +299,7 @@ enum BuildingExtrusionDrawer {
         if let hole, item.liftBuffer == nil {
             quarters = TileQuarters.outside(hole,
                                             of: quarters,
-                                            byQuarters: buildingTile.quarterIndexStarts.count == TileQuarters.count + 1,
+                                            byQuarters: byQuarters,
                                             origin: SIMD2<Float>(originAndSize.x, originAndSize.y),
                                             size: originAndSize.z)
         }
@@ -316,18 +317,18 @@ enum BuildingExtrusionDrawer {
             * Matrix.scaleMatrix(sx: scale, sy: scale, sz: scale * heightScale)
         renderEncoder.setVertexBytes(&modelMatrix, length: MemoryLayout<matrix_float4x4>.stride, index: 3)
         drawIndices(of: buildingTile,
-                    quarters: quarters,
+                    cells: item.placement.cells & BuildingTileCells.mask(ofQuarters: quarters),
                     indexBuffers: indexBuffers,
                     renderEncoder: renderEncoder)
     }
 
-    /// The tile's buildings in the quarters the placement draws
-    /// (`BuildingPlacement.quarters`), one draw for every run of consecutive
-    /// quarters, one for a whole tile: from the tile's own index buffer,
+    /// The tile's buildings in the cells the placement draws
+    /// (`BuildingPlacement.cells`), one draw for every run of consecutive
+    /// cells, one for a whole tile: from the tile's own index buffer,
     /// or from its working buffer when the frame leaves some buildings out
     /// (`HiddenBuildingIndexBuffers`).
     private static func drawIndices(of buildingTile: BuildingTile,
-                                    quarters: UInt8,
+                                    cells: UInt64,
                                     indexBuffers: HiddenBuildingIndexBuffers,
                                     renderEncoder: MTLRenderCommandEncoder) {
         let indices = buildingTile.indices
@@ -339,11 +340,11 @@ enum BuildingExtrusionDrawer {
         case .whole:
             buffer = indices.buffer
             offset = indices.offset
-            runs = TileQuarters.runs(starts: buildingTile.quarterIndexStarts, whole: 0..<indices.count, mask: quarters)
-        case .working(let working, let indexCount, let quarterStarts):
+            runs = BuildingTileCells.runs(starts: buildingTile.cellIndexStarts, whole: 0..<indices.count, mask: cells)
+        case .working(let working, let indexCount, let cellStarts):
             buffer = working
             offset = 0
-            runs = TileQuarters.runs(starts: quarterStarts, whole: 0..<indexCount, mask: quarters)
+            runs = BuildingTileCells.runs(starts: cellStarts, whole: 0..<indexCount, mask: cells)
         case .none:
             return
         }

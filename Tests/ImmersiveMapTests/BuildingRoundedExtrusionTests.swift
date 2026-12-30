@@ -147,7 +147,7 @@ final class BuildingRoundedExtrusionTests: XCTestCase {
     /// A tile kept by quarters cuts a footprint at its quarter's edge, and
     /// there too no wall stands and nothing is rounded. The north-west
     /// quarter's east edge is x 2048 in render space.
-    func testTheQuarterEdgeStaysSharp() throws {
+    func testTheCellEdgeStaysSharp() throws {
         let clipped: [SIMD2<Float>] = [SIMD2(1800, 3000), SIMD2(2048, 3000), SIMD2(2048, 3200), SIMD2(1800, 3200)]
         func faceEast(_ mesh: ParsedExtrudedMesh) -> Bool {
             mesh.vertices.contains { abs($0.normal.x - 1) < 0.01 }
@@ -161,13 +161,13 @@ final class BuildingRoundedExtrusionTests: XCTestCase {
                                                                    topHeight: 80,
                                                                    edgeRadius: 10,
                                                                    tileExtent: 4096,
-                                                                   quarter: 0))
-        XCTAssertFalse(faceEast(cut), "No wall faces the quarter's edge")
+                                                                   cutSquare: BuildingTileCells.square(of: 0, depth: 1)))
+        XCTAssertFalse(faceEast(cut), "No wall faces the cell's edge")
         let rimOnTheEdge = Set(cut.vertices
             .filter { $0.position.z == 80 && $0.normal.z > 0.99 && $0.position.x == 2048 }
             .map(\.position))
         XCTAssertEqual(rimOnTheEdge, [SIMD3(2048, 3000, 80), SIMD3(2048, 3200, 80)],
-                       "The roof's corners on the quarter's edge stay on it")
+                       "The roof's corners on the cell's edge stay on it")
     }
 
     /// A footprint that turns back on itself, a spike out of its side,

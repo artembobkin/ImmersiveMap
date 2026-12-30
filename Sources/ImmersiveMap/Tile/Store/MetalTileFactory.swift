@@ -381,7 +381,7 @@ final class MetalTileFactory: @unchecked Sendable {
     }
 
     /// A tile's quarter starts as the drawers read them
-    /// (`TileQuarters.runs`): none for a tile kept whole, or five that
+    /// (`TreeDrawer.Item.instanceRanges`): none for a tile kept whole, or five that
     /// start at zero, never go down and end at `count`. Nil for anything
     /// else: the starts of a cached image are untrusted input.
     static func quarterStarts(_ starts: [UInt32], count: Int) -> [Int]? {

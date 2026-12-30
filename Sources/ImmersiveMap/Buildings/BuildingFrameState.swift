@@ -13,7 +13,7 @@ struct BuildingFrameState: FrameState {
         let since: TimeInterval
     }
 
-    /// Every building tile the frame draws, with the quarters of it that
+    /// Every building tile the frame draws, with the cells of it that
     /// draw: the models a tile carries draw over the same ground as its
     /// buildings (`ModelTileRenderSubsystem`).
     var placements: [BuildingPlacement] = []

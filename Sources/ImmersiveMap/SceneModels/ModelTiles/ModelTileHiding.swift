@@ -1,6 +1,9 @@
 // Copyright (c) 2025-2026 Artem Bobkin.
 // SPDX-License-Identifier: MIT
 
+import Foundation
+import ModelTileFormat
+
 /// The one seam between the model tiles and whoever holds the app's
 /// controller (`ImmersiveMapModelTilesController`): the map view's runtime.
 /// The frame reads it once, on the main thread.
@@ -29,7 +32,7 @@ struct ModelTileModelRange: Equatable {
     struct Bounds: Equatable {
         let minimum: SIMD3<Float>
         let maximum: SIMD3<Float>
-        /// The same piece in the colour pass, for its quarter of the tile.
+        /// The same piece in the colour pass, for its cell of the tile.
         var firstIndex: Int = 0
     }
 }
@@ -45,6 +48,27 @@ struct ModelTileCell: Equatable {
     let indices: Range<Int>
     let minimum: SIMD3<Float>
     let maximum: SIMD3<Float>
+}
+
+/// Where a model of a tile of version 7 stands: its run of the tile's
+/// indices and the building tile's cell its origin lies in
+/// (`BuildingTileCells`).
+struct ModelTilePlace: Equatable {
+    let indices: Range<Int>
+    let cell: Int
+
+    init(indices: Range<Int>, cell: Int) {
+        self.indices = indices
+        self.cell = cell
+    }
+
+    init(_ model: CompactModelTile.Model, in tile: Tile) {
+        let tiles = exp2(Double(tile.z))
+        let east = (model.longitude + 180) / 360 * tiles - Double(tile.x)
+        let south = (1 - asinh(tan(model.latitude * .pi / 180)) / .pi) / 2 * tiles - Double(tile.y)
+        self.init(indices: model.firstIndex..<(model.firstIndex + model.indexCount),
+                  cell: BuildingTileCells.cell(at: SIMD2<Double>(east, south)))
+    }
 }
 
 /// The grid over a tile of version 7, by which a tile at the view's edge
@@ -70,31 +94,19 @@ enum ModelTileCells {
         return isWhole ? nil : runs
     }
 
-    /// The runs of the cells over the quarters of the tile in `mask`
-    /// (`TileQuarters`), or nil for every quarter: the tile then draws
-    /// whole. A quarter is a run of the cells of its own, since the cells
-    /// lie along a Z-order curve, and it holds the models of the finer tile
-    /// over its ground and no others, since a model lies in the cell of its
-    /// origin: a tile standing in for finer ones leaves out the quarters of
-    /// those that are in, models and buildings alike.
-    static func runs(of cells: [ModelTileCell], quarters mask: UInt8) -> [ModelTileRun]? {
-        let perQuarter = cells.count / TileQuarters.count
-        guard mask & TileQuarters.all != TileQuarters.all, perQuarter > 0 else {
-            return nil
-        }
+    /// The runs of the models whose places are in `mask`
+    /// (`BuildingTileCells`), or nil for a tile drawn whole. A model lies in
+    /// the cell of its origin, and the finer tile over that cell holds it
+    /// too: a tile with finer ones in it leaves out the models of theirs, as
+    /// it leaves out the buildings.
+    static func runs(of places: [ModelTilePlace], in mask: UInt64) -> [ModelTileRun]? {
+        guard mask != BuildingTileCells.all, places.isEmpty == false else { return nil }
         var runs: [ModelTileRun] = []
-        // In the curve's order: the southern quarters first, the western
-        // of each first. A quarter's bit counts its row from the north.
-        for onCurve in 0..<TileQuarters.count {
-            let quarter = (onCurve & 1) | ((1 - (onCurve >> 1)) << 1)
-            guard mask & (1 << quarter) != 0 else { continue }
-            let first = cells[onCurve * perQuarter].indices.lowerBound
-            let end = cells[(onCurve + 1) * perQuarter - 1].indices.upperBound
-            guard end > first else { continue }
-            if let last = runs.last, last.indices.upperBound == first {
-                runs[runs.count - 1].indices = last.indices.lowerBound..<end
+        for place in places where place.indices.isEmpty == false && mask & (1 << UInt64(place.cell)) != 0 {
+            if let last = runs.last, last.indices.upperBound == place.indices.lowerBound {
+                runs[runs.count - 1].indices = last.indices.lowerBound..<place.indices.upperBound
             } else {
-                runs.append(ModelTileRun(indices: first..<end))
+                runs.append(ModelTileRun(indices: place.indices))
             }
         }
         return runs

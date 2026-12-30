@@ -7,23 +7,23 @@ import simd
 /// (`BuildingCoveragePlanner`): what a label on a roof stands at, and where
 /// no tree may grow. A label or a tree is asked for by its own map tile and
 /// its place in it, and the buildings over that place may come from a tile
-/// of another zoom: a zoom 14 label over a quarter its zoom 15 child draws
-/// stands on the child's roofs, a zoom 15 label under a quarter its parent
-/// draws on the parent's. The coverage draws each point of the ground from
+/// of another zoom: a zoom 14 label over a cell a zoom 15 tile draws
+/// stands on that tile's roofs, a zoom 15 label under a cell a coarser
+/// tile draws on that one's. The coverage draws each point of the ground from
 /// one tile at most, so the first drawn tile found over the point is the
 /// one.
 struct BuildingRoofCoverage {
     private struct Entry {
         let buildingTile: BuildingTile
         var rise: Float
-        var quarters: UInt8
+        var cells: UInt64
     }
 
     /// A building tile over a map tile, as it draws: two frames with the
     /// same ones have the same buildings standing there.
     struct Source: Hashable {
         let buildingTile: ObjectIdentifier
-        let quarters: UInt8
+        let cells: UInt64
     }
 
     private var entries: [Tile: Entry] = [:]
@@ -33,13 +33,13 @@ struct BuildingRoofCoverage {
     var isEmpty: Bool { entries.isEmpty }
 
     /// Adds a drawn tile, risen by `rise`, 0 for one lying flat. A tile
-    /// drawn in two world copies keeps the higher rise and the quarters of
+    /// drawn in two world copies keeps the higher rise and the cells of
     /// both.
     mutating func add(_ placement: BuildingPlacement, rise: Float) {
         let tile = placement.placeIn.tile
-        var entry = entries[tile] ?? Entry(buildingTile: placement.buildingTile, rise: 0, quarters: 0)
+        var entry = entries[tile] ?? Entry(buildingTile: placement.buildingTile, rise: 0, cells: 0)
         entry.rise = max(entry.rise, rise)
-        entry.quarters |= placement.quarters
+        entry.cells |= placement.cells
         entries[tile] = entry
     }
 
@@ -64,7 +64,7 @@ struct BuildingRoofCoverage {
         guard entries.isEmpty == false else { return [] }
         var sources = Set<Source>()
         for (drawnTile, entry) in entries where drawnTile.sharesGround(with: tile) {
-            sources.insert(Source(buildingTile: ObjectIdentifier(entry.buildingTile), quarters: entry.quarters))
+            sources.insert(Source(buildingTile: ObjectIdentifier(entry.buildingTile), cells: entry.cells))
         }
         return sources
     }
@@ -84,7 +84,7 @@ struct BuildingRoofCoverage {
             guard let entry = entries[candidate] else { continue }
             let point = SIMD2<Float>(world - SIMD2<Double>(Double(candidate.x), Double(candidate.y)))
                 * TileCoordinateSpace.tileExtent
-            if entry.quarters & (1 << TileQuarters.quarter(ofTilePoint: point)) != 0 {
+            if entry.cells & (1 << UInt64(BuildingTileCells.cell(at: SIMD2<Double>(point / TileCoordinateSpace.tileExtent)))) != 0 {
                 return (entry, point)
             }
         }

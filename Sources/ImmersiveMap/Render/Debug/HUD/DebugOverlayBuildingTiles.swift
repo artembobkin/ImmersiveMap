@@ -8,7 +8,7 @@ import Foundation
 /// shows that tab (`DebugOverlayHUDContentRequest.buildings`), from what the
 /// frame has already planned: the frame itself keeps no count for it.
 ///
-/// The triangles are of the quarters a tile draws, without the buildings a
+/// The triangles are of the cells a tile draws (`BuildingTileCells`), without the buildings a
 /// model stands in for. A quarter past the view's edge, which the drawing
 /// leaves out, is counted, and the shadow passes are not.
 package struct DebugOverlayBuildingTiles: Equatable {
@@ -30,8 +30,8 @@ package struct DebugOverlayBuildingTiles: Equatable {
         package let state: State
         /// Drawn in place of a tile on its way.
         package var isStandIn = false
-        /// How many of the tile's four quarters draw.
-        package var quarters = 0
+        /// How much of the tile's ground it draws, 0 to 1.
+        package var share: Double = 0
         package var buildingTriangles = 0
         package var modelTriangles = 0
         /// The models the tile carries.
@@ -109,12 +109,12 @@ package struct DebugOverlayBuildingTiles: Equatable {
                                                  isStandIn: state == .drawn && wanted.contains(building.tile) == false,
                                                  models: modelCount(of: building),
                                                  bytes: building.costInBytes)
-            row.quarters = max(row.quarters, placement.quarters.nonzeroBitCount)
+            row.share = max(row.share, Double(placement.cells.nonzeroBitCount) / 64)
             if drawsBuildings {
-                row.buildingTriangles += buildingTriangles(of: building, quarters: placement.quarters, hiding: drawnModels)
+                row.buildingTriangles += buildingTriangles(of: building, cells: placement.cells, hiding: drawnModels)
             }
             row.modelTriangles += [building.models, building.generated].compactMap { $0 }.reduce(0) {
-                $0 + modelTriangles(of: $1, quarters: placement.quarters, drawn: drawnModels)
+                $0 + modelTriangles(of: $1, cells: placement.cells, drawn: drawnModels)
             }
             rows[building.tile] = row
         }
@@ -156,24 +156,24 @@ package struct DebugOverlayBuildingTiles: Equatable {
         (building.models?.modelIDs.count ?? 0) + (building.generated?.modelIDs.count ?? 0)
     }
 
-    private static func buildingTriangles(of building: BuildingTile, quarters: UInt8, hiding models: Set<String>) -> Int {
+    private static func buildingTriangles(of building: BuildingTile, cells: UInt64, hiding models: Set<String>) -> Int {
         let whole = 0..<building.indices.count
-        let inQuarters = TileQuarters.runs(starts: building.quarterIndexStarts, whole: whole, mask: quarters)
+        let inCells = BuildingTileCells.runs(starts: building.cellIndexStarts, whole: whole, mask: cells)
         let shown = building.indexRuns(hidingModels: models) ?? [whole]
-        return triangles(ModelTileCells.intersection(of: inQuarters.map(ModelTileRun.init), and: shown.map(ModelTileRun.init)))
+        return triangles(ModelTileCells.intersection(of: inCells.map(ModelTileRun.init), and: shown.map(ModelTileRun.init)))
     }
 
     /// None of a tile whose models the frame does not draw. A tile over the
     /// frame's limits on repeated parts keeps its other models alone
     /// (`ModelPartLimits`).
-    private static func modelTriangles(of mesh: ModelTileMesh, quarters: UInt8, drawn: Set<String>) -> Int {
+    private static func modelTriangles(of mesh: ModelTileMesh, cells: UInt64, drawn: Set<String>) -> Int {
         guard mesh.modelIDs.isDisjoint(with: drawn) == false else { return 0 }
-        let inQuarters = ModelTileCells.runs(of: mesh.cells, quarters: quarters)
-        let runs = inQuarters ?? [ModelTileRun(indices: 0..<mesh.indexCount)]
+        let inCells = ModelTileCells.runs(of: mesh.modelPlaces, in: cells)
+        let runs = inCells ?? [ModelTileRun(indices: 0..<mesh.indexCount)]
         guard let parts = mesh.instances else { return triangles(runs) }
         let drawsParts = mesh.partLoad.map { $0.owners.isDisjoint(with: drawn) == false } ?? true
         return triangles(ModelTileCells.intersection(of: runs, and: parts.ordinary))
-            + (drawsParts ? parts.triangleCount(visible: inQuarters) : 0)
+            + (drawsParts ? parts.triangleCount(visible: inCells) : 0)
     }
 
     private static func triangles(_ runs: [ModelTileRun]) -> Int {

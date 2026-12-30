@@ -17,9 +17,9 @@ struct ParsedExtrudedMesh {
     /// The model that stands in for the building the volume is, nil for a
     /// building with none.
     var modelID: String? = nil
-    /// The quarter of its tile the volume stands in (`TileQuarters`), nil
+    /// The cell of its tile the volume stands in (`BuildingTileCells`), nil
     /// for a tile kept whole.
-    var quarter: Int? = nil
+    var cell: Int? = nil
     /// Which of its style's tones the volume takes, 0 for the style's own
     /// colour (`TilePolygonStyle.buildingToneCount`).
     var tone: UInt8 = 0

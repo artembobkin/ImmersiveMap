@@ -507,7 +507,7 @@ enum BuildingExtrusionResolver {
             guard clampedTop < candidate.topHeight else { return measured }
 
             // A copy, so that everything else the candidate says stays: its
-            // model, its tone, its quarter.
+            // model, its tone, its cell.
             var clamped = candidate
             clamped.topHeight = clampedTop
             return MeasuredCandidate(candidate: clamped,

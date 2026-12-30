@@ -106,6 +106,9 @@ final class ModelTileMesh: @unchecked Sendable {
     /// (`CompactModelTile.cells`). None for a tile of version 6, which
     /// draws whole.
     let cells: [ModelTileCell]
+    /// The models of a tile of version 7 in the order of its indices, each
+    /// with the cell it stands in. None for a tile of version 6.
+    let modelPlaces: [ModelTilePlace]
 
     var indexType: MTLIndexType { .uint32 }
 
@@ -267,6 +270,8 @@ final class ModelTileMesh: @unchecked Sendable {
                           minimum: $0.boundsMinimum,
                           maximum: $0.boundsMaximum)
         }
+        let tile = self.tile
+        self.modelPlaces = contents.models.map { ModelTilePlace($0, in: tile) }
     }
 
     private init(contents: ModelTileContents,
@@ -292,6 +297,7 @@ final class ModelTileMesh: @unchecked Sendable {
                                        indexCount: contents.indexCount)
         self.runs = [ModelTileRun(indices: 0..<contents.indexCount)]
         self.cells = []
+        self.modelPlaces = []
     }
 
     /// The models as ranges of the index buffer, in its order, or none when

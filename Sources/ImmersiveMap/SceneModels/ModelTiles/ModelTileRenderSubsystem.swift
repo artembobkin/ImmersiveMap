@@ -7,7 +7,7 @@ import simd
 
 /// Draws the models the building tiles carry (`BuildingTile.models`): each
 /// frame it takes the building tiles the frame draws and draws the models
-/// of each in the scene models' layer, over the ground and in the quarters
+/// of each in the scene models' layer, over the ground and in the cells
 /// its buildings draw in. The models have no store, no request and no
 /// planner of their own: which tiles a frame wants, what stands in for one
 /// on its way and when a coarse tile gives way to finer ones is the
@@ -19,7 +19,7 @@ import simd
 /// buildings and lie on the same flat ground. A tile at the view's
 /// edge draws only the cells of its grid the camera may see
 /// (`ModelTileCells`), and one standing in for finer tiles the cells of the
-/// quarters still its own, a draw for every run of them. A map with the models off
+/// cells still its own, a draw for every run of them. A map with the models off
 /// (`ModelArchiveSettings.hasSource`) draws none: every building stands as
 /// its box.
 ///
@@ -103,7 +103,7 @@ final class ModelTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPro
         let time = frameContext.time
 
         // The models draw over the ground their tile's buildings draw on,
-        // in the quarters of it that do: the buildings' coverage is theirs
+        // in the cells of it that do: the buildings' coverage is theirs
         // (`BuildingCoveragePlanner`).
         let buildingState = frameContext.state[BuildingFrameState.self]
         var drawn: [(placement: BuildingPlacement, mesh: ModelTileMesh)] = []
@@ -158,18 +158,18 @@ final class ModelTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPro
             // those are all it holds.
             let cut = cuts.cut(of: mesh)
             if let cut, cut.runs.isEmpty { continue }
-            // Of a tile standing in for finer ones, the quarters the
+            // Of a tile with finer ones in it, the cells the
             // buildings draw in.
-            let quarters = ModelTileCells.runs(of: mesh.cells, quarters: buildingPlacement.quarters)
-            if quarters?.isEmpty == true { continue }
+            let kept = ModelTileCells.runs(of: mesh.modelPlaces, in: buildingPlacement.cells)
+            if kept?.isEmpty == true { continue }
 
             let worldWrap = drawnTile.worldWrap
             let placement = Self.placement(of: mesh.tile, worldWrap: worldWrap, flatRenderState: flatRenderState)
             // Coming up out of the ground whole (`drawItem`).
             let heightScale = rise.heightScale(of: drawnTile, time: time)
             var item = Self.drawItem(mesh: mesh, placement: placement, heightScale: heightScale, runs: cut?.runs)
-            if let quarters {
-                item.runs = item.runs.map { ModelTileCells.intersection(of: $0, and: quarters) } ?? quarters
+            if let kept {
+                item.runs = item.runs.map { ModelTileCells.intersection(of: $0, and: kept) } ?? kept
                 if item.runs?.isEmpty == true { continue }
             }
             let center = placement.origin + (mesh.boundsMinimum + mesh.boundsMaximum) * 0.5 * placement.scale
@@ -190,12 +190,12 @@ final class ModelTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPro
                shadowFrustum?.isSphereVisible(center: center, radius: radius) == true {
                 let runs: [ModelTileRun]
                 let hidden = cuts.excludedIDs(in: mesh)
-                if let quarters {
+                if let kept {
                     // While the finer tiles arrive, only the owners still
                     // colour-drawn by this tile cast by its shadow data.
                     let active = shadow.models.filter { model in
                         guard let first = model.bounds?.firstIndex else { return true }
-                        return quarters.contains { $0.indices.contains(first) }
+                        return kept.contains { $0.indices.contains(first) }
                     }
                     runs = ModelTileCut.runs(of: active, without: hidden)
                 } else {
@@ -211,7 +211,7 @@ final class ModelTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPro
                     state.staticShadowCasters.insert(StaticModelCasterKey(tile: ObjectIdentifier(mesh),
                                                                           worldWrap: worldWrap,
                                                                           cut: cut?.revision ?? 0,
-                                                                          quarters: buildingPlacement.quarters))
+                                                                          cells: buildingPlacement.cells))
                 }
             }
             guard frustum.isSphereVisible(center: center, radius: radius) else { continue }

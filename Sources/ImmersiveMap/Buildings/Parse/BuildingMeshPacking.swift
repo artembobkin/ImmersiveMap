@@ -5,14 +5,15 @@ import simd
 
 /// Packs the volumes of a building tile into the one mesh it draws: the
 /// vertices once each (`ExtrudedVertexMerger`), the indices one volume after
-/// another, quarter by quarter for a tile that keeps its buildings by
-/// quarters (`TileQuarters`), and beside them where each model's buildings
+/// another, cell by cell for a tile that keeps its buildings by cells
+/// (`BuildingTileCells`), and beside them where each model's buildings
 /// lie and where each volume is anchored.
 enum BuildingMeshPacking {
-    /// `styles` are the table entries of the keys in `meshesByStyle`.
+    /// `styles` are the table entries of the keys in `meshesByStyle`,
+    /// `cellDepth` the depth of the cells, 0 for a tile kept whole.
     static func pack(meshesByStyle: [UInt8: [ParsedExtrudedMesh]],
                      styles: [UInt8: TilePolygonStyle],
-                     keepsQuarters: Bool) -> DrawingExtrudedBytes {
+                     cellDepth: Int) -> DrawingExtrudedBytes {
         var unifiedExtrudedVertices: [ExtrudedVertexIn] = []
         var unifiedExtrudedIndices: [UInt32] = []
         var modelRanges: [String: [Range<Int>]] = [:]
@@ -65,27 +66,27 @@ enum BuildingMeshPacking {
             }
         }
 
-        // A tile kept by quarters lays its volumes out one quarter after
-        // another, so a quarter is one run of the indices, and keeps where
+        // A tile kept by cells lays its volumes out one cell after
+        // another, so a cell is one run of the indices, and keeps where
         // each run starts.
-        let quarterPasses: [Int?] = keepsQuarters ? Array(0..<TileQuarters.count) : [nil]
-        var quarterIndexStarts: [UInt32] = []
-        for quarterPass in quarterPasses {
-            if quarterPass != nil {
-                // A quarter starts at an even index, so its byte offset in
+        let cellPasses: [Int?] = cellDepth > 0 ? Array(0..<BuildingTileCells.count(depth: cellDepth)) : [nil]
+        var cellIndexStarts: [UInt32] = []
+        for cellPass in cellPasses {
+            if cellPass != nil {
+                // A cell starts at an even index, so its byte offset in
                 // a buffer of 16-bit indices is a multiple of four, as
                 // Metal wants an index offset: an odd count takes one
                 // degenerate triangle, which draws nothing.
                 if unifiedExtrudedIndices.count % 2 == 1 {
                     unifiedExtrudedIndices.append(contentsOf: [0, 0, 0])
                 }
-                quarterIndexStarts.append(UInt32(unifiedExtrudedIndices.count))
+                cellIndexStarts.append(UInt32(unifiedExtrudedIndices.count))
             }
             for styleKey in styleKeys {
                 let baseStyleIndex = styleIndexByKey[styleKey] ?? 0
                 let toneBase = toneBaseByKey[styleKey]
                 if let extrudedMeshes = meshesByStyle[styleKey] {
-                    for extrudedMesh in extrudedMeshes where extrudedMesh.quarter == quarterPass {
+                    for extrudedMesh in extrudedMeshes where extrudedMesh.cell == cellPass {
                         // The volume's ordinal and anchor: the centre of its
                         // vertices' bounds. Past 65535 volumes the rest share
                         // the last anchor.
@@ -119,8 +120,8 @@ enum BuildingMeshPacking {
                 }
             }
         }
-        if keepsQuarters {
-            quarterIndexStarts.append(UInt32(unifiedExtrudedIndices.count))
+        if cellDepth > 0 {
+            cellIndexStarts.append(UInt32(unifiedExtrudedIndices.count))
         }
 
         return DrawingExtrudedBytes(vertices: unifiedExtrudedVertices,
@@ -128,6 +129,6 @@ enum BuildingMeshPacking {
                                     styles: extrudedStyles,
                                     modelRanges: modelRanges,
                                     buildingAnchors: buildingAnchors,
-                                    quarterIndexStarts: quarterIndexStarts)
+                                    cellIndexStarts: cellIndexStarts)
     }
 }

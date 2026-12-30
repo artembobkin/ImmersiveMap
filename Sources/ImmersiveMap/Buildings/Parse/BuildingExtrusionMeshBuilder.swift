@@ -21,11 +21,11 @@ enum BuildingExtrusionMeshBuilder {
         edgeRadius: Float = 0,
         edgeDetail: EdgeDetail = .corners,
         tileExtent: Float,
-        quarter: Int? = nil,
+        cutSquare square: ParsePolygon.ClipSquare? = nil,
         coveredEdges: [BuildingWallEdge] = []
     ) -> ParsedExtrudedMesh? {
         guard topHeight > baseHeight else { return nil }
-        let cutSquare = cutSquare(tileExtent: tileExtent, quarter: quarter)
+        let cutSquare = renderSquare(square ?? .tile(extent: tileExtent), tileExtent: tileExtent)
         if edgeRadius > 0,
            let rounded = buildRounded(clippedExterior: clippedExterior,
                                       clippedInteriors: clippedInteriors,
@@ -131,18 +131,16 @@ enum BuildingExtrusionMeshBuilder {
     }
 
     /// The square the footprint was cut to, in render space (y north): the
-    /// tile's own, or the quarter's for a tile kept by quarters
-    /// (`TileQuarters`), whose edges cut it as a tile's edges do.
-    static func cutSquare(tileExtent: Float, quarter: Int?) -> ParsePolygon.ClipSquare {
-        guard let quarter else { return .tile(extent: tileExtent) }
-        let square = TileQuarters.square(of: quarter)
-        return ParsePolygon.ClipSquare(minimum: SIMD2<Float>(square.minimum.x, tileExtent - square.maximum.y),
+    /// tile's own, or the cell's for a tile kept by cells
+    /// (`BuildingTileCells`), whose edges cut it as a tile's edges do.
+    static func renderSquare(_ square: ParsePolygon.ClipSquare, tileExtent: Float) -> ParsePolygon.ClipSquare {
+        ParsePolygon.ClipSquare(minimum: SIMD2<Float>(square.minimum.x, tileExtent - square.maximum.y),
                                        maximum: SIMD2<Float>(square.maximum.x, tileExtent - square.minimum.y))
     }
 
     /// Whether an edge runs along an edge of the square the footprint was
     /// cut to: no wall stands there, the building goes on in the next tile
-    /// or quarter. The clip also leaves edges there that double back on
+    /// or cell. The clip also leaves edges there that double back on
     /// themselves where a concave footprint crosses the square's edge, and
     /// those stand as no wall either.
     static func isBoundaryEdge(_ a: SIMD2<Float>, _ b: SIMD2<Float>, cutSquare: ParsePolygon.ClipSquare) -> Bool {

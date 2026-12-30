@@ -16,18 +16,18 @@ final class BuildingCoveragePlannerTests: XCTestCase {
     }
 
     /// The draws with `ready` on the GPU, `empty` known to hold nothing and
-    /// the rest of `wanted` on its way, as squares and their quarters.
+    /// the rest of `wanted` on its way, as squares and their cells.
     private func placements(wanted: [VisibleTile],
                             shown: [Tile] = [],
                             ready: [Tile] = [],
-                            empty: Set<Tile> = []) throws -> [VisibleTile: UInt8] {
+                            empty: Set<Tile> = []) throws -> [VisibleTile: UInt64] {
         try placements(pieces: wanted.map { PyramidCoverage.Piece(square: $0, tile: $0) }, shown: shown, ready: ready, empty: empty)
     }
 
     private func placements(pieces: [PyramidCoverage.Piece],
                             shown: [Tile] = [],
                             ready: [Tile] = [],
-                            empty: Set<Tile> = []) throws -> [VisibleTile: UInt8] {
+                            empty: Set<Tile> = []) throws -> [VisibleTile: UInt64] {
         let tiles = try Dictionary(uniqueKeysWithValues: ready.map { ($0, try BuildingTileFixture.tile($0)) })
         let placements = BuildingCoveragePlanner.placements(
             wanted: pieces,
@@ -35,15 +35,15 @@ final class BuildingCoveragePlannerTests: XCTestCase {
             state: { tile in tiles[tile].map { .ready($0) } ?? (empty.contains(tile) ? .empty : .absent) },
             held: { tiles[$0] },
             holdsFiner: BuildingCoveragePlanner.tilesOver(ready).contains)
-        return Dictionary(uniqueKeysWithValues: placements.map { ($0.placeIn, $0.quarters) })
+        return Dictionary(uniqueKeysWithValues: placements.map { ($0.placeIn, $0.cells) })
     }
 
     /// Zooming in: the coarser tile keeps the quarters whose own tile is
     /// not in, and gives up the ones that are, or that hold nothing.
     func testTheCoarserTileStandsInByQuarters() throws {
         let draws = try placements(wanted: visible(children), ready: [cell, children[0]], empty: [children[1]])
-        XCTAssertEqual(draws, [VisibleTile(tile: children[0], worldWrap: 0): TileQuarters.all,
-                               VisibleTile(tile: cell, worldWrap: 0): 0b1100])
+        XCTAssertEqual(draws, [VisibleTile(tile: children[0], worldWrap: 0): BuildingTileCells.all,
+                               VisibleTile(tile: cell, worldWrap: 0): BuildingTileCells.mask(ofQuarters: 0b1100)])
         XCTAssertEqual(try placements(wanted: visible(children), ready: [cell] + children).count, 4, "All in: no stand-in")
     }
 
@@ -52,7 +52,7 @@ final class BuildingCoveragePlannerTests: XCTestCase {
         let draws = try placements(wanted: visible([cell]), ready: [children[1], children[2]])
         XCTAssertEqual(Set(draws.keys), Set(visible([children[1], children[2]])))
         XCTAssertEqual(try placements(wanted: visible([cell]), ready: [cell, children[1]]),
-                       [VisibleTile(tile: cell, worldWrap: 0): TileQuarters.all])
+                       [VisibleTile(tile: cell, worldWrap: 0): BuildingTileCells.all])
         XCTAssertTrue(try placements(wanted: visible([cell]), ready: [children[1]], empty: [cell]).isEmpty,
                       "Nothing stands in for a tile with no buildings")
     }
@@ -62,7 +62,7 @@ final class BuildingCoveragePlannerTests: XCTestCase {
     /// in for a moment between them and the tile's own.
     func testWhatWasShownStaysUnderATileOnItsWay() throws {
         let parent = try XCTUnwrap(cell.findParentTile(atZoom: 13))
-        let quarter = UInt8(1 << ((cell.y & 1) * 2 + (cell.x & 1)))
+        let quarter = BuildingTileCells.mask(of: cell, in: parent)
 
         let out = try placements(wanted: visible([cell]), shown: children, ready: [parent] + children)
         XCTAssertEqual(Set(out.keys), Set(visible(children)))
@@ -79,35 +79,26 @@ final class BuildingCoveragePlannerTests: XCTestCase {
         XCTAssertEqual(Set(draws.keys), Set(visible(children)))
     }
 
-    /// Zooming in by two zooms: the tile two zooms coarser keeps its
-    /// quarter until every wanted tile in it is in, and then gives way at
-    /// once. No ground is drawn twice meanwhile.
-    func testATileTwoZoomsCoarserStandsInForAllOrNone() throws {
+    /// Zooming in by two zooms and by three: the coarser tile keeps the
+    /// cells whose own tile is not in. No ground is drawn twice meanwhile.
+    func testATileZoomsCoarserStandsInByItsCells() throws {
+        for zoom in [13, 12] {
+            let over = try XCTUnwrap(cell.findParentTile(atZoom: zoom))
+            func left(_ tiles: some Sequence<Tile>) -> UInt64 { tiles.reduce(0) { $0 | BuildingTileCells.mask(of: $1, in: over) } }
+            XCTAssertEqual(try placements(wanted: visible(children), shown: [over], ready: [over]),
+                           [VisibleTile(tile: over): left(children)])
+            XCTAssertEqual(try placements(wanted: visible(children), shown: [over], ready: [over, children[0]]),
+                           [VisibleTile(tile: children[0]): BuildingTileCells.all, VisibleTile(tile: over): left(children[1...])])
+            XCTAssertEqual(Set(try placements(wanted: visible(children), shown: [over], ready: [over] + children).keys),
+                           Set(visible(children)))
+        }
+        // Finer than its cells: it stands in for a whole cell or not at all.
         let parent = try XCTUnwrap(cell.findParentTile(atZoom: 13))
-        let quarter = UInt8(1 << ((cell.y & 1) * 2 + (cell.x & 1)))
-        let standIn = [VisibleTile(tile: parent, worldWrap: 0): quarter]
-
-        XCTAssertEqual(try placements(wanted: visible(children), shown: [parent], ready: [parent]), standIn)
-        XCTAssertEqual(try placements(wanted: visible(children), shown: [parent], ready: [parent, children[0]]), standIn)
-        XCTAssertEqual(Set(try placements(wanted: visible(children), shown: [parent], ready: [parent] + children).keys),
-                       Set(visible(children)))
-        XCTAssertEqual(try placements(wanted: visible(children), shown: [children[0]], ready: [parent, children[0]]),
-                       [VisibleTile(tile: children[0], worldWrap: 0): TileQuarters.all],
-                       "A tile on screen is not taken back for a neighbour on its way")
-    }
-
-    /// The same where the rings meet: one of the four is in tiles finer
-    /// still, and the stand-in is over them too.
-    func testAStandInCoversWantedTilesOfTwoZooms() throws {
-        let parent = try XCTUnwrap(cell.findParentTile(atZoom: 13))
-        let quarter = UInt8(1 << ((cell.y & 1) * 2 + (cell.x & 1)))
         let finest = (0..<4).map { TileQuarters.child(of: children[0], quarter: $0) }
-        let wanted = visible(finest + children[1...])
-
-        XCTAssertEqual(try placements(wanted: wanted, shown: [parent], ready: [parent, finest[0], children[1]]),
-                       [VisibleTile(tile: parent, worldWrap: 0): quarter])
-        XCTAssertEqual(Set(try placements(wanted: wanted, shown: [parent], ready: [parent] + finest + children[1...]).keys),
-                       Set(wanted))
+        XCTAssertEqual(try placements(wanted: visible(finest), ready: [parent]),
+                       [VisibleTile(tile: parent): BuildingTileCells.mask(of: children[0], in: parent)])
+        XCTAssertEqual(try placements(wanted: visible(finest), ready: [parent, finest[0]]),
+                       [VisibleTile(tile: finest[0]): BuildingTileCells.all])
     }
 
     /// A coarse tile with a finer one in it: each draws its own ground, and
@@ -116,19 +107,16 @@ final class BuildingCoveragePlannerTests: XCTestCase {
         let near = VisibleTile(tile: children[0]), far = VisibleTile(tile: cell)
         let pieces = [PyramidCoverage.Piece(square: near, tile: near)]
             + children[1...].map { PyramidCoverage.Piece(square: VisibleTile(tile: $0), tile: far) }
-        XCTAssertEqual(try placements(pieces: pieces, ready: [cell, children[0]]), [near: TileQuarters.all, far: 0b1110])
-        XCTAssertEqual(try placements(pieces: pieces, ready: [cell]), [far: TileQuarters.all], "The near tile is on its way")
+        XCTAssertEqual(try placements(pieces: pieces, ready: [cell, children[0]]), [near: BuildingTileCells.all, far: BuildingTileCells.mask(ofQuarters: 0b1110)])
+        XCTAssertEqual(try placements(pieces: pieces, ready: [cell]), [far: BuildingTileCells.all], "The near tile is on its way")
         XCTAssertEqual(try placements(pieces: pieces, shown: children, ready: children),
-                       Dictionary(uniqueKeysWithValues: visible(children).map { ($0, TileQuarters.all) }))
+                       Dictionary(uniqueKeysWithValues: visible(children).map { ($0, BuildingTileCells.all) }))
 
-        // The tile over both is not cut finer than its quarter: it stays
-        // for both, or gives way to what was on screen.
+        // A tile over both shows what is not in.
         let parent = try XCTUnwrap(cell.findParentTile(atZoom: 13))
-        let quarter = UInt8(1 << ((cell.y & 1) * 2 + (cell.x & 1)))
         XCTAssertEqual(try placements(pieces: pieces, shown: [parent], ready: [parent, children[0]]),
-                       [VisibleTile(tile: parent): quarter])
-        XCTAssertEqual(try placements(pieces: pieces, shown: [children[0]], ready: [parent, children[0]]),
-                       [near: TileQuarters.all])
+                       [near: BuildingTileCells.all,
+                        VisibleTile(tile: parent): children[1...].reduce(0) { $0 | BuildingTileCells.mask(of: $1, in: parent) }])
     }
 
     /// The tiles the buildings rise in, by the camera zoom they rise from:
@@ -145,14 +133,14 @@ final class BuildingCoveragePlannerTests: XCTestCase {
     /// that stand on the ground of `ground`.
     private func onGround(_ placed: [Tile],
                           quarters: [Tile: UInt8] = [:],
-                          ground: [Tile]) throws -> [VisibleTile: UInt8] {
+                          ground: [Tile]) throws -> [VisibleTile: UInt64] {
         let placements = try placed.map { tile in
             BuildingPlacement(buildingTile: try BuildingTileFixture.tile(tile),
                               placeIn: VisibleTile(tile: tile),
-                              quarters: quarters[tile] ?? TileQuarters.all)
+                              cells: BuildingTileCells.mask(ofQuarters: quarters[tile] ?? TileQuarters.all))
         }
         let kept = BuildingCoveragePlanner.placements(placements, onGroundOf: visible(ground))
-        return Dictionary(uniqueKeysWithValues: kept.map { ($0.placeIn, $0.quarters) })
+        return Dictionary(uniqueKeysWithValues: kept.map { ($0.placeIn, $0.cells) })
     }
 
     /// A tile next to the view is placed for its models: its buildings are
@@ -160,29 +148,29 @@ final class BuildingCoveragePlannerTests: XCTestCase {
     func testATileBesideTheGroundInViewDrawsNoBuilding() throws {
         let beside = Tile(x: cell.x + 1, y: cell.y, z: cell.z)
         XCTAssertEqual(try onGround([cell, beside], ground: [cell]),
-                       [VisibleTile(tile: cell): TileQuarters.all])
+                       [VisibleTile(tile: cell): BuildingTileCells.all])
     }
 
     /// A coarser tile standing in for finer ones keeps the quarters with
     /// ground in view, and gives up the quarters of the tiles beside it.
     func testAStandInKeepsTheQuartersOfTheGroundInView() throws {
         XCTAssertEqual(try onGround([cell], ground: [children[0], children[3]]),
-                       [VisibleTile(tile: cell): 0b1001])
+                       [VisibleTile(tile: cell): BuildingTileCells.mask(ofQuarters: 0b1001)])
         XCTAssertEqual(try onGround([cell], quarters: [cell: 0b0011], ground: [children[0], children[3]]),
-                       [VisibleTile(tile: cell): 0b0001],
+                       [VisibleTile(tile: cell): BuildingTileCells.mask(ofQuarters: 0b0001)],
                        "A quarter the stand-in does not draw is not brought back")
     }
 
     /// Finer tiles standing in under a wanted square are on its ground whole.
     func testFinerTilesUnderTheGroundInViewDrawWhole() throws {
         XCTAssertEqual(try onGround([children[1]], ground: [cell]),
-                       [VisibleTile(tile: children[1]): TileQuarters.all])
+                       [VisibleTile(tile: children[1]): BuildingTileCells.all])
     }
 
-    /// A stand-in two zooms over the ground keeps the quarter the ground is in.
-    func testAStandInTwoZoomsCoarserKeepsTheQuarterOverTheGround() throws {
+    /// A stand-in two zooms over the ground keeps the cell the ground is in.
+    func testAStandInTwoZoomsCoarserKeepsTheCellOverTheGround() throws {
         let fine = TileQuarters.child(of: children[2], quarter: 0)
         XCTAssertEqual(try onGround([cell], ground: [fine]),
-                       [VisibleTile(tile: cell): 0b0100])
+                       [VisibleTile(tile: cell): BuildingTileCells.mask(of: fine, in: cell)])
     }
 }

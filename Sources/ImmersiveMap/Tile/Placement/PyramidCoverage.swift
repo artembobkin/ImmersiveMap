@@ -19,30 +19,28 @@ import simd
 /// The map may place a far ring's coarse tile partly under a nearer ring's
 /// finer ones, and its stencil keeps the finer. Buildings and models have no
 /// such order, so here each piece of ground is in one tile. A coarse tile with a
-/// finer one in it stays the tile of its ground, and draws the children of
-/// its that hold nothing finer (`pieces`): the buildings and the models are
-/// kept by quarters (`TileQuarters`) and draw so. A pyramid whose tiles are
+/// finer one in it stays the tile of its ground, and draws the cells of its
+/// that hold nothing finer (`pieces`): the buildings and the models are
+/// kept by cells (`BuildingTileCells`) and draw so. A pyramid whose tiles are
 /// not kept so (the roads') has the squares themselves for its tiles
 /// (`squares`): there a coarse tile gives its ground to its children.
 enum PyramidCoverage {
     /// A square of the ground and the tile that shows it: the square's own
-    /// tile, or the one over it, which shows the square as its quarter.
+    /// tile, or one over it, which shows the square by its cells.
     struct Piece: Hashable {
         let square: VisibleTile
         let tile: VisibleTile
 
-        /// The quarters of the tile the piece is.
-        var quarters: UInt8 {
-            square == tile ? TileQuarters.all : 1 << ((square.y & 1) * 2 + (square.x & 1))
-        }
+        /// The cells of the tile the piece is.
+        var cells: UInt64 { BuildingTileCells.mask(of: square.tile, in: tile.tile) }
     }
 
     /// The ground of the frame's targets and the tiles that show it, one
     /// tile of the pyramid to a tile of the map: the tile of each target,
-    /// whole, or by its quarters where finer ones lie in it. No two pieces
-    /// share ground. Ground between tiles two zooms apart cannot be cut out
-    /// of the coarse one by quarters: a tile of the zoom between them shows
-    /// it.
+    /// whole, or by its cells where finer ones lie in it. No two pieces
+    /// share ground, and every tile is one of a target: no tile of a zoom
+    /// between two is asked for. Ground next to a finer tile that is less
+    /// than a cell of the coarse one stays bare.
     static func pieces(targets: [VisibleTile],
                        baseZoom: Int,
                        cameraZoom: Double,
@@ -74,15 +72,20 @@ enum PyramidCoverage {
     }
 
     /// Squares cut from `tiles` (`disjoint`), each with its tile: a square
-    /// that is none of them is a child of a tile that was cut.
+    /// that is none of them is of the nearest tile over it, which was cut. One
+    /// finer than that tile's cells is left out.
     private static func pieces(squares: [VisibleTile], of tiles: [VisibleTile]) -> [Piece] {
         let whole = Set(tiles)
-        return squares.map { square in
-            guard whole.contains(square) == false,
-                  let parent = square.tile.findParentTile(atZoom: square.z - 1) else {
-                return Piece(square: square, tile: square)
+        return squares.compactMap { square in
+            guard whole.contains(square) == false else { return Piece(square: square, tile: square) }
+            for depth in 1...BuildingTileCells.deepest where depth <= square.z {
+                guard let over = square.tile.findParentTile(atZoom: square.z - depth) else { return nil }
+                let tile = VisibleTile(tile: over, worldWrap: square.worldWrap)
+                if whole.contains(tile) {
+                    return depth <= BuildingTileCells.depth(tileZoom: tile.z) ? Piece(square: square, tile: tile) : nil
+                }
             }
-            return Piece(square: square, tile: VisibleTile(tile: parent, worldWrap: square.worldWrap))
+            return nil
         }
     }
 

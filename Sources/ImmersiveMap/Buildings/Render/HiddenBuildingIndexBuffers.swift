@@ -33,11 +33,11 @@ final class HiddenBuildingIndexBuffers {
     enum Indices {
         /// The tile's own buffer, whole: it holds no hidden building.
         case whole
-        /// The working buffer, from its start, and where each quarter's
+        /// The working buffer, from its start, and where each cell's
         /// volumes start in it, the count last, for a tile that keeps its
-        /// buildings by quarters (`BuildingTile.quarterIndexStarts`),
+        /// buildings by cells (`BuildingTile.cellIndexStarts`),
         /// empty for one kept whole.
-        case working(buffer: MTLBuffer, indexCount: Int, quarterStarts: [Int])
+        case working(buffer: MTLBuffer, indexCount: Int, cellStarts: [Int])
         /// Nothing: every building of the tile is hidden, or the working
         /// buffer could not be allocated.
         case none
@@ -136,7 +136,7 @@ final class HiddenBuildingIndexBuffers {
         guard let runs else {
             return .whole
         }
-        let layout = workingLayout(runs: runs, quarterStarts: buildingTile.quarterIndexStarts)
+        let layout = workingLayout(runs: runs, cellStarts: buildingTile.cellIndexStarts)
         guard layout.indexCount > 0 else {
             return .none
         }
@@ -154,32 +154,32 @@ final class HiddenBuildingIndexBuffers {
              from: source.buffer.contents() + source.offset,
              to: buffer.contents())
         buffer.label = "Buildings \(tile.z)/\(tile.x)/\(tile.y) without the replaced"
-        return .working(buffer: buffer, indexCount: layout.indexCount, quarterStarts: layout.quarterStarts)
+        return .working(buffer: buffer, indexCount: layout.indexCount, cellStarts: layout.cellStarts)
     }
 
-    /// How a working buffer lays out the indices of `runs`: one quarter's
-    /// after another for a tile that keeps its buildings by quarters
-    /// (`quarterStarts`, the tile's own), each quarter starting at an even
+    /// How a working buffer lays out the indices of `runs`: one cell's
+    /// after another for a tile that keeps its buildings by cells
+    /// (`cellStarts`, the tile's own), each cell starting at an even
     /// index so its byte offset suits Metal as the tile's own do
     /// (`BuildingMeshPacking`), an odd count padded by one degenerate
-    /// triangle. `segments` are the runs of each quarter, one segment of
-    /// every run for a tile kept whole, and `quarterStarts` where each
-    /// quarter starts in the working buffer, the count last.
+    /// triangle. `segments` are the runs of each cell, one segment of
+    /// every run for a tile kept whole, and `cellStarts` where each
+    /// cell starts in the working buffer, the count last.
     struct WorkingLayout: Equatable {
         var segments: [[Range<Int>]]
         var paddedBefore: [Bool]
-        var quarterStarts: [Int]
+        var cellStarts: [Int]
         var indexCount: Int
     }
 
-    static func workingLayout(runs: [Range<Int>], quarterStarts: [Int]) -> WorkingLayout {
-        guard quarterStarts.count == TileQuarters.count + 1 else {
+    static func workingLayout(runs: [Range<Int>], cellStarts: [Int]) -> WorkingLayout {
+        guard cellStarts.count > 1 else {
             let count = runs.reduce(0) { $0 + $1.count }
-            return WorkingLayout(segments: [runs], paddedBefore: [false], quarterStarts: [], indexCount: count)
+            return WorkingLayout(segments: [runs], paddedBefore: [false], cellStarts: [], indexCount: count)
         }
-        var layout = WorkingLayout(segments: [], paddedBefore: [], quarterStarts: [], indexCount: 0)
-        for quarter in 0..<TileQuarters.count {
-            let span = quarterStarts[quarter]..<quarterStarts[quarter + 1]
+        var layout = WorkingLayout(segments: [], paddedBefore: [], cellStarts: [], indexCount: 0)
+        for cell in 0..<(cellStarts.count - 1) {
+            let span = cellStarts[cell]..<cellStarts[cell + 1]
             let segment = runs.compactMap { run -> Range<Int>? in
                 let clamped = run.clamped(to: span)
                 return clamped.isEmpty ? nil : clamped
@@ -188,12 +188,12 @@ final class HiddenBuildingIndexBuffers {
             if pads {
                 layout.indexCount += 3
             }
-            layout.quarterStarts.append(layout.indexCount)
+            layout.cellStarts.append(layout.indexCount)
             layout.segments.append(segment)
             layout.paddedBefore.append(pads)
             layout.indexCount += segment.reduce(0) { $0 + $1.count }
         }
-        layout.quarterStarts.append(layout.indexCount)
+        layout.cellStarts.append(layout.indexCount)
         return layout
     }
 
@@ -226,7 +226,7 @@ final class HiddenBuildingIndexBuffers {
                      indexByteCount: Int,
                      from source: UnsafeRawPointer,
                      to destination: UnsafeMutableRawPointer) {
-        copy(layout: workingLayout(runs: runs, quarterStarts: []),
+        copy(layout: workingLayout(runs: runs, cellStarts: []),
              indexByteCount: indexByteCount,
              from: source,
              to: destination)

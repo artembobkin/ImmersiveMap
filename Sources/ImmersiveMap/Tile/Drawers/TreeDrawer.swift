@@ -34,7 +34,7 @@ enum TreeDrawer {
         var infillReduction: Float = 0
 
         /// The first `share` of each run of `starts` that `quarters`
-        /// draws (`TileQuarters.runs`, a quarter at a time, never joined:
+        /// draws (a quarter at a time, never joined:
         /// each is thinned on its own), at least one tree of a run that
         /// has any. `count` is the tile's trees.
         static func instanceRanges(count: Int, starts: [Int], quarters: UInt8, share: Float) -> [Range<Int>] {

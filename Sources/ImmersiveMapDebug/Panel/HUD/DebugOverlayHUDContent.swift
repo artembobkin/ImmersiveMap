@@ -188,7 +188,7 @@ struct DebugOverlayTileCard: Equatable {
         let heaviest = max(tiles.rows.map(\.triangles).max() ?? 0, 1)
         return tiles.rows.map { row in
             let statusText = switch row.state {
-            case .drawn: (row.isStandIn ? "stand-in" : "drawn") + (row.quarters < 4 ? " \(row.quarters)/4" : "")
+            case .drawn: (row.isStandIn ? "stand-in" : "drawn") + (row.share < 1 ? " \(Int((row.share * 100).rounded()))%" : "")
             case .loading: "loading"
             case .beside: "beside the view"
             case .kept: "kept"

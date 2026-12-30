@@ -74,9 +74,9 @@ final class ShadowMapReuseController {
         let tile: ObjectIdentifier
         let placeIn: Tile
         let worldWrap: Int8
-        /// The quarters the tile casts from (`BuildingPlacement.quarters`): a
-        /// quarter handed to its child changes the casters.
-        var quarters: UInt8 = TileQuarters.all
+        /// The cells the tile casts from (`BuildingPlacement.cells`): a
+        /// cell handed to a finer tile changes the casters.
+        var cells = BuildingTileCells.all
         /// The step of its rise the tile casts at (`riseStep`), 1 at full
         /// height: a step up changes the casters.
         var riseStep: Float = 1
@@ -386,7 +386,7 @@ final class ShadowMapReuseController {
             keys.insert(CasterKey(tile: ObjectIdentifier(placement.buildingTile),
                                   placeIn: placement.placeIn.tile,
                                   worldWrap: placement.placeIn.worldWrap,
-                                  quarters: placement.quarters,
+                                  cells: placement.cells,
                                   riseStep: index < riseSteps.count ? riseSteps[index] : 1))
         }
         return keys

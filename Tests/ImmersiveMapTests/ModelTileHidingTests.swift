@@ -48,29 +48,19 @@ final class ModelTileHidingTests: XCTestCase {
         XCTAssertNil(ModelTileCells.visibleRuns(of: [], isVisible: { _ in false }), "a tile of version 6 draws whole")
     }
 
-    /// What is left of a tile with a hidden model, in the cells in view.
-    /// A tile standing in for finer ones draws the cells of the quarters
-    /// still its own: a quarter is a run of the curve, the southern ones
-    /// first, and a quarter's bit counts its row from the north.
-    func testTheCellsOfATilesQuartersAreRunsOfItsIndices() {
-        // A grid of four by four, ten indices a cell: sixteen cells along
-        // the curve, four to a quarter.
-        let cells = (0..<16).map { ModelTileCell(indices: ($0 * 10)..<($0 * 10 + 10), minimum: .zero, maximum: .one) }
-        XCTAssertNil(ModelTileCells.runs(of: cells, quarters: TileQuarters.all))
-        XCTAssertEqual(ModelTileCells.runs(of: cells, quarters: 0), [])
-        // North-west, bit 0: the third quarter of the curve. South-west, bit 2: the first.
-        XCTAssertEqual(ModelTileCells.runs(of: cells, quarters: 0b0001), [ModelTileRun(indices: 80..<120)])
-        XCTAssertEqual(ModelTileCells.runs(of: cells, quarters: 0b0100), [ModelTileRun(indices: 0..<40)])
-        XCTAssertEqual(ModelTileCells.runs(of: cells, quarters: 0b1000), [ModelTileRun(indices: 40..<80)])
-        XCTAssertEqual(ModelTileCells.runs(of: cells, quarters: 0b1100), [ModelTileRun(indices: 0..<80)])
-        XCTAssertEqual(ModelTileCells.runs(of: cells, quarters: 0b0110), [ModelTileRun(indices: 0..<40), ModelTileRun(indices: 120..<160)])
-        // A quarter with no model draws nothing.
-        let sparse = (0..<4).map { ModelTileCell(indices: $0 == 0 ? 0..<6 : 6..<6, minimum: .zero, maximum: .one) }
-        XCTAssertEqual(ModelTileCells.runs(of: sparse, quarters: 0b0011), [])
-        XCTAssertEqual(ModelTileCells.runs(of: sparse, quarters: 0b0101), [ModelTileRun(indices: 0..<6)])
-        XCTAssertNil(ModelTileCells.runs(of: [], quarters: 0b0001), "a tile with no grid draws whole")
+    /// A tile with finer ones in it draws the models that stand in the
+    /// cells still its own.
+    func testATileDrawsTheModelsOfItsCells() {
+        let places = [ModelTilePlace(indices: 0..<30, cell: 0), ModelTilePlace(indices: 30..<60, cell: 1),
+                      ModelTilePlace(indices: 60..<90, cell: 63)]
+        XCTAssertNil(ModelTileCells.runs(of: places, in: BuildingTileCells.all))
+        XCTAssertEqual(ModelTileCells.runs(of: places, in: 0b11), [ModelTileRun(indices: 0..<60)])
+        XCTAssertEqual(ModelTileCells.runs(of: places, in: 1 | 1 << 63), [ModelTileRun(indices: 0..<30), ModelTileRun(indices: 60..<90)])
+        XCTAssertEqual(ModelTileCells.runs(of: places, in: 0b100), [])
+        XCTAssertNil(ModelTileCells.runs(of: [], in: 1), "a tile of version 6 draws whole")
     }
 
+    /// What is left of a tile with a hidden model, in the cells in view.
     func testTheCellsInViewOfATileWithHiddenModels() {
         let run = { (indices: Range<Int>) in ModelTileRun(indices: indices) }
         XCTAssertEqual(ModelTileCells.intersection(of: [run(0..<30), run(60..<120)], and: [run(15..<90)]),

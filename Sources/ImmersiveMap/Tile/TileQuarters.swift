@@ -4,13 +4,11 @@
 import simd
 
 /// The four quarters of a tile: the squares of its four children, one zoom
-/// finer. A tile coarser than its tileset's deepest zoom keeps what stands
-/// on it quarter by quarter: a building tile its buildings
-/// (`BuildingTile.quarterIndexStarts`, `ParsePolygon.ClipSquare`), a map
-/// tile its trees (`TileBuffers.treeQuarterStarts`). Each piece is cut at
-/// the quarter's edges as a child cuts its own at its tile's, so the frame
-/// draws a quarter where its child is not there to draw it
-/// (`BuildingCoveragePlanner`, `TreeCoveragePlanner`). A quarter is numbered by where it
+/// finer. A map tile keeps its trees quarter by quarter
+/// (`TileBuffers.treeQuarterStarts`), so the frame draws a quarter where its
+/// child is not there to draw it (`TreeCoveragePlanner`). A building tile
+/// keeps its buildings by finer cells (`BuildingTileCells`), and a pass's
+/// camera leaves both out by the quarter (`visible`). A quarter is numbered by where it
 /// lies in tile space, x east and y south: 0 the north-west, 1 the
 /// north-east, 2 the south-west, 3 the south-east, the order a quarter's
 /// pieces are laid out in.
@@ -29,13 +27,6 @@ enum TileQuarters {
     /// The quarter a point in render space (y north) lies in.
     static func quarter(ofRenderPoint point: SIMD2<Float>) -> Int {
         quarter(ofTilePoint: TileCoordinateSpace.renderPoint(point))
-    }
-
-    /// The square of `quarter` in tile space.
-    static func square(of quarter: Int) -> ParsePolygon.ClipSquare {
-        let half = TileCoordinateSpace.tileExtent / 2
-        let corner = SIMD2<Float>(Float(quarter & 1), Float(quarter >> 1)) * half
-        return ParsePolygon.ClipSquare(minimum: corner, maximum: corner + SIMD2<Float>(repeating: half))
     }
 
     /// The child of `tile` whose square is `quarter`.
@@ -131,26 +122,5 @@ enum TileQuarters {
             behind += clip.w <= 0 ? 1 : 0
         }
         return left < 8 && right < 8 && below < 8 && above < 8 && behind < 8
-    }
-
-    /// The runs of `starts` (a tile's five quarter starts, the last one its
-    /// count) that `mask` draws, consecutive quarters joined into one run.
-    /// Empty `starts` is a tile kept whole: `whole` is drawn when the mask
-    /// holds every quarter, and nothing otherwise.
-    static func runs(starts: [Int], whole: Range<Int>, mask: UInt8) -> [Range<Int>] {
-        guard starts.count == count + 1 else {
-            return mask == all ? [whole] : []
-        }
-        var runs: [Range<Int>] = []
-        for quarter in 0..<count where mask & (1 << quarter) != 0 {
-            let run = starts[quarter]..<starts[quarter + 1]
-            guard run.isEmpty == false else { continue }
-            if let last = runs.last, last.upperBound == run.lowerBound {
-                runs[runs.count - 1] = last.lowerBound..<run.upperBound
-            } else {
-                runs.append(run)
-            }
-        }
-        return runs
     }
 }

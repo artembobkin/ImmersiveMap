@@ -7,19 +7,17 @@
 /// The buildings follow the view, not the ground that happens to be loaded:
 /// the tiles wanted are the ones of the pyramid's rings (`PyramidCoverage`),
 /// each of its own ground's zoom, one to a tile of the map. A coarse one
-/// with finer ones in it draws the quarters they leave it. So the map's tiles and the buildings arrive
+/// with finer ones in it draws the cells they leave it. So the map's tiles and the buildings arrive
 /// each in its own time.
 ///
 /// Where a wanted tile is not in yet, what stood on its ground stays: the
 /// finer tiles under it where the last frame showed them (the camera pulls
-/// back), else the coarser tile over it, in the quarters whose own tile is
-/// not there, else whatever finer ones there are. A camera that comes in by
-/// two zooms at once has a tile two zooms coarser on the ground: its quarter
-/// stays until every wanted tile in it is in, and gives way to them at once,
-/// since nothing finer than a quarter of a tile can be cut out of it.
+/// back), else the nearest coarser tile over it, in the cells whose own tile
+/// is not there, else whatever finer ones there are. Ground no tile on the
+/// GPU can show stays bare until its own is in.
 /// Nothing is loaded for a stand-in. A building tile is cut at its edges,
-/// and a coarse one at its quarters' edges, as its children are, so each
-/// building draws once and tiles of two zooms meet without a seam.
+/// and a coarse one at its cells' edges (`BuildingTileCells`), as the finer
+/// ones are at theirs, so each building draws once and tiles of two zooms meet without a seam.
 enum BuildingCoveragePlanner {
     /// What the store says of a tile.
     enum TileState {
@@ -55,12 +53,12 @@ enum BuildingCoveragePlanner {
                            holdsFiner: (Tile) -> Bool) -> [BuildingPlacement] {
         var order: [VisibleTile] = []
         var placements: [VisibleTile: BuildingPlacement] = [:]
-        func draw(_ tile: BuildingTile, in square: VisibleTile, quarters: UInt8) {
+        func draw(_ tile: BuildingTile, in square: VisibleTile, cells: UInt64) {
             if placements[square] == nil {
                 order.append(square)
-                placements[square] = BuildingPlacement(buildingTile: tile, placeIn: square, quarters: 0)
+                placements[square] = BuildingPlacement(buildingTile: tile, placeIn: square, cells: 0)
             }
-            placements[square]?.quarters |= quarters
+            placements[square]?.cells |= cells
         }
 
         /// The tiles on the GPU under a square, the nearest zoom first.
@@ -82,65 +80,42 @@ enum BuildingCoveragePlanner {
             return found
         }
 
-        /// Draws the quarter of the tile over `square` that `square` is,
-        /// if that tile is on the GPU.
-        func drawParent(of square: VisibleTile) -> Bool {
-            guard square.z > BuildingTile.coarsestZoom,
-                  let parent = square.tile.findParentTile(atZoom: square.z - 1),
-                  let tile = held(parent) else {
-                return false
+        /// Draws `square` by the nearest tile over it that is on the GPU,
+        /// if there is one with cells so fine.
+        func drawOver(_ square: VisibleTile) -> Bool {
+            for zoom in stride(from: square.z - 1, through: max(BuildingTile.coarsestZoom, square.z - BuildingTileCells.deepest), by: -1) {
+                guard let over = square.tile.findParentTile(atZoom: zoom), let tile = held(over) else { continue }
+                draw(tile, in: VisibleTile(tile: over, worldWrap: square.worldWrap),
+                     cells: BuildingTileCells.mask(of: square.tile, in: over))
+                return true
             }
-            let quarter = (square.y & 1) * 2 + (square.x & 1)
-            draw(tile, in: VisibleTile(tile: parent, worldWrap: square.worldWrap), quarters: 1 << quarter)
-            return true
+            return false
         }
 
-        let answers = wanted.map { (square: $0.square, tile: $0.tile, quarters: $0.quarters, state: state($0.tile.tile)) }
-        // The wanted squares by each square over them, for a stand-in two
-        // zooms coarser than some of them: it draws for all or for none.
-        var siblings: [VisibleTile: [Int]] = [:]
-        for index in answers.indices {
-            let square = answers[index].square
-            for zoom in stride(from: square.z - 1, to: BuildingTile.coarsestZoom, by: -1) {
-                guard let parent = square.tile.findParentTile(atZoom: zoom) else { continue }
-                siblings[VisibleTile(tile: parent, worldWrap: square.worldWrap), default: []].append(index)
-            }
-        }
-        var isHeldBack = [Bool](repeating: false, count: answers.count)
-        for (parent, members) in siblings {
-            let isWaiting = members.contains { if case .absent = answers[$0].state { return true } else { return false } }
-            guard isWaiting, held(parent.tile) == nil,
-                  members.contains(where: { shown.contains(answers[$0].square) || shown.contains(answers[$0].tile) }) == false else {
-                continue
-            }
-            if drawParent(of: parent) {
-                members.forEach { isHeldBack[$0] = true }
-            }
-        }
-
-        for (index, answer) in answers.enumerated() where isHeldBack[index] == false {
-            let square = answer.square
-            switch answer.state {
+        for piece in wanted {
+            switch state(piece.tile.tile) {
             case .ready(let tile):
-                draw(tile, in: answer.tile, quarters: answer.quarters)
+                draw(tile, in: piece.tile, cells: piece.cells)
             case .empty:
                 continue
             case .absent:
-                // Under a quarter of a tile the quarter's own child stands
-                // in first. The tile over the whole is not cut so fine: it
-                // stands in for all of it or for none (`siblings`).
-                let isQuarter = square != answer.tile
-                let own = isQuarter ? held(square.tile).map { [($0, square)] } : nil
-                let under = own ?? finer(under: square)
-                if isQuarter == false, under.contains(where: { shown.contains($0.1) }) == false, drawParent(of: square) {
+                // Under a cell of a tile the finer tile of the cell's own
+                // square stands in first.
+                let own = piece.square != piece.tile ? held(piece.square.tile).map { [($0, piece.square)] } : nil
+                let under = own ?? finer(under: piece.square)
+                if under.contains(where: { shown.contains($0.1) }) == false, drawOver(piece.square) {
                     continue
                 }
                 for (tile, child) in under {
-                    draw(tile, in: child, quarters: TileQuarters.all)
+                    draw(tile, in: child, cells: BuildingTileCells.all)
                 }
             }
         }
-        return order.compactMap { placements[$0] }
+        return order.compactMap { square in
+            guard var placement = placements[square] else { return nil }
+            placement.cells = BuildingTileCells.whole(placement.cells, depth: BuildingTileCells.depth(tileZoom: square.z))
+            return placement.cells == 0 ? nil : placement
+        }
     }
 
     /// Every tile of the buildings' zooms that lies over one of `tiles` and
@@ -159,7 +134,7 @@ enum BuildingCoveragePlanner {
     }
 
     /// Of `placements`, what stands on the ground of `squares`: each
-    /// placement with the quarters of it that share ground with one of the
+    /// placement with the cells of it that share ground with one of the
     /// squares, and none of a placement that shares no ground with any.
     ///
     /// The frame places the tiles next to the view too, for the models they
@@ -172,35 +147,25 @@ enum BuildingCoveragePlanner {
     static func placements(_ placements: [BuildingPlacement],
                            onGroundOf squares: [VisibleTile]) -> [BuildingPlacement] {
         let ground = Set(squares)
-        // Every square over one of the ground's.
-        var overGround = Set<VisibleTile>()
-        for square in squares {
-            for parent in squaresOver(square) {
-                overGround.insert(parent)
-            }
-        }
-
         return placements.compactMap { placement in
-            let square = placement.placeIn
+            let place = placement.placeIn
             // A tile that is a square of the ground, or lies under one, is
             // on it whole.
-            if ground.contains(square) || squaresOver(square).contains(where: ground.contains) {
+            if ground.contains(place) || squaresOver(place).contains(where: ground.contains) {
                 return placement
             }
-            // A coarser tile is on it by the quarters that are squares of
-            // the ground or have some under them.
-            var quarters: UInt8 = 0
-            for quarter in 0..<TileQuarters.count where placement.quarters & (1 << quarter) != 0 {
-                let child = VisibleTile(tile: TileQuarters.child(of: square.tile, quarter: quarter),
-                                        worldWrap: square.worldWrap)
-                if ground.contains(child) || overGround.contains(child) {
-                    quarters |= 1 << quarter
+            // A coarser tile is on it by the cells with ground in them.
+            var cells: UInt64 = 0
+            for square in squares where square.worldWrap == place.worldWrap && square.z > place.z {
+                // A square finer than the finest cell is in one of them.
+                let zoom = min(square.z, place.z + BuildingTileCells.deepest)
+                if let cell = square.tile.findParentTile(atZoom: zoom) {
+                    cells |= BuildingTileCells.mask(of: cell, in: place.tile)
                 }
             }
-            guard quarters != 0 else { return nil }
             var onGround = placement
-            onGround.quarters = quarters
-            return onGround
+            onGround.cells &= BuildingTileCells.covering(cells, depth: BuildingTileCells.depth(tileZoom: place.z))
+            return onGround.cells == 0 ? nil : onGround
         }
     }
 
