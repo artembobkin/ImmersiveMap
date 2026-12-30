@@ -21,6 +21,12 @@ import Metal
 /// one waits: the same buildings hidden again cost nothing. The world pass
 /// and the shadow casters draw the same tiles and share the buffers.
 ///
+/// A change of the hidden models is a change for the tiles that name one of
+/// the models that came or went, and for no other: the tiles are kept by
+/// the models they name (`tilesByModel`), so a model tile that comes into a
+/// view of a hundred building tiles has a few of them worked out again,
+/// not all.
+///
 /// Used from the render loop only, like the subsystem that owns it.
 final class HiddenBuildingIndexBuffers {
     /// What a tile's buildings draw from this frame.
@@ -42,8 +48,9 @@ final class HiddenBuildingIndexBuffers {
         /// no tile alive, and compared by identity, so an entry never
         /// answers for a later tile that took a released one's address.
         weak var tile: BuildingTile?
-        /// The hidden set the entry was last checked against.
-        var generation: UInt64
+        /// A model the tile names has come or gone since the entry was
+        /// worked out: it is checked again before it answers.
+        var isStale = false
         /// The runs the working buffer holds, nil for a tile that draws
         /// whole.
         var runs: [Range<Int>]?
@@ -60,10 +67,10 @@ final class HiddenBuildingIndexBuffers {
     private var models: Set<String> = []
     /// The frame hides no building: every tile draws its own buffer.
     private var isHidingNothing = true
-    /// Moves on when the hidden buildings change: an entry of an older
-    /// generation is checked again before it answers.
-    private var generation: UInt64 = 0
     private var entries: [ObjectIdentifier: Entry] = [:]
+    /// The entries' tiles by each model they name. A key may outlive its
+    /// tile until the next sweep, which costs a check and no more.
+    private var tilesByModel: [String: [ObjectIdentifier]] = [:]
 
     /// Takes the models the frame draws, whose buildings it leaves out. Called once before a
     /// pass draws its tiles: the comparison is the only work a frame with
@@ -75,8 +82,22 @@ final class HiddenBuildingIndexBuffers {
         guard isHidingNothing == false, models != self.models else {
             return
         }
+        // The models that came and the ones that went: their tiles alone
+        // are checked again.
+        for model in models where self.models.contains(model) == false {
+            markStale(tilesNaming: model)
+        }
+        for model in self.models where models.contains(model) == false {
+            markStale(tilesNaming: model)
+        }
         self.models = models
-        generation &+= 1
+    }
+
+    private func markStale(tilesNaming model: String) {
+        guard let keys = tilesByModel[model] else { return }
+        for key in keys {
+            entries[key]?.isStale = true
+        }
     }
 
     /// What `tile` draws its buildings from, the buildings of the last
@@ -86,8 +107,8 @@ final class HiddenBuildingIndexBuffers {
             return .whole
         }
         let key = ObjectIdentifier(tile)
-        var entry = entries[key].flatMap { $0.tile === tile ? $0 : nil }
-        if let entry, entry.generation == generation {
+        let entry = entries[key].flatMap { $0.tile === tile ? $0 : nil }
+        if let entry, entry.isStale == false {
             return entry.indices
         }
 
@@ -95,12 +116,18 @@ final class HiddenBuildingIndexBuffers {
         if let known = entry, known.runs == runs {
             // Another set of hidden buildings that takes the same ones out
             // of this tile: its working buffer stands.
-            entry?.generation = generation
-            entries[key] = entry
+            entries[key]?.isStale = false
             return known.indices
         }
+        if entry == nil {
+            // A tile seen for the first time: from now on a change of its
+            // models reaches it.
+            for model in tile.modelRanges.keys {
+                tilesByModel[model, default: []].append(key)
+            }
+        }
         let indices = Self.makeIndices(of: tile, runs: runs)
-        entries[key] = Entry(tile: tile, generation: generation, runs: runs, indices: indices)
+        entries[key] = Entry(tile: tile, runs: runs, indices: indices)
         sweepIfNeeded()
         return indices
     }
@@ -210,6 +237,12 @@ final class HiddenBuildingIndexBuffers {
     private func sweepIfNeeded() {
         guard entries.count > sweepEntryCount else { return }
         entries = entries.filter { $0.value.tile != nil }
+        tilesByModel.removeAll(keepingCapacity: true)
+        for (key, entry) in entries {
+            for model in entry.tile?.modelRanges.keys ?? [:].keys {
+                tilesByModel[model, default: []].append(key)
+            }
+        }
         sweepEntryCount = max(Self.minimumSweepEntryCount, entries.count * 2)
     }
 }
