@@ -45,15 +45,11 @@ ImmersiveMap is a **pure Swift + Metal map** rendering engine for **SwiftUI apps
 
 Built-in Protomaps vector tiles, your own tiles by address or from a PMTiles archive, offline maps from a local PMTiles file, native iOS (UIKit host), native macOS, SwiftUI integration, map styling and colors, your own data as layers (GeoJSON zones, lines and points), SwiftUI annotations, pins that make room for each other, 3D scene models, 3D building models from a PMTiles model archive, tour video export.
 
-## Documentation
-
-The guides are on the website: **[immersivemap.dev/documentation](https://immersivemap.dev/documentation/)**.
-
 ## Map Data
 
-The map draws OpenStreetMap data. Out of the box it works online: the map loads the tiles in view from a hosted copy of the whole planet, each tile at an address of its own that Cloudflare's cache keeps. I host it as a public source for this library, so that you can see the map right away. You are free to host the tiles yourself, wherever you like: by address, or as a single [PMTiles](https://docs.protomaps.com/pmtiles/) file with no tile server, on any storage that serves HTTP range requests (R2, S3, a CDN, your own server). The 3D building models come the same two ways, from tiles of their own, and the globe's biomes ship inside the package. To point the map at tiles you host, or to draw tiles of another schema, see [Setting up the tile source](https://immersivemap.dev/documentation/apple/tile-source/).
+The map draws OpenStreetMap data. Out of the box it works online: the map loads the tiles in view from a hosted copy of the whole planet, each tile at an address of its own that Cloudflare's cache keeps. I host it as a public source for this library, so that you can see the map right away. You are free to host the tiles yourself, wherever you like: by address, or as a single [PMTiles](https://docs.protomaps.com/pmtiles/) file with no tile server, on any storage that serves HTTP range requests (R2, S3, a CDN, your own server). The 3D building models come the same two ways, from tiles of their own, and the globe's biomes ship inside the package.
 
-The same map works offline: put a `.pmtiles` file in the app's bundle and the map reads it from disk with no network (see [Offline maps](https://immersivemap.dev/documentation/apple/tile-source/#offline-maps)).
+The same map works offline: put a `.pmtiles` file in the app's bundle and the map reads it from disk with no network.
 
 ## Quick Start
 
