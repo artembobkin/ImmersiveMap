@@ -610,7 +610,6 @@ final class RenderFrameEngine {
         }
         // How opaque the names and the POIs are at the zoom the labels are
         // planned by: the style's curves, or the debug panel's over them.
-        services.nearBuildingTileCount = debugOverlayControls.snapshot().nearBuildingTileCount
         services.labelOpacity = (debugOverlayControls.labelOpacity() ?? settings.mapStyle.frameLook.labelOpacity)
             .frame(atZoom: cameraFrameState.planningZoom)
         // Mountains or a plain around the point the camera looks at, read

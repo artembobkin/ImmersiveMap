@@ -322,13 +322,6 @@ final class DebugOverlayHUDView: NSView {
     /// frame's triangles, the tiles from above, and a card a tile.
     private let buildingGeometryGroupLabel = NSTextField(labelWithString: "Building geometry")
     private let buildingGeometryLabel = NSTextField(wrappingLabelWithString: "")
-    /// How many tiles of each zoom deeper than the map's draw
-    /// (`DebugOverlayControlState.nearBuildingTileCounts`).
-    private let nearBuildingTilesLabel = NSTextField(labelWithString: "Tiles of each zoom past the map's")
-    private let nearBuildingTilesControl = NSSegmentedControl(labels: DebugOverlayControlState.nearBuildingTileCounts.map(String.init),
-                                                              trackingMode: .selectOne,
-                                                              target: nil,
-                                                              action: nil)
     private let buildingCoverageView = DebugOverlayTileCoverageView()
     private let buildingTilesGroupLabel = NSTextField(labelWithString: "Building tiles")
     private let buildingListView = DebugOverlayTilesStatusListView()
@@ -487,7 +480,6 @@ final class DebugOverlayHUDView: NSView {
     var onTileLayersEnabledChanged: ((Bool) -> Void)?
     var onTileGridEnabledChanged: ((Bool) -> Void)?
     var onTileGridDensityChanged: ((Int) -> Void)?
-    var onNearBuildingTileCountChanged: ((Int) -> Void)?
     var onWireframeEnabledChanged: ((Bool) -> Void)?
     /// The plane's ring rules, whole, on every edit.
     var onRingRuleSetsChanged: ((RingRuleSets) -> Void)?
@@ -872,10 +864,6 @@ final class DebugOverlayHUDView: NSView {
         configureColorWell(atmosphereColorWell, action: #selector(atmosphereColorWellChanged))
 
         refuseFocus(tileGridDensityControl)
-        refuseFocus(nearBuildingTilesControl)
-        configureControlLabel(nearBuildingTilesLabel, text: "Tiles of each zoom past the map's")
-        nearBuildingTilesControl.target = self
-        nearBuildingTilesControl.action = #selector(nearBuildingTilesControlChanged)
         refuseFocus(shadowMapResolutionControl)
         tileGridDensityControl.target = self
         tileGridDensityControl.action = #selector(tileGridDensityControlChanged)
@@ -1047,7 +1035,7 @@ final class DebugOverlayHUDView: NSView {
          ringRuleSetsAddButton, ringRuleSetsRemoveButton,
          ringRulesAddButton, ringRulesRemoveButton,
          surfaceModeButton,
-         buildingGeometryGroupLabel, buildingGeometryLabel, nearBuildingTilesLabel, nearBuildingTilesControl, buildingCoverageView, buildingTilesGroupLabel, buildingListView,
+         buildingGeometryGroupLabel, buildingGeometryLabel, buildingCoverageView, buildingTilesGroupLabel, buildingListView,
          reliefGroupLabel, reliefStatusLabel,
          reliefLoadingGroupLabel, reliefLoadingLabel,
          reliefMemoryGroupLabel, reliefMemoryLabel,
@@ -1101,7 +1089,6 @@ final class DebugOverlayHUDView: NSView {
         tileLayersSwitch.state = controls.tileLayersEnabled ? .on : .off
         tileGridSwitch.state = controls.tileGridEnabled ? .on : .off
         tileGridDensityControl.selectedSegment = DebugOverlayHUDTextComposer.tileGridDensityIndex(for: controls.tileGridDensity)
-        nearBuildingTilesControl.selectedSegment = DebugOverlayControlState.nearBuildingTileCounts.firstIndex(of: controls.nearBuildingTileCount) ?? -1
         wireframeSwitch.state = controls.wireframeEnabled ? .on : .off
         ringRuleSets = controls.ringRuleSets
         selectedRingRuleSetIndex = min(selectedRingRuleSetIndex, ringRuleSets.sets.count - 1)
@@ -2069,8 +2056,6 @@ final class DebugOverlayHUDView: NSView {
         var cursor = layoutGroupHeader(buildingGeometryGroupLabel, at: top, contentWidth: contentWidth)
         cursor = layoutTextRow(buildingGeometryLabel, at: cursor, contentWidth: contentWidth, constrainedSize: constrainedSize)
         cursor += Layout.controlSpacing
-        cursor = layoutFullWidthRow(nearBuildingTilesLabel, at: cursor, contentWidth: contentWidth, height: Layout.graphTitleHeight)
-        cursor = layoutFullWidthRow(nearBuildingTilesControl, at: cursor, contentWidth: contentWidth, height: Layout.controlRowHeight)
         cursor = layoutFullWidthRow(buildingCoverageView,
                                     at: cursor,
                                     contentWidth: contentWidth,
@@ -2729,12 +2714,6 @@ final class DebugOverlayHUDView: NSView {
 
     @objc private func tileGridDensityControlChanged() {
         onTileGridDensityChanged?(DebugOverlayHUDTextComposer.tileGridDensity(atIndex: tileGridDensityControl.selectedSegment))
-    }
-
-    @objc private func nearBuildingTilesControlChanged() {
-        let counts = DebugOverlayControlState.nearBuildingTileCounts
-        guard counts.indices.contains(nearBuildingTilesControl.selectedSegment) else { return }
-        onNearBuildingTileCountChanged?(counts[nearBuildingTilesControl.selectedSegment])
     }
 
     @objc private func tileLayersSwitchChanged() {

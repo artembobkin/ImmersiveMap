@@ -22,8 +22,6 @@ package struct DebugOverlayControlSnapshot: Equatable {
     /// The labels' shrink floor the panel has been dragged to; nil keeps
     /// `BaseSettings.perspectiveMinimumScale`.
     package let labelPerspectiveMinimumScale: Float?
-    /// How many building tiles of each zoom deeper than the map's draw (`PyramidCoverage.Near`).
-    package let nearBuildingTileCount: Int
 
     package init(axesEnabled: Bool,
          tileLayersEnabled: Bool,
@@ -36,8 +34,7 @@ package struct DebugOverlayControlSnapshot: Equatable {
          ringRuleSets: RingRuleSets = .default,
          labelDistanceRules: LabelDistanceRules = .default,
          localLabelMaximumDistanceMeters: Float? = nil,
-         labelPerspectiveMinimumScale: Float? = nil,
-         nearBuildingTileCount: Int = PyramidCoverage.Near.standardCount) {
+         labelPerspectiveMinimumScale: Float? = nil) {
         self.axesEnabled = axesEnabled
         self.tileLayersEnabled = tileLayersEnabled
         self.wireframeEnabled = wireframeEnabled
@@ -50,14 +47,10 @@ package struct DebugOverlayControlSnapshot: Equatable {
         self.labelDistanceRules = labelDistanceRules.normalized()
         self.localLabelMaximumDistanceMeters = localLabelMaximumDistanceMeters
         self.labelPerspectiveMinimumScale = labelPerspectiveMinimumScale
-        self.nearBuildingTileCount = nearBuildingTileCount
     }
 }
 
 package final class DebugOverlayControlState {
-    /// The counts of building tiles the panel offers
-    /// (`PyramidCoverage.Near.counts`).
-    package static let nearBuildingTileCounts = PyramidCoverage.Near.counts
 
     private let lock = NSLock()
     private var axesEnabled = false
@@ -72,7 +65,6 @@ package final class DebugOverlayControlState {
     private var labelDistanceRules = LabelDistanceRules.default
     private var localLabelMaximumDistanceMeters: Float?
     private var labelPerspectiveMinimumScale: Float?
-    private var nearBuildingTileCount = PyramidCoverage.Near.standardCount
     private var draggedHillshadeFade: GroundReliefHillshade.Fade?
     private var draggedLabelOpacity: ImmersiveMapLabelOpacity?
     private var draggedHillshadeAmounts: GroundReliefHillshade.Amounts?
@@ -95,8 +87,7 @@ package final class DebugOverlayControlState {
                                            ringRuleSets: ringRuleSets,
                                            labelDistanceRules: labelDistanceRules,
                                            localLabelMaximumDistanceMeters: localLabelMaximumDistanceMeters,
-                                           labelPerspectiveMinimumScale: labelPerspectiveMinimumScale,
-                                           nearBuildingTileCount: nearBuildingTileCount)
+                                           labelPerspectiveMinimumScale: labelPerspectiveMinimumScale)
     }
 
     /// The local detail's distance in metres, nil for the setting's.
@@ -265,12 +256,6 @@ package final class DebugOverlayControlState {
     package func setTileGridDensity(_ density: Int) {
         lock.lock()
         tileGridDensity = DebugTileGridDensity.clamp(density)
-        lock.unlock()
-    }
-
-    package func setNearBuildingTileCount(_ count: Int) {
-        lock.lock()
-        nearBuildingTileCount = max(count, 0)
         lock.unlock()
     }
 

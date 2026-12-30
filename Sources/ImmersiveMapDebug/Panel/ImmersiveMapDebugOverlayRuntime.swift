@@ -96,12 +96,6 @@ final class ImmersiveMapDebugOverlayRuntime: ImmersiveMapDebugPanelRuntime {
             controls?.setTileGridEnabled(isEnabled)
             renderRuntime?.requestFrame(reason: .externalStateChanged)
         }
-        #if os(macOS)
-        hudView.onNearBuildingTileCountChanged = { [weak controls, weak renderRuntime] count in
-            controls?.setNearBuildingTileCount(count)
-            renderRuntime?.requestFrame(reason: .externalStateChanged)
-        }
-        #endif
         hudView.onTileGridDensityChanged = { [weak controls, weak renderRuntime] density in
             controls?.setTileGridDensity(density)
             renderRuntime?.requestFrame(reason: .externalStateChanged)

@@ -32,6 +32,4 @@ struct FrameContextServices {
     /// (`ImmersiveMapLabelOpacity`). Every label drawer multiplies a
     /// label's own opacity by it.
     var labelOpacity: LabelOpacityFrame = .solid
-    /// How many building tiles of each zoom deeper than the map's draw (`PyramidCoverage.Near`).
-    var nearBuildingTileCount = PyramidCoverage.Near.standardCount
 }
