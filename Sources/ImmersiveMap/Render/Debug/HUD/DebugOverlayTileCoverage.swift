@@ -51,9 +51,9 @@ package struct DebugOverlayTileCoverage: Equatable {
         }
         let flat = frameContext.flatRenderState
         let footprint = CoveragePolygonBuilder.make(cameraMatrix: frameContext.cameraMatrices.projectionView)?.vertices
-            .map { mercator(flatWorld: SIMD2<Double>(Double($0.x), Double($0.y)), flatRenderState: flat) } ?? []
-        let eye = mercator(flatWorld: SIMD2<Double>(Double(frameContext.cameraEye.x), Double(frameContext.cameraEye.y)),
-                           flatRenderState: flat)
+            .map { flat.normalizedMercator(ofWorldPoint: SIMD2<Double>($0)) } ?? []
+        let eye = flat.normalizedMercator(ofWorldPoint: SIMD2<Double>(Double(frameContext.cameraEye.x),
+                                                                      Double(frameContext.cameraEye.y)))
         return DebugOverlayTileCoverage(placements: placements, footprint: footprint, center: center, eye: eye)
     }
 
@@ -67,17 +67,6 @@ package struct DebugOverlayTileCoverage: Equatable {
             guard $0.isHorizonBackdrop == false else { return nil }
             return Placement(slot: $0.placeIn.tile, source: $0.metalTile.tile, worldWrap: $0.placeIn.worldWrap)
         }
-    }
-
-    /// A point of the flat render world (y up, the world `renderMapSize`
-    /// wide and panned by `pan`) in normalized Mercator: the inverse of
-    /// `ImmersiveMapProjection.flatTileOriginAndSize` at zoom 0.
-    static func mercator(flatWorld point: SIMD2<Double>, flatRenderState: FlatRenderState) -> SIMD2<Double> {
-        let size = flatRenderState.renderMapSize
-        let half = size * 0.5
-        let x = (point.x + half - flatRenderState.pan.x * half) / size
-        let y = 1 - (point.y + half + flatRenderState.pan.y * half) / size
-        return SIMD2<Double>(x, y)
     }
 }
 

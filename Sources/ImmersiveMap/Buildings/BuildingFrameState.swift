@@ -13,6 +13,9 @@ struct BuildingFrameState: FrameState {
         let since: TimeInterval
     }
 
+    /// The ground the frame wants buildings on, each piece with its tile,
+    /// without the tiles beside the view (`PyramidCoverage.pieces`).
+    var wanted: [PyramidCoverage.Piece] = []
     /// Every building tile the frame draws, with the cells of it that
     /// draw: the models a tile carries draw over the same ground as its
     /// buildings (`ModelTileRenderSubsystem`).

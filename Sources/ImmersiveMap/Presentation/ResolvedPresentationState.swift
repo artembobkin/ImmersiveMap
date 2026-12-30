@@ -31,6 +31,15 @@ struct GlobeRenderState {
 struct FlatRenderState {
     var pan: SIMD2<Double>
     var renderMapSize: Double
+
+    /// A point of the flat render world (y up, the world `renderMapSize`
+    /// wide and panned by `pan`) in normalized Mercator: the inverse of
+    /// `ImmersiveMapProjection.flatTileOriginAndSize` at zoom 0.
+    func normalizedMercator(ofWorldPoint point: SIMD2<Double>) -> SIMD2<Double> {
+        let half = renderMapSize * 0.5
+        return SIMD2<Double>((point.x + half - pan.x * half) / renderMapSize,
+                             1 - (point.y + half + pan.y * half) / renderMapSize)
+    }
 }
 
 struct ResolvedPresentationState {

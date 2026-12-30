@@ -86,13 +86,7 @@ package struct DebugOverlayBuildingTiles: Equatable {
     static func make(frameContext: FrameContext,
                      store: BuildingTileStore,
                      view: DebugOverlayTileCoverage) -> DebugOverlayBuildingTiles {
-        let visible = frameContext.visibleContent
-        let pieces = frameContext.renderSurfaceMode == .flat
-            ? PyramidCoverage.pieces(targets: visible.visibleTiles,
-                                     baseZoom: visible.tileZoomLevel,
-                                     cameraZoom: frameContext.planningZoom,
-                                     zooms: BuildingTile.zooms)
-            : []
+        let pieces = frameContext.state[BuildingFrameState.self].wanted
         let placed = frameContext.state[BuildingFrameState.self].placements
         let inView = BuildingCoveragePlanner.placements(placed, onGroundOf: pieces.map(\.square))
         let drawnModels = frameContext.state[SceneModelFrameState.self].drawnModelIDs

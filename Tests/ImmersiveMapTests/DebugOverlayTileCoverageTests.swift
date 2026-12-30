@@ -23,17 +23,16 @@ final class DebugOverlayTileCoverageTests: XCTestCase {
         let flat = FlatRenderState(pan: SIMD2<Double>(0.2, -0.4), renderMapSize: 10)
         let origin = ImmersiveMapProjection.flatTileOriginAndSize(x: 0, y: 0, z: 0, worldWrap: 0,
                                                                   flatRenderPan: flat.pan, renderMapSize: flat.renderMapSize)
-        let southWest = DebugOverlayTileCoverage.mercator(flatWorld: SIMD2<Double>(Double(origin.x), Double(origin.y)), flatRenderState: flat)
+        let southWest = flat.normalizedMercator(ofWorldPoint: SIMD2<Double>(Double(origin.x), Double(origin.y)))
         XCTAssertEqual(southWest.x, 0, accuracy: 1e-9)
         XCTAssertEqual(southWest.y, 1, accuracy: 1e-9, "The flat world is y up, Mercator y south")
-        let northEast = DebugOverlayTileCoverage.mercator(flatWorld: SIMD2<Double>(Double(origin.x + origin.z), Double(origin.y + origin.z)),
-                                                          flatRenderState: flat)
+        let northEast = flat.normalizedMercator(ofWorldPoint: SIMD2<Double>(Double(origin.x + origin.z), Double(origin.y + origin.z)))
         XCTAssertEqual(northEast.x, 1, accuracy: 1e-9)
         XCTAssertEqual(northEast.y, 0, accuracy: 1e-9)
         // A zoom 3 tile lands on its own square.
         let tile = ImmersiveMapProjection.flatTileOriginAndSize(x: 5, y: 2, z: 3, worldWrap: 0,
                                                                 flatRenderPan: flat.pan, renderMapSize: flat.renderMapSize)
-        let corner = DebugOverlayTileCoverage.mercator(flatWorld: SIMD2<Double>(Double(tile.x), Double(tile.y + tile.z)), flatRenderState: flat)
+        let corner = flat.normalizedMercator(ofWorldPoint: SIMD2<Double>(Double(tile.x), Double(tile.y + tile.z)))
         XCTAssertEqual(corner.x, 5.0 / 8, accuracy: 1e-6)
         XCTAssertEqual(corner.y, 2.0 / 8, accuracy: 1e-6, "The tile's north-west corner")
     }

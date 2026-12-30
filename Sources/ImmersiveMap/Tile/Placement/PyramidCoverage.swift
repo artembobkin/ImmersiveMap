@@ -14,7 +14,9 @@ import simd
 /// One thing the pyramid has that the map may not: zooms deeper than the
 /// map's tileset. The targets of the frame's finest zoom then stand for the
 /// camera's zoom, which the map draws stretched, and the pyramid shows its
-/// tiles of that zoom.
+/// tiles of that zoom: all of the targets' ground in them (`squares`), or a
+/// few largest on the screen, by a rule of the pyramid's own (`Near`,
+/// `pieces`).
 ///
 /// The map may place a far ring's coarse tile partly under a nearer ring's
 /// finer ones, and its stencil keeps the finer. Buildings and models have no
@@ -25,6 +27,92 @@ import simd
 /// not kept so (the roads') has the squares themselves for its tiles
 /// (`squares`): there a coarse tile gives its ground to its children.
 enum PyramidCoverage {
+    /// The rule of the zooms deeper than the map's, a level of detail by the
+    /// view: of each of them, up to the camera's, the pyramid shows the
+    /// `count` tiles that are largest on the screen, and the rest of the
+    /// ground in the zoom before, down to the map's own. A tile's size is
+    /// its ground in view over the square of its distance from the eye, so
+    /// the tiles go where the camera looks, and none to ground beside it or
+    /// behind.
+    struct Near: Equatable {
+        static let standardCount = 4
+        /// The counts the debug panel offers.
+        static let counts = [0, 1, 2, 4, 6, 9]
+        /// How much larger another tile must be to take the place of one the
+        /// last frame showed: a small turn does not swap two alike.
+        static let keepsBy = 1.25
+
+        /// 0 for none: no tile deeper than the map's.
+        var count: Int
+        /// The ground in view, a convex polygon, and the point under the
+        /// eye, 0 to 1 over the world, x east (past 0 and 1 in the world's
+        /// other copies) and y south.
+        var footprint: [SIMD2<Double>]
+        var eye: SIMD2<Double>
+        /// The eye over the ground, in the same units.
+        var eyeHeight: Double
+        /// The tiles the last frame showed.
+        var shown: Set<VisibleTile> = []
+
+        /// The tiles of `zooms` over the ground of `targets`, the finest
+        /// first and the largest first in a zoom.
+        func tiles(over targets: [VisibleTile], zooms: ClosedRange<Int>) -> [VisibleTile] {
+            guard count > 0, footprint.count >= 3 else { return [] }
+            var chosen: [VisibleTile] = []
+            for zoom in zooms.reversed() {
+                var sizes: [(tile: VisibleTile, size: Double)] = []
+                for tile in targets.flatMap({ PyramidCoverage.descendants(of: $0, atZoom: zoom) }) {
+                    // Ground a finer one shows is not this one's.
+                    let finer = chosen.filter { $0.worldWrap == tile.worldWrap && $0.tile.findParentTile(atZoom: zoom) == tile.tile }
+                    let size = finer.reduce(size(of: tile)) { $0 - self.size(of: $1) }
+                    if size > 1e-9 {
+                        sizes.append((tile, shown.contains(tile) ? size * Self.keepsBy : size))
+                    }
+                }
+                sizes.sort { a, b in
+                    a.size != b.size ? a.size > b.size : (a.tile.y, a.tile.x) < (b.tile.y, b.tile.x)
+                }
+                chosen += sizes.prefix(count).map(\.tile)
+            }
+            return chosen
+        }
+
+        private func size(of tile: VisibleTile) -> Double {
+            let side = exp2(-Double(tile.z))
+            let corner = SIMD2(Double(tile.x) * side + Double(tile.worldWrap), Double(tile.y) * side)
+            // From the tile's corner, for the precision of the small areas.
+            var ground = footprint.map { $0 - corner }
+            for axis in 0..<2 {
+                ground = Self.cut(ground, axis: axis, at: 0, keepsAbove: true)
+                ground = Self.cut(ground, axis: axis, at: side, keepsAbove: false)
+            }
+            var (area, sum) = (0.0, SIMD2<Double>.zero)
+            for (index, point) in ground.enumerated() {
+                let next = ground[(index + 1) % ground.count]
+                let cross = point.x * next.y - next.x * point.y
+                area += cross / 2
+                sum += (point + next) * cross / 6
+            }
+            guard abs(area) > side * side * 1e-6 else { return 0 }
+            let away = corner + sum / area - eye
+            return abs(area) / max(simd_length_squared(away) + eyeHeight * eyeHeight, side * side * 1e-6)
+        }
+
+        private static func cut(_ polygon: [SIMD2<Double>], axis: Int, at value: Double, keepsAbove: Bool) -> [SIMD2<Double>] {
+            var kept: [SIMD2<Double>] = []
+            for (index, point) in polygon.enumerated() {
+                let last = polygon[(index + polygon.count - 1) % polygon.count]
+                let isIn = keepsAbove ? point[axis] >= value : point[axis] <= value
+                let wasIn = keepsAbove ? last[axis] >= value : last[axis] <= value
+                if isIn != wasIn {
+                    kept.append(last + (point - last) * ((value - last[axis]) / (point[axis] - last[axis])))
+                }
+                if isIn { kept.append(point) }
+            }
+            return kept
+        }
+    }
+
     /// A square of the ground and the tile that shows it: the square's own
     /// tile, or one over it, which shows the square by its cells.
     struct Piece: Hashable {
@@ -41,16 +129,19 @@ enum PyramidCoverage {
     /// share ground, and every tile is one of a target: no tile of a zoom
     /// between two is asked for. Ground next to a finer tile that is less
     /// than a cell of the coarse one stays bare.
+    /// `near` says which of it the zooms deeper than the map's show.
     static func pieces(targets: [VisibleTile],
                        baseZoom: Int,
                        cameraZoom: Double,
-                       zooms: ClosedRange<Int>) -> [Piece] {
-        let tiles = tiles(targets: targets, baseZoom: baseZoom, cameraZoom: cameraZoom, zooms: zooms)
+                       zooms: ClosedRange<Int>,
+                       near: Near) -> [Piece] {
+        let tiles = tiles(targets: targets, baseZoom: baseZoom, cameraZoom: cameraZoom, zooms: zooms, near: near)
         return pieces(squares: disjoint(tiles), of: tiles)
     }
 
     /// The pieces next to `pieces`, in tiles of the zoom of the tile each
-    /// is next to (`ring`).
+    /// is next to (`ring`), and none deeper than the map's: those are for
+    /// what is large on the screen (`Near`), not beside the view.
     static func neighbours(of pieces: [Piece],
                            visibleContent: VisibleContentState,
                            zooms: ClosedRange<Int>) -> [Piece] {
@@ -65,7 +156,10 @@ enum PyramidCoverage {
                            baseZoom: Int,
                            center: (x: Int, y: Int),
                            reach: Int?) -> [Piece] {
-        let ring = ring(around: pieces.map(\.tile), off: pieces.map(\.square),
+        let tiles = pieces.map { piece in
+            piece.tile.tile.findParentTile(atZoom: baseZoom).map { VisibleTile(tile: $0, worldWrap: piece.tile.worldWrap) } ?? piece.tile
+        }
+        let ring = ring(around: tiles, off: pieces.map(\.square),
                         baseZoom: baseZoom, center: center, reach: reach)
         let taken = Set(pieces.map(\.square))
         return Self.pieces(squares: disjoint(pieces.map(\.square) + ring).filter { taken.contains($0) == false }, of: ring)
@@ -100,15 +194,21 @@ enum PyramidCoverage {
     }
 
     /// The pyramid's tile of each target, coarse ones over finer ones as
-    /// the map's are.
+    /// the map's are. Without `near` the finest targets are all in tiles of
+    /// the camera's zoom.
     private static func tiles(targets: [VisibleTile],
                               baseZoom: Int,
                               cameraZoom: Double,
-                              zooms: ClosedRange<Int>) -> [VisibleTile] {
+                              zooms: ClosedRange<Int>,
+                              near: Near? = nil) -> [VisibleTile] {
         let deepest = min(Int(max(cameraZoom, 0)), zooms.upperBound)
-        return targets.flatMap { target -> [VisibleTile] in
+        let isStretched = { (target: VisibleTile) in target.z == baseZoom && target.z < deepest && target.z >= zooms.lowerBound }
+        let nearTiles = near.map { near in
+            baseZoom < deepest ? near.tiles(over: targets.filter(isStretched), zooms: (baseZoom + 1)...deepest) : []
+        }
+        return (nearTiles ?? []) + targets.flatMap { target -> [VisibleTile] in
             guard target.z >= zooms.lowerBound else { return [] }
-            if target.z == baseZoom, target.z < deepest {
+            if nearTiles == nil, isStretched(target) {
                 return descendants(of: target, atZoom: deepest)
             }
             let zoom = min(target.z, zooms.upperBound)

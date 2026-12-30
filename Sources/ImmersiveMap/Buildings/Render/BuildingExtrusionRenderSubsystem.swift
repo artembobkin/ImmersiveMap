@@ -117,6 +117,7 @@ final class BuildingExtrusionRenderSubsystem: RenderSubsystem {
         items.removeAll(keepingCapacity: true)
         var state = BuildingFrameState()
         state.placements = planned
+        state.wanted = wantedPieces
         var signature = Hasher()
         for (index, placement) in placements.enumerated() {
             // 0 for a tile lying flat.
@@ -142,6 +143,24 @@ final class BuildingExtrusionRenderSubsystem: RenderSubsystem {
         frameContext.state[ExtrusionRiseFrameState.self].isRising = frameContext.state[ExtrusionRiseFrameState.self].isRising || rise.isAnimating
     }
 
+    /// What the camera sees of the ground and from where, for the tiles
+    /// deeper than the map's.
+    private func nearTiles(_ frameContext: FrameContext) -> PyramidCoverage.Near {
+        let flat = frameContext.resolvedPresentation.flatRenderState
+        let mapZoom = frameContext.visibleContent.tileZoomLevel
+        let eye = frameContext.cameraEye
+        func place(_ point: SIMD2<Float>) -> SIMD2<Double> { flat.normalizedMercator(ofWorldPoint: SIMD2<Double>(point)) }
+        // A camera no closer than the map's tiles wants none of them.
+        let footprint = Int(max(frameContext.planningZoom, 0)) > mapZoom
+            ? CoveragePolygonBuilder.make(cameraMatrix: frameContext.cameraMatrices.projectionView)?.vertices.map(place) ?? []
+            : []
+        return PyramidCoverage.Near(count: frameContext.services.nearBuildingTileCount,
+                                    footprint: footprint,
+                                    eye: place(SIMD2<Float>(eye.x, eye.y)),
+                                    eyeHeight: Double(eye.z) / flat.renderMapSize,
+                                    shown: Set(wantedPieces.lazy.map(\.tile).filter { $0.z > mapZoom }))
+    }
+
     /// The frame's building tiles: asks the store for the ones in view,
     /// nearest first, and places what is in.
     private func planPlacements(frameContext: FrameContext) -> [BuildingPlacement] {
@@ -157,7 +176,8 @@ final class BuildingExtrusionRenderSubsystem: RenderSubsystem {
             ? PyramidCoverage.pieces(targets: visibleContent.visibleTiles,
                                      baseZoom: visibleContent.tileZoomLevel,
                                      cameraZoom: frameContext.planningZoom,
-                                     zooms: BuildingTile.zooms)
+                                     zooms: BuildingTile.zooms,
+                                     near: nearTiles(frameContext))
             : []
         // The tiles next to those in view as well, where the models draw: a
         // model reaches over its tile's edge, and its shadow further still.
