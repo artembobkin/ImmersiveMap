@@ -82,21 +82,29 @@ package final class ImmersiveMapCameraAnimationRuntime {
     /// pitch the camera is on its way to, not to the one it has reached:
     /// a drag reports many times within the easing's half-life, and steps
     /// counted from the eased pitch would each throw away what the easing
-    /// had not yet covered of the ones before.
+    /// had not yet covered of the ones before. It may pass what the globe's
+    /// upright pull allows: the pull draws the target back.
     func movePitchTarget(by delta: Float, currentTime: CFTimeInterval = CACurrentMediaTime()) {
         guard let pitch = cameraPitchFollow.pendingTarget ?? cameraRuntime.currentPitch else {
             return
         }
-        setPitchTarget(pitch + delta, currentTime: currentTime)
+        easePitch(to: pitch + delta,
+                  maximumPitch: cameraRuntime.currentMaximumPitch(),
+                  currentTime: currentTime)
     }
 
     /// Accepts a target pitch. Instead of applying instantly, it sets a goal toward which the actual
     /// pitch is eased per frame (smoothing). If follow is disabled, applies instantly.
+    /// An absolute target above what the globe's upright pull allows would only be pulled back,
+    /// so it stops there.
     func setPitchTarget(_ pitch: Float, currentTime: CFTimeInterval = CACurrentMediaTime()) {
-        // A target above what the globe's upright pull allows would only be
-        // pulled back, so the tilt stops there.
-        let maximumPitch = min(cameraRuntime.currentMaximumPitch(),
-                               cameraRuntime.currentGlobeUprightWindow()?.maximumPitch ?? .infinity)
+        easePitch(to: pitch,
+                  maximumPitch: min(cameraRuntime.currentMaximumPitch(),
+                                    cameraRuntime.currentGlobeUprightWindow()?.maximumPitch ?? .infinity),
+                  currentTime: currentTime)
+    }
+
+    private func easePitch(to pitch: Float, maximumPitch: Float, currentTime: CFTimeInterval) {
         let clampedTarget = min(max(cameraRuntime.currentMinimumPitch(), pitch), maximumPitch)
         guard cameraPitchFollow.retarget(clampedTarget, currentTime: currentTime) else {
             cameraPitchFollowIsActive = false
@@ -422,8 +430,8 @@ package final class ImmersiveMapCameraAnimationRuntime {
 
     /// The globe's upright pull on every frame, gestures included, the way
     /// the bounds pull runs: zooming out straightens the globe while the
-    /// pinch is still under way, and a rotation works against the pull and
-    /// springs back when it ends. A flight or a path follow owns the angles
+    /// pinch is still under way, and a rotation or a tilt works against the
+    /// pull and springs back when it ends. A flight or a path follow owns the angles
     /// outright, and the pull waits for it to finish.
     private func advanceGlobeUprightPullIfNeeded(currentTime: CFTimeInterval) {
         guard flightController.isActive == false,
@@ -440,20 +448,27 @@ package final class ImmersiveMapCameraAnimationRuntime {
             HalfLifeDecay.clampedDeltaTime(currentTime - $0)
         } ?? 0
         let halfLife = cameraRuntime.currentSettings.camera.globeUprightPull?.halfLife ?? 0
+        // A tilt under way is pulled by its target, and the camera eases to
+        // where the pull has drawn it: the drag's steps add up on the target.
+        let pitchTarget = cameraPitchFollow.pendingTarget
+        let pulledPitch = pitchTarget ?? pitch
         let step = GlobeUprightPull.step(bearing: bearing,
-                                         pitch: pitch,
+                                         pitch: pulledPitch,
                                          window: window,
                                          deltaTime: deltaTime,
                                          halfLife: halfLife)
-        // A follow whose target was set under a wider window would hold the
-        // angle against the pull for good, so the pull takes the angle over.
+        // A turn whose target was set under a wider window would hold the
+        // bearing against the pull for good, so the pull takes it over.
         if step.bearing != bearing {
             cancelCameraBearingFollow()
             cameraRuntime.setCameraBearing(step.bearing)
         }
-        if step.pitch != pitch {
-            cancelCameraPitchFollow()
-            cameraRuntime.setCameraPitch(step.pitch)
+        if step.pitch != pulledPitch {
+            if pitchTarget != nil {
+                cameraPitchFollow.retarget(step.pitch, currentTime: currentTime)
+            } else {
+                cameraRuntime.setCameraPitch(step.pitch)
+            }
         }
         globeUprightPullLastTickTime = step.isPulling ? currentTime : nil
         setGlobeUprightPullActive(step.isPulling)

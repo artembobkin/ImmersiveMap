@@ -472,8 +472,8 @@ public extension ImmersiveMapView {
     /// camera's own limits at the upper bound to upright at the lower bound
     /// and below it. A camera outside that is eased back, halving what is
     /// left every `halfLife` seconds: zooming out straightens the globe on
-    /// the way, and a rotation past the allowed bearing springs back when
-    /// the fingers let go.
+    /// the way, and a rotation or a tilt past what is allowed springs back
+    /// when the fingers let go.
     ///
     ///     ImmersiveMapView()
     ///         .globeUprightPull(zoomRange: 2...5, halfLife: 0.3)

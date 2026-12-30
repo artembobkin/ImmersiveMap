@@ -13,8 +13,8 @@ final class GlobeUprightPullTests: XCTestCase {
     /// The pull the tests below read the window of: zooms 3 to 6.
     private static let pull = Settings(zoomRange: 3...6, halfLife: 0.2)
 
-    func testThePullIsOffInTheDaysFile() {
-        XCTAssertNil(ImmersiveMapSettings.day.camera.globeUprightPull)
+    func testThePullOfTheDaysFile() {
+        XCTAssertEqual(ImmersiveMapSettings.day.camera.globeUprightPull, Self.pull)
     }
 
     func testWindowIsUprightAtTheLowerBoundAndBelowIt() {

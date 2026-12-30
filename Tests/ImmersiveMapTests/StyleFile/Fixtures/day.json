@@ -11,7 +11,13 @@
     "maximumZoom": 20,
     "maximumAbsoluteBearing": null,
     "globeBearingLimit": null,
-    "globeUprightPull": null,
+    "globeUprightPull": {
+      "zoomRange": {
+        "lowerBound": 3,
+        "upperBound": 6
+      },
+      "halfLife": 0.2
+    },
     "bounds": null,
     "highZoomPitchExtension": 0,
     "highZoomPitchExtensionStartZoom": 15,
