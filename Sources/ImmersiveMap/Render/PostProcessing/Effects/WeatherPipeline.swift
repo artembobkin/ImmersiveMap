@@ -9,17 +9,20 @@ import simd
 final class WeatherPipeline: SharedGPUResources {
     /// Keep even the longest streak offscreen when it wraps around the field.
     static let margin: Float = 24
+    static let nearPlane: Float = 0.24
     private static let loopSeconds: TimeInterval = 512
 
-    /// Project directions (w = 0), so only the camera orientation, lens
-    /// and padding affect the particles around the eye. The third component
-    /// is the change in clip w, needed for perspective along the trajectory.
-    /// The last component of downAndTilt holds the sine of the camera pitch.
+    /// Gravity, wind and the camera's offset in the same coordinates:
+    /// x and y in points before perspective division, z in clip w.
     struct Projection {
         let downAndTilt: SIMD4<Float>
         let east: SIMD3<Float>
+        let offsetAndNear: SIMD4<Float>
+        let inverseField: SIMD3<Float>
 
-        init(scene: PostProcessingScene?, size: SIMD2<Float>) {
+        init(scene: PostProcessingScene?, size: SIMD2<Float>, field: SIMD3<Float>, offset: SIMD3<Float>) {
+            offsetAndNear = SIMD4(offset, WeatherPipeline.nearPlane)
+            inverseField = 1 / field
             // Convert the speed in points per second at unit depth to
             // world units, then the two clip axes back to points, y down.
             let inverseFocalLength = 2 * tan(RenderCamera.verticalFovRadians * 0.5) / size.y

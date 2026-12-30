@@ -49,6 +49,7 @@ extension PostProcessingEffect {
 struct PostProcessingScene {
     let surface: ViewMode
     let globe: GlobeUniform
+    let flat: FlatRenderState
     let eye: SIMD3<Float>
     let projectionView: matrix_float4x4
     let light: ImmersiveMapSettings.GlobeLightSettings
@@ -64,6 +65,7 @@ struct PostProcessingScene {
     init(_ frame: FrameContext) {
         surface = frame.renderSurfaceMode
         globe = frame.globeRenderUniform
+        flat = frame.flatRenderState
         eye = frame.cameraEye
         projectionView = frame.cameraMatrices.projectionView
         light = frame.services.settings.scene.globeLight

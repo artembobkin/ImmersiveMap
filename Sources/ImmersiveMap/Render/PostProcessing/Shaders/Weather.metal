@@ -7,6 +7,8 @@ using namespace metal;
 struct WeatherUniform {
     float4 downAndTilt;
     float3 east;
+    float4 offsetAndNear;
+    float3 inverseField;
     float2 size; // points, y down
     float pixelsPerPoint;
     float phase;
@@ -63,7 +65,8 @@ vertex WeatherVertexOut weatherVertexShader(uint vertexID [[vertex_id]],
     float3 start = float3(weatherRandom(birth + 1u), weatherRandom(birth + 3u), weatherRandom(birth + 6u));
     float wind = u.wind * (snow ? 0.78f : mix(0.21f, 0.32f, weatherRandom(seed + 5u)));
     float3 velocity = u.downAndTilt.xyz + wind * u.east;
-    float3 displacement = velocity * distance;
+    // Translate before dividing by depth so nearby particles pass faster.
+    float3 displacement = velocity * distance + u.offsetAndNear.xyz;
     float angle = 0;
     if (snow) {
         angle = distance * mix(0.022f, 0.055f, weatherRandom(seed + 5u)) + float(seed % 59u);
@@ -74,10 +77,10 @@ vertex WeatherVertexOut weatherVertexShader(uint vertexID [[vertex_id]],
     // along the line of sight changes depth before the perspective divide.
     // Wrap outside the image and fade through the near and far faces.
     float2 field = u.size + 2.0f * u.margin;
-    float2 xy = (fract(start.xy + displacement.xy / field) - 0.5f) * field;
-    constexpr float nearPlane = 0.24f;
-    constexpr float span = 1.0f - nearPlane;
-    float w = nearPlane + span * fract(start.z + displacement.z / span);
+    float3 cell = fract(start + displacement * u.inverseField);
+    float2 xy = (cell.xy - 0.5f) * field;
+    float nearPlane = u.offsetAndNear.w;
+    float w = mix(nearPlane, 1.0f, cell.z);
     if (any(abs(xy) > 0.5f * field * w)) {
         out.position = float4(2, 2, 0, 1);
         return out;
