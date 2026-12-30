@@ -15,8 +15,8 @@ import AppKit
 /// updates are replayed against the view's frame delegate with a drawable
 /// per update, the way `CAMetalDisplayLink` delivers them.
 final class ImmersiveMapFrameRenderedCallbackTests: XCTestCase {
-    /// A map that comes to rest: the clouds, on in the day's file, drift
-    /// over a resting globe and keep the loop drawing.
+    /// A map that comes to rest: clouds would drift over a
+    /// resting globe and keep the loop drawing.
     private static let restingSettings = FixtureTiles.tilelessSettings().clouds(isEnabled: false)
 
     @MainActor

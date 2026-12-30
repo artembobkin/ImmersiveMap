@@ -738,7 +738,7 @@
         "labelsStandOnRoofs": true,
         "buildingEdgeRadius": 1.5,
         "buildingEdgeDetailByTileZoom": {
-          "16": 3
+          "16": 0
         },
         "buildingTones": true
       },
@@ -2147,13 +2147,13 @@
     "scrollPauseSeconds": 2
   },
   "postProcessing": {
-    "fxaaEnabled": true,
+    "fxaaEnabled": false,
     "multisampleCount": 1,
     "bloomEnabled": false,
     "bloomThreshold": 0.6,
     "bloomIntensity": 0.8,
     "bloomScatter": 0.6,
-    "cloudsEnabled": true,
+    "cloudsEnabled": false,
     "cloudCoverage": 0.5
   },
   "viewReuse": {

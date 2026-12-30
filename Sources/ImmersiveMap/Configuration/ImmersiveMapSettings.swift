@@ -2342,7 +2342,7 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         /// their whole cost away at once.
         public var isEnabled: Bool
         /// FXAA smooths geometry silhouettes, most visibly building edges.
-        /// Both bundled styles enable it over the finished world, before
+        /// Off in both bundled styles. It runs over the finished world, before
         /// weather, labels and pins. A cached scene keeps the smoothed image.
         public var fxaaEnabled: Bool
         /// Multisampling of the world pass: 1 (as in the engine's style files) renders one
@@ -2385,7 +2385,7 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         /// At zero, rain falls vertically and snow drifts gently.
         public var weatherWind: Double
         /// Drifting clouds from the archived NASA Blue Marble composite,
-        /// on in both bundled styles and independent of precipitation.
+        /// off in both bundled styles and independent of precipitation.
         /// The layer fades out before the globe unrolls. One pass over
         /// the frame while the globe shows, which redraws as they drift.
         public var cloudsEnabled: Bool
@@ -4406,7 +4406,7 @@ public extension ImmersiveMapSettings {
         return settings
     }
 
-    /// FXAA over the finished world, enabled in both bundled styles.
+    /// FXAA over the finished world, off in both bundled styles.
     /// See `PostProcessingSettings.fxaaEnabled`.
     func fxaa(isEnabled: Bool = true) -> ImmersiveMapSettings {
         var settings = self
@@ -4429,7 +4429,7 @@ public extension ImmersiveMapSettings {
         return settings
     }
 
-    /// Animates an archived satellite image of clouds on the globe, on in
+    /// Animates an archived satellite image of clouds on the globe, off in
     /// both bundled styles. Coverage runs from 0 (clear) to 1 (densest),
     /// and an omitted one stays as configured.
     /// See `PostProcessingSettings.cloudsEnabled`.

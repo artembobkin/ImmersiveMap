@@ -2346,8 +2346,7 @@ public extension ImmersiveMapView {
     }
 
     /// FXAA smooths geometry silhouettes before weather, labels and pins.
-    /// Both bundled styles enable it. Use `.fxaa(isEnabled: false)` to
-    /// skip this fullscreen draw.
+    /// Off in both bundled styles: it costs one fullscreen draw.
     func fxaa(isEnabled: Bool = true) -> ImmersiveMapView {
         var view = self
         view.settings = view.settings?.fxaa(isEnabled: isEnabled)
@@ -2377,9 +2376,9 @@ public extension ImmersiveMapView {
     /// the labels and pins. They fade out as the camera approaches the
     /// surface. A stationary camera reuses the finished world texture.
     /// Coverage ranges from 0 (clear) to 1 (densest), and an omitted one
-    /// stays as configured. Both bundled styles have the clouds on at 0.5.
-    /// Independent of `weather`. Use `.clouds(isEnabled: false)` to skip
-    /// this fullscreen draw.
+    /// stays as configured. Both bundled styles have the clouds off, with a
+    /// coverage of 0.5 for when they are turned on. Independent of
+    /// `weather`. They cost one fullscreen draw.
     func clouds(isEnabled: Bool = true, coverage: Double? = nil) -> ImmersiveMapView {
         var view = self
         view.settings = view.settings?.clouds(isEnabled: isEnabled, coverage: coverage)
