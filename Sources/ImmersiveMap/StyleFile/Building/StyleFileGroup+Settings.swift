@@ -259,9 +259,11 @@ extension StyleFileGroup {
     }
 
     func extrusionSettings() throws -> ImmersiveMapSettings.ExtrusionSettings {
-        ImmersiveMapSettings.ExtrusionSettings(buildingsMinimumZoom: try value("buildingsMinimumZoom"),
+        // The schema still names the fall of the detail with the distance,
+        // which no frame reads: it goes with the schema's next change.
+        let _: Double = try value("buildingsDistanceZoomDrop")
+        return ImmersiveMapSettings.ExtrusionSettings(buildingsMinimumZoom: try value("buildingsMinimumZoom"),
                                                riseSeconds: try value("riseSeconds"),
-                                               buildingsDistanceZoomDrop: try value("buildingsDistanceZoomDrop"),
                                                buildingHeightColors: try list("buildingHeightColors") { try $0.buildingHeightColor() })
     }
 
@@ -403,25 +405,29 @@ extension StyleFileGroup {
     }
 
     func modelArchiveSettings() throws -> ImmersiveMapSettings.ModelArchiveSettings {
-        ImmersiveMapSettings.ModelArchiveSettings(tileURLTemplate: try nullable("tileURLTemplate"),
+        // The schema still names the fall of the detail with the distance,
+        // which no frame reads: it goes with the schema's next change.
+        let _: Double = try value("distanceZoomDrop")
+        return ImmersiveMapSettings.ModelArchiveSettings(tileURLTemplate: try nullable("tileURLTemplate"),
                                                   archiveURL: try nullable("archiveURL"),
                                                   requestHeaders: try value("requestHeaders"),
                                                   memoryBudgetInBytes: try value("memoryBudgetInBytes"),
                                                   diskCacheSizeInBytes: try value("diskCacheSizeInBytes"),
                                                   depthBias: try value("depthBias"),
-                                                  minimumZoom: try value("minimumZoom"),
-                                                  distanceZoomDrop: try value("distanceZoomDrop"))
+                                                  minimumZoom: try value("minimumZoom"))
     }
 
     func roadArchiveSettings() throws -> ImmersiveMapSettings.RoadArchiveSettings {
-        ImmersiveMapSettings.RoadArchiveSettings(archiveURL: try nullable("archiveURL"),
+        // The schema still names the fall of the detail with the distance,
+        // which no frame reads: it goes with the schema's next change.
+        let _: Double = try value("distanceZoomDrop")
+        return ImmersiveMapSettings.RoadArchiveSettings(archiveURL: try nullable("archiveURL"),
                                                  tileURLTemplate: try nullable("tileURLTemplate"),
                                                  requestHeaders: try value("requestHeaders"),
                                                  memoryBudgetInBytes: try value("memoryBudgetInBytes"),
                                                  diskCacheSizeInBytes: try value("diskCacheSizeInBytes"),
                                                  isEnabled: try value("isEnabled"),
                                                  minimumZoom: try value("minimumZoom"),
-                                                 distanceZoomDrop: try value("distanceZoomDrop"),
                                                  materials: try group("materials") { try $0.roadMaterials() },
                                                  paints: try group("paints") { try $0.roadPaints() })
     }

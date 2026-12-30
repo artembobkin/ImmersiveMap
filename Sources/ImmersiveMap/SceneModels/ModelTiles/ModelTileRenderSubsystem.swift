@@ -19,9 +19,7 @@ import simd
 /// buildings and lie on the same flat ground. A tile at the view's
 /// edge draws only the cells of its grid the camera may see
 /// (`ModelTileCells`), and one standing in for finer tiles the cells of the
-/// quarters still its own, a draw for every run of them. Past the distance
-/// that wants models coarser than any there are none is drawn and the
-/// buildings stand (`zoomsPastCoarsestDrawn`). A map with the models off
+/// quarters still its own, a draw for every run of them. A map with the models off
 /// (`ModelArchiveSettings.hasSource`) draws none: every building stands as
 /// its box.
 ///
@@ -58,11 +56,6 @@ final class ModelTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPro
     /// The standing tiles whose models cast shadows of their own, inside
     /// the light's windows.
     private var casterItems: [ModelTileCasterItem] = []
-    /// How many zooms past the coarsest model tiles the distance may want
-    /// before the models give way to the buildings' boxes
-    /// (`PyramidCoverage.isPastCoarsest`): the coarsest models still draw
-    /// where they are up to twice too fine for the screen, and not past it.
-    static let zoomsPastCoarsestDrawn: Double = 1
     /// The models draw from `ModelArchiveSettings.minimumZoom`, each tile
     /// coming up out of the ground (`ExtrusionRise`) over `riseSeconds`
     /// from the frame it is first drawn in: when the camera reaches the
@@ -71,10 +64,6 @@ final class ModelTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPro
     /// their height.
     private var riseSeconds: TimeInterval
     private var rise = ExtrusionRise<VisibleTile>()
-    /// The tiles the last frame drew: one of them is not given up at the
-    /// edge of the distance the models draw to
-    /// (`PyramidCoverage.isPastCoarsest`).
-    private var shownTiles: Set<VisibleTile> = []
     /// The models' ids of the meshes last drawn (`modelIDs(of:)`).
     private var drawnModelIDs: (meshes: Set<ObjectIdentifier>, deferred: Set<ObjectIdentifier>, ids: Set<String>) = ([], [], [])
 
@@ -113,27 +102,16 @@ final class ModelTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPro
             && frameContext.planningZoom >= settings.minimumZoom
         let time = frameContext.time
 
-        let distance = PyramidCoverage.Distance(eye: frameContext.cameraEye,
-                                                flatRenderState: frameContext.resolvedPresentation.flatRenderState,
-                                                zoomDrop: settings.distanceZoomDrop,
-                                                coarsest: ModelTileContents.zooms.lowerBound)
         // The models draw over the ground their tile's buildings draw on,
         // in the quarters of it that do: the buildings' coverage is theirs
-        // (`BuildingCoveragePlanner`). Past the distance that wants models
-        // coarser than any there are, none is drawn, and the buildings
-        // stand there as plain boxes.
+        // (`BuildingCoveragePlanner`).
         let buildingState = frameContext.state[BuildingFrameState.self]
         var drawn: [(placement: BuildingPlacement, mesh: ModelTileMesh)] = []
         var drawnTiles: [VisibleTile] = []
         if isRaised {
             for placement in buildingState.placements {
                 let tile = placement.buildingTile
-                guard tile.models != nil || tile.generated != nil,
-                      !PyramidCoverage.isPastCoarsest(placement.placeIn,
-                                                     by: Self.zoomsPastCoarsestDrawn,
-                                                     cameraZoom: frameContext.planningZoom,
-                                                     distance: distance,
-                                                     wasShown: shownTiles.contains(placement.placeIn)) else { continue }
+                guard tile.models != nil || tile.generated != nil else { continue }
                 drawnTiles.append(placement.placeIn)
                 if let mesh = tile.models { drawn.append((placement, mesh)) }
                 if let mesh = tile.generated { drawn.append((placement, mesh)) }
@@ -154,7 +132,6 @@ final class ModelTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPro
         // their rise and visibility. Count their tile only once.
         frameContext.services.diagnostics.setCounter(.modelTiles, value: drawnTiles.count)
         frameContext.services.diagnostics.setCounter(.pendingModelTiles, value: 0)
-        shownTiles = Set(drawnTiles)
         let buildings = buildingState.standing
         rise.advance(keys: drawnTiles, time: time, seconds: riseSeconds, overlaps: Self.overlap, standingSince: { tile in
             buildings.lazy

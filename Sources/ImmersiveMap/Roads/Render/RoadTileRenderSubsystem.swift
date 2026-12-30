@@ -59,8 +59,6 @@ final class RoadTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityProv
     /// The tiles the last frame drew, which stay on screen while the tiles
     /// in their place load (`ModelTilePlanner.plan`).
     private var shownTiles: Set<VisibleTile> = []
-    /// The tiles the last frame wanted.
-    private var lastWanted: [VisibleTile] = []
     /// The stand-in ids of the meshes last drawn (`standInIDs(of:)`).
     private var drawnStandIns: (meshes: Set<ObjectIdentifier>, ids: Set<String>) = ([], [])
 
@@ -89,7 +87,6 @@ final class RoadTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityProv
         casterItems.removeAll(keepingCapacity: true)
         guard let store else {
             shownTiles = []
-            lastWanted = []
             return
         }
         // The frame's settings: a change applies to the open map.
@@ -99,17 +96,10 @@ final class RoadTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityProv
             && frameContext.planningZoom >= settings.minimumZoom
         let zooms = RoadTile.zooms
         let flatRenderState = frameContext.resolvedPresentation.flatRenderState
-        let distance = PyramidCoverage.Distance(eye: frameContext.cameraEye,
-                                                flatRenderState: flatRenderState,
-                                                zoomDrop: settings.distanceZoomDrop,
-                                                coarsest: zooms.lowerBound)
         // Below the roads' zoom nothing is loaded ahead.
         let wanted = draws ? PyramidCoverage.wantedTiles(visibleContent: frameContext.visibleContent,
                                                          cameraZoom: frameContext.planningZoom,
-                                                         distance: distance,
-                                                         last: lastWanted,
                                                          zooms: zooms) : []
-        lastWanted = wanted
         var tiles: [Tile] = []
         var seenTiles = Set<Tile>()
         for wantedTile in wanted where seenTiles.insert(wantedTile.tile).inserted {

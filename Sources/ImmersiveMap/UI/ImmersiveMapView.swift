@@ -1225,7 +1225,7 @@ public extension ImmersiveMapView {
     /// horizon.
     ///
     /// The source alone: how the models load and draw is
-    /// `modelArchiveSettings(memoryBudgetInBytes:diskCacheSizeInBytes:depthBias:minimumZoom:distanceZoomDrop:)`,
+    /// `modelArchiveSettings(memoryBudgetInBytes:diskCacheSizeInBytes:depthBias:minimumZoom:)`,
     /// whichever order the two are written in.
     func modelArchive(_ archiveURL: URL?,
                       headers: [String: String] = [:]) -> ImmersiveMapView {
@@ -1254,7 +1254,7 @@ public extension ImmersiveMapView {
     /// it, and asked for with that ETag once a session.
     ///
     /// The source alone: how the models load and draw is
-    /// `modelArchiveSettings(memoryBudgetInBytes:diskCacheSizeInBytes:depthBias:minimumZoom:distanceZoomDrop:)`,
+    /// `modelArchiveSettings(memoryBudgetInBytes:diskCacheSizeInBytes:depthBias:minimumZoom:)`,
     /// whichever order the two are written in.
     func modelTileURLTemplate(_ template: String,
                               headers: [String: String] = [:]) -> ImmersiveMapView {
@@ -1289,21 +1289,17 @@ public extension ImmersiveMapView {
     /// It is zero in the engine's style files, and it applies live.
     ///
     /// `minimumZoom` is the camera zoom the models draw from, 13 in the
-    /// engine's style files, and it applies live too. `distanceZoomDrop` is
-    /// how many zooms coarser the models are for each doubling of their
-    /// distance from the camera, live as well. See
+    /// engine's style files, and it applies live too. See
     /// ``ImmersiveMapSettings/ModelArchiveSettings``.
     func modelArchiveSettings(memoryBudgetInBytes: Int? = nil,
                               diskCacheSizeInBytes: Int? = nil,
                               depthBias: ImmersiveMapZoomCurve? = nil,
-                              minimumZoom: Double? = nil,
-                              distanceZoomDrop: Double? = nil) -> ImmersiveMapView {
+                              minimumZoom: Double? = nil) -> ImmersiveMapView {
         var view = self
         view.settings = view.settings?.modelArchiveSettings(memoryBudgetInBytes: memoryBudgetInBytes,
                                                            diskCacheSizeInBytes: diskCacheSizeInBytes,
                                                            depthBias: depthBias,
-                                                           minimumZoom: minimumZoom,
-                                                           distanceZoomDrop: distanceZoomDrop)
+                                                           minimumZoom: minimumZoom)
         return view
     }
 
@@ -1323,7 +1319,7 @@ public extension ImmersiveMapView {
     /// roads until an app names a source.
     ///
     /// The source alone: how the roads load and draw is
-    /// `roadArchiveSettings(isEnabled:minimumZoom:distanceZoomDrop:memoryBudgetInBytes:diskCacheSizeInBytes:materials:paints:)`,
+    /// `roadArchiveSettings(isEnabled:minimumZoom:memoryBudgetInBytes:diskCacheSizeInBytes:materials:paints:)`,
     /// whichever order the two are written in.
     func roadArchive(_ archiveURL: URL?,
                      headers: [String: String] = [:]) -> ImmersiveMapView {
@@ -1364,16 +1360,13 @@ public extension ImmersiveMapView {
     /// names, before or after it.
     ///
     /// `isEnabled` off draws the map's own flat roads and loads no road
-    /// tile. `minimumZoom` is the camera zoom the road tiles draw from, and
-    /// `distanceZoomDrop` how many zooms coarser they are for each doubling
-    /// of their distance from the camera. Both apply live, as `materials`
-    /// and `paints` do, the colours of the roads' surfaces and of their
-    /// markings. `memoryBudgetInBytes` is the GPU memory the loaded road
+    /// tile. `minimumZoom` is the camera zoom the road tiles draw from. It
+    /// applies live, as `materials` and `paints` do, the colours of the
+    /// roads' surfaces and of their markings. `memoryBudgetInBytes` is the GPU memory the loaded road
     /// tiles may hold and `diskCacheSizeInBytes` the quota of those kept on
     /// disk. See ``ImmersiveMapSettings/RoadArchiveSettings``.
     func roadArchiveSettings(isEnabled: Bool? = nil,
                              minimumZoom: Double? = nil,
-                             distanceZoomDrop: Double? = nil,
                              memoryBudgetInBytes: Int? = nil,
                              diskCacheSizeInBytes: Int? = nil,
                              materials: ImmersiveMapSettings.RoadArchiveSettings.Materials? = nil,
@@ -1381,7 +1374,6 @@ public extension ImmersiveMapView {
         var view = self
         view.settings = view.settings?.roadArchiveSettings(isEnabled: isEnabled,
                                                           minimumZoom: minimumZoom,
-                                                          distanceZoomDrop: distanceZoomDrop,
                                                           memoryBudgetInBytes: memoryBudgetInBytes,
                                                           diskCacheSizeInBytes: diskCacheSizeInBytes,
                                                           materials: materials,
@@ -1836,8 +1828,6 @@ public extension ImmersiveMapView {
     /// (`ImmersiveMapSettings.ExtrusionSettings`). The buildings grow from
     /// the ground to their height, the models come up out of it whole. A
     /// rise of zero seconds stands a layer up at once.
-    /// `buildingsDistanceZoomDrop` is how many zooms coarser the buildings
-    /// are for each doubling of their distance from the camera.
     /// `buildingHeightColors` are the colours the buildings take by the
     /// height of their roofs, none leaving every building the style's
     /// colour. An omitted value is left as the style file has it:
@@ -1848,12 +1838,10 @@ public extension ImmersiveMapView {
     /// Applies live.
     func buildingExtrusion(buildingsMinimumZoom: Double? = nil,
                            riseSeconds: TimeInterval? = nil,
-                           buildingsDistanceZoomDrop: Double? = nil,
                            buildingHeightColors: [ImmersiveMapSettings.BuildingHeightColor]? = nil) -> ImmersiveMapView {
         var view = self
         view.settings = view.settings?.buildingExtrusion(buildingsMinimumZoom: buildingsMinimumZoom,
                                                         riseSeconds: riseSeconds,
-                                                        buildingsDistanceZoomDrop: buildingsDistanceZoomDrop,
                                                         buildingHeightColors: buildingHeightColors)
         return view
     }
