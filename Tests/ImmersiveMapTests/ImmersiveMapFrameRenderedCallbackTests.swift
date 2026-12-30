@@ -13,10 +13,12 @@ import AppKit
 
 /// The `onFrameRendered` action through a real host view: display-link
 /// updates are replayed against the view's frame delegate with a drawable
-/// per update, the way `CAMetalDisplayLink` delivers them. Requires the
-/// compiled Metal library, so it skips under `swift test` and runs in the
-/// xcodebuild suites.
+/// per update, the way `CAMetalDisplayLink` delivers them.
 final class ImmersiveMapFrameRenderedCallbackTests: XCTestCase {
+    /// A map that comes to rest: the clouds, on in the day's file, drift
+    /// over a resting globe and keep the loop drawing.
+    private static let restingSettings = FixtureTiles.tilelessSettings().clouds(isEnabled: false)
+
     @MainActor
     func testAScheduledFrameReportsOnceWithItsIndexAndTimestamp() throws {
         try skipUnlessMetalAvailable()
@@ -76,7 +78,7 @@ final class ImmersiveMapFrameRenderedCallbackTests: XCTestCase {
     @MainActor
     private func makeLaidOutHostView() -> ImmersiveMapHostView {
         let bounds = CGRect(x: 0, y: 0, width: 320, height: 240)
-        let view = ImmersiveMapHostView(frame: bounds, settings: FixtureTiles.tilelessSettings())
+        let view = ImmersiveMapHostView(frame: bounds, settings: Self.restingSettings)
         #if canImport(UIKit)
         view.layoutIfNeeded()
         #else
@@ -88,7 +90,7 @@ final class ImmersiveMapFrameRenderedCallbackTests: XCTestCase {
     @MainActor
     private func install(on view: ImmersiveMapHostView,
                          action: @escaping (ImmersiveMapRenderedFrame) -> Void) {
-        view.update(settings: FixtureTiles.tilelessSettings(),
+        view.update(settings: Self.restingSettings,
                     pinsController: nil,
                     cameraController: nil,
                     selectionController: nil,
@@ -110,7 +112,7 @@ final class ImmersiveMapFrameRenderedCallbackTests: XCTestCase {
         drawableLayer.pixelFormat = view.metalLayer.pixelFormat
         drawableLayer.drawableSize = view.metalLayer.drawableSize
         let drawable = try XCTUnwrap(drawableLayer.nextDrawable(), "The twin layer hands out drawables")
-        let driver = ImmersiveMapRenderDriver(configuration: FixtureTiles.tilelessSettings().renderLoop)
+        let driver = ImmersiveMapRenderDriver(configuration: Self.restingSettings.renderLoop)
         view.hostRuntimeForTesting.runtimeGraph.frameRenderDelegate.renderDriverDidTick(driver,
                                                                                          currentTime: targetPresentationTimestamp,
                                                                                          drawable: drawable)

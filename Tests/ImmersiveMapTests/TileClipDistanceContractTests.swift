@@ -17,20 +17,24 @@ final class TileClipDistanceContractTests: XCTestCase {
     func testGroundShaderClipsWithClipDistancesAndNeverDiscards() throws {
         let source = try shaderSource("Tile/Shaders/Tile.metal")
         // The ground never discards: it would block hidden surface removal
-        // for every ground draw. The two discards are the blended road
-        // ribbons', inside their own colour function: the gaps of a dash
-        // pattern, and what lies past the road's own tile, where the
-        // neighbour draws the same road.
+        // for every ground draw. The discards are the roads', inside their
+        // own colour function. Two are the blended ribbons': the gaps of a
+        // dash pattern, and what lies past the road's own tile, where the
+        // neighbour draws the same road. The third is behind a function
+        // constant of its own: the cells a road tile's meshes draw instead.
         let roadColor = try XCTUnwrap(source.range(of: "static inline half4 tileRoadFragmentColor("))
         let roadColorEnd = try XCTUnwrap(source.range(of: "\nfragment ", range: roadColor.upperBound ..< source.endIndex))
-        XCTAssertEqual(source.components(separatedBy: "discard_fragment").count - 1, 2,
-                       "Two discards in the tile shaders, the blended road ribbons' dash gaps and tile seam")
+        XCTAssertEqual(source.components(separatedBy: "discard_fragment").count - 1, 3,
+                       "Three discards in the tile shaders: a dash's gap, a tile's seam and a hidden cell")
         let roadColorSource = String(source[roadColor.upperBound ..< roadColorEnd.lowerBound])
-        XCTAssertEqual(roadColorSource.components(separatedBy: "discard_fragment").count - 1, 2,
-                       "The discards are the road ribbons' alone")
+        XCTAssertEqual(roadColorSource.components(separatedBy: "discard_fragment").count - 1, 3,
+                       "The discards are the roads' alone")
         let blended = try XCTUnwrap(roadColorSource.range(of: "if (kTileRoadBlended) {"))
         XCTAssertNil(roadColorSource.range(of: "discard_fragment", range: roadColorSource.startIndex ..< blended.lowerBound),
                      "An opaque road discards nothing")
+        let hidden = try XCTUnwrap(roadColorSource.range(of: "if (kTileRoadsHidden) {"))
+        XCTAssertEqual(roadColorSource[hidden.upperBound...].components(separatedBy: "discard_fragment").count - 1, 1,
+                       "The hidden cells cost a discard only the pipelines that hide them")
         // The flat tiles carry NO slot clip distances any more: a retained
         // substitute draws at full extent and the tile-priority stencil
         // rejects it wherever a finer tile painted, exactly like the
@@ -99,11 +103,11 @@ final class TileClipDistanceContractTests: XCTestCase {
         XCTAssertTrue(source.contains("texture2d<half> groundShadowMask [[texture(1), function_constant(kGroundShadowMaskEnabled)]]"))
         XCTAssertTrue(source.contains("depth2d_array<float> shadowMap [[texture(0), function_constant(kSamplesShadowCascades)]]"),
                       "The two shadow windows are the slices of one array")
-        XCTAssertTrue(source.contains("groundShadowMask.sample(maskSampler, in.position.xy * kGroundShadowMaskScale).r"))
+        XCTAssertTrue(source.contains("groundShadowMask.sample(maskSampler, in.position.xy * kGroundShadowMaskScale)"))
         XCTAssertTrue(source.contains("constant float kGroundShadowMaskScale = \(GroundShadowMaskPipeline.resolutionScale);"),
                       "The shader's mask scale must mirror GroundShadowMaskPipeline.resolutionScale")
         let mask = try shaderSource("Shadows/Shaders/GroundShadowMask.metal")
-        XCTAssertTrue(mask.contains("fragment half groundShadowMaskFragmentShader("))
+        XCTAssertTrue(mask.contains("fragment half4 groundShadowMaskFragmentShader("))
         // The mask takes no screen derivatives, which is what licenses its
         // early exits: a pixel above the horizon or beyond the fade returns
         // lit without touching the map.
@@ -114,7 +118,7 @@ final class TileClipDistanceContractTests: XCTestCase {
                       "Pixels beyond the shadow fade exit before sampling")
         XCTAssertTrue(mask.contains("shadowCascadeBlend(shadow, worldPosition.xy)"),
                       "The fade is radial from the windows' centre, not from the eye, the blend every receiver takes")
-        XCTAssertTrue(mask.contains("shadowMapVisibility(shadow, shadowMap, worldPosition, float3(0.0), blend, false)"),
+        XCTAssertTrue(mask.contains("shadowMapVisibility(shadow, shadowMap, world, float3(0.0), blend, false)"),
                       "The mask reads the shared sampler, the same one every receiver reads")
         // One kernel wherever the shadows are near: the tent, on the ground
         // and on a wall alike. The far window alone takes one compare on a

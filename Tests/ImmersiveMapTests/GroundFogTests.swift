@@ -149,6 +149,7 @@ final class GroundFogTests: XCTestCase {
     /// The fog takes the horizon's colour unless it states its own.
     func testTheColourIsTheHorizonsByDefault() {
         var settings = FixtureTiles.tilelessSettings().groundFog()
+        settings.scene.groundFog.color = nil
         settings.scene.fog.horizonColor = [0.1, 0.2, 0.3]
         let horizon = uniform(settings).colorAndDensity
         XCTAssertEqual(SIMD3(horizon.x, horizon.y, horizon.z), SIMD3(0.1, 0.2, 0.3))

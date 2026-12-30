@@ -373,10 +373,12 @@ final class DebugOverlayGroundFogGroupTests: XCTestCase {
     /// The mountain air preset replaces the overview's stops and keeps the
     /// street zooms' as the app has them.
     func testTheMountainAirPresetKeepsTheStreetZooms() {
-        let fog = ImmersiveMapSettings.day.scene.groundFog
+        var fog = ImmersiveMapSettings.day.scene.groundFog
+        fog.densityPerKilometer = .init([13: 0.5, 16: 0.7, 22: 5], interpolation: .geometric)
+        fog.startDistanceMeters = .init([13: 3000, 16: 300, 22: 200], interpolation: .geometric)
         let preset = Planner.mountainAirPreset(from: fog)
-        XCTAssertEqual(preset.densityPerKilometer, .init([7: 0.02, 12: 0.02, 16: 1.4, 22: 6], interpolation: .geometric))
-        XCTAssertEqual(preset.startDistanceMeters, .init([7: 10, 12: 10, 16: 400, 22: 250], interpolation: .geometric))
+        XCTAssertEqual(preset.densityPerKilometer, .init([7: 0.02, 12: 0.02, 16: 0.7, 22: 5], interpolation: .geometric))
+        XCTAssertEqual(preset.startDistanceMeters, .init([7: 10, 12: 10, 16: 300, 22: 200], interpolation: .geometric))
         XCTAssertEqual(preset.heightMeters.value(atZoom: 10), 2500)
         XCTAssertEqual(preset.baseAltitudeMeters, 1500)
         XCTAssertTrue(preset.heightsFromSeaLevel)

@@ -1200,7 +1200,9 @@ final class GroundReliefTests: XCTestCase {
     }
 
     private func waitUntil(_ condition: () -> Bool) -> Bool {
-        let deadline = Date().addingTimeInterval(5)
+        // The guard against a hang alone: the loads run at a low priority,
+        // and a busy machine may keep them waiting for seconds.
+        let deadline = Date().addingTimeInterval(30)
         while Date() < deadline {
             if condition() { return true }
             Thread.sleep(forTimeInterval: 0.01)

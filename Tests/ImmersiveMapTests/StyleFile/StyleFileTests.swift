@@ -27,7 +27,7 @@ final class StyleFileTests: XCTestCase {
         let settings = try ImmersiveMapSettings(styleFile: file)
 
         XCTAssertEqual(settings.scene.fog.skyColor, [0.2, 0.3, 0.9])
-        XCTAssertEqual(settings.scene.fog.horizonColor, ImmersiveMapSettings.day.scene.fog.horizonColor)
+        XCTAssertEqual(settings.scene.fog.horizonColor, [0.97, 0.97, 0.98])
         XCTAssertEqual(settings.scene.groundFog.color, [0.8, 0.85, 0.9])
         XCTAssertEqual(settings.tiles.groundRelief.exaggeration, 1.5)
         XCTAssertEqual(settings.tiles.network.tileSource, .archive(URL(string: "https://example.com/planet.pmtiles")!))

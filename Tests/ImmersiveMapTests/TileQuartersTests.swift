@@ -40,20 +40,21 @@ final class TileQuartersTests: XCTestCase {
         XCTAssertEqual(TileQuarters.runs(starts: [], whole: 0..<30, mask: 0b0011), [], "A whole tile has no quarter")
     }
 
-    /// The map tiles coarser than the tileset's deepest zoom keep quarters,
-    /// from the trees' zoom on: with the default tileset, zoom 14.
+    /// Every map tile that carries trees keeps quarters, the tileset's
+    /// deepest zoom among them: with the default tileset, zooms 14 and 15.
     func testTheTilesThatKeepQuarters() {
         let options = TileParseOptions(settings: .day)
         XCTAssertEqual(options.deepestSourceZoom, 15)
         XCTAssertFalse(options.keepsQuarters(tileZoom: 13), "No trees")
         XCTAssertTrue(options.keepsQuarters(tileZoom: 14))
-        XCTAssertFalse(options.keepsQuarters(tileZoom: 15), "The deepest tiles have no children with trees")
+        XCTAssertTrue(options.keepsQuarters(tileZoom: 15), "The deepest tiles lay their trees out as the others do")
+        XCTAssertFalse(options.keepsQuarters(tileZoom: 16), "No tile past the tileset's deepest zoom")
     }
 
     /// A zoom 14 tile cuts a volume that crosses a quarter's edge into a
     /// piece in each quarter, lays the pieces out quarter by quarter, and
-    /// keeps where each quarter starts, every start even. A zoom 15 tile
-    /// keeps its volume whole.
+    /// keeps where each quarter starts, every start even. A tile of the
+    /// deepest zoom of the buildings keeps its volume whole.
     func testAZoom14TileCutsItsVolumesAtTheQuartersEdges() throws {
         // One building across the north quarters' edge, x 1536 to 2560,
         // one in the south-east.
@@ -93,7 +94,7 @@ final class TileQuartersTests: XCTestCase {
             }
         }
 
-        let whole = try XCTUnwrap(parser.parse(tile: Tile(x: 39632, y: 20560, z: 16), mvtData: data)).mesh
+        let whole = try XCTUnwrap(parser.parse(tile: Tile(x: 79264, y: 41120, z: BuildingTile.zooms.upperBound), mvtData: data)).mesh
         XCTAssertTrue(whole.quarterIndexStarts.isEmpty)
         XCTAssertEqual(whole.modelRanges["across"]?.count, 1, "Whole")
     }

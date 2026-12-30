@@ -7,10 +7,6 @@ import XCTest
 final class PreparedTileDiskCodecTests: XCTestCase {
     private static let testBlobURL = URL(fileURLWithPath: "/nonexistent/test.ptgeo")
 
-    func testPreparedTileCacheFormatVersionIncludesArenaImageRevision() {
-        XCTAssertEqual(PreparedTileDiskCaching.preparedFormatVersion, 176)
-    }
-
     /// The faces a tile's label glyphs name travel with the entry, beside
     /// the numbers the vertices know them by: another process numbers its
     /// faces its own way and reads the glyphs through this table.

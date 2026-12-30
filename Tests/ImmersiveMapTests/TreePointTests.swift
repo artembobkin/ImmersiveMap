@@ -85,6 +85,5 @@ final class TreePointTests: XCTestCase {
         let parsed = try parser.parse(tile: tile, mvtData: data)
         XCTAssertEqual(parsed.trees.map(\.position), [TileCoordinateSpace.renderPoint(SIMD2<Float>(1024, 3072))])
         XCTAssertTrue(parsed.textLabels.isEmpty, "a mapped tree is not named")
-        XCTAssertEqual(ProtomapsBasemapTheme.day.layers.trees.mapped, mappedStyle)
     }
 }

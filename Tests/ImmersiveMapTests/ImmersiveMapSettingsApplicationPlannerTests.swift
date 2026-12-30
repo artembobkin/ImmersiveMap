@@ -386,7 +386,9 @@ final class ImmersiveMapSettingsApplicationPlannerTests: XCTestCase {
     /// changed: a colour, a fog or a camera limit is none of it.
     func testOnlyWhatTheStoreIsMadeOfReachesIt() {
         let settings = ImmersiveMapSettings.day
-        XCTAssertTrue(RenderPersistentContext.preparesTilesAlike(settings, ImmersiveMapSettings.night))
+        var recoloured = ProtomapsBasemapTheme.day
+        recoloured.layers.water = [1, 0, 1, 1]
+        XCTAssertTrue(RenderPersistentContext.preparesTilesAlike(settings, settings.mapStyle(ProtomapsBasemapMapStyle(theme: recoloured))))
         var fog = settings
         fog.scene.fog.skyColor = [1, 0, 0]
         XCTAssertTrue(RenderPersistentContext.preparesTilesAlike(settings, fog))

@@ -99,8 +99,8 @@ final class HorizonFrameResolverTests: XCTestCase {
         XCTAssertEqual(haze.featherStrength, 0)
         XCTAssertEqual(haze.whitenWeight, 0, "No limb whitening on the plane: the sky brightens into the line on its own")
         XCTAssertEqual(haze.sunInfluence, 0)
-        XCTAssertEqual(haze.tint, fog.horizonColor.streets, "The sky glows the horizon colour at the line")
-        XCTAssertEqual(haze.skyColor, fog.skyColor.streets)
+        XCTAssertEqual(haze.tint, fog.horizonColor.value(atZoom: Self.zoom), "The sky glows the horizon colour at the line")
+        XCTAssertEqual(haze.skyColor, fog.skyColor.value(atZoom: Self.zoom))
         XCTAssertEqual(haze.skyOpacity, 1)
         XCTAssertEqual(haze.skyGradientRadians, HorizonFrameResolver.skyGradientRadians)
         XCTAssertEqual(haze.groundGain, 0, "Nothing is painted on the ground")
@@ -188,8 +188,8 @@ final class HorizonFrameResolverTests: XCTestCase {
         XCTAssertEqual(haze.sunInfluence, atmosphere.sunInfluence.country / 2, accuracy: 1e-5)
         XCTAssertEqual(haze.whitenWeight, HorizonFrameResolver.haloWhitenWeight / 2, accuracy: 1e-5)
         XCTAssertEqual(haze.skyOpacity, 0.5, accuracy: 1e-5)
-        XCTAssertEqual(simd_distance(haze.tint, (atmosphere.color.country + fog.horizonColor.streets) / 2), 0, accuracy: 1e-5)
-        XCTAssertEqual(haze.skyColor, fog.skyColor.streets)
+        XCTAssertEqual(simd_distance(haze.tint, (atmosphere.color.country + fog.horizonColor.value(atZoom: Self.zoom)) / 2), 0, accuracy: 1e-5)
+        XCTAssertEqual(haze.skyColor, fog.skyColor.value(atZoom: Self.zoom))
         XCTAssertTrue(haze.drawsSky)
         XCTAssertTrue(haze.drawsGround)
         XCTAssertGreaterThan(haze.bandTopRadians, HorizonFrameResolver.bandTopMarginRadians,
@@ -216,7 +216,7 @@ final class HorizonFrameResolverTests: XCTestCase {
         XCTAssertEqual(handedOver.featherStrength, 0)
         XCTAssertEqual(handedOver.groundGain, 0, "Nothing on the ground")
         XCTAssertEqual(handedOver.skyOpacity, 1)
-        XCTAssertEqual(handedOver.tint, fog.horizonColor.streets)
+        XCTAssertEqual(handedOver.tint, fog.horizonColor.value(atZoom: Self.zoom))
         XCTAssertTrue(handedOver.drawsSky)
         XCTAssertFalse(handedOver.drawsGround)
 
@@ -334,6 +334,10 @@ final class HorizonFrameResolverTests: XCTestCase {
 
     /// The render camera of the offscreen harness: unit distance from the
     /// view centre, pitched about the x axis, a square viewport.
+    /// The camera zoom the hazes are resolved at, and the settings' curves
+    /// they are compared with are read at.
+    private static let zoom: Double = 8
+
     private func resolve(settings: ImmersiveMapSettings,
                          mapColor: SIMD4<Float> = ProtomapsBasemapTheme.day.baseColors.map.country,
                          transition: Float,
@@ -342,7 +346,7 @@ final class HorizonFrameResolverTests: XCTestCase {
                          radius: Float? = nil,
                          pitch: Float = 0,
                          heightPx: Float = 200,
-                         zoom: Double = 8) -> HorizonHaze {
+                         zoom: Double = HorizonFrameResolverTests.zoom) -> HorizonHaze {
         let radius = radius ?? self.radius
         let pitchRotation = simd_quatf(angle: pitch, axis: SIMD3<Float>(1, 0, 0))
         let eye = simd_act(pitchRotation, SIMD3<Float>(0, 0, 1))
