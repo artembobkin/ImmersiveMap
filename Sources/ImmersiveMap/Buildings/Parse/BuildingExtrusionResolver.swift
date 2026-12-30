@@ -34,9 +34,22 @@ enum BuildingExtrusionResolver {
         var filtered: [MeasuredCandidate] = []
         filtered.reserveCapacity(measuredCandidates.count)
 
-        let groupedByBuilding = Dictionary(grouping: measuredCandidates, by: \.candidate.buildingId)
-        for (_, buildingCandidates) in groupedByBuilding {
-            let uniqueCandidates = deduplicate(buildingCandidates)
+        // The buildings in the tile's order, each where its first candidate
+        // stands. A dictionary's own order changes from launch to launch,
+        // and the passes below go by the order they are given: which of
+        // two volumes of one height keeps a shared wall, and the order of
+        // the mesh.
+        var groupedByBuilding: [UInt64: [MeasuredCandidate]] = [:]
+        var buildingOrder: [UInt64] = []
+        for measured in measuredCandidates {
+            let id = measured.candidate.buildingId
+            if groupedByBuilding[id] == nil {
+                buildingOrder.append(id)
+            }
+            groupedByBuilding[id, default: []].append(measured)
+        }
+        for id in buildingOrder {
+            let uniqueCandidates = deduplicate(groupedByBuilding[id] ?? [])
             filtered.append(contentsOf: suppressNested(uniqueCandidates))
         }
 
