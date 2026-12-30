@@ -25,8 +25,9 @@ enum BuildingTileCells {
     /// How many zooms finer than the tile the cells its buildings are cut
     /// into are. The far tiles, which may have a near one three zooms finer
     /// in them (`FlatRingRules`), are cut eight by eight, the nearer ones
-    /// four by four: a cut adds triangles to every building it crosses. A
-    /// tile of the deepest zoom has nothing finer in it and is kept whole.
+    /// four by four, and none finer than the deepest zoom: a cut adds
+    /// triangles to every building it crosses. A tile of the deepest zoom
+    /// has nothing finer in it and is kept whole.
     static func depth(tileZoom: Int) -> Int {
         let depth = tileZoom <= BuildingTile.deepestLayeredZoom ? deepest : 2
         return max(0, min(depth, BuildingTile.deepestZoom - tileZoom))
