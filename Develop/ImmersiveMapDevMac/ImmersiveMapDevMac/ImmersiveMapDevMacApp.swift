@@ -3,6 +3,7 @@
 
 import SwiftUI
 import ImmersiveMap
+import ImmersiveMapDebug
 
 @main
 struct ImmersiveMapDevMacApp: App {
@@ -18,23 +19,16 @@ struct ImmersiveMapDevMacApp: App {
 }
 
 private struct MapScreen: View {
-    typealias Weather = ImmersiveMapSettings.PostProcessingSettings.Weather
-
     private static let globe = ImmersiveMapCameraPosition(latitudeDegrees: 32, longitudeDegrees: -25, zoom: 1.7)
     private static let city = ImmersiveMapCameraPosition(latitudeDegrees: 40.715, longitudeDegrees: -74.011,
                                                         zoom: 15, bearing: -1.06, pitch: 0.88)
     @State private var camera = ImmersiveMapCameraController()
-    @State private var cloudCoverage = 0.5
-    @State private var weather: Weather = .rain
-    @State private var intensity = 0.7
-    @State private var wind = 0.25
 
     var body: some View {
         ImmersiveMapView()
             .cameraPosition(Self.globe)
             .cameraController(camera)
-            .clouds(coverage: cloudCoverage)
-            .weather(weather, intensity: intensity, wind: wind)
+            .debugPanel(.hud)
             .toolbar {
                 ToolbarItemGroup {
                     Button("Globe", systemImage: "globe.europe.africa") {
@@ -45,47 +39,6 @@ private struct MapScreen: View {
                         camera.fly(to: Self.city, options: .init(duration: 5))
                     }
                     .help("Fly to Manhattan")
-                }
-                ToolbarItem {
-                    HStack {
-                        Image(systemName: "cloud")
-                        Slider(value: $cloudCoverage, in: 0...1) { Text("Cloud cover") }
-                            .labelsHidden()
-                            .frame(width: 110)
-                    }
-                    .padding(.horizontal, 8)
-                    .help("Cloud cover on the globe")
-                }
-                ToolbarItem {
-                    Picker("Weather", selection: $weather) {
-                        Label("Clear", systemImage: "sun.max").tag(Weather.clear)
-                        Label("Rain", systemImage: "cloud.rain").tag(Weather.rain)
-                        Label("Snow", systemImage: "snowflake").tag(Weather.snow)
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                }
-                ToolbarItem {
-                    HStack {
-                        Image(systemName: "drop")
-                        Slider(value: $intensity, in: 0...1) { Text("Intensity") }
-                            .labelsHidden()
-                            .frame(width: 110)
-                    }
-                    .padding(.horizontal, 8)
-                    .disabled(weather == .clear)
-                    .help("Precipitation intensity")
-                }
-                ToolbarItem {
-                    HStack {
-                        Image(systemName: "wind")
-                        Slider(value: $wind, in: -1...1) { Text("Wind") }
-                            .labelsHidden()
-                            .frame(width: 110)
-                    }
-                    .padding(.horizontal, 8)
-                    .disabled(weather == .clear)
-                    .help("Wind toward the west or east, calm in the middle")
                 }
             }
     }
