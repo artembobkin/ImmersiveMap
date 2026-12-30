@@ -6,7 +6,8 @@
 ///
 /// The buildings follow the view, not the ground that happens to be loaded:
 /// the tiles wanted are the ones of the pyramid's rings (`PyramidCoverage`),
-/// each of its own ground's zoom. So the map's tiles and the buildings arrive
+/// each of its own ground's zoom, one to a tile of the map. A coarse one
+/// with finer ones in it draws the quarters they leave it. So the map's tiles and the buildings arrive
 /// each in its own time.
 ///
 /// Where a wanted tile is not in yet, what stood on its ground stays: the
@@ -38,15 +39,16 @@ enum BuildingCoveragePlanner {
         return min(max(Int(minimumZoom.rounded(.down)), BuildingTile.coarsestZoom), BuildingTile.deepestZoom)
     }
 
-    /// The frame's draws. `wanted` are squares of which no two share ground
-    /// (`PyramidCoverage.squares`), of any zooms. `state` is the store's answer for a wanted tile,
+    /// The frame's draws. `wanted` are pieces of the ground of which no two
+    /// share any (`PyramidCoverage.pieces`), of any zooms, each with the
+    /// tile that shows it. `state` is the store's answer for a wanted tile,
     /// `held` a tile the frame did not ask for, if it is on the GPU, and
     /// `shown` the squares the last frame drew. `holdsFiner` says whether a
     /// tile finer than the given one, on its ground, is on the GPU
     /// (`tilesOver` of the held tiles): the search under a tile on its way
     /// goes only where there is something to find, since the tiles under a
     /// coarse one are thousands and the held ones a few.
-    static func placements(wanted: [VisibleTile],
+    static func placements(wanted: [PyramidCoverage.Piece],
                            shown: Set<VisibleTile>,
                            state: (Tile) -> TileState,
                            held: (Tile) -> BuildingTile?,
@@ -93,7 +95,7 @@ enum BuildingCoveragePlanner {
             return true
         }
 
-        let answers = wanted.map { (square: $0, state: state($0.tile)) }
+        let answers = wanted.map { (square: $0.square, tile: $0.tile, quarters: $0.quarters, state: state($0.tile.tile)) }
         // The wanted squares by each square over them, for a stand-in two
         // zooms coarser than some of them: it draws for all or for none.
         var siblings: [VisibleTile: [Int]] = [:]
@@ -108,7 +110,7 @@ enum BuildingCoveragePlanner {
         for (parent, members) in siblings {
             let isWaiting = members.contains { if case .absent = answers[$0].state { return true } else { return false } }
             guard isWaiting, held(parent.tile) == nil,
-                  members.contains(where: { shown.contains(answers[$0].square) }) == false else {
+                  members.contains(where: { shown.contains(answers[$0].square) || shown.contains(answers[$0].tile) }) == false else {
                 continue
             }
             if drawParent(of: parent) {
@@ -120,12 +122,17 @@ enum BuildingCoveragePlanner {
             let square = answer.square
             switch answer.state {
             case .ready(let tile):
-                draw(tile, in: square, quarters: TileQuarters.all)
+                draw(tile, in: answer.tile, quarters: answer.quarters)
             case .empty:
                 continue
             case .absent:
-                let under = finer(under: square)
-                if under.contains(where: { shown.contains($0.1) }) == false, drawParent(of: square) {
+                // Under a quarter of a tile the quarter's own child stands
+                // in first. The tile over the whole is not cut so fine: it
+                // stands in for all of it or for none (`siblings`).
+                let isQuarter = square != answer.tile
+                let own = isQuarter ? held(square.tile).map { [($0, square)] } : nil
+                let under = own ?? finer(under: square)
+                if isQuarter == false, under.contains(where: { shown.contains($0.1) }) == false, drawParent(of: square) {
                     continue
                 }
                 for (tile, child) in under {
@@ -161,7 +168,7 @@ enum BuildingCoveragePlanner {
     /// windows are wider than the view, so every one of them would be drawn
     /// into each window. The buildings draw and cast over the ground in
     /// view alone, and `squares` are the squares of that ground
-    /// (`PyramidCoverage.squares`).
+    /// (`PyramidCoverage.pieces`).
     static func placements(_ placements: [BuildingPlacement],
                            onGroundOf squares: [VisibleTile]) -> [BuildingPlacement] {
         let ground = Set(squares)

@@ -21,9 +21,16 @@ final class BuildingCoveragePlannerTests: XCTestCase {
                             shown: [Tile] = [],
                             ready: [Tile] = [],
                             empty: Set<Tile> = []) throws -> [VisibleTile: UInt8] {
+        try placements(pieces: wanted.map { PyramidCoverage.Piece(square: $0, tile: $0) }, shown: shown, ready: ready, empty: empty)
+    }
+
+    private func placements(pieces: [PyramidCoverage.Piece],
+                            shown: [Tile] = [],
+                            ready: [Tile] = [],
+                            empty: Set<Tile> = []) throws -> [VisibleTile: UInt8] {
         let tiles = try Dictionary(uniqueKeysWithValues: ready.map { ($0, try BuildingTileFixture.tile($0)) })
         let placements = BuildingCoveragePlanner.placements(
-            wanted: wanted,
+            wanted: pieces,
             shown: Set(visible(shown)),
             state: { tile in tiles[tile].map { .ready($0) } ?? (empty.contains(tile) ? .empty : .absent) },
             held: { tiles[$0] },
@@ -101,6 +108,27 @@ final class BuildingCoveragePlannerTests: XCTestCase {
                        [VisibleTile(tile: parent, worldWrap: 0): quarter])
         XCTAssertEqual(Set(try placements(wanted: wanted, shown: [parent], ready: [parent] + finest + children[1...]).keys),
                        Set(wanted))
+    }
+
+    /// A coarse tile with a finer one in it: each draws its own ground, and
+    /// while the coarse one is on its way what is under its quarters stays.
+    func testACoarseTileDrawsTheQuartersAFinerOneLeavesIt() throws {
+        let near = VisibleTile(tile: children[0]), far = VisibleTile(tile: cell)
+        let pieces = [PyramidCoverage.Piece(square: near, tile: near)]
+            + children[1...].map { PyramidCoverage.Piece(square: VisibleTile(tile: $0), tile: far) }
+        XCTAssertEqual(try placements(pieces: pieces, ready: [cell, children[0]]), [near: TileQuarters.all, far: 0b1110])
+        XCTAssertEqual(try placements(pieces: pieces, ready: [cell]), [far: TileQuarters.all], "The near tile is on its way")
+        XCTAssertEqual(try placements(pieces: pieces, shown: children, ready: children),
+                       Dictionary(uniqueKeysWithValues: visible(children).map { ($0, TileQuarters.all) }))
+
+        // The tile over both is not cut finer than its quarter: it stays
+        // for both, or gives way to what was on screen.
+        let parent = try XCTUnwrap(cell.findParentTile(atZoom: 13))
+        let quarter = UInt8(1 << ((cell.y & 1) * 2 + (cell.x & 1)))
+        XCTAssertEqual(try placements(pieces: pieces, shown: [parent], ready: [parent, children[0]]),
+                       [VisibleTile(tile: parent): quarter])
+        XCTAssertEqual(try placements(pieces: pieces, shown: [children[0]], ready: [parent, children[0]]),
+                       [near: TileQuarters.all])
     }
 
     /// The tiles the buildings rise in, by the camera zoom they rise from:

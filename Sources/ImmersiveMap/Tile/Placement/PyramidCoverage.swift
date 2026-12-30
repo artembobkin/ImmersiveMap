@@ -18,9 +18,74 @@ import simd
 ///
 /// The map may place a far ring's coarse tile partly under a nearer ring's
 /// finer ones, and its stencil keeps the finer. Buildings and models have no
-/// such order, so here each piece of ground is in one tile: a coarse tile
-/// with a finer one in it gives its ground to its children.
+/// such order, so here each piece of ground is in one tile. A coarse tile with a
+/// finer one in it stays the tile of its ground, and draws the children of
+/// its that hold nothing finer (`pieces`): the buildings and the models are
+/// kept by quarters (`TileQuarters`) and draw so. A pyramid whose tiles are
+/// not kept so (the roads') has the squares themselves for its tiles
+/// (`squares`): there a coarse tile gives its ground to its children.
 enum PyramidCoverage {
+    /// A square of the ground and the tile that shows it: the square's own
+    /// tile, or the one over it, which shows the square as its quarter.
+    struct Piece: Hashable {
+        let square: VisibleTile
+        let tile: VisibleTile
+
+        /// The quarters of the tile the piece is.
+        var quarters: UInt8 {
+            square == tile ? TileQuarters.all : 1 << ((square.y & 1) * 2 + (square.x & 1))
+        }
+    }
+
+    /// The ground of the frame's targets and the tiles that show it, one
+    /// tile of the pyramid to a tile of the map: the tile of each target,
+    /// whole, or by its quarters where finer ones lie in it. No two pieces
+    /// share ground. Ground between tiles two zooms apart cannot be cut out
+    /// of the coarse one by quarters: a tile of the zoom between them shows
+    /// it.
+    static func pieces(targets: [VisibleTile],
+                       baseZoom: Int,
+                       cameraZoom: Double,
+                       zooms: ClosedRange<Int>) -> [Piece] {
+        let tiles = tiles(targets: targets, baseZoom: baseZoom, cameraZoom: cameraZoom, zooms: zooms)
+        return pieces(squares: disjoint(tiles), of: tiles)
+    }
+
+    /// The pieces next to `pieces`, in tiles of the zoom of the tile each
+    /// is next to (`ring`).
+    static func neighbours(of pieces: [Piece],
+                           visibleContent: VisibleContentState,
+                           zooms: ClosedRange<Int>) -> [Piece] {
+        let center = visibleContent.center
+        return neighbours(of: pieces,
+                          baseZoom: visibleContent.tileZoomLevel,
+                          center: (Int(center.tileX), Int(center.tileY)),
+                          reach: visibleContent.flatRingBands.last { $0.zoom >= zooms.lowerBound }?.distance)
+    }
+
+    static func neighbours(of pieces: [Piece],
+                           baseZoom: Int,
+                           center: (x: Int, y: Int),
+                           reach: Int?) -> [Piece] {
+        let ring = ring(around: pieces.map(\.tile), off: pieces.map(\.square),
+                        baseZoom: baseZoom, center: center, reach: reach)
+        let taken = Set(pieces.map(\.square))
+        return Self.pieces(squares: disjoint(pieces.map(\.square) + ring).filter { taken.contains($0) == false }, of: ring)
+    }
+
+    /// Squares cut from `tiles` (`disjoint`), each with its tile: a square
+    /// that is none of them is a child of a tile that was cut.
+    private static func pieces(squares: [VisibleTile], of tiles: [VisibleTile]) -> [Piece] {
+        let whole = Set(tiles)
+        return squares.map { square in
+            guard whole.contains(square) == false,
+                  let parent = square.tile.findParentTile(atZoom: square.z - 1) else {
+                return Piece(square: square, tile: square)
+            }
+            return Piece(square: square, tile: VisibleTile(tile: parent, worldWrap: square.worldWrap))
+        }
+    }
+
     /// The tiles over the frame's targets, in the targets' order, each once
     /// and no two on the same ground. `baseZoom` is the zoom of the frame's
     /// finest targets (`VisibleContentState.tileZoomLevel`).
@@ -28,15 +93,24 @@ enum PyramidCoverage {
                         baseZoom: Int,
                         cameraZoom: Double,
                         zooms: ClosedRange<Int>) -> [VisibleTile] {
+        disjoint(tiles(targets: targets, baseZoom: baseZoom, cameraZoom: cameraZoom, zooms: zooms))
+    }
+
+    /// The pyramid's tile of each target, coarse ones over finer ones as
+    /// the map's are.
+    private static func tiles(targets: [VisibleTile],
+                              baseZoom: Int,
+                              cameraZoom: Double,
+                              zooms: ClosedRange<Int>) -> [VisibleTile] {
         let deepest = min(Int(max(cameraZoom, 0)), zooms.upperBound)
-        return disjoint(targets.flatMap { target -> [VisibleTile] in
+        return targets.flatMap { target -> [VisibleTile] in
             guard target.z >= zooms.lowerBound else { return [] }
             if target.z == baseZoom, target.z < deepest {
                 return descendants(of: target, atZoom: deepest)
             }
             let zoom = min(target.z, zooms.upperBound)
             return target.tile.findParentTile(atZoom: zoom).map { [VisibleTile(tile: $0, worldWrap: target.worldWrap)] } ?? []
-        })
+        }
     }
 
     /// The tiles a frame wants of a pyramid whose objects reach over their
@@ -76,6 +150,20 @@ enum PyramidCoverage {
                            center: (x: Int, y: Int),
                            reach: Int?) -> [VisibleTile] {
         let taken = Set(squares)
+        let ring = ring(around: squares, off: squares, baseZoom: baseZoom, center: center, reach: reach)
+        // A coarse neighbour may hold finer squares: its other children are
+        // the neighbours there.
+        return disjoint(squares + ring).filter { taken.contains($0) == false }
+    }
+
+    /// The squares next to `tiles`, each of its tile's zoom, off the ground
+    /// of `squares`. One may hold some of them.
+    private static func ring(around tiles: [VisibleTile],
+                             off squares: [VisibleTile],
+                             baseZoom: Int,
+                             center: (x: Int, y: Int),
+                             reach: Int?) -> [VisibleTile] {
+        let taken = Set(squares)
         func isOnTakenGround(_ square: VisibleTile) -> Bool {
             (0...square.z).contains { zoom in
                 square.tile.findParentTile(atZoom: zoom).map {
@@ -85,7 +173,7 @@ enum PyramidCoverage {
         }
         var ring: [VisibleTile] = []
         var seen = taken
-        for square in squares {
+        for square in tiles {
             for dy in -1...1 {
                 for dx in -1...1 where dx != 0 || dy != 0 {
                     guard let neighbour = offset(square, dx: dx, dy: dy),
@@ -98,9 +186,7 @@ enum PyramidCoverage {
                 }
             }
         }
-        // A coarse neighbour may hold finer squares: its other children are
-        // the neighbours there.
-        return disjoint(squares + ring).filter { taken.contains($0) == false }
+        return ring
     }
 
     /// The squares with every one that holds another given to its children,

@@ -73,6 +73,44 @@ final class PyramidCoverageTests: XCTestCase {
         XCTAssertEqual(result.count, 4 + 3 + 3, "The near tile in zoom 16, its siblings, and the siblings of the tile over them")
     }
 
+    /// The buildings and the models: the far tile stays, and draws the
+    /// quarters the near one leaves it.
+    func testACoarseTileIsShownByTheQuartersAFinerOneLeavesIt() {
+        func pieces(_ tiles: [Tile], base: Int) -> [PyramidCoverage.Piece] {
+            PyramidCoverage.pieces(targets: visible(tiles), baseZoom: base, cameraZoom: Double(base), zooms: 13...16)
+        }
+        func quarters(_ pieces: [PyramidCoverage.Piece]) -> [Tile: UInt8] {
+            Dictionary(pieces.map { ($0.tile.tile, $0.quarters) }, uniquingKeysWith: |)
+        }
+        let near = children(cell)[1]
+        XCTAssertEqual(quarters(pieces([near, cell], base: 15)), [near: TileQuarters.all, cell: 0b1101])
+
+        // Two zooms apart: the zoom between them shows what is left of the
+        // quarter the near tile is in.
+        let parent = Tile(x: cell.x / 2, y: cell.y / 2, z: 13)
+        let quarter = UInt8(1 << ((cell.y & 1) * 2 + (cell.x & 1)))
+        let apart = pieces([near, parent], base: 15)
+        assertNoSharedGround(apart.map(\.square))
+        XCTAssertEqual(quarters(apart), [near: TileQuarters.all, cell: 0b1101, parent: TileQuarters.all & ~quarter])
+    }
+
+    /// The tiles of a view over Lower Manhattan: the buildings' are the
+    /// map's, tile for tile, and the ones next to the view are no finer
+    /// than the tile they are next to.
+    func testTheTilesAreTheMapsOwn() {
+        let targets = visible([Tile(x: 4823, y: 6159, z: 14), Tile(x: 4823, y: 6160, z: 14), Tile(x: 4823, y: 6161, z: 14),
+                               Tile(x: 4824, y: 6159, z: 14), Tile(x: 4824, y: 6160, z: 14),
+                               Tile(x: 2411, y: 3079, z: 13), Tile(x: 2412, y: 3079, z: 13), Tile(x: 2412, y: 3080, z: 13),
+                               Tile(x: 1205, y: 1539, z: 12), Tile(x: 1206, y: 1539, z: 12), Tile(x: 1206, y: 1540, z: 12),
+                               Tile(x: 301, y: 384, z: 10)])
+        let pieces = PyramidCoverage.pieces(targets: targets, baseZoom: 14, cameraZoom: 14.09, zooms: 11...17)
+        assertNoSharedGround(pieces.map(\.square))
+        XCTAssertEqual(Set(pieces.map(\.tile)), Set(targets.filter { $0.z >= 11 }))
+        let neighbours = PyramidCoverage.neighbours(of: pieces, baseZoom: 14, center: (4823, 6160), reach: nil)
+        XCTAssertFalse(neighbours.isEmpty)
+        assertNoSharedGround(pieces.map(\.square) + neighbours.map(\.square))
+    }
+
     /// The rings of a tilted camera, as the map lays them, at each zoom.
     func testNoGroundIsInTwoTilesWhateverTheRings() {
         for baseZoom in 13...15 {

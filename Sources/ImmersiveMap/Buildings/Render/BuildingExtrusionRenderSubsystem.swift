@@ -63,8 +63,8 @@ final class BuildingExtrusionRenderSubsystem: RenderSubsystem {
     /// The squares the last frame drew, for what stands in for a tile on
     /// its way (`BuildingCoveragePlanner.placements`).
     private var shownSquares: Set<VisibleTile> = []
-    /// The squares the frame wants (`PyramidCoverage.squares`).
-    private var wantedSquares: [VisibleTile] = []
+    /// The ground the frame wants buildings on (`PyramidCoverage.pieces`).
+    private var wantedPieces: [PyramidCoverage.Piece] = []
 
     /// `store` is nil for a map without a source of buildings.
     init(store: @escaping @autoclosure () -> BuildingTileStore?,
@@ -90,7 +90,7 @@ final class BuildingExtrusionRenderSubsystem: RenderSubsystem {
         // their models: the buildings draw, and cast, over the ground in
         // view alone (`BuildingCoveragePlanner.placements(_:onGroundOf:)`).
         let placed = planned.filter(\.buildingTile.hasBuildings)
-        let placements = BuildingCoveragePlanner.placements(placed, onGroundOf: wantedSquares)
+        let placements = BuildingCoveragePlanner.placements(placed, onGroundOf: wantedPieces.map(\.square))
         // The frame's settings: a change applies to the open map.
         let extrusion = frameContext.services.settings.scene.extrusion
         let cameraRaises = frameContext.planningZoom >= extrusion.buildingsMinimumZoom
@@ -153,25 +153,26 @@ final class BuildingExtrusionRenderSubsystem: RenderSubsystem {
         }
         guard let store = storeProvider() else { return [] }
         let visibleContent = frameContext.visibleContent
-        wantedSquares = frameContext.renderSurfaceMode == .flat
-            ? PyramidCoverage.squares(targets: visibleContent.visibleTiles,
-                                      baseZoom: visibleContent.tileZoomLevel,
-                                      cameraZoom: frameContext.planningZoom,
-                                      zooms: BuildingTile.zooms)
+        wantedPieces = frameContext.renderSurfaceMode == .flat
+            ? PyramidCoverage.pieces(targets: visibleContent.visibleTiles,
+                                     baseZoom: visibleContent.tileZoomLevel,
+                                     cameraZoom: frameContext.planningZoom,
+                                     zooms: BuildingTile.zooms)
             : []
         // The tiles next to those in view as well, where the models draw: a
         // model reaches over its tile's edge, and its shadow further still.
         // They end with the last ring that has building tiles.
-        var squares = wantedSquares
+        var pieces = wantedPieces
         if frameContext.services.settings.modelArchive.hasSource {
-            squares += PyramidCoverage.neighbours(of: wantedSquares, visibleContent: visibleContent, zooms: BuildingTile.zooms)
+            pieces += PyramidCoverage.neighbours(of: wantedPieces, visibleContent: visibleContent, zooms: BuildingTile.zooms)
         }
+        let pieceBySquare = Dictionary(pieces.map { ($0.square, $0) }, uniquingKeysWith: { first, _ in first })
         let wanted = TileDemandPriorityMath.sortedByCameraProximity(
-            squares,
+            pieces.map(\.square),
             centerWorldMercator: visibleContent.centerWorldMercator,
-            renderSurfaceMode: frameContext.renderSurfaceMode)
+            renderSurfaceMode: frameContext.renderSurfaceMode).compactMap { pieceBySquare[$0] }
         var seen = Set<Tile>()
-        tiles = wanted.map(\.tile).filter { seen.insert($0).inserted }
+        tiles = wanted.map(\.tile.tile).filter { seen.insert($0).inserted }
         let contents = store.contents(for: tiles)
         pending = contents.pending
         let readyByTile = Dictionary(contents.ready.map { ($0.tile, $0) }, uniquingKeysWith: { first, _ in first })
