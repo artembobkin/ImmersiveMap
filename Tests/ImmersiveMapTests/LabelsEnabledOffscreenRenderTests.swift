@@ -6,13 +6,10 @@ import XCTest
 
 /// `.labels(isPrepared:)` end to end: the same fixture tiles, carrying one
 /// named peak, are fed to an engine with labels on and to one with labels
-/// off. The first draws the label; the second, whose parser baked no text,
-/// counts no label content, plans the label layer out, and paints the bare
-/// ground. The switch is a parse-time decision, so it is two engines rather
+/// off. The first counts the label and draws the label layer. The second,
+/// whose parser baked no text, counts no label content and plans the label
+/// layer out. The switch is a parse-time decision, so it is two engines rather
 /// than one flipped in place.
-///
-/// Requires the compiled Metal library, so it skips under `swift test` and runs
-/// in the xcodebuild workspace suite.
 final class LabelsEnabledOffscreenRenderTests: XCTestCase {
     private static let renderZoom = 14.0
 
@@ -21,43 +18,49 @@ final class LabelsEnabledOffscreenRenderTests: XCTestCase {
                                                            zoom: renderZoom)
 
     @MainActor
-    func testLabelsOffBakesNoTextAndPaintsTheBareGround() async throws {
+    func testLabelsOffBakesNoTextAndPlansTheLabelLayerOut() async throws {
         let labelled = try await renderPeak(labelsEnabled: true)
         XCTAssertGreaterThan(labelled.labelCount, 0,
                              "With labels on the named peak must reach the frame as a base label")
         XCTAssertFalse(labelled.skipReasons.contains(.noLabelContent),
                        "With a label on screen the label layer must be drawn")
-        XCTAssertNotEqual(labelled.frame, labelled.bare, "The label must be in the picture")
 
         let unlabelled = try await renderPeak(labelsEnabled: false)
         XCTAssertEqual(unlabelled.labelCount, 0, "Labels off must bake and publish no label content")
         XCTAssertTrue(unlabelled.skipReasons.contains(.noLabelContent),
                       "Labels off must plan the label layer out of the frame")
-        XCTAssertEqual(unlabelled.frame, unlabelled.bare, "Without labels the frame is the bare ground")
     }
 
     private struct PeakRender {
-        let bare: RenderedFrame
-        let frame: RenderedFrame
         let labelCount: Int
         let skipReasons: Set<RenderSkipReason>
     }
+
+    /// How many frames the engine with labels off is given: there is nothing
+    /// to wait on when nothing is to appear, and a label that was baked after
+    /// all would be counted within them, as it is with labels on.
+    private static let unlabelledFrames = 12
 
     @MainActor
     private func renderPeak(labelsEnabled: Bool) async throws -> PeakRender {
         let harness = try OffscreenFrameHarness.makeOrSkip(
             settings: ImmersiveMapSettings.day.labels(isPrepared: labelsEnabled))
         harness.setCameraPosition(Self.camera)
-        let bare = try await harness.renderFrame(at: OffscreenFrameHarness.frameTime(0))
+        try await harness.renderFrame(at: OffscreenFrameHarness.frameTime(0))
         try await loadPeakTiles(into: harness)
-        // The labelled frame settles once the label's fade-in has finished
-        // and the picture has moved away from the bare one. With labels off
-        // nothing ever changes, so the wait is for two identical frames only.
-        let frame = try await harness.renderUntilSettled(changedFrom: labelsEnabled ? bare : nil,
-                                                         startingAt: OffscreenFrameHarness.frameTime(1))
-        return PeakRender(bare: bare,
-                          frame: frame,
-                          labelCount: harness.engine.currentDiagnostics?.counterValue(.baseLabelCount) ?? 0,
+        if labelsEnabled {
+            // The label's glyphs are drawn behind the tile, so the frame
+            // counts it some frames after the tile is in.
+            try await harness.renderFrames(startingAt: OffscreenFrameHarness.frameTime(1)) {
+                (harness.engine.currentDiagnostics?.counterValue(.baseLabelCount) ?? 0) > 0
+            }
+        } else {
+            for frameIndex in 1 ... Self.unlabelledFrames {
+                try await harness.renderFrame(at: OffscreenFrameHarness.frameTime(frameIndex))
+                try await Task.sleep(for: .milliseconds(20))
+            }
+        }
+        return PeakRender(labelCount: harness.engine.currentDiagnostics?.counterValue(.baseLabelCount) ?? 0,
                           skipReasons: harness.engine.currentDiagnostics?.skipReasons ?? [])
     }
 

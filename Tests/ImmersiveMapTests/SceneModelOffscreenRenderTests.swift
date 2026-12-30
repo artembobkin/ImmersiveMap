@@ -4,11 +4,9 @@
 @testable import ImmersiveMap
 import XCTest
 
-/// End-to-end: a scene model anchored at the camera center must change the
-/// rendered pixels of a headless frame once its mesh loads, and the hit volume
-/// the frame publishes must cover the model where it was drawn. Requires the
-/// compiled Metal library, so it skips under `swift test` and runs in the
-/// xcodebuild workspace suite.
+/// End-to-end: a scene model anchored at the camera center is drawn by a
+/// headless frame once its mesh loads, and the hit volume the frame publishes
+/// covers the model where it was drawn.
 final class SceneModelOffscreenRenderTests: XCTestCase {
     /// Keeps the last selection snapshot the engine published; it arrives on
     /// the Metal completion thread, hence the lock.
@@ -36,12 +34,10 @@ final class SceneModelOffscreenRenderTests: XCTestCase {
     }
 
     @MainActor
-    func testAnchoredModelChangesRenderedPixels() async throws {
+    func testAnchoredModelPublishesItsHitVolume() async throws {
         let size = 128
         let eventSink = RecordingEventSink()
         let harness = try OffscreenFrameHarness.makeOrSkip(size: size, eventSink: eventSink)
-
-        let baseline = try await harness.renderFrame(at: OffscreenFrameHarness.frameTime(0))
 
         // A continent-sized obelisk at the camera center: visible at any zoom,
         // so the test does not depend on the resolver's default position.
@@ -57,23 +53,11 @@ final class SceneModelOffscreenRenderTests: XCTestCase {
             fitDiameterMeters: 2_000_000))
 
         // The mesh loads asynchronously off-main: keep rendering until the
-        // model rasterizes or the deadline passes. Changed pixels alone would
-        // be weak evidence that it arrived, so the drawn model is awaited
-        // through the hit volume the frame publishes for it.
-        var pixelsChanged = false
-        var snapshot = SceneModelSelectionSnapshot.empty
-        for frameIndex in 1...200 {
-            let frame = try await harness.renderFrame(at: OffscreenFrameHarness.frameTime(frameIndex))
-            pixelsChanged = pixelsChanged || frame != baseline
-            snapshot = eventSink.sceneModelSelectionSnapshot
-            if pixelsChanged, snapshot.entries.isEmpty == false {
-                break
-            }
-            try await Task.sleep(for: .milliseconds(20))
+        // frame publishes the hit volume of the model it drew.
+        try await harness.renderFrames {
+            eventSink.sceneModelSelectionSnapshot.entries.isEmpty == false
         }
-
-        XCTAssertTrue(pixelsChanged,
-                      "A loaded scene model at the camera center must alter the rendered frame")
+        let snapshot = eventSink.sceneModelSelectionSnapshot
 
         // The frame that drew the model must publish a hit volume for it, with
         // that frame's own camera, so a tap resolves against what is visible.
@@ -90,7 +74,7 @@ final class SceneModelOffscreenRenderTests: XCTestCase {
                                                                       drawSize: snapshot.drawSize),
                                       "The model must project in front of the camera")
         XCTAssertTrue(projected.intersects(CGRect(x: 0, y: 0, width: size, height: size)),
-                      "The model the frame painted must project inside the drawable")
+                      "The model the frame drew must project inside the drawable")
         XCTAssertEqual(snapshot.hitTest(point: CGPoint(x: projected.midX, y: projected.midY),
                                         minimumTouchSizePixels: 0)?.id,
                        1,

@@ -12,9 +12,6 @@ import XCTest
 /// still capture reads this counter to decide it has waited long enough, and
 /// the video export refuses scene models outright rather than face the same
 /// question.
-///
-/// Requires the compiled Metal library, so it skips under `swift test` and
-/// runs in the xcodebuild workspace suite.
 final class SceneModelPendingMeshDiagnosticsTests: XCTestCase {
     @MainActor
     func testAFrameReportsTheMeshesItIsStillWaitingFor() async throws {

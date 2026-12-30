@@ -26,7 +26,8 @@ final class BuildingCoveragePlannerTests: XCTestCase {
             wanted: wanted,
             shown: Set(visible(shown)),
             state: { tile in tiles[tile].map { .ready($0) } ?? (empty.contains(tile) ? .empty : .absent) },
-            held: { tiles[$0] })
+            held: { tiles[$0] },
+            holdsFiner: BuildingCoveragePlanner.tilesOver(ready).contains)
         return Dictionary(uniqueKeysWithValues: placements.map { ($0.placeIn, $0.quarters) })
     }
 

@@ -42,10 +42,6 @@ jobs:
   # skip where the runner has no GPU. This job runs them through Xcode, as an
   # app built in Xcode gets them, and requires Metal: a runner that cannot
   # render fails here instead of passing having rendered nothing.
-  #
-  # The picture tests (a frame rendered offscreen and judged by its pixels)
-  # are not part of this job or any other: they are brittle and are run by
-  # hand only, with IMMERSIVE_MAP_RUN_PICTURE_TESTS=1. Do not set that here.
   gpu-test:
     name: Test with shaders (Xcode, macOS)
     runs-on: xcode-27

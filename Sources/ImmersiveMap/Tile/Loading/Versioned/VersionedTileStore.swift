@@ -346,6 +346,16 @@ final class VersionedTileStore<Contents: AnyObject & Sendable>: @unchecked Senda
         return contents
     }
 
+    /// Every tile `heldContents(of:)` would answer with, read at once: for
+    /// a search among the held tiles that would otherwise ask tile by tile.
+    /// It holds nothing for the frame, which `heldContents(of:)` does for
+    /// the tiles the frame takes.
+    func heldTiles() -> [Tile] {
+        lock.lock()
+        defer { lock.unlock() }
+        return cache.keys + standIns.keys.filter { emptyTiles.contains($0) == false && cache.peekValue(forKey: $0) == nil }
+    }
+
     /// Whether the source is known to have nothing in a tile.
     func isKnownEmpty(_ tile: Tile) -> Bool {
         lock.lock()

@@ -23,19 +23,6 @@ enum MetalTestEnvironment {
         ProcessInfo.processInfo.environment[requirementKey] == "1"
     }
 
-    /// Set to `1` to run the picture tests, the ones that render a frame
-    /// through `OffscreenFrameHarness` and assert on its pixels.
-    ///
-    /// They are off by default and no CI job sets this: a picture test is
-    /// brittle (a driver, a runner image or a one-pixel shift in a shader
-    /// fails it) and is not maintained as a gate. The key exists for a
-    /// developer who wants to run the old suite once, by hand.
-    static let pictureTestsKey = "IMMERSIVE_MAP_RUN_PICTURE_TESTS"
-
-    static var arePictureTestsEnabled: Bool {
-        ProcessInfo.processInfo.environment[pictureTestsKey] == "1"
-    }
-
     /// Why this build cannot run GPU code at all, or nil when it can.
     ///
     /// A missing default library is a fact about how the tests were built
@@ -52,14 +39,14 @@ enum MetalTestEnvironment {
         return nil
     }
 
-    /// Why a rendered frame cannot be read back here, or nil when it can.
+    /// Why a texture cannot be read back here, or nil when it can.
     ///
     /// Separate from ``unavailabilityReason()`` because this one is a property
     /// of the hardware, not of the build: the iOS Simulator's GPU reports no
     /// unified memory, so `getBytes` on a shared texture is not available
     /// there however the tests were built. Requiring Metal cannot conjure a
-    /// GPU, so this stays a skip even under the requirement, and the offscreen
-    /// tests simply belong to the macOS run.
+    /// GPU, so this stays a skip even under the requirement, and the tests
+    /// that read a texture simply belong to the macOS run.
     static func readbackUnavailabilityReason() -> String? {
         guard let device = MTLCreateSystemDefaultDevice() else {
             return "Metal device is unavailable"
@@ -73,8 +60,8 @@ enum MetalTestEnvironment {
     /// The Metal device for a GPU test, or the appropriate way out: `XCTSkip`
     /// normally, a thrown failure when the run declared it requires Metal.
     ///
-    /// - Parameter needsReadback: whether the caller intends to read the
-    ///   rendered texture back on the CPU.
+    /// - Parameter needsReadback: whether the caller intends to read a
+    ///   texture back on the CPU.
     @discardableResult
     static func requireDevice(needsReadback: Bool = false) throws -> MTLDevice {
         if let reason = unavailabilityReason() {

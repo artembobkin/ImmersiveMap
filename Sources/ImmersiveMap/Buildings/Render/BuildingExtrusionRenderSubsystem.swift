@@ -175,6 +175,9 @@ final class BuildingExtrusionRenderSubsystem: RenderSubsystem {
         let contents = store.contents(for: tiles)
         pending = contents.pending
         let readyByTile = Dictionary(contents.ready.map { ($0.tile, $0) }, uniquingKeysWith: { first, _ in first })
+        // Made for the first tile on its way, and not at all for a frame
+        // with every tile in.
+        var tilesOverHeld: Set<Tile>?
         let placements = BuildingCoveragePlanner.placements(
             wanted: wanted,
             shown: shownSquares,
@@ -182,7 +185,12 @@ final class BuildingExtrusionRenderSubsystem: RenderSubsystem {
                 if let ready = readyByTile[tile] { return .ready(ready) }
                 return store.isKnownEmpty(tile) ? .empty : .absent
             },
-            held: { store.heldContents(of: $0) })
+            held: { store.heldContents(of: $0) },
+            holdsFiner: { tile in
+                let over = tilesOverHeld ?? BuildingCoveragePlanner.tilesOver(store.heldTiles())
+                tilesOverHeld = over
+                return over.contains(tile)
+            })
         shownSquares = Set(placements.map(\.placeIn))
         return placements
     }

@@ -23,7 +23,7 @@ CI (`.github/workflows/ci.yml`) runs on the `xcode-27` image with its Xcode chos
 
 `.githooks/pre-push` runs `swift test` before every push and refuses the push when it fails. It is installed once per clone with `git config core.hooksPath .githooks`, and `git push --no-verify` skips it when that is wanted.
 
-The picture tests (an offscreen frame judged by its pixels) are skipped by default and are never run in CI. To run them once by hand, set `IMMERSIVE_MAP_RUN_PICTURE_TESTS=1` (with the `TEST_RUNNER_` prefix for xcodebuild). Never write new ones, see `.claude/rules/tests.md`.
+There are no picture tests (a rendered frame judged by its pixels): the suite tests code and logic, and a picture is checked by the person in the app. Never write one, see `.claude/rules/tests.md`.
 
 To run the map in an app, open `ImmersiveMap.xcworkspace` and run `Develop/ImmersiveMapDevMac`, the scratch app of the work in progress, or `Develop/ImmersiveMapDevIOS`, its iOS counterpart for a simulator or a device. There are no example apps in the repository, on purpose: the doc comments on the public API are the reference, and `Develop/` is the only app.
 

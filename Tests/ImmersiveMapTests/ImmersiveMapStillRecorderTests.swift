@@ -5,10 +5,8 @@
 import CoreGraphics
 import XCTest
 
-/// The public still capture: geometry validation, and that a captured frame is
-/// a real picture of the map with its alpha intact. The rendering cases need
-/// the compiled Metal library, so they skip under `swift test` and run in the
-/// xcodebuild workspace suite.
+/// The public still capture: geometry validation, one capture at a time, and
+/// a captured frame of the requested size.
 final class ImmersiveMapStillRecorderTests: XCTestCase {
     // MARK: - Configuration
 
@@ -106,20 +104,10 @@ final class ImmersiveMapStillRecorderTests: XCTestCase {
 
     // MARK: - Rendering
 
-    /// The frame comes back at the requested size, with the globe drawn on it
-    /// and the space around it left unpainted.
-    ///
-    /// The globe, not the map: this renders tile-free, so what covers the
-    /// middle is the globe surface itself. What a tile adds to a capture is
-    /// asserted by `testSceneModelsReachTheCapturedImage`, which serves them
-    /// from the fixture service.
-    ///
-    /// Transparent space is what makes this decidable without a reference
-    /// image: the corners must carry no coverage at all and the middle of the
-    /// globe must be fully covered, so a blank capture and a fully painted one
-    /// both fail.
+    /// A capture runs to its end and the frame comes back at the requested
+    /// size.
     @MainActor
-    func testCaptureRendersTheMapAndKeepsItsAlpha() async throws {
+    func testCaptureReturnsAFrameOfTheRequestedSize() async throws {
         try MetalTestEnvironment.requireDevice()
         let recorder = ImmersiveMapStillRecorder()
         let configuration = ImmersiveMapStillConfiguration(width: 160,
@@ -136,140 +124,5 @@ final class ImmersiveMapStillRecorderTests: XCTestCase {
 
         XCTAssertEqual(image.width, 160)
         XCTAssertEqual(image.height, 160)
-
-        let pixels = try readPixels(from: image)
-        XCTAssertEqual(alpha(in: pixels, x: 0, y: 0, width: 160), 0,
-                       "Space around the globe must stay unpainted")
-        // With the placeholder grid gone, a tileless globe paints nothing:
-        // the disc is transparent until tiles arrive.
-        XCTAssertEqual(alpha(in: pixels, x: 80, y: 80, width: 160), 0,
-                       "A tileless globe carries no surface to cover the disc")
-    }
-
-    // MARK: - Helpers
-
-    /// A scene model handed to a capture is in the frame it returns.
-    ///
-    /// A smoke test, not a proof: it cannot fail the race it is about. A mesh
-    /// this small loads inside the settle floor whether or not the loop waits
-    /// for it, which was verified by removing the wait and watching this still
-    /// pass. What the capture actually waits on is asserted where it is
-    /// decidable, in `SceneModelPendingMeshDiagnosticsTests`.
-    @MainActor
-    func testSceneModelsReachTheCapturedImage() async throws {
-        try MetalTestEnvironment.requireDevice()
-        let configuration = ImmersiveMapStillConfiguration(width: 128,
-                                                           height: 128,
-                                                           pixelsPerPoint: 1,
-                                                           settleTimeout: 10,
-                                                           sceneDate: Date(timeIntervalSinceReferenceDate: 0))
-        let camera = ImmersiveMapCameraPosition(latitudeDegrees: 0, longitudeDegrees: 0, zoom: 16)
-        // A model needs a map under it: with no tiles at all the flat frame
-        // has no tile origin and nothing in the world pass is drawn, model
-        // included (measured: the two captures came back identical). The
-        // tiles come from the in-process fixture service rather than the live
-        // tile service, so the case does not depend on the network, on rate
-        // limiting, or on tiles arriving inside the settle window.
-        let settings = FixtureTiles.settings()
-
-        let withoutModel = try await ImmersiveMapStillRecorder().capture(settings: settings,
-                                                                         camera: camera,
-                                                                         configuration: configuration)
-
-        let objURL = try writeCubeOBJ()
-        defer { try? FileManager.default.removeItem(at: objURL) }
-        let model = ImmersiveMapSceneModel(id: 1,
-                                           source: ImmersiveMapSceneModel.Source(url: objURL),
-                                           coordinate: GeoCoordinate(latitude: 0, longitude: 0),
-                                           fitDiameterMeters: 400)
-        let withModel = try await ImmersiveMapStillRecorder().capture(settings: settings,
-                                                                      camera: camera,
-                                                                      sceneModels: [model],
-                                                                      configuration: configuration)
-
-        // No polling here on purpose: the capture is supposed to have done the
-        // waiting. A single comparison is what proves it did.
-        XCTAssertGreaterThan(try differingPixelCount(withoutModel, withModel), 100,
-                             "The scene model must be in the frame the capture returned")
-    }
-
-    private func writeCubeOBJ() throws -> URL {
-        let obj = """
-        v -1 0 -1
-        v 1 0 -1
-        v 1 2 -1
-        v -1 2 -1
-        v -1 0 1
-        v 1 0 1
-        v 1 2 1
-        v -1 2 1
-        f 1 3 2
-        f 1 4 3
-        f 5 6 7
-        f 5 7 8
-        f 1 2 6
-        f 1 6 5
-        f 2 3 7
-        f 2 7 6
-        f 3 4 8
-        f 3 8 7
-        f 4 1 5
-        f 4 5 8
-        """
-        let url = FileManager.default.temporaryDirectory
-            .appendingPathComponent("still-scene-model-\(UUID().uuidString)")
-            .appendingPathExtension("obj")
-        try obj.write(to: url, atomically: true, encoding: .utf8)
-        return url
-    }
-
-    /// Redraws the image into a known layout, so the assertions do not depend
-    /// on the byte order the capture happened to use.
-    private func readPixels(from image: CGImage) throws -> [UInt8] {
-        var pixels = [UInt8](repeating: 0, count: image.width * image.height * 4)
-        try pixels.withUnsafeMutableBytes { buffer in
-            guard let context = CGContext(data: buffer.baseAddress,
-                                          width: image.width,
-                                          height: image.height,
-                                          bitsPerComponent: 8,
-                                          bytesPerRow: image.width * 4,
-                                          space: CGColorSpaceCreateDeviceRGB(),
-                                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
-                throw XCTSkip("Could not create a readback context")
-            }
-            context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
-        }
-        return pixels
-    }
-
-    private func alpha(in pixels: [UInt8], x: Int, y: Int, width: Int) -> UInt8 {
-        pixels[(y * width + x) * 4 + 3]
-    }
-
-    /// How many pixels differ visibly between two captures of the same size.
-    ///
-    /// Visibly, not exactly: rasterization is not bit-reproducible on every
-    /// GPU, and comparing byte for byte counted about half the frame as
-    /// changed on a CI runner for two captures of the same scene. The
-    /// tolerance is far below anything a person could see and far above that
-    /// noise, so what it counts is content, not rounding.
-    private func differingPixelCount(_ lhs: CGImage,
-                                     _ rhs: CGImage,
-                                     tolerance: UInt8 = 12) throws -> Int {
-        let left = try readPixels(from: lhs)
-        let right = try readPixels(from: rhs)
-        var differing = 0
-        for index in stride(from: 0, to: min(left.count, right.count), by: 4) {
-            var isDifferent = false
-            for channel in 0..<4 where isDifferent == false {
-                let a = left[index + channel]
-                let b = right[index + channel]
-                isDifferent = (a > b ? a - b : b - a) > tolerance
-            }
-            if isDifferent {
-                differing += 1
-            }
-        }
-        return differing
     }
 }

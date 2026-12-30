@@ -41,11 +41,16 @@ enum BuildingCoveragePlanner {
     /// The frame's draws. `wanted` are squares of which no two share ground
     /// (`PyramidCoverage.squares`), of any zooms. `state` is the store's answer for a wanted tile,
     /// `held` a tile the frame did not ask for, if it is on the GPU, and
-    /// `shown` the squares the last frame drew.
+    /// `shown` the squares the last frame drew. `holdsFiner` says whether a
+    /// tile finer than the given one, on its ground, is on the GPU
+    /// (`tilesOver` of the held tiles): the search under a tile on its way
+    /// goes only where there is something to find, since the tiles under a
+    /// coarse one are thousands and the held ones a few.
     static func placements(wanted: [VisibleTile],
                            shown: Set<VisibleTile>,
                            state: (Tile) -> TileState,
-                           held: (Tile) -> BuildingTile?) -> [BuildingPlacement] {
+                           held: (Tile) -> BuildingTile?,
+                           holdsFiner: (Tile) -> Bool) -> [BuildingPlacement] {
         var order: [VisibleTile] = []
         var placements: [VisibleTile: BuildingPlacement] = [:]
         func draw(_ tile: BuildingTile, in square: VisibleTile, quarters: UInt8) {
@@ -58,12 +63,21 @@ enum BuildingCoveragePlanner {
 
         /// The tiles on the GPU under a square, the nearest zoom first.
         func finer(under square: VisibleTile) -> [(BuildingTile, VisibleTile)] {
-            guard square.z < BuildingTile.deepestZoom else { return [] }
-            return (0..<TileQuarters.count).flatMap { quarter -> [(BuildingTile, VisibleTile)] in
-                let child = VisibleTile(tile: TileQuarters.child(of: square.tile, quarter: quarter),
-                                        worldWrap: square.worldWrap)
-                return held(child.tile).map { [($0, child)] } ?? finer(under: child)
+            var found: [(BuildingTile, VisibleTile)] = []
+            func search(under square: VisibleTile) {
+                guard square.z < BuildingTile.deepestZoom, holdsFiner(square.tile) else { return }
+                for quarter in 0..<TileQuarters.count {
+                    let child = VisibleTile(tile: TileQuarters.child(of: square.tile, quarter: quarter),
+                                            worldWrap: square.worldWrap)
+                    if let tile = held(child.tile) {
+                        found.append((tile, child))
+                    } else {
+                        search(under: child)
+                    }
+                }
             }
+            search(under: square)
+            return found
         }
 
         /// Draws the quarter of the tile over `square` that `square` is,
@@ -120,6 +134,21 @@ enum BuildingCoveragePlanner {
             }
         }
         return order.compactMap { placements[$0] }
+    }
+
+    /// Every tile of the buildings' zooms that lies over one of `tiles` and
+    /// is not it: the tiles with one of them on their ground.
+    static func tilesOver(_ tiles: some Sequence<Tile>) -> Set<Tile> {
+        var over = Set<Tile>()
+        for tile in tiles {
+            var zoom = tile.z - 1
+            // A tile already there has the ones over it there too.
+            while zoom >= BuildingTile.coarsestZoom, let parent = tile.findParentTile(atZoom: zoom),
+                  over.insert(parent).inserted {
+                zoom -= 1
+            }
+        }
+        return over
     }
 
     /// Of `placements`, what stands on the ground of `squares`: each
