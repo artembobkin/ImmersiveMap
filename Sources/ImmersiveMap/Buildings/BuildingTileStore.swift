@@ -7,11 +7,11 @@ import os
 import PMTiles
 
 /// The store of the closer buildings: the tiles of `BuildingTile.closerZoom`,
-/// one zoom past the map's deepest, that fill the one tile of the map the
-/// camera looks at. They hold buildings and models alone, and are an
+/// one zoom past the map's deepest, where the view falls
+/// (`CloserBuildingTiles`). They hold buildings and models alone, and are an
 /// addition to the map: every coarser building comes in the map's own tile
-/// with its ground (`MapTileBuildings`), and this store is asked for four
-/// tiles at a time, or for none.
+/// with its ground (`MapTileBuildings`), and this store is asked for a
+/// few tiles at a time, or for none.
 ///
 /// The disk keeps a tile as the source sent it, and each load parses it
 /// again, off the main thread: a tile is tens of kilobytes, and what it is

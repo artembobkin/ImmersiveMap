@@ -3,12 +3,13 @@
 
 import Foundation
 import Metal
+import simd
 
 /// Draws the map's buildings from zoom 11 on: opaque geometry straight into
 /// the world pass, before the ground, which then fails its depth test under
 /// them. Always solid, there is no translucent path. The buildings of a tile
 /// draw where the frame draws its ground (`BuildingCoveragePlanner`), and
-/// the closer ones of the tile the camera looks at come from a store of
+/// the closer ones where the view falls come from a store of
 /// their own (`BuildingTileStore`). A map without a source of buildings
 /// draws none.
 ///
@@ -64,6 +65,8 @@ final class BuildingExtrusionRenderSubsystem: RenderSubsystem {
     /// The buildings of the ground as last placed
     /// (`TilePlacementState.placementVersion`).
     private var groundPlacements: (version: UInt64, placements: [BuildingPlacement])?
+    /// The closer tiles, as last chosen.
+    private var closerTiles = CloserBuildingTiles()
 
     /// `store` is nil for a map without a source of buildings.
     init(store: @escaping @autoclosure () -> BuildingTileStore?,
@@ -145,9 +148,9 @@ final class BuildingExtrusionRenderSubsystem: RenderSubsystem {
     }
 
     /// The buildings over the ground in view: those of the map tiles the
-    /// frame draws, and in the one the camera looks at the closer ones, once
-    /// all four of its tiles are in. Until then, and where the source has
-    /// none, the map tile's own stand.
+    /// frame draws, and where the view falls near the eye the closer ones,
+    /// each tile as it comes in (`CloserBuildingTiles`). Until then, and
+    /// where the source has none, the map tile's own stand.
     private func planPlacements(frameContext: FrameContext) -> (inView: [BuildingPlacement], closerTiles: [Tile]) {
         let ground = frameContext.state[TilePlacementState.self]
         let isFlat = frameContext.renderSurfaceMode == .flat
@@ -159,28 +162,32 @@ final class BuildingExtrusionRenderSubsystem: RenderSubsystem {
             }
             placements = groundPlacements?.placements ?? []
         }
-        let visibleContent = frameContext.visibleContent
-        let tile = isFlat
-            ? BuildingCoveragePlanner.tileToFill(cameraZoom: frameContext.planningZoom,
-                                                 baseZoom: visibleContent.tileZoomLevel,
-                                                 lookAt: (Int(visibleContent.center.tileX), Int(visibleContent.center.tileY)))
-            : nil
         let store = storeProvider()
-        let closerTiles = store == nil ? [] : tile.map { tile in
-            (0..<TileQuarters.count).map { TileQuarters.child(of: tile, quarter: $0) }
-        } ?? []
+        if isFlat, store != nil {
+            closerTiles.update(footprint: footprint(frameContext),
+                               eye: frameContext.flatRenderState.normalizedMercator(
+                                   ofWorldPoint: SIMD2(Double(frameContext.cameraEye.x), Double(frameContext.cameraEye.y))),
+                               cameraZoom: frameContext.planningZoom,
+                               baseZoom: frameContext.visibleContent.tileZoomLevel)
+        } else {
+            closerTiles = CloserBuildingTiles()
+        }
         // Asked for every frame, for none as well: the store lets go of
         // what no frame wants, and answers a refresh, on this call.
-        let closer = store?.contents(for: closerTiles) ?? (ready: [], pending: [])
-        if let tile, let store, closer.ready.isEmpty == false {
-            let ready = Set(closer.ready.map(\.tile))
-            if closerTiles.allSatisfy({ ready.contains($0) || store.isKnownEmpty($0) }) {
-                placements = BuildingCoveragePlanner.placements(placements, filling: tile, with: closer.ready)
-            }
+        let closer = store?.contents(for: closerTiles.taken) ?? (ready: [], pending: [])
+        if closerTiles.areShown, closer.ready.isEmpty == false {
+            placements = BuildingCoveragePlanner.placements(placements, with: closer.ready)
         }
         frameContext.services.diagnostics.setCounter(.buildingTiles, value: placements.count)
         frameContext.services.diagnostics.setCounter(.pendingBuildingTiles, value: closer.pending.count)
-        return (placements, closerTiles)
+        return (placements, closerTiles.taken)
+    }
+
+    /// The ground in view, a convex polygon in normalized Mercator.
+    private func footprint(_ frameContext: FrameContext) -> [SIMD2<Double>] {
+        let flat = frameContext.flatRenderState
+        return CoveragePolygonBuilder.make(cameraMatrix: frameContext.cameraMatrices.projectionView)?.vertices
+            .map { flat.normalizedMercator(ofWorldPoint: SIMD2<Double>($0)) } ?? []
     }
 
     private static func lift(_ frameContext: FrameContext) -> BuildingExtrusionDrawer.ReliefLift {

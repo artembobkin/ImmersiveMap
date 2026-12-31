@@ -1400,8 +1400,9 @@ public extension ImmersiveMapView {
     /// The buildings and their models come in the map's own tiles, in
     /// their `buildings` layer, and stand with the ground of their tile.
     /// From camera zoom 16 on the tiles here, of zoom 16, take the place of
-    /// those of the one map tile the camera looks at, once all four of them
-    /// are in. The ground and the names never wait for them, and where the
+    /// the map tile's where the view falls, the nearest to the camera, each
+    /// once it is in, and the ones just outside the view are loaded ahead.
+    /// The ground and the names never wait for them, and where the
     /// source has none the map tile's own stay. Each is kept on disk with its ETag, and a session asks
     /// the host once whether it has changed. `headers` are added to every
     /// request.

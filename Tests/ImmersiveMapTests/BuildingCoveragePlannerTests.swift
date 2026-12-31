@@ -54,30 +54,25 @@ final class BuildingCoveragePlannerTests: XCTestCase {
                        [beside[0].tile: BuildingTileCells.all])
     }
 
-    /// The closer buildings are of the tile the camera looks at, from their
-    /// own zoom on, over the map's deepest tiles alone.
-    func testTheTileToFillIsTheOneTheCameraLooksAt() {
-        func tile(_ camera: Double, base: Int = 15) -> Tile? {
-            BuildingCoveragePlanner.tileToFill(cameraZoom: camera, baseZoom: base, lookAt: (9650, 12315))
-        }
-        XCTAssertNil(tile(15.99))
-        XCTAssertEqual(tile(16), Tile(x: 9650, y: 12315, z: 15))
-        XCTAssertEqual(tile(19), Tile(x: 9650, y: 12315, z: 15))
-        XCTAssertNil(tile(16, base: 14), "The ground there is not in yet")
-    }
-
-    /// They take the place of that tile's buildings wherever it stands, and
-    /// of no other's.
-    func testTheCloserBuildingsTakeThePlaceOfOneTiles() throws {
+    /// A closer tile takes its own ground from the map tile there, wherever
+    /// that stands, and the map tile keeps the rest until it has none left.
+    func testACloserTileTakesItsOwnGroundAlone() throws {
+        let map = try BuildingTileFixture.tile(children[0])
         let other = BuildingPlacement(buildingTile: try BuildingTileFixture.tile(children[1]), placeIn: VisibleTile(tile: children[1]))
-        let filled = try BuildingTileFixture.tile(children[0])
         let closer = try (0..<4).map { try BuildingTileFixture.tile(TileQuarters.child(of: children[0], quarter: $0)) }
-        let placed = BuildingCoveragePlanner.placements(
-            [BuildingPlacement(buildingTile: filled, placeIn: VisibleTile(tile: children[0])), other,
-             BuildingPlacement(buildingTile: filled, placeIn: VisibleTile(tile: children[0], worldWrap: 1))],
-            filling: children[0], with: closer)
-        XCTAssertEqual(placed.map(\.placeIn), closer.map { VisibleTile(tile: $0.tile) } + [other.placeIn]
-            + closer.map { VisibleTile(tile: $0.tile, worldWrap: 1) })
+        let copy = VisibleTile(tile: children[0], worldWrap: 1)
+        let placed = [BuildingPlacement(buildingTile: map, placeIn: VisibleTile(tile: children[0])), other,
+                      BuildingPlacement(buildingTile: map, placeIn: copy)]
+
+        let one = cells(BuildingCoveragePlanner.placements(placed, with: [closer[2]]))
+        let left = BuildingTileCells.mask(ofQuarters: 0b1011)
+        XCTAssertEqual(one, [VisibleTile(tile: children[0]): left, copy: left, other.placeIn: BuildingTileCells.all,
+                             VisibleTile(tile: closer[2].tile): BuildingTileCells.all,
+                             VisibleTile(tile: closer[2].tile, worldWrap: 1): BuildingTileCells.all])
+
+        let all = BuildingCoveragePlanner.placements(placed, with: closer)
+        XCTAssertEqual(Set(all.map(\.placeIn)), Set(closer.map { VisibleTile(tile: $0.tile) } + [other.placeIn]
+            + closer.map { VisibleTile(tile: $0.tile, worldWrap: 1) }))
     }
 
     /// The tiles the buildings rise in, by the camera zoom they rise from:

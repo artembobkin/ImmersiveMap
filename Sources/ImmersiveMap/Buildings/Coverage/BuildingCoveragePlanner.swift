@@ -17,9 +17,9 @@
 /// at its cells' edges, as the finer ones are at theirs, so each building
 /// draws once and tiles of two zooms meet without a seam.
 ///
-/// One addition: the closer buildings, four tiles of
-/// `BuildingTile.closerZoom` in place of the buildings of the map tile the
-/// camera looks at (`placements(_:filling:with:)`).
+/// One addition: the closer buildings, tiles of `BuildingTile.closerZoom`
+/// where the view falls (`CloserBuildingTiles`), each in place of the map
+/// tile's buildings on its ground (`placements(_:with:)`).
 enum BuildingCoveragePlanner {
     /// The coarsest tile zoom whose buildings rise for a camera that raises
     /// them from `minimumZoom` on (`ExtrusionSettings.buildingsMinimumZoom`):
@@ -68,22 +68,23 @@ enum BuildingCoveragePlanner {
         return cells == 0 ? nil : BuildingPlacement(buildingTile: buildings, placeIn: place, cells: cells)
     }
 
-    /// The map tile the closer buildings fill: the one at `lookAt`, the tile
-    /// the camera looks at, from the camera zoom they are of. Nil on ground
-    /// of another zoom than the one before theirs.
-    static func tileToFill(cameraZoom: Double, baseZoom: Int, lookAt: (x: Int, y: Int)) -> Tile? {
-        guard cameraZoom >= Double(BuildingTile.closerZoom), baseZoom == BuildingTile.closerZoom - 1 else { return nil }
-        return Tile(x: lookAt.x, y: lookAt.y, z: baseZoom)
-    }
-
-    /// `placements` with the buildings of `tile` given to the `closer` tiles
-    /// in it, in every place they stand.
-    static func placements(_ placements: [BuildingPlacement], filling tile: Tile, with closer: [BuildingTile]) -> [BuildingPlacement] {
-        placements.flatMap { placement in
-            guard placement.placeIn.tile == tile else { return [placement] }
-            return closer.map {
-                BuildingPlacement(buildingTile: $0, placeIn: VisibleTile(tile: $0.tile, worldWrap: placement.placeIn.worldWrap))
+    /// `placements` with the ground of each of the `closer` tiles given to
+    /// it, in every place it stands: the tile there draws the cells left to
+    /// it. One too coarse to leave out the ground of a closer tile keeps it.
+    static func placements(_ placements: [BuildingPlacement], with closer: [BuildingTile]) -> [BuildingPlacement] {
+        placements.flatMap { placement -> [BuildingPlacement] in
+            let tile = placement.placeIn.tile
+            let depth = BuildingTileCells.depth(tileZoom: tile.z)
+            var left = placement
+            var finer: [BuildingPlacement] = []
+            for building in closer where building.tile.z > tile.z && building.tile.z - tile.z <= depth {
+                let mask = BuildingTileCells.mask(of: building.tile, in: tile)
+                guard mask != 0, left.cells & mask == mask else { continue }
+                left.cells &= ~mask
+                finer.append(BuildingPlacement(buildingTile: building,
+                                               placeIn: VisibleTile(tile: building.tile, worldWrap: placement.placeIn.worldWrap)))
             }
+            return left.cells == 0 ? finer : [left] + finer
         }
     }
 }

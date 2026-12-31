@@ -13,8 +13,8 @@ import simd
 /// The `Buildings` folder: everything of the buildings the map stands from
 /// zoom 11 on. They come in the map's own tiles, on the GPU with the ground
 /// they stand on (`MapTileBuildings`, `MetalTile.buildings`). One addition is
-/// loaded apart, the four tiles of `closerZoom` in the map tile the camera
-/// looks at (`BuildingTileStore`). `Parse/` turns a tile's bytes into this
+/// loaded apart, the tiles of `closerZoom` where the view falls
+/// (`CloserBuildingTiles`, `BuildingTileStore`). `Parse/` turns a tile's bytes into this
 /// mesh, `Coverage/` says which tiles draw over which ground, `Render/` draws
 /// them and their shadows. Under zoom 11 the map's parser lays the buildings
 /// flat into the ground (`TileMvtParser`).
@@ -33,8 +33,8 @@ final class BuildingTile: @unchecked Sendable {
     /// building is a shape of its own.
     static let deepestMergedZoom = 14
     /// The zoom of the closer buildings, one past the map's deepest tiles:
-    /// four of its tiles fill the map tile the camera looks at. A closer
-    /// camera draws the same ones.
+    /// its tiles take the place of the map tiles' buildings where the view
+    /// falls (`CloserBuildingTiles`). A closer camera draws the same zoom.
     static let closerZoom = 16
     /// The map tiles whose models the frame draws beside its view too, as a
     /// model reaches over its tile's edge. In the coarser ones that reach is

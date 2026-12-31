@@ -2747,9 +2747,9 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
     /// The map's buildings from zoom 11 on. They come in the map's own
     /// tiles, with the models that stand in for some of them, and are drawn
     /// with the ground of their tile. The source here adds the closer ones:
-    /// tiles of zoom 16, of buildings and models alone, that fill the one
-    /// map tile the camera looks at, once all four of them are in. Without
-    /// a source the map stands no building at all. Under zoom 11 the
+    /// tiles of zoom 16, of buildings and models alone, that take
+    /// the place of the map tile's where the view falls, the nearest to the
+    /// camera, each once it is in. Without a source the map stands no building at all. Under zoom 11 the
     /// buildings are painted flat into the ground either way.
     ///
     /// A building may name the model that stands in for it. While that

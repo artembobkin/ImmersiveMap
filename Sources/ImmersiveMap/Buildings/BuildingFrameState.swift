@@ -20,8 +20,8 @@ struct BuildingFrameState: FrameState {
     /// The tiles beside the view, placed for their models, which reach over
     /// a tile's edge. Their buildings are not the frame's.
     var besidePlacements: [BuildingPlacement] = []
-    /// The closer tiles the frame asked for (`BuildingTileStore`), drawn or
-    /// on their way.
+    /// The closer tiles the frame asked for (`BuildingTileStore`), drawn,
+    /// on their way, or loaded ahead of the view.
     var closerTiles: [Tile] = []
     /// How far the buildings of each placement have risen out of the
     /// ground, 0 to 1, 0 for the ones lying flat, by the tile's square.
