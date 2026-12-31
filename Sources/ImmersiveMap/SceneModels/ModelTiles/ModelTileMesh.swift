@@ -109,6 +109,9 @@ final class ModelTileMesh: @unchecked Sendable {
     /// The models of a tile of version 7 in the order of its indices, each
     /// with the cell it stands in. None for a tile of version 6.
     let modelPlaces: [ModelTilePlace]
+    /// The cells each of the tile's models stands in, as a mask
+    /// (`BuildingTileCells`), by its id. None for a tile of version 6.
+    let modelCells: [String: UInt64]
 
     var indexType: MTLIndexType { .uint32 }
 
@@ -272,6 +275,7 @@ final class ModelTileMesh: @unchecked Sendable {
         }
         let tile = self.tile
         self.modelPlaces = contents.models.map { ModelTilePlace($0, in: tile) }
+        self.modelCells = Dictionary(zip(contents.models.map(\.id), modelPlaces.map { 1 << UInt64($0.cell) }), uniquingKeysWith: |)
     }
 
     private init(contents: ModelTileContents,
@@ -298,6 +302,14 @@ final class ModelTileMesh: @unchecked Sendable {
         self.runs = [ModelTileRun(indices: 0..<contents.indexCount)]
         self.cells = []
         self.modelPlaces = []
+        self.modelCells = [:]
+    }
+
+    /// The ids of the models that stand in the cells of `mask`, the ones a
+    /// tile with finer ones in it draws (`ModelTileCells.runs(of:in:)`).
+    func modelIDs(in mask: UInt64) -> Set<String> {
+        guard mask != BuildingTileCells.all, modelCells.isEmpty == false else { return modelIDs }
+        return Set(modelCells.lazy.filter { $0.value & mask != 0 }.map(\.key))
     }
 
     /// The models as ranges of the index buffer, in its order, or none when

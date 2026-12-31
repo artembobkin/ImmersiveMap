@@ -64,8 +64,9 @@ final class ModelTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPro
     /// their height.
     private var riseSeconds: TimeInterval
     private var rise = ExtrusionRise<VisibleTile>()
-    /// The models' ids of the meshes last drawn (`modelIDs(of:)`).
-    private var drawnModelIDs: (meshes: Set<ObjectIdentifier>, deferred: Set<ObjectIdentifier>, ids: Set<String>) = ([], [], [])
+    /// The models' ids of the meshes last drawn (`modelIDs(of:)`), each
+    /// mesh with the cells it drew in.
+    private var drawnModelIDs: (cells: [ObjectIdentifier: UInt64], deferred: Set<ObjectIdentifier>, ids: Set<String>) = ([:], [], [])
 
     init(darknessSource: ModelTileDarknessSource,
          hiddenModelsSource: HiddenModelTileModelsSource = EmptyHiddenModelTileModelsSource(),
@@ -147,9 +148,12 @@ final class ModelTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPro
         // models' are.
         let shadowFrustum = frameContext.shadowFrameState.map { Frustum(pv: $0.casterCullingProjectionView) }
         var state = frameContext.state[SceneModelFrameState.self]
-        // Drawn, in view or not: their buildings go.
+        // Drawn, in view or not: their buildings go. A tile with finer ones
+        // in it answers for the models of its own cells alone, or a building
+        // over a finer tile without its model would go with nothing in its
+        // place.
         let drawnMeshes = drawn.map(\.mesh)
-        state.drawnModelIDs = modelIDs(of: drawnMeshes, deferred: deferred)
+        state.drawnModelIDs = modelIDs(of: drawn, deferred: deferred)
         state.hiddenDrawnModelIDs = hidden.isEmpty ? [] : hidden.intersection(state.drawnModelIDs)
         cuts.update(hidden: hidden, drawn: drawnMeshes, deferred: deferred)
         for (buildingPlacement, mesh) in drawn {
@@ -292,18 +296,20 @@ final class ModelTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPro
     }
 
     /// Only owners admitted this frame suppress their ordinary extrusion.
-    private func modelIDs(of meshes: [ModelTileMesh], deferred: Set<ObjectIdentifier>) -> Set<String> {
-        let identities = Set(meshes.map(ObjectIdentifier.init))
-        if identities != drawnModelIDs.meshes || deferred != drawnModelIDs.deferred {
+    private func modelIDs(of drawn: [(placement: BuildingPlacement, mesh: ModelTileMesh)],
+                          deferred: Set<ObjectIdentifier>) -> Set<String> {
+        let cells = Dictionary(drawn.map { (ObjectIdentifier($0.mesh), $0.placement.cells) }, uniquingKeysWith: |)
+        if cells != drawnModelIDs.cells || deferred != drawnModelIDs.deferred {
             var ids = Set<String>()
-            for mesh in meshes {
+            for (placement, mesh) in drawn {
+                let own = mesh.modelIDs(in: placement.cells)
                 if deferred.contains(ObjectIdentifier(mesh)), let parts = mesh.partLoad {
-                    ids.formUnion(mesh.modelIDs.subtracting(parts.owners))
+                    ids.formUnion(own.subtracting(parts.owners))
                 } else {
-                    ids.formUnion(mesh.modelIDs)
+                    ids.formUnion(own)
                 }
             }
-            drawnModelIDs = (identities, deferred, ids)
+            drawnModelIDs = (cells, deferred, ids)
         }
         return drawnModelIDs.ids
     }
