@@ -65,7 +65,11 @@ final class BuildingTileParserTests: XCTestCase {
             let parsed = try XCTUnwrap(parse(features, tile: tile))
             XCTAssertEqual(Set(parsed.mesh.modelRanges.keys), ["tower"], "zoom \(tile.z)")
             let hidden = parsed.mesh.modelRanges["tower"]!.reduce(0) { $0 + $1.count }
-            XCTAssertEqual(parsed.mesh.modelRanges["tower"]!.count, 2, "The outline's volume and the part's")
+            // The outline, 400 to 1200 each way, has a piece in every cell
+            // it reaches, and the part lies in one.
+            let cellsAcross = 1200 * (1 << BuildingTileCells.depth(tileZoom: tile.z)) / 4096 + 1
+            XCTAssertEqual(parsed.mesh.modelRanges["tower"]!.count, cellsAcross * cellsAcross + 1,
+                           "The outline's pieces and the part at zoom \(tile.z)")
             let runs = try XCTUnwrap(BuildingTile.indexRuns(of: parsed.mesh.modelRanges,
                                                             indexCount: parsed.mesh.indices.count,
                                                             hidingModels: ["tower"]))
@@ -78,8 +82,8 @@ final class BuildingTileParserTests: XCTestCase {
                 .flatMap { $0 }
                 .map { parsed.mesh.vertices[Int($0)].buildingOrdinal })
             let anchors = left.map { parsed.mesh.buildingAnchors[Int($0)].x.rounded() }
-            XCTAssertTrue(anchors.contains(1500), "The neighbour stays at zoom \(tile.z): \(anchors)")
-            XCTAssertFalse(anchors.contains(800), "Nothing of the tower does")
+            XCTAssertFalse(anchors.isEmpty, "The neighbour stays at zoom \(tile.z)")
+            XCTAssertTrue(anchors.allSatisfy { (1400...1600).contains($0) }, "Nothing of the tower does: \(anchors)")
         }
     }
 
