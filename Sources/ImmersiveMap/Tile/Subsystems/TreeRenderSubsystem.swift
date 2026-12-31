@@ -11,8 +11,7 @@ import simd
 /// show as sprites of four vertices (`TreeImpostor`, `TreeDetailSplit`,
 /// `TreeSettings.spriteScreenHeight`). Which model a tile's trees are drawn
 /// from follows the land it is in (`TreeZones`). The trees draw from the map's tiles
-/// (`TreeCoveragePlanner`), off the ground the frame's buildings stand on
-/// (`TreeBuildingClearance`), from the camera zoom the settings name (`TreeSettings.minimumZoom`), and rise
+/// (`TreeCoveragePlanner`), from the camera zoom the settings name (`TreeSettings.minimumZoom`), and rise
 /// out of the ground with the buildings (`ExtrusionRise`). Below
 /// `TreeSettings.fullDensityZoom` a tile draws a prefix of its trees,
 /// which are sorted by priority, so the trees thin evenly with the
@@ -40,7 +39,6 @@ final class TreeRenderSubsystem: RenderSubsystem {
     private var rise = ExtrusionRise<VisibleTile>()
     private var items: [TreeDrawer.Item] = []
     private var level = 0
-    private let buildingClearance = TreeBuildingClearance()
     /// Which quarters of a tile's trees the camera may see.
     private let quarterCulling = TreeQuarterCulling()
     private let detailSplit = TreeDetailSplit()
@@ -91,7 +89,6 @@ final class TreeRenderSubsystem: RenderSubsystem {
         let growth = settings.infillGrowthZooms
         let infillReduction = growth > 0 ? Float(min(max(1 - (zoom - Double(infillZoom)) / growth, 0), 1)) : 0
 
-        let roofs = frameContext.state[BuildingFrameState.self].roofs
         // How many times its distance from the eye a tree's height must be
         // for the tree to stand `spriteScreenHeight` of the view's height
         // tall: the projection's vertical scale is the view's half height
@@ -134,16 +131,16 @@ final class TreeRenderSubsystem: RenderSubsystem {
                 heights: 0...ceiling,
                 margin: ceiling * (1 + shadowReach))
             guard quarters != 0 else { continue }
-            guard let trees = buildingClearance.trees(of: placement.metalTile, off: roofs) else { continue }
-            let ranges = TreeDrawer.Item.instanceRanges(count: trees.instances.count,
-                                                        starts: trees.quarterStarts,
+            guard let trees = placement.metalTile.tileBuffers.trees else { continue }
+            let ranges = TreeDrawer.Item.instanceRanges(count: trees.count,
+                                                        starts: placement.metalTile.tileBuffers.treeQuarterStarts,
                                                         quarters: quarters,
                                                         share: share)
             guard ranges.isEmpty == false else { continue }
             // The eye in the tile's own space, where its trees are.
             let tileEye = SIMD3<Float>(eye.x - originAndSize.x, eye.y - originAndSize.y, eye.z) / unit
             let runs = detailSplit.runs(of: placement.metalTile,
-                                        instances: trees.instances,
+                                        instances: trees,
                                         ranges: ranges,
                                         eye: tileEye,
                                         ratio: detailRatio)

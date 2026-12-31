@@ -76,18 +76,20 @@ public final class ImmersiveMapModelTilesController: @unchecked Sendable {
         }
     }
 
-    /// Reads the model tiles again, for a server whose tiles may have
-    /// changed. The tiles in view draw as they are until their new
-    /// contents are on the GPU, and give way to them between two frames,
+    /// Reads the closer building tiles and their models again
+    /// (``ImmersiveMapView/buildingTiles(_:headers:)``), for a server whose
+    /// tiles may have changed. The map's own tiles, with the buildings and
+    /// the models of zooms up to 15, are taken not to change under their
+    /// address and are not read again. The tiles in view draw as they are
+    /// until their new contents are on the GPU, and give way to them between two frames,
     /// with no rise out of the ground. Each is asked for by its ETag, so
     /// one that has not changed is an HTTP 304 and is not loaded again.
     /// One the server has no more goes. The tiles out of view are let go
     /// of and come back as the server has them.
     ///
     /// Other headers for the requests are set as the source is, with
-    /// `ImmersiveMapView.modelTileURLTemplate(_:headers:)` or
-    /// `modelArchive(_:headers:)`: a change of the headers alone reads the
-    /// tiles again in this way by itself.
+    /// `ImmersiveMapView.buildingTiles(_:headers:)`: a change of the headers
+    /// alone reads the tiles again in this way by itself.
     ///
     /// Returns once every model tile in view has its answer and the new
     /// ones have been drawn: `current`, or `incomplete` when a tile could

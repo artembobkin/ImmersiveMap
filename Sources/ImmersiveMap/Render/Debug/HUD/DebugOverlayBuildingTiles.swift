@@ -15,13 +15,14 @@ package struct DebugOverlayBuildingTiles: Equatable {
     package enum State: Int, Equatable {
         /// Draws over the ground in view.
         case drawn
-        /// Asked for, and not in yet.
+        /// Asked for, and not in yet: a map tile with its ground, or a
+        /// closer one.
         case loading
         /// Next to the view, for the models that reach into it.
         case beside
         /// In memory, and not in the frame.
         case kept
-        /// The source has nothing there.
+        /// No buildings there.
         case empty
     }
 
@@ -83,15 +84,19 @@ package struct DebugOverlayBuildingTiles: Equatable {
         String(format: "%.1f MB", Double(bytes) / 1_048_576)
     }
 
+    /// `resident` are the map tiles on the GPU, and `store` has the closer
+    /// ones.
     static func make(frameContext: FrameContext,
+                     resident: [Tile: MetalTile],
                      store: BuildingTileStore,
                      view: DebugOverlayTileCoverage) -> DebugOverlayBuildingTiles {
-        let pieces = frameContext.state[BuildingFrameState.self].wanted
-        let placed = frameContext.state[BuildingFrameState.self].placements
-        let inView = BuildingCoveragePlanner.placements(placed, onGroundOf: pieces.map(\.square))
+        let state = frameContext.state[BuildingFrameState.self]
+        let inView = state.placements
         let drawnModels = frameContext.state[SceneModelFrameState.self].drawnModelIDs
-        let wanted = Set(pieces.map(\.tile.tile))
-        let held = store.heldContentsForInspection()
+        let onGround = frameContext.renderSurfaceMode == .flat
+            ? frameContext.visibleContent.visibleTiles.map(\.tile).filter { $0.z >= BuildingTile.coarsestZoom } : []
+        let wanted = Set(onGround + state.closerTiles)
+        let held = store.heldContentsForInspection().merging(resident.compactMapValues(\.buildings)) { closer, _ in closer }
 
         // A tile drawn in two copies of the world is one row with the
         // geometry of both.
@@ -114,11 +119,11 @@ package struct DebugOverlayBuildingTiles: Equatable {
         }
         let squaresInView = Set(inView.map(\.placeIn))
         inView.forEach { add($0, state: .drawn, drawsBuildings: true) }
-        for placement in placed where squaresInView.contains(placement.placeIn) == false {
+        for placement in state.besidePlacements where squaresInView.contains(placement.placeIn) == false {
             add(placement, state: .beside, drawsBuildings: false)
         }
         for tile in wanted where rows[tile] == nil {
-            if store.isKnownEmpty(tile) {
+            if store.isKnownEmpty(tile) || resident[tile].map({ $0.buildings == nil }) == true {
                 rows[tile] = Row(tile: tile, state: .empty)
             } else if held[tile] == nil {
                 rows[tile] = Row(tile: tile, state: .loading)

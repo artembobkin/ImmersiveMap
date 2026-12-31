@@ -525,14 +525,11 @@ public struct PointLabelStyle: Sendable {
     /// map draws its text alone: the icon, the ranks and the minimum camera
     /// zoom belong to the screen labels.
     public var placement: LabelPlacement
-    /// Whether a screen label standing inside an extruded building belongs
-    /// to it. The label takes the roof over its anchor, the top of the
-    /// tallest volume whose footprint holds it (or of the model drawn in
-    /// its place), wherever the frame draws that building. A label naming
-    /// the building itself, the same OSM element as the building, rises to
-    /// the roof, and one naming something inside it stays on the ground.
-    /// On the ground where the frame draws no buildings (the globe, a zoom
-    /// coarser than the building tiles).
+    /// Whether a screen label naming a building stands on its roof, as high
+    /// as the data says it is (``ImmersiveMapLabelFacts/roofHeightMetres``).
+    /// A label the data gives no roof, which one naming something inside a
+    /// building is, stays on the ground, and so does every label where the
+    /// frame stands no buildings (the globe, a zoom coarser than theirs).
     public var standsOnRoof: Bool
     /// Whether the label is local detail, shown only near the camera: the
     /// house numbers, a memorial's plaque, a ticket office, the things one

@@ -42,33 +42,83 @@ public enum BuildingTileModels {
         var offset = tile.startIndex
         while offset < tile.endIndex {
             let key = try varint(tile, &offset)
-            let length: Int
-            switch key & 7 {
-            case 0:
-                _ = try varint(tile, &offset)
-                length = 0
-            case 1:
-                length = 8
-            case 5:
-                length = 4
-            case 2:
-                guard let count = Int(exactly: try varint(tile, &offset)) else { throw ModelTileFormatError.truncated }
-                length = count
-            default:
-                throw ModelTileFormatError.malformed("the building tile has a field of an unknown wire type")
-            }
-            guard length <= tile.endIndex - offset else { throw ModelTileFormatError.truncated }
+            let content = try skip(key: key, in: tile, &offset)
             if key >> 3 == field {
                 guard key & 7 == 2 else {
                     throw ModelTileFormatError.malformed("the building tile's models are not bytes")
                 }
-                models = length == 0 ? nil : tile.subdata(in: offset..<(offset + length))
+                models = content.isEmpty ? nil : tile.subdata(in: content)
             } else if key >> 3 == instanceField && key & 7 == 2 {
-                instances = length == 0 ? nil : tile.subdata(in: offset..<(offset + length))
+                instances = content.isEmpty ? nil : tile.subdata(in: content)
             }
-            offset += length
         }
         return (models, instances)
+    }
+
+    /// What of a tile is the buildings': its layers named `layer` and the
+    /// fields of the models, byte for byte and in their order. A map tile
+    /// that carries its buildings among its other layers holds a building
+    /// tile whole, and this is that tile, empty for one with none.
+    package static func buildingTile(in tile: Data, layer name: String) throws -> Data {
+        var part = Data()
+        var offset = tile.startIndex
+        while offset < tile.endIndex {
+            let start = offset
+            let key = try varint(tile, &offset)
+            let content = try skip(key: key, in: tile, &offset)
+            let isKept: Bool
+            switch (key >> 3, key & 7) {
+            case (field, 2), (instanceField, 2):
+                isKept = content.isEmpty == false
+            case (layerField, 2):
+                isKept = try layerName(tile[content]) == name
+            default:
+                isKept = false
+            }
+            if isKept {
+                part.append(tile[start..<offset])
+            }
+        }
+        return part
+    }
+
+    /// The vector tile's field of its layers, and the layer's of its name.
+    private static let layerField: UInt64 = 3
+    private static let layerNameField: UInt64 = 1
+
+    private static func layerName(_ layer: Data) throws -> String? {
+        var offset = layer.startIndex
+        while offset < layer.endIndex {
+            let key = try varint(layer, &offset)
+            let content = try skip(key: key, in: layer, &offset)
+            if key >> 3 == layerNameField, key & 7 == 2 {
+                return String(decoding: layer[content], as: UTF8.self)
+            }
+        }
+        return nil
+    }
+
+    /// Goes past the value of a field and says where its bytes are.
+    private static func skip(key: UInt64, in data: Data, _ offset: inout Data.Index) throws -> Range<Data.Index> {
+        let length: Int
+        switch key & 7 {
+        case 0:
+            let start = offset
+            _ = try varint(data, &offset)
+            return start..<offset
+        case 1:
+            length = 8
+        case 5:
+            length = 4
+        case 2:
+            guard let count = Int(exactly: try varint(data, &offset)) else { throw ModelTileFormatError.truncated }
+            length = count
+        default:
+            throw ModelTileFormatError.malformed("the building tile has a field of an unknown wire type")
+        }
+        guard length <= data.endIndex - offset else { throw ModelTileFormatError.truncated }
+        defer { offset += length }
+        return offset..<(offset + length)
     }
 
     private static func varint(_ data: Data, _ offset: inout Data.Index) throws -> UInt64 {

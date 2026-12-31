@@ -125,6 +125,11 @@ struct PreparedTileCPU: Sendable {
     /// (`ReadingStageResult.treeQuarterStarts`), empty for a tile kept
     /// whole.
     var treeQuarterStarts: [UInt32] = []
+    /// The tile's buildings and models as the source sent them, a building
+    /// tile of their own (`BuildingTileModels.buildingTile(in:layer:)`),
+    /// empty for a tile with none. They are parsed when the tile is put on
+    /// the GPU, by what the map draws then (`MapTileBuildings`).
+    var buildingTile = Data()
 }
 
 /// One label painted on the map: what draws it and where its glyph quads

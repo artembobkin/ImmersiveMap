@@ -83,12 +83,6 @@ final class BuildingTileParserTests: XCTestCase {
         }
     }
 
-    func testTheRoofsKeepEveryBuildingAModelStandsInForOrNot() throws {
-        let parsed = try XCTUnwrap(parse([BuildingTileFixture.building(id: 7, height: 100, model: "tower")]))
-        let roof = parsed.roofs.roof(ofLabelNaming: 7, atTilePoint: SIMD2(1200, 1200))
-        XCTAssertEqual(roof, 100 * 8 * 0.5, accuracy: 0.01, "8 units a metre at zoom 16, half at 15")
-    }
-
     func testATileWithNothingToDrawIsNone() throws {
         XCTAssertNil(try parse([]))
         let other = VectorTileFixture.layerTile(layerName: "roads", features: [BuildingTileFixture.building(id: 1)])

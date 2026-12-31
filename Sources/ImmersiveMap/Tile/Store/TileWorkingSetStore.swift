@@ -227,22 +227,24 @@ final class TileWorkingSetStore {
     }
 
     /// Asks the demand pass to run again though no tile changed: the
-    /// loader behind the store was replaced.
+    /// loader behind the store was replaced, or the app gave other tiles of
+    /// its own.
     func touch() {
         stateLock.lock()
         mutationVersion &+= 1
         stateLock.unlock()
     }
 
-    /// Whether the tile is resident, and whether it was prepared under the
-    /// current revision.
-    func residency(of key: Tile) -> (isResident: Bool, isCurrent: Bool) {
+    /// Whether the tile is resident, whether it was prepared under the
+    /// current revision, and which tile of the app's own its buildings are
+    /// of (`MetalTile.localBuildingsTag`).
+    func residency(of key: Tile) -> (isResident: Bool, isCurrent: Bool, localBuildingsTag: String?) {
         stateLock.lock()
         defer { stateLock.unlock() }
         guard let entry = entries[key] else {
-            return (false, false)
+            return (false, false, nil)
         }
-        return (true, entry.revision == currentRevision)
+        return (true, entry.revision == currentRevision, entry.metalTile.localBuildingsTag)
     }
 
     /// Residency without the lookup trace, for the per-frame checks that
@@ -312,7 +314,7 @@ final class TileWorkingSetStore {
     }
 
     private static func residentByteSize(of metalTile: MetalTile) -> Int {
-        metalTile.tileBuffers.backingBuffer.map(byteSize(of:)) ?? 0
+        (metalTile.tileBuffers.backingBuffer.map(byteSize(of:)) ?? 0) + (metalTile.buildings?.costInBytes ?? 0)
     }
 
     /// What one tile holds in GPU memory.

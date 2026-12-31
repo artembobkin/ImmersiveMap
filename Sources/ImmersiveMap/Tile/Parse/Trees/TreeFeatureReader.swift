@@ -5,9 +5,8 @@ import Foundation
 
 /// The trees of a tile: the fills whose style grows them and the roads
 /// they keep off are gathered as the layers are read, and the trees are
-/// placed once every layer is in (`TreeScatter`), since the roads can come
-/// after the woods. The buildings are in tiles of their own, and the frame
-/// clears the trees under them (`TreeBuildingClearance`).
+/// placed once every layer is in (`TreeScatter`), since the roads and the
+/// buildings can come after the woods.
 /// No tree below the tile zoom the trees draw from
 /// (`TileParseOptions.treeMinimumSourceZoom`): a coarser tile carries
 /// none, and gathers nothing.
@@ -43,6 +42,16 @@ struct TreeFeatureReader {
                     exterior: Self.renderRing(polygon.exteriorRing),
                     interiors: polygon.interiorRings.map(Self.renderRing)))
             }
+        }
+    }
+
+    /// A building's footprint, kept for every tree to keep off, the mapped
+    /// ones too: none grows through a roof.
+    func collect(buildings polygons: MultiPolygon, tile: Tile, into result: inout ReadingStageResult) {
+        guard standsTrees(in: tile) else { return }
+        for polygon in polygons where polygon.exteriorRing.count >= 3 {
+            result.treeBuildings.append(TreeScatter.Footprint(exterior: Self.renderRing(polygon.exteriorRing),
+                                                              interiors: polygon.interiorRings.map(Self.renderRing)))
         }
     }
 
@@ -85,15 +94,16 @@ struct TreeFeatureReader {
         }
     }
 
-    /// Places the tile's trees over the gathered fills, off the gathered roads and the gathered
-    /// fills no tree stands on, and the mapped trees at their points, the
-    /// scattered ones off their crowns.
+    /// Places the tile's trees over the gathered fills, off the gathered
+    /// roads, buildings and fills no tree stands on, and the mapped trees at
+    /// their points off the buildings, the scattered ones off their crowns.
     func finish(tile: Tile,
                 into result: inout ReadingStageResult) {
         defer {
             result.treeAreas.removeAll()
             result.treeRoads.removeAll()
             result.treeExcludedFills.removeAll()
+            result.treeBuildings.removeAll()
             result.mappedTrees.removeAll()
         }
         if result.treeAreas.isEmpty == false || result.mappedTrees.isEmpty == false {
@@ -101,6 +111,7 @@ struct TreeFeatureReader {
                                                mapped: result.mappedTrees,
                                                tile: tile,
                                                obstacles: TreeScatter.Obstacles(footprints: result.treeExcludedFills,
+                                                                                buildings: result.treeBuildings,
                                                                                 roads: result.treeRoads),
                                                maximumCount: options.treeMaximumPerTile)
             if tile.z == TreeCoveragePlanner.coarsestZoom + 1,

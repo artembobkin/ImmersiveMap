@@ -7,8 +7,8 @@ import PMTiles
 
 /// The source of model tiles given apart from the buildings
 /// (`ModelArchiveSettings.archiveURL`, `tileURLTemplate`). No store reads
-/// it: the models a map draws come in its building tiles
-/// (`BuildingTileStore`), and of these settings the map takes only whether
+/// it: the models a map draws come with its buildings
+/// (`BuildingTile.models`), and of these settings the map takes only whether
 /// the models draw (`ModelArchiveSettings.hasSource`). It stays until the
 /// settings themselves go from the style file's schema, which is the
 /// core's to change for every engine.

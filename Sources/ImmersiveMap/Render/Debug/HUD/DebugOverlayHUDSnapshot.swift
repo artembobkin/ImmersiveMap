@@ -160,6 +160,7 @@ package struct DebugOverlayHUDSnapshot: Equatable {
                      diagnostics: FrameDiagnostics?,
                      tileLoadingStatus: TileLoadingStatusSnapshot? = nil,
                      buildingTileStore: BuildingTileStore? = nil,
+                     residentTiles: () -> [Tile: MetalTile] = { [:] },
                      content: DebugOverlayHUDContentRequest = .all) -> DebugOverlayHUDSnapshot? {
         let cameraPosition = frameContext.mapCameraState.cameraPosition()
         var reliefStatus = content.contains(.relief) ? frameContext.services.groundRelief?.statusSnapshot() : nil
@@ -182,7 +183,7 @@ package struct DebugOverlayHUDSnapshot: Equatable {
                         viewCoverage.map { DebugOverlayReliefCoverage.make(status: status, view: $0) }
                     },
                     buildingTiles: buildingTileStore.flatMap { store in
-                        viewCoverage.map { DebugOverlayBuildingTiles.make(frameContext: frameContext, store: store, view: $0) }
+                        viewCoverage.map { DebugOverlayBuildingTiles.make(frameContext: frameContext, resident: residentTiles(), store: store, view: $0) }
                     },
                     content: content)
     }

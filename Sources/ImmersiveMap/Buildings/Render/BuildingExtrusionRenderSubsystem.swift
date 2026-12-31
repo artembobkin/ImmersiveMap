@@ -6,10 +6,11 @@ import Metal
 
 /// Draws the map's buildings from zoom 11 on: opaque geometry straight into
 /// the world pass, before the ground, which then fails its depth test under
-/// them. Always solid, there is no translucent path. Each frame it names the
-/// building tiles in view, takes the ones the store has on the GPU and what
-/// stands in for the rest (`BuildingCoveragePlanner`). A map without a
-/// source of buildings draws none.
+/// them. Always solid, there is no translucent path. The buildings of a tile
+/// draw where the frame draws its ground (`BuildingCoveragePlanner`), and
+/// the closer ones of the tile the camera looks at come from a store of
+/// their own (`BuildingTileStore`). A map without a source of buildings
+/// draws none.
 ///
 /// The buildings a drawn model stands in for
 /// (`SceneModelFrameState.drawnModelIDs`) are left out of the world pass of
@@ -31,13 +32,13 @@ import Metal
 ///
 /// Runs before the model tiles, whose models take the height of the
 /// buildings they come in over (`BuildingFrameState.standing`), and before
-/// the labels and the trees, which read the roofs. Its passes are encoded
+/// the labels, which read how far the roofs have risen. Its passes are encoded
 /// after every update, so what they leave out is the frame's own.
 final class BuildingExtrusionRenderSubsystem: RenderSubsystem {
     let name: String = "BuildingExtrusion"
 
-    /// The source's store, asked for every frame: another source set on the
-    /// open map is another store (`RenderPersistentContext`).
+    /// The closer buildings' store, asked for every frame: another source set
+    /// on the open map is another store (`RenderPersistentContext`).
     private let storeProvider: () -> BuildingTileStore?
     private let extrudedTilePipeline: ExtrudedTilePipeline
     /// Depth-only state of the shadow-caster pass (no stencil attachment there).
@@ -60,11 +61,9 @@ final class BuildingExtrusionRenderSubsystem: RenderSubsystem {
     /// The buildings' look, made at the first frame that has one.
     private var buildingLook: BuildingLook?
     private var items: [BuildingExtrusionDrawer.Item] = []
-    /// The squares the last frame drew, for what stands in for a tile on
-    /// its way (`BuildingCoveragePlanner.placements`).
-    private var shownSquares: Set<VisibleTile> = []
-    /// The ground the frame wants buildings on (`PyramidCoverage.pieces`).
-    private var wantedPieces: [PyramidCoverage.Piece] = []
+    /// The buildings of the ground as last placed
+    /// (`TilePlacementState.placementVersion`).
+    private var groundPlacements: (version: UInt64, placements: [BuildingPlacement])?
 
     /// `store` is nil for a map without a source of buildings.
     init(store: @escaping @autoclosure () -> BuildingTileStore?,
@@ -84,13 +83,14 @@ final class BuildingExtrusionRenderSubsystem: RenderSubsystem {
     }
 
     func update(frameContext: FrameContext) {
-        let planned = planPlacements(frameContext: frameContext)
         // A tile with models alone is placed as any other, and has no
-        // building to draw. The tiles next to the view are placed for
-        // their models: the buildings draw, and cast, over the ground in
-        // view alone (`BuildingCoveragePlanner.placements(_:onGroundOf:)`).
-        let placed = planned.filter(\.buildingTile.hasBuildings)
-        let placements = BuildingCoveragePlanner.placements(placed, onGroundOf: wantedPieces.map(\.square))
+        // building to draw. The tiles beside the view are placed for their
+        // models: the buildings draw, and cast, over the ground in view
+        // alone, as the shadow windows are wider than the view and would
+        // take every one of them.
+        let coverage = planPlacements(frameContext: frameContext)
+        let placements = coverage.inView.filter(\.buildingTile.hasBuildings)
+        let beside = frameContext.renderSurfaceMode == .flat ? frameContext.state[TilePlacementState.self].besideBuildings : []
         // The frame's settings: a change applies to the open map.
         let extrusion = frameContext.services.settings.scene.extrusion
         let cameraRaises = frameContext.planningZoom >= extrusion.buildingsMinimumZoom
@@ -102,9 +102,9 @@ final class BuildingExtrusionRenderSubsystem: RenderSubsystem {
         let time = frameContext.time
         // A tile taking over the ground of standing buildings (a coarser
         // tile's children, or the other way) keeps their height. The tiles
-        // next to the view rise with the rest, undrawn, so their buildings
+        // beside the view rise with the rest, undrawn, so their buildings
         // stand when the view reaches them.
-        rise.advance(keys: placed.lazy.filter(isStanding).map(\.placeIn),
+        rise.advance(keys: (placements + beside.filter(\.buildingTile.hasBuildings)).lazy.filter(isStanding).map(\.placeIn),
                      time: time,
                      seconds: extrusion.riseSeconds,
                      overlaps: { $0.worldWrap == $1.worldWrap && $0.tile.sharesGround(with: $1.tile) })
@@ -116,8 +116,9 @@ final class BuildingExtrusionRenderSubsystem: RenderSubsystem {
 
         items.removeAll(keepingCapacity: true)
         var state = BuildingFrameState()
-        state.placements = planned
-        state.wanted = wantedPieces
+        state.placements = coverage.inView
+        state.besidePlacements = beside
+        state.closerTiles = coverage.closerTiles
         var signature = Hasher()
         for (index, placement) in placements.enumerated() {
             // 0 for a tile lying flat.
@@ -128,7 +129,7 @@ final class BuildingExtrusionRenderSubsystem: RenderSubsystem {
                                                       shadowHeightScale: riseStep,
                                                       isFlat: stands[index] == false,
                                                       liftBuffer: liftBuffers[index]))
-            state.roofs.add(placement, rise: scale)
+            state.rises[placement.placeIn] = scale
             signature.combine(ObjectIdentifier(placement.buildingTile))
             signature.combine(placement.cells)
             signature.combine(scale)
@@ -143,59 +144,43 @@ final class BuildingExtrusionRenderSubsystem: RenderSubsystem {
         frameContext.state[ExtrusionRiseFrameState.self].isRising = frameContext.state[ExtrusionRiseFrameState.self].isRising || rise.isAnimating
     }
 
-    /// The frame's building tiles: asks the store for the ones in view,
-    /// nearest first, and places what is in.
-    private func planPlacements(frameContext: FrameContext) -> [BuildingPlacement] {
-        var tiles: [Tile] = []
-        var pending: [Tile] = []
-        defer {
-            frameContext.services.diagnostics.setCounter(.buildingTiles, value: tiles.count)
-            frameContext.services.diagnostics.setCounter(.pendingBuildingTiles, value: pending.count)
+    /// The buildings over the ground in view: those of the map tiles the
+    /// frame draws, and in the one the camera looks at the closer ones, once
+    /// all four of its tiles are in. Until then, and where the source has
+    /// none, the map tile's own stand.
+    private func planPlacements(frameContext: FrameContext) -> (inView: [BuildingPlacement], closerTiles: [Tile]) {
+        let ground = frameContext.state[TilePlacementState.self]
+        let isFlat = frameContext.renderSurfaceMode == .flat
+        var placements: [BuildingPlacement] = []
+        if isFlat {
+            if groundPlacements?.version != ground.placementVersion {
+                groundPlacements = (ground.placementVersion,
+                                    BuildingCoveragePlanner.placements(onGround: ground.placeTilesContext.tilePlacements))
+            }
+            placements = groundPlacements?.placements ?? []
         }
-        guard let store = storeProvider() else { return [] }
         let visibleContent = frameContext.visibleContent
-        wantedPieces = frameContext.renderSurfaceMode == .flat
-            ? PyramidCoverage.pieces(targets: visibleContent.visibleTiles,
-                                     baseZoom: visibleContent.tileZoomLevel,
-                                     cameraZoom: frameContext.planningZoom,
-                                     zooms: BuildingTile.zooms,
-                                     lookAt: (Int(visibleContent.center.tileX), Int(visibleContent.center.tileY)))
-            : []
-        // The tiles next to those in view as well, where the models draw: a
-        // model reaches over its tile's edge, and its shadow further still.
-        // They end with the last ring that has building tiles.
-        var pieces = wantedPieces
-        if frameContext.services.settings.modelArchive.hasSource {
-            pieces += PyramidCoverage.neighbours(of: wantedPieces, visibleContent: visibleContent, zooms: BuildingTile.zooms)
+        let tile = isFlat
+            ? BuildingCoveragePlanner.tileToFill(cameraZoom: frameContext.planningZoom,
+                                                 baseZoom: visibleContent.tileZoomLevel,
+                                                 lookAt: (Int(visibleContent.center.tileX), Int(visibleContent.center.tileY)))
+            : nil
+        let store = storeProvider()
+        let closerTiles = store == nil ? [] : tile.map { tile in
+            (0..<TileQuarters.count).map { TileQuarters.child(of: tile, quarter: $0) }
+        } ?? []
+        // Asked for every frame, for none as well: the store lets go of
+        // what no frame wants, and answers a refresh, on this call.
+        let closer = store?.contents(for: closerTiles) ?? (ready: [], pending: [])
+        if let tile, let store, closer.ready.isEmpty == false {
+            let ready = Set(closer.ready.map(\.tile))
+            if closerTiles.allSatisfy({ ready.contains($0) || store.isKnownEmpty($0) }) {
+                placements = BuildingCoveragePlanner.placements(placements, filling: tile, with: closer.ready)
+            }
         }
-        let pieceBySquare = Dictionary(pieces.map { ($0.square, $0) }, uniquingKeysWith: { first, _ in first })
-        let wanted = TileDemandPriorityMath.sortedByCameraProximity(
-            pieces.map(\.square),
-            centerWorldMercator: visibleContent.centerWorldMercator,
-            renderSurfaceMode: frameContext.renderSurfaceMode).compactMap { pieceBySquare[$0] }
-        var seen = Set<Tile>()
-        tiles = wanted.map(\.tile.tile).filter { seen.insert($0).inserted }
-        let contents = store.contents(for: tiles)
-        pending = contents.pending
-        let readyByTile = Dictionary(contents.ready.map { ($0.tile, $0) }, uniquingKeysWith: { first, _ in first })
-        // Made for the first tile on its way, and not at all for a frame
-        // with every tile in.
-        var tilesOverHeld: Set<Tile>?
-        let placements = BuildingCoveragePlanner.placements(
-            wanted: wanted,
-            shown: shownSquares,
-            state: { tile in
-                if let ready = readyByTile[tile] { return .ready(ready) }
-                return store.isKnownEmpty(tile) ? .empty : .absent
-            },
-            held: { store.heldContents(of: $0) },
-            holdsFiner: { tile in
-                let over = tilesOverHeld ?? BuildingCoveragePlanner.tilesOver(store.heldTiles())
-                tilesOverHeld = over
-                return over.contains(tile)
-            })
-        shownSquares = Set(placements.map(\.placeIn))
-        return placements
+        frameContext.services.diagnostics.setCounter(.buildingTiles, value: placements.count)
+        frameContext.services.diagnostics.setCounter(.pendingBuildingTiles, value: closer.pending.count)
+        return (placements, closerTiles)
     }
 
     private static func lift(_ frameContext: FrameContext) -> BuildingExtrusionDrawer.ReliefLift {

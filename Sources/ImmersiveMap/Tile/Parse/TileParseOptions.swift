@@ -44,6 +44,10 @@ struct TileParseOptions: Equatable {
     var treeMinimumSourceZoom: Int?
     /// The most trees a tile keeps (`TreeSettings.maximumPerTile`).
     var treeMaximumPerTile: Int
+    /// Whether the map draws buildings from `BuildingTile.coarsestZoom` on
+    /// (`ImmersiveMapSettings.BuildingTilesSettings.source`): the tile then
+    /// keeps them, and its trees keep off them.
+    var buildingsEnabled: Bool
 
     static let groundFlatteningGridRange = ImmersiveMapSettings.TileSettings.GroundFlatteningSettings.gridRange
 
@@ -55,12 +59,14 @@ struct TileParseOptions: Equatable {
          groundFlatteningGridByTileZoom: [Int: Int] = [:],
          groundReliefEnabled: Bool = false,
          treeMinimumSourceZoom: Int? = nil,
-         treeMaximumPerTile: Int = 0) {
+         treeMaximumPerTile: Int = 0,
+         buildingsEnabled: Bool = true) {
         self.labelsEnabled = labelsEnabled
         self.addTestBorders = addTestBorders
         self.deepestSourceZoom = deepestSourceZoom
         self.treeMinimumSourceZoom = treeMinimumSourceZoom
         self.treeMaximumPerTile = max(treeMaximumPerTile, 0)
+        self.buildingsEnabled = buildingsEnabled
         self.groundFlatteningFromTileZoom = groundFlatteningFromTileZoom
         self.groundFlatteningGrid = min(max(groundFlatteningGrid, Self.groundFlatteningGridRange.lowerBound),
                                         Self.groundFlatteningGridRange.upperBound)
@@ -119,6 +125,7 @@ struct TileParseOptions: Equatable {
                   groundFlatteningGridByTileZoom: settings.tiles.groundFlattening.gridByTileZoom,
                   groundReliefEnabled: settings.tiles.groundRelief.isEnabled,
                   treeMinimumSourceZoom: TreeCoveragePlanner.minimumSourceZoom(settings: settings),
-                  treeMaximumPerTile: settings.scene.trees.maximumPerTile)
+                  treeMaximumPerTile: settings.scene.trees.maximumPerTile,
+                  buildingsEnabled: settings.buildingTiles.source != nil)
     }
 }

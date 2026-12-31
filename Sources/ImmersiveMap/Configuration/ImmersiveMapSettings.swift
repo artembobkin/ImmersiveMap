@@ -2744,28 +2744,30 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         }
     }
 
-    /// Where the map's buildings come from: tiles of their own, zooms 11 to
-    /// 17, which can also carry the models at zooms 12 and up.
-    /// From zoom 11 on the buildings of the map's
-    /// own tiles are never drawn, so a map with no source here stands no
-    /// building there. Under zoom 11 the map's tiles still paint theirs
-    /// flat.
+    /// The map's buildings from zoom 11 on. They come in the map's own
+    /// tiles, with the models that stand in for some of them, and are drawn
+    /// with the ground of their tile. The source here adds the closer ones:
+    /// tiles of zoom 16, of buildings and models alone, that fill the one
+    /// map tile the camera looks at, once all four of them are in. Without
+    /// a source the map stands no building at all. Under zoom 11 the
+    /// buildings are painted flat into the ground either way.
     ///
     /// A building may name the model that stands in for it. While that
     /// model is drawn the building is not, and in every other case it is
     /// drawn as any other.
     public struct BuildingTilesSettings: Equatable, Sendable {
-        /// The tiles, nil for a map without buildings from zoom 11 on.
+        /// The closer tiles, nil for a map without buildings from zoom 11
+        /// on.
         public var source: ImmersiveMapBuildingTileSource?
         /// HTTP header fields added to every request, for credentials that
         /// travel as headers.
         public var requestHeaders: [String: String]
-        /// The GPU memory the loaded building tiles may hold. The tiles in
+        /// The GPU memory the loaded closer tiles may hold. The tiles in
         /// view stay whatever they cost. The ones left behind stay too,
         /// for a quick return, until the total passes this budget, and
         /// then the longest unused go first.
         public var memoryBudgetInBytes: Int
-        /// The byte quota of the building tiles kept on disk, where a tile
+        /// The byte quota of the closer tiles kept on disk, where a tile
         /// seen before comes back from without the network.
         public var diskCacheSizeInBytes: Int
         /// How much of the modelled parts of a tile's houses the engine
@@ -2798,7 +2800,7 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         }
     }
 
-    /// How much of the modelled parts the engine takes. A building tile may
+    /// How much of the modelled parts the engine takes. A tile may
     /// carry the parts its generated houses repeat (a window's surround, a
     /// rail, a fire escape), each shape once with the places it stands at,
     /// and a house without its parts is drawn by its painted walls.
@@ -2849,6 +2851,14 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
             self.frameTriangles = frameTriangles
             self.framePlacements = framePlacements
             self.frameDrawCalls = frameDrawCalls
+        }
+
+        /// The limits of a tile alone, the frame's left at nothing: what a
+        /// tile on the GPU was made by.
+        var ofTile: ModelPartLimits {
+            var limits = self
+            (limits.frameTriangles, limits.framePlacements, limits.frameDrawCalls) = (0, 0, 0)
+            return limits
         }
     }
 
@@ -3543,7 +3553,7 @@ public extension ImmersiveMapSettings {
         return settings
     }
 
-    /// How the building tiles load, a nil leaving a value as configured.
+    /// How the closer building tiles load, a nil leaving a value as configured.
     func buildingTilesSettings(memoryBudgetInBytes: Int? = nil,
                                diskCacheSizeInBytes: Int? = nil) -> ImmersiveMapSettings {
         var settings = self
@@ -3766,9 +3776,15 @@ public extension ImmersiveMapSettings {
     internal func resolvingArchiveDepth(_ depths: TileArchiveDepths = .shared) -> ImmersiveMapSettings {
         var settings = self
         switch tiles.network.tileSource {
-        case .archive:
+        case .archive(let url):
             let revision = PreparedTileCacheIdentity.tileSourceRevision(for: tiles.network)
-            settings.tiles.coverage.archiveMaximumZoomLevel = depths.maximumZoom(sourceRevision: revision)
+            var depth = depths.maximumZoom(sourceRevision: revision)
+            // An archive that has the closer buildings too has nothing else
+            // in their zoom: its ground ends one before.
+            if url == ImmersiveMapTilesService.tileArchiveURL || buildingTiles.source == .archive(url) {
+                depth = depth.map { min($0, BuildingTile.closerZoom - 1) }
+            }
+            settings.tiles.coverage.archiveMaximumZoomLevel = depth
         case .tileURLTemplate(_, let maximumZoom):
             settings.tiles.coverage.archiveMaximumZoomLevel = maximumZoom
         }

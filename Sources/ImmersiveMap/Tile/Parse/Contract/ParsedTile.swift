@@ -29,6 +29,8 @@ final class ParsedTile {
     let trees: [TreeInstance]
     /// Where each quarter's trees start (`ReadingStageResult.treeQuarterStarts`).
     let treeQuarterStarts: [UInt32]
+    /// The tile's buildings as they came (`PreparedTileCPU.buildingTile`).
+    let buildingTile: Data
 
     init(
         drawingPolygon: DrawingPolygonBytes,
@@ -46,7 +48,8 @@ final class ParsedTile {
         parseLayerTimings: [TileParseLayerTiming],
         groundIsFlattened: Bool = false,
         trees: [TreeInstance] = [],
-        treeQuarterStarts: [UInt32] = []
+        treeQuarterStarts: [UInt32] = [],
+        buildingTile: Data = Data()
     ) {
         self.drawingPolygon = drawingPolygon
         self.drawingRoadPhases = drawingRoadPhases
@@ -64,5 +67,6 @@ final class ParsedTile {
         self.groundIsFlattened = groundIsFlattened
         self.trees = trees
         self.treeQuarterStarts = treeQuarterStarts
+        self.buildingTile = buildingTile
     }
 }

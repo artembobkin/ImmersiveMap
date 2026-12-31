@@ -108,7 +108,7 @@ extension ProtomapsBasemapSchema {
               number.isEmpty == false else {
             return nil
         }
-        return ImmersiveMapLabelFacts(name: number)
+        return ImmersiveMapLabelFacts(name: number, roofHeightMetres: properties.metres("roof_height"))
     }
 
     private func key(of properties: ImmersiveMapFeatureProperties, _ attributes: [String]) -> String {
@@ -180,6 +180,8 @@ extension ProtomapsBasemapSchema {
         guard name != nil || namesByLanguage.isEmpty == false else {
             return nil
         }
-        return ImmersiveMapLabelFacts(name: name, namesByLanguage: namesByLanguage)
+        return ImmersiveMapLabelFacts(name: name,
+                                      namesByLanguage: namesByLanguage,
+                                      roofHeightMetres: properties.metres("roof_height"))
     }
 }

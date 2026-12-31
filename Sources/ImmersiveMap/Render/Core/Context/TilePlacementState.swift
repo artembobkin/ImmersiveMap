@@ -21,6 +21,9 @@ struct TilePlacementState {
     /// The tiles that may draw their trees this frame, each in its own
     /// place, with no overlaps (`TreeCoveragePlanner`). Empty on the globe.
     let treePlaceTilesContext: PlaceTilesContext
+    /// The buildings of the tiles beside the view, for the models that
+    /// reach into it (`BuildingFrameState.besidePlacements`).
+    var besideBuildings: [BuildingPlacement] = []
     let placementVersion: UInt64
     let visibleTilesCount: Int
     let readyTilesCount: Int

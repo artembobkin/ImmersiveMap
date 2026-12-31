@@ -106,4 +106,17 @@ final class TileMaximumZoomLevelSettingsTests: XCTestCase {
                                                                      to: resolved.tileCoverage(rasterBandMarginShare: 0.5))
         XCTAssertEqual(margin.actions, [.liveApply], "The rest of the coverage applies live")
     }
+
+    /// An archive with the closer buildings in it ends one zoom deeper than
+    /// its ground, and no ground is asked for there.
+    func testTheZoomOfTheCloserBuildingsIsNoGround() {
+        let url = URL(string: "https://tiles.example.com/planet.pmtiles")!
+        for (settings, deepest) in [(ImmersiveMapSettings.day.tileArchive(url), 16),
+                                    (ImmersiveMapSettings.day.tileArchive(url).buildingTiles(.archive(url)), 15),
+                                    (ImmersiveMapSettings.day.tileArchive(ImmersiveMapTilesService.tileArchiveURL), 15)] {
+            let depths = TileArchiveDepths(baseCachesDirectory: cachesDirectory())
+            depths.observe(maximumZoom: 16, sourceRevision: PreparedTileCacheIdentity.tileSourceRevision(for: settings.tiles.network))
+            XCTAssertEqual(settings.resolvingArchiveDepth(depths).tiles.coverage.archiveMaximumZoomLevel, deepest)
+        }
+    }
 }

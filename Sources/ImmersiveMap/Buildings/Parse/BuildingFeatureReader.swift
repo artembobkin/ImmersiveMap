@@ -141,14 +141,13 @@ struct BuildingFeatureReader {
 
     /// After the whole tile is read: resolves the candidates against each
     /// other and builds a mesh for each survivor, marked with the model
-    /// that stands in for its building. Returns the survivors, the volumes
-    /// the tile draws, and their meshes by style key.
+    /// that stands in for its building. Returns the meshes by style key.
     /// The pieces of a tile kept by cells are resolved cell by cell: the pieces of one footprint share its id, its signature
     /// and its heights, and would otherwise go as one another's
     /// duplicates.
     /// `cellDepth` is the depth of those cells.
     func extrudedMeshes(resolving candidates: [BuildingExtrusionCandidate], cellDepth: Int = 0, layered: Bool = false)
-        -> (volumes: [BuildingExtrusionCandidate], meshesByStyle: [UInt8: [ParsedExtrudedMesh]]) {
+        -> [UInt8: [ParsedExtrudedMesh]] {
         // The archive already merged each height band and cut out the
         // marked footprints. A block can share one id across thousands
         // of polygons. Only actual buildings need outline/part resolution.
@@ -175,7 +174,7 @@ struct BuildingFeatureReader {
                 meshesByStyle[candidate.styleKey, default: []].append(extrudedMesh)
             }
         }
-        return (resolved, meshesByStyle)
+        return meshesByStyle
     }
 
     /// The building's heights in tile units at the tile's zoom, from its

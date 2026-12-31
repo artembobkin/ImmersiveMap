@@ -25,6 +25,10 @@ final class MetalTile: Hashable, @unchecked Sendable {
     /// The tile's label glyphs in the atlas, held until the tile goes.
     /// Nil for a tile made with no atlas.
     let glyphs          : TileGlyphs?
+    /// The buildings the tile stands and their models, nil for none.
+    let buildings       : BuildingTile?
+    /// The app's own tile the buildings are of (`MapTileBuildings.Made`).
+    let localBuildingsTag: String?
 
     /// Whether the tile's label vertices name their places in the atlas:
     /// a frame offers the tile's labels only then.
@@ -35,10 +39,13 @@ final class MetalTile: Hashable, @unchecked Sendable {
     init(
         tile: Tile,
         tileBuffers: TileBuffers,
-        glyphs: TileGlyphs? = nil
+        glyphs: TileGlyphs? = nil,
+        buildings: MapTileBuildings.Made = .none
     ) {
         self.tile = tile
         self.tileBuffers = tileBuffers
         self.glyphs = glyphs
+        self.buildings = buildings.buildings
+        self.localBuildingsTag = buildings.localTag
     }
 }

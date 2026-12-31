@@ -3,6 +3,7 @@
 
 import Foundation
 import simd
+import ModelTileFormat
 import Mvt
 
 /// Turns the bytes of one vector tile into a `ParsedTile`. The parser is
@@ -92,8 +93,17 @@ final class TileMvtParser {
             parseLayerTimings: readingStageResult.layerTimings,
             groundIsFlattened: readingStageResult.groundIsFlattened,
             trees: readingStageResult.trees,
-            treeQuarterStarts: readingStageResult.treeQuarterStarts
+            treeQuarterStarts: readingStageResult.treeQuarterStarts,
+            buildingTile: carriesBuildings(tile)
+                ? try BuildingTileModels.buildingTile(in: mvtData, layer: BuildingTileParser.layerName)
+                : Data()
         )
+    }
+
+    /// Whether a tile keeps its buildings to stand them
+    /// (`MapTileBuildings`).
+    private func carriesBuildings(_ tile: Tile) -> Bool {
+        options.buildingsEnabled && tile.z >= BuildingTile.coarsestZoom
     }
 
     /// A layer with its features' attributes and facts read, before any
@@ -225,8 +235,12 @@ final class TileMvtParser {
 
                 if feature.type == .polygon {
                     if facts.building != nil, tile.z >= BuildingTile.coarsestZoom {
-                        // From this zoom on the buildings are the building
-                        // tiles' (`Buildings/`), raised and flat alike.
+                        // From this zoom on the buildings stand from the
+                        // tile's own part of them (`Buildings/`), raised
+                        // and flat alike. Here only the trees keep off them.
+                        if options.buildingsEnabled {
+                            treeReader.collect(buildings: layerGeometry.polygons(of: feature), tile: tile, into: &result)
+                        }
                         continue
                     }
                     readPolygons(of: feature,
@@ -283,9 +297,8 @@ final class TileMvtParser {
         groundReader.finish(tile: tile, addTestBorders: options.addTestBorders, into: &result)
 
         result.keepsQuarters = options.keepsQuarters(tileZoom: tile.z)
-        // The trees keep off the roads and the fills that stand none, once
-        // every layer is read. The buildings they keep off are in tiles of
-        // their own, and the frame clears them (`TreeBuildingClearance`).
+        // The trees keep off the roads, the buildings and the fills that
+        // stand none, once every layer is read.
         treeReader.finish(tile: tile, into: &result)
 
         result.removeEmptyBuckets()

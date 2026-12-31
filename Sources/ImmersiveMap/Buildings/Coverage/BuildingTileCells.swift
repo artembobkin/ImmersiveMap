@@ -5,8 +5,7 @@ import simd
 
 /// The cells of a building tile: the squares of the tiles up to three zooms
 /// finer, by which a tile with finer ones in it draws the ground they leave
-/// it, buildings and models alike, and no tile of a zoom between them is
-/// asked for (`PyramidCoverage.pieces`).
+/// it, buildings and models alike (`BuildingCoveragePlanner`).
 ///
 /// What a tile draws is a mask of the finest cells, eight by eight, a bit
 /// each, whatever the tile's zoom. Its buildings are cut into cells of its
@@ -25,12 +24,12 @@ enum BuildingTileCells {
     /// How many zooms finer than the tile the cells its buildings are cut
     /// into are. The far tiles, which may have a near one three zooms finer
     /// in them (`FlatRingRules`), are cut eight by eight, the nearer ones
-    /// four by four, and none finer than the deepest zoom: a cut adds
-    /// triangles to every building it crosses. A tile of the deepest zoom
+    /// four by four, and none finer than the closer buildings' zoom: a cut
+    /// adds triangles to every building it crosses. A tile of that zoom
     /// has nothing finer in it and is kept whole.
     static func depth(tileZoom: Int) -> Int {
         let depth = tileZoom <= BuildingTile.deepestLayeredZoom ? deepest : 2
-        return max(0, min(depth, BuildingTile.deepestZoom - tileZoom))
+        return max(0, min(depth, BuildingTile.closerZoom - tileZoom))
     }
 
     static func count(depth: Int) -> Int { 1 << (2 * depth) }

@@ -11,7 +11,7 @@ final class BuildingTileCellsTests: XCTestCase {
     private let tile = Tile(x: 1205, y: 1539, z: 12)
 
     func testTheFarTilesAreCutFinest() {
-        XCTAssertEqual(BuildingTile.zooms.map(BuildingTileCells.depth(tileZoom:)), [3, 3, 2, 2, 1, 0])
+        XCTAssertEqual((BuildingTile.coarsestZoom...BuildingTile.closerZoom).map(BuildingTileCells.depth(tileZoom:)), [3, 3, 2, 2, 1, 0])
     }
 
     /// The squares of a depth share the tile's bits between them, and each

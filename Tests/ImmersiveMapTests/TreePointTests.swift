@@ -31,6 +31,17 @@ final class TreePointTests: XCTestCase {
             / (ImmersiveMapProjection.earthCircumferenceMeters * cos(latitude)))
     }
 
+    /// A tree the data maps where a building stands is not planted.
+    func testNoTreeStandsInABuilding() {
+        let ring = [SIMD2<Float>(1000, 1000), SIMD2(1400, 1000), SIMD2(1400, 1400), SIMD2(1000, 1400)]
+            .map(TileCoordinateSpace.renderPoint)
+        let inside = TreeScatter.MappedTree(tilePoint: SIMD2(1200, 1200), style: mappedStyle)
+        let outside = TreeScatter.MappedTree(tilePoint: SIMD2(2000, 2000), style: mappedStyle)
+        let trees = TreeScatter.scatter(areas: [], mapped: [inside, outside], tile: tile,
+                                        obstacles: TreeScatter.Obstacles(buildings: [.init(exterior: ring, interiors: [])]), maximumCount: 10)
+        XCTAssertEqual(trees.map(\.position), [TileCoordinateSpace.renderPoint(SIMD2(2000, 2000))])
+    }
+
     func testAMappedTreeStandsWhereItIsMapped() {
         let point = SIMD2<Float>(1000, 2000)
         let trees = TreeScatter.scatter(areas: [],

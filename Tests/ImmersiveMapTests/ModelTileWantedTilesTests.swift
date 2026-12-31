@@ -19,6 +19,7 @@ final class ModelTileWantedTilesTests: XCTestCase {
     /// The near ring's models in zoom 16, the far ring's in zoom 14, the ones
     /// in view first, and none past the last ring with model tiles.
     func testTheModelsFollowTheRings() {
+        let zooms = BuildingTile.coarsestZoom...16
         let near = VisibleTile(x: 19808, y: 10240, z: 15)
         let far = VisibleTile(x: 9905, y: 5120, z: 14)
         let beyond = VisibleTile(x: 620, y: 320, z: BuildingTile.coarsestZoom - 1)
@@ -28,12 +29,12 @@ final class ModelTileWantedTilesTests: XCTestCase {
                                             FlatRingBand(zoom: 14, distance: 3, tileCount: 1),
                                             FlatRingBand(zoom: beyond.z, distance: 13, tileCount: 1)]),
             cameraZoom: 16.2,
-            zooms: BuildingTile.zooms)
+            zooms: zooms)
 
         XCTAssertEqual(Set(tiles.prefix(4)), Set((0..<4).map { VisibleTile(tile: TileQuarters.child(of: near.tile, quarter: $0)) }))
         XCTAssertEqual(tiles[4], far)
         XCTAssertEqual(Set(tiles).count, tiles.count)
-        XCTAssertTrue(tiles.allSatisfy { BuildingTile.zooms.contains($0.z) })
+        XCTAssertTrue(tiles.allSatisfy { zooms.contains($0.z) })
         XCTAssertFalse(tiles.contains { $0.z == 14 && $0.x > 9905 }, "Past the third ring")
     }
 

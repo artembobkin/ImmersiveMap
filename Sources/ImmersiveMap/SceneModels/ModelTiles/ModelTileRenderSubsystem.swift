@@ -109,7 +109,7 @@ final class ModelTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPro
         var drawn: [(placement: BuildingPlacement, mesh: ModelTileMesh)] = []
         var drawnTiles: [VisibleTile] = []
         if isRaised {
-            for placement in buildingState.placements {
+            for placement in buildingState.placements + buildingState.besidePlacements {
                 let tile = placement.buildingTile
                 guard tile.models != nil || tile.generated != nil else { continue }
                 drawnTiles.append(placement.placeIn)

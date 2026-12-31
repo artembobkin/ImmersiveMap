@@ -122,7 +122,7 @@ final class TileTextLabelsBuilder {
             let pointInput = TilePointInput(uv: uv,
                                             tile: tileIndices,
                                             tileSlotIndex: 0,
-                                            buildingFeatureID: label.standsOnRoof ? label.featureId ?? 0 : 0)
+                                            roofMetres: label.roofMetres)
 
             if let routeShields = label.routeShields {
                 let geometry = makeRouteShieldGeometry(routeShields,

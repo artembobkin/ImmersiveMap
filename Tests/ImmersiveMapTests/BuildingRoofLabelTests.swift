@@ -2,120 +2,46 @@
 // SPDX-License-Identifier: MIT
 
 @testable import ImmersiveMap
+#if canImport(MvtTestSupport)
+import MvtTestSupport
+#endif
 import XCTest
 
-/// A label standing on a roof: the roof over its anchor from the volumes a
-/// building tile draws (`BuildingRoofLookup`), and which roof a label takes
-/// by the building it names (`BuildingRoofs`).
+/// A label standing on a roof: the metres its source wrote on it, from the
+/// feature to the point the frame projects, and how far the roofs of a
+/// frame have risen.
 final class BuildingRoofLabelTests: XCTestCase {
-    /// A candidate over a square given in render space (y up), the space
-    /// the resolver's candidates live in.
-    private func makeCandidate(buildingId: UInt64,
-                               exterior: [SIMD2<Float>],
-                               interiors: [[SIMD2<Float>]] = [],
-                               topHeight: Float) -> BuildingExtrusionCandidate {
-        let signature = BuildingFootprintSignature(
-            exterior: exterior.map { UInt64(UInt32(bitPattern: Int32($0.x.rounded()))) << 32
-                | UInt64(UInt32(bitPattern: Int32($0.y.rounded()))) },
-            interiors: []
-        )
-        let roofVertices = exterior.map { SIMD2<Float>($0.x, $0.y) }
-        return BuildingExtrusionCandidate(styleKey: 1,
-                                          buildingId: buildingId,
-                                          isPart: false,
-                                          footprintSignature: signature,
-                                          clippedExterior: exterior,
-                                          clippedInteriors: interiors,
-                                          roof: ParsedPolygon(vertices: roofVertices, indices: [0, 1, 2]),
-                                          baseHeight: 0,
-                                          topHeight: topHeight)
-    }
+    private let tile = Tile(x: 19816, y: 10280, z: 15)
 
-    private func square(x: Float, y: Float, size: Float) -> [SIMD2<Float>] {
-        [SIMD2(x, y), SIMD2(x + size, y), SIMD2(x + size, y + size), SIMD2(x, y + size)]
-    }
-
-    /// The tile-space point (y down) over a render-space point.
-    private func tilePoint(_ x: Float, _ renderY: Float) -> SIMD2<Float> {
-        SIMD2(x, 4096 - renderY)
-    }
-
-    func testAPointInsideAFootprintTakesItsRoof() {
-        let roofs = BuildingRoofLookup(candidates: [makeCandidate(buildingId: 1,
-                                                                  exterior: square(x: 1000, y: 1000, size: 200),
-                                                                  topHeight: 90)])
-
-        XCTAssertEqual(roofs.roofHeight(atTilePoint: tilePoint(1100, 1100)), 90)
-        XCTAssertEqual(roofs.roofHeight(atTilePoint: tilePoint(1300, 1100)), 0, "open ground has no roof")
-    }
-
-    /// A tower on its podium: the label takes the tower's top, the way the
-    /// skyline reads.
-    func testOverlappingVolumesAnswerTheTallest() {
-        let roofs = BuildingRoofLookup(candidates: [
-            makeCandidate(buildingId: 1, exterior: square(x: 1000, y: 1000, size: 400), topHeight: 20),
-            makeCandidate(buildingId: 2, exterior: square(x: 1100, y: 1100, size: 100), topHeight: 300)
-        ])
-
-        XCTAssertEqual(roofs.roofHeight(atTilePoint: tilePoint(1150, 1150)), 300)
-        XCTAssertEqual(roofs.roofHeight(atTilePoint: tilePoint(1350, 1350)), 20)
-    }
-
-    func testACourtyardIsNotUnderTheRoof() {
-        let roofs = BuildingRoofLookup(candidates: [
-            makeCandidate(buildingId: 1,
-                          exterior: square(x: 1000, y: 1000, size: 300),
-                          interiors: [square(x: 1100, y: 1100, size: 100)],
-                          topHeight: 40)
-        ])
-
-        XCTAssertEqual(roofs.roofHeight(atTilePoint: tilePoint(1150, 1150)), 0)
-        XCTAssertEqual(roofs.roofHeight(atTilePoint: tilePoint(1050, 1050)), 40)
-    }
-
-    /// A footprint spanning grid cells is found from every cell it covers.
-    func testAFootprintAcrossGridCellsIsFoundFromEachCell() {
-        let roofs = BuildingRoofLookup(candidates: [makeCandidate(buildingId: 1,
-                                                                  exterior: square(x: 200, y: 200, size: 400),
-                                                                  topHeight: 50)])
-
-        XCTAssertEqual(roofs.roofHeight(atTilePoint: tilePoint(210, 210)), 50)
-        XCTAssertEqual(roofs.roofHeight(atTilePoint: tilePoint(590, 590)), 50)
-    }
-
-    /// The building's id sits after the tile slot, in the layout the
-    /// prepared tile format writes.
-    func testTheBuildingKeepsThePointInputLayout() {
+    /// The roof sits after the tile slot, in the layout the prepared tile
+    /// format writes.
+    func testTheRoofKeepsThePointInputLayout() {
         XCTAssertEqual(MemoryLayout<TilePointInput>.stride, 48)
-        XCTAssertEqual(MemoryLayout<TilePointInput>.offset(of: \.buildingFeatureID), 40)
+        XCTAssertEqual(MemoryLayout<TilePointInput>.offset(of: \.roofMetres), 36)
     }
 
-    /// Building 7 is an outline raised only by its part, number 8. Building
-    /// 9 has a volume of its own, 60 high, with a taller neighbour over its
-    /// anchor.
-    private var roofs: BuildingRoofs {
-        BuildingRoofs(tops: [8: 40, 9: 60, 10: 300],
-                      outlineIDs: [7, 9, 10],
-                      lookup: BuildingRoofLookup(candidates: [
-                          makeCandidate(buildingId: 8, exterior: square(x: 1000, y: 1000, size: 200), topHeight: 40),
-                          makeCandidate(buildingId: 10, exterior: square(x: 2000, y: 2000, size: 200), topHeight: 300)
-                      ]))
+    /// A house number with a roof on it stands that high, and one without
+    /// stands on the ground.
+    func testAHouseNumberTakesTheRoofItsSourceWrote() throws {
+        func number(_ id: UInt64, _ text: String, roof: String?) -> VectorTileFixture.Feature {
+            var properties = ["kind": "address", "addr_housenumber": text]
+            properties["roof_height"] = roof
+            return VectorTileFixture.Feature(id: id, geometry: .point(Int32(id) * 800, 1200), properties: properties)
+        }
+        let parsed = try TileMvtParser.forTests(settings: .dayWithoutRelief)
+            .parse(tile: tile, mvtData: BuildingTileFixture.tileData([number(1, "7/2", roof: "24"), number(2, "9/1", roof: nil)]))
+        let roofs = Dictionary(uniqueKeysWithValues: parsed.textLabels.map { ($0.text, $0.roofMetres) })
+        XCTAssertEqual(roofs, ["7/2": 24, "9/1": 0])
     }
 
-    func testALabelNamingAVolumeTakesItsOwnTop() {
-        XCTAssertEqual(roofs.roof(ofLabelNaming: 9, atTilePoint: tilePoint(2100, 2100)), 60)
-    }
-
-    /// An outline raised only by its parts has no top of its own: its
-    /// label rises to the roof of the parts over its anchor, and in a
-    /// courtyard, where no part stands, stays on the ground.
-    func testALabelNamingAnOutlineOfPartsTakesTheRoofOverItsAnchor() {
-        XCTAssertEqual(roofs.roof(ofLabelNaming: 7, atTilePoint: tilePoint(1100, 1100)), 40)
-        XCTAssertEqual(roofs.roof(ofLabelNaming: 7, atTilePoint: tilePoint(1500, 1500)), 0)
-    }
-
-    /// Something inside a building (a shop, a sight) is not the building.
-    func testALabelOfSomethingInsideStaysOnTheGround() {
-        XCTAssertEqual(roofs.roof(ofLabelNaming: 99, atTilePoint: tilePoint(1100, 1100)), 0)
+    /// The roofs over a tile are the ones of the tile drawn there, a coarser
+    /// or a finer one standing in as well, and none where nothing stands.
+    func testTheRiseOverATileIsThatOfTheBuildingsDrawnThere() {
+        let place = VisibleTile(tile: tile)
+        var state = BuildingFrameState()
+        XCTAssertEqual(state.rise(over: place.tile), 0)
+        state.rises[place] = 0.5
+        XCTAssertEqual(state.rise(over: place.tile), 0.5)
+        XCTAssertEqual(state.rise(over: TileQuarters.child(of: tile, quarter: 2)), 0.5)
     }
 }

@@ -13,20 +13,21 @@ struct BuildingFrameState: FrameState {
         let since: TimeInterval
     }
 
-    /// The ground the frame wants buildings on, each piece with its tile,
-    /// without the tiles beside the view (`PyramidCoverage.pieces`).
-    var wanted: [PyramidCoverage.Piece] = []
-    /// Every building tile the frame draws, with the cells of it that
-    /// draw: the models a tile carries draw over the same ground as its
+    /// The building tiles over the ground in view, with the cells of each
+    /// that draw. The models a tile carries draw over the same ground as its
     /// buildings (`ModelTileRenderSubsystem`).
     var placements: [BuildingPlacement] = []
-    /// The roofs of the buildings the frame draws, as far as they have
-    /// risen, by the ground they stand on: a label on a roof rises with the
-    /// buildings drawn under it, whichever tile draws them, and a tree
-    /// stands on no building.
-    var roofs: BuildingRoofCoverage = .none
-    /// Moves when `roofs` would answer otherwise: the labels on the roofs
-    /// are placed again then.
+    /// The tiles beside the view, placed for their models, which reach over
+    /// a tile's edge. Their buildings are not the frame's.
+    var besidePlacements: [BuildingPlacement] = []
+    /// The closer tiles the frame asked for (`BuildingTileStore`), drawn or
+    /// on their way.
+    var closerTiles: [Tile] = []
+    /// How far the buildings of each placement have risen out of the
+    /// ground, 0 to 1, 0 for the ones lying flat, by the tile's square.
+    var rises: [VisibleTile: Float] = [:]
+    /// Moves when `rise(over:)` would answer otherwise: the labels on the
+    /// roofs are placed again then.
     var roofsSignature: Int = 0
     /// The placements whose buildings stand this frame, not the ones lying
     /// flat. What casts shadows.
@@ -39,4 +40,11 @@ struct BuildingFrameState: FrameState {
     /// Where buildings stand: a model coming up over them takes their
     /// height, so it never rises out of the middle of a standing building.
     var standing: [Standing] = []
+
+    /// How far the buildings over a map tile's ground have risen, whichever
+    /// tiles draw them: a label on a roof rises with them. 0 where none
+    /// stand.
+    func rise(over tile: Tile) -> Float {
+        rises.lazy.filter { $0.key.tile.sharesGround(with: tile) }.map(\.value).max() ?? 0
+    }
 }

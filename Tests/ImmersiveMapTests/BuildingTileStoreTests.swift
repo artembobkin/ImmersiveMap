@@ -4,15 +4,19 @@
 @testable import ImmersiveMap
 import Metal
 import PMTiles
+import ModelTileFormat
 import ModelTileFormatTestSupport
+#if canImport(MvtTestSupport)
+import MvtTestSupport
+#endif
 import os
 import XCTest
 
-/// The building tiles' store: what a host answers becomes buildings, none,
+/// The closer buildings' store: what a host answers becomes buildings, none,
 /// or another try later, and a store that follows another keeps its
 /// buildings standing.
 final class BuildingTileStoreTests: XCTestCase {
-    private static let tile = Tile(x: 19816, y: 10280, z: 15)
+    private static let tile = Tile(x: 39632, y: 20560, z: 16)
 
     private final class Sink: RenderFrameEventSink, @unchecked Sendable {
         let reasons = Locked<[RenderInvalidationReason]>([])
@@ -99,6 +103,29 @@ final class BuildingTileStoreTests: XCTestCase {
         XCTAssertEqual(models.tile, Self.modelsTile)
         XCTAssertEqual(models.modelIDs, ["west", "east"])
         XCTAssertEqual(tile.costInBytes, tile.vertices.buffer.length + tile.indices.buffer.length + tile.styles.buffer.length + models.costInBytes)
+    }
+
+    /// A map tile with the same in it: its own bytes of the buildings make
+    /// them, and bytes that cannot be read leave the ground without any.
+    func testAMapTileStandsItsBuildingsAndModels() throws {
+        guard let device = MTLCreateSystemDefaultDevice() else {
+            throw XCTSkip("Metal device is unavailable")
+        }
+        let settings = ImmersiveMapSettings.day
+        func buildings(_ settings: ImmersiveMapSettings) -> MapTileBuildings? {
+            MapTileBuildings(settings: settings, styleRuntime: MapStyleRuntime(settings: settings), localTiles: EmptyLocalTilesSource(), device: device)
+        }
+        let maker = try XCTUnwrap(buildings(settings))
+        let map = Self.withModels(VectorTileFixture.layerTile(layerName: "roads", features: []) + Self.building, CompactModelTileFixture.tile)
+        let source = try BuildingTileModels.buildingTile(in: map, layer: BuildingTileParser.layerName)
+        XCTAssertEqual(source, Self.withModels(Self.building, CompactModelTileFixture.tile), "The ground is left out")
+
+        let made = try XCTUnwrap(maker.make(tile: Self.modelsTile, source: source).buildings)
+        XCTAssertEqual(Set(made.modelRanges.keys), ["tower"])
+        XCTAssertEqual(made.models?.modelIDs, ["west", "east"])
+        XCTAssertNil(try maker.make(tile: Self.modelsTile, source: Data([0xFF, 0xFF, 0xFF, 0xFF, 0xFF])).buildings)
+        XCTAssertNil(try maker.make(tile: Self.modelsTile, source: Data()).buildings)
+        XCTAssertNil(buildings(settings.buildingTiles(nil)), "A map without buildings")
     }
 
     /// Models where no building is are a tile all the same, with nothing

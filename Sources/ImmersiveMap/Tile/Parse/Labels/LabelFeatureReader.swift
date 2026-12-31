@@ -57,8 +57,7 @@ struct LabelFeatureReader {
                                                      minCameraZoom: style.minCameraZoom,
                                                      maxCameraZoom: style.maxCameraZoom,
                                                      placement: style.placement,
-                                                     standsOnRoof: style.standsOnRoof && style.placement == .screen,
-                                                     featureId: featureID,
+                                                     roofMetres: style.standsOnRoof && style.placement == .screen ? max(label.roofHeightMetres ?? 0, 0) : 0,
                                                      isLocal: style.isLocal && style.placement == .screen))
             if label.namesWaterBody {
                 result.waterNameTexts.insert(decision.text)

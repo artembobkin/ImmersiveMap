@@ -50,8 +50,8 @@ final class RenderPersistentContext {
     let modelTileDarknessSource: ModelTileDarknessSource
     /// Where the frame reads the models the app has hidden from.
     let hiddenModelTileModelsSource: HiddenModelTileModelsSource
-    /// The map's buildings from zoom 11 on and the models their tiles
-    /// carry, nil for a map without a source of them.
+    /// The closer buildings and the models their tiles carry, nil for a map
+    /// without buildings. The others come in the map's tiles.
     private(set) var buildingTileStore: BuildingTileStore?
     /// What the store reads its tiles from, told of a refresh.
     private var buildingTileSource: VersionedTileSource?
@@ -84,10 +84,11 @@ final class RenderPersistentContext {
 
     // MARK: - Initialization
 
-    /// The building tiles, and the models they carry, asked for again,
-    /// each drawn as it is until its new contents are on the GPU
-    /// (`VersionedTileStore.refresh`). A map without a source of them has
-    /// nothing to ask for.
+    /// The closer buildings, and the models their tiles carry, asked for
+    /// again, each drawn as it is until its new contents are on the GPU
+    /// (`VersionedTileStore.refresh`). The map's own tiles never change
+    /// under their address, and are not asked for. A map without buildings
+    /// has nothing to ask for.
     func refreshModelTiles(completion: @escaping @Sendable (VersionedTileRefreshOutcome) -> Void) {
         guard let buildingTileStore else {
             completion(.current)
@@ -103,13 +104,15 @@ final class RenderPersistentContext {
     func localTilesDidChange(models: [Tile],
                              buildings: [Tile],
                              completion: @escaping @Sendable (VersionedTileRefreshOutcome) -> Void) {
-        // The models come in the building tiles: a model tile given apart
+        // The models come with the buildings: a model tile given apart
         // is read by no store.
-        if let buildingTileStore, buildings.isEmpty == false {
-            buildingTileStore.refreshTiles(buildings, completion: completion)
-        } else {
+        guard let buildingTileStore, buildings.isEmpty == false else {
             completion(.current)
+            return
         }
+        let join = VersionedTileRefreshJoin(count: 2, completion: completion)
+        tileRenderStore.localBuildingTilesDidChange { join.finish($0) }
+        buildingTileStore.refreshTiles(buildings) { join.finish($0) }
     }
 
     @MainActor
@@ -156,7 +159,8 @@ final class RenderPersistentContext {
                                                glyphAtlas: textAtlas.glyphs,
                                                config: config,
                                                tileTraceRecorder: tileTraceRecorder,
-                                               tileLoadingStatusReporter: tileLoadingStatusReporter)
+                                               tileLoadingStatusReporter: tileLoadingStatusReporter,
+                                               localBuildingTiles: localTiles.buildings)
         self.tileRenderStore.eventSink = eventSink
         self.baseLabelCache = BaseLabelCache(metalDevice: metal.device)
         // On the relief the labels' paths are cut where the roads' ribbons
@@ -229,8 +233,8 @@ final class RenderPersistentContext {
                 roadTileStore?.eventSink = eventSink
             }
         }
-        // So is another source of the buildings, and another style for
-        // them. Of the same source, the buildings on screen stand until the
+        // So is another source of the closer buildings, and another style
+        // for them. Of the same source, the buildings on screen stand until the
         // new ones are in.
         if BuildingTileStore.servesAlike(appliedSettings, settings) == false {
             let eventSink = tileRenderStore.eventSink
@@ -256,8 +260,9 @@ final class RenderPersistentContext {
 
     /// Whether two settings give the tile store the same parser and the
     /// same loader: the style's rules (never its colours), the tiles'
-    /// settings, what of the labels the parser bakes, and the scene's
-    /// settings the parser reads (the trees', and the zoom they start at).
+    /// settings, what of the labels the parser bakes, the scene's
+    /// settings the parser reads (the trees', and the zoom they start at),
+    /// and whether the tiles stand buildings and within which limits.
     static func preparesTilesAlike(_ lhs: ImmersiveMapSettings, _ rhs: ImmersiveMapSettings) -> Bool {
         lhs.mapStyle.preparesTilesAlike(rhs.mapStyle)
             && lhs.tiles == rhs.tiles
@@ -266,6 +271,8 @@ final class RenderPersistentContext {
             && lhs.labels.isPrepared == rhs.labels.isPrepared
             && TreeCoveragePlanner.minimumSourceZoom(settings: lhs) == TreeCoveragePlanner.minimumSourceZoom(settings: rhs)
             && lhs.scene.trees == rhs.scene.trees
+            && (lhs.buildingTiles.source == nil) == (rhs.buildingTiles.source == nil)
+            && lhs.buildingTiles.partLimits.ofTile == rhs.buildingTiles.partLimits.ofTile
     }
 
 }

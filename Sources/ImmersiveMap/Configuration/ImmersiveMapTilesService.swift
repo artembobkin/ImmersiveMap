@@ -4,11 +4,10 @@
 import Foundation
 
 /// The hosted ImmersiveMap tiles: vector tiles built from OpenStreetMap
-/// data, under ODbL, the tiles of the buildings from zoom 11 on, and the
-/// tiles of building models, each at an address of its own. The style files
-/// the engine ships name all three, so a bare `ImmersiveMapView()` renders
-/// with them, `.modelArchive(nil)` leaves the models out and
-/// `.buildingTiles(nil)` the buildings. These are the service's addresses for an app to name
+/// data, under ODbL, each with the ground, the names, the buildings and the
+/// models of its place. The style files the engine ships name them, so a
+/// bare `ImmersiveMapView()` renders with them, `.modelArchive(nil)` leaves
+/// the models out and `.buildingTiles(nil)` the buildings. These are the service's addresses for an app to name
 /// and for the engine to know the hosted tiles by (their credit, their
 /// cache revision): a map reads only the addresses its style file holds.
 /// Pointing the map elsewhere is one
@@ -17,10 +16,11 @@ import Foundation
 /// `.modelArchive(_:headers:)` call.
 public enum ImmersiveMapTilesService {
     /// The hosted vector tiles by address, which the style files the engine
-    /// ships name. The planet's date is in it, so a
+    /// ships name: zooms 0 to 15 are the map, and zoom 16 holds buildings
+    /// and models alone (``buildingTileURLTemplate``). The planet's date is in it, so a
     /// tile never changes under its address, and the CDN keeps it for good:
     /// a new planet is a new template, which starts new cache namespaces.
-    public static let tileURLTemplate = "https://tiles.immersivemap.dev/20260922/{z}/{x}/{y}.mvt"
+    public static let tileURLTemplate = "https://tiles.immersivemap.dev/20261231/{z}/{x}/{y}.mvt"
 
     /// The same planet as one PMTiles archive, for a map that reads it by
     /// byte ranges (`.tileArchive(ImmersiveMapTilesService.tileArchiveURL)`)
@@ -29,26 +29,30 @@ public enum ImmersiveMapTilesService {
     /// archive may also be overwritten under one fixed name: the engine
     /// tells the uploads apart by the ETag the host gives the file, and
     /// parses again the tiles it kept from the older one.
-    public static let tileArchiveURL = URL(string: "https://tiles.immersivemap.dev/20260922.pmtiles")!
+    ///
+    /// Its deepest zoom, 16, has no ground. The engine knows that of this
+    /// address, and of an archive given as the map's and as the buildings'
+    /// both. A copy given as the map's alone needs `tileMaximumZoomLevel(15)`.
+    public static let tileArchiveURL = URL(string: "https://tiles.immersivemap.dev/20261231.pmtiles")!
 
     /// The deepest zoom the hosted tiles ship: the depth a map plans by
     /// before it has read any archive's header
     /// (`TileSettings.CoverageSettings.provisionalMaximumZoomLevel`).
     static let maximumTileZoomLevel = 15
 
-    /// The hosted building models by address, zooms 12 to 17, which the
-    /// style files the engine ships name
-    /// (`ModelArchiveSettings.tileURLTemplate`). HTTP 204 is a tile with no
+    /// The hosted building models in tiles of their own, zooms 12 to 17,
+    /// which the style files the engine ships name
+    /// (`ModelArchiveSettings.tileURLTemplate`). The engine draws the models
+    /// the map's tiles carry and asks for none of these. HTTP 204 is a tile with no
     /// models, and each tile carries an ETag of its own that a later
     /// request sends back.
     public static let modelTileURLTemplate = "https://tiles.immersivemap.dev/models/{z}/{x}/{y}.tile"
 
-    /// The hosted buildings by address, zooms 11 to 17, with the models
-    /// that stand in for some of them named
-    /// (`ImmersiveMapBuildingTileSource`). The `2` is the format's version.
-    /// HTTP 204 is a tile with no buildings, and each tile carries an ETag
-    /// of its own.
-    public static let buildingTileURLTemplate = "https://tiles.immersivemap.dev/buildings/2/{z}/{x}/{y}.mvt"
+    /// The hosted closer buildings by address, zoom 16, with their models
+    /// (`ImmersiveMapBuildingTileSource`): the same tiles as
+    /// ``tileURLTemplate``, one zoom past the map's. HTTP 204 is a tile with
+    /// no buildings.
+    public static let buildingTileURLTemplate = tileURLTemplate
 
     /// Manual "invalidate every cached tile" lever: bump to force all clients
     /// to re-fetch and re-parse. A new planet at a new URL does not need a

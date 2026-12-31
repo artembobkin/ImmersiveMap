@@ -22,9 +22,8 @@ enum TreeDrawer {
         /// The trees the tile stands (`TreeZones`): one kind, or two that
         /// share its trees.
         let stands: [TreeZones.Stand]
-        /// The trees near the camera, of the tile's own instances, of the
-        /// ones off the buildings (`TreeBuildingClearance`) or of a copy by
-        /// detail.
+        /// The trees near the camera, of the tile's own instances or of a
+        /// copy by detail.
         let models: [Run]
         /// The trees far from it.
         let sprites: [Run]

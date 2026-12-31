@@ -95,4 +95,6 @@ struct PreparedTileArenaImage: Sendable {
     var treeQuarterStarts: [UInt32] = []
     /// `PreparedTileCPU.glyphFaces`.
     var glyphFaces: [TileGlyphFace] = []
+    /// `PreparedTileCPU.buildingTile`.
+    var buildingTile = Data()
 }

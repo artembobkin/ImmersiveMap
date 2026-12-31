@@ -1220,8 +1220,8 @@ public extension ImmersiveMapView {
     /// (``buildingTiles(_:headers:)``): the building is drawn until its
     /// model is loaded, and left out from that frame on, so the map is
     /// never missing either. An archive of your own hides no building by
-    /// itself: name its models in the `model` tag of building tiles of your
-    /// own. The models show on the flat map, lighter toward the
+    /// itself: name its models in the `model` tag of the buildings of
+    /// your own tiles. The models show on the flat map, lighter toward the
     /// horizon.
     ///
     /// The source alone: how the models load and draw is
@@ -1381,22 +1381,28 @@ public extension ImmersiveMapView {
         return view
     }
 
-    /// Takes the map's buildings from tiles at `source`, by address or out
-    /// of one PMTiles archive:
+    /// Takes the map's closer buildings from tiles at `source`, by address
+    /// or out of one PMTiles archive, and with `nil` leaves the map without
+    /// buildings from zoom 11 on:
     ///
     ///     ImmersiveMapView()
-    ///         .buildingTiles(.tileURLTemplate("https://tiles.example.com/buildings/{z}/{x}/{y}.mvt"))
+    ///         .tileURLTemplate("https://tiles.example.com/{z}/{x}/{y}.mvt", maximumZoom: 15)
+    ///         .buildingTiles(.tileURLTemplate("https://tiles.example.com/{z}/{x}/{y}.mvt"))
     ///
-    /// An archive may be a file on the device, for a map with no network:
+    /// An archive may be a file on the device, for a map with no network,
+    /// and one file may be both:
     ///
+    ///     let city = Bundle.main.url(forResource: "city", withExtension: "pmtiles")!
     ///     ImmersiveMapView()
-    ///         .tileArchive(Bundle.main.url(forResource: "city", withExtension: "pmtiles")!)
-    ///         .buildingTiles(.archive(Bundle.main.url(forResource: "buildings", withExtension: "pmtiles")!))
+    ///         .tileArchive(city)
+    ///         .buildingTiles(.archive(city))
     ///
-    /// The buildings of the map's own tiles are never drawn from zoom 11
-    /// on, so `buildingTiles(nil)` is a map without buildings there. The
-    /// tiles load apart from the map's and from the models', none waiting
-    /// for another. Each is kept on disk with its ETag, and a session asks
+    /// The buildings and their models come in the map's own tiles, in
+    /// their `buildings` layer, and stand with the ground of their tile.
+    /// From camera zoom 16 on the tiles here, of zoom 16, take the place of
+    /// those of the one map tile the camera looks at, once all four of them
+    /// are in. The ground and the names never wait for them, and where the
+    /// source has none the map tile's own stay. Each is kept on disk with its ETag, and a session asks
     /// the host once whether it has changed. `headers` are added to every
     /// request.
     ///
@@ -1411,7 +1417,7 @@ public extension ImmersiveMapView {
         return view
     }
 
-    /// The building tiles and how they load, in full. See
+    /// The closer building tiles and how they load, in full. See
     /// ``ImmersiveMapSettings/BuildingTilesSettings``.
     func buildingTilesSettings(_ buildingTiles: ImmersiveMapSettings.BuildingTilesSettings) -> ImmersiveMapView {
         var view = self
@@ -1419,7 +1425,7 @@ public extension ImmersiveMapView {
         return view
     }
 
-    /// How the building tiles load. An omitted value is left as
+    /// How the closer building tiles load. An omitted value is left as
     /// configured. `memoryBudgetInBytes` is the GPU memory the loaded
     /// tiles may hold: lower it on a device short of memory.
     /// `diskCacheSizeInBytes` is the quota of those kept on disk: raise it

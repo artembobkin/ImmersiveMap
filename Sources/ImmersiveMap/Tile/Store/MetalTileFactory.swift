@@ -89,7 +89,8 @@ final class MetalTileFactory: @unchecked Sendable {
     /// `plan` is the arena plan of this exact tile when the caller already
     /// built one (the loader shares it with the disk save); nil computes it.
     func makeTile(from preparedTile: PreparedTileCPU,
-                  plan providedPlan: TileArenaImagePlan? = nil) -> MetalTile? {
+                  plan providedPlan: TileArenaImagePlan? = nil,
+                  buildings: MapTileBuildings.Made = .none) -> MetalTile? {
         let plan = providedPlan ?? TileArenaImageMath.plan(for: preparedTile)
 
         var backingBuffer: MTLBuffer?
@@ -118,7 +119,8 @@ final class MetalTileFactory: @unchecked Sendable {
         }
         return MetalTile(tile: preparedTile.tile,
                          tileBuffers: tileBuffers,
-                         glyphs: placeGlyphs(of: tileBuffers, faces: nil))
+                         glyphs: placeGlyphs(of: tileBuffers, faces: nil),
+                         buildings: buildings)
     }
 
     /// Outcome of materializing a disk-cached arena image. The split matters
@@ -135,7 +137,8 @@ final class MetalTileFactory: @unchecked Sendable {
     /// from the blob (CPU copy for inline blobs, `MTLIOCommandQueue` load for
     /// file blobs), verifies the file blob against the checksum stored in the
     /// metadata, and rebuilds the buffer views from the span table.
-    func makeTile(fromImage image: PreparedTileArenaImage) async -> ArenaImageMaterializeResult {
+    func makeTile(fromImage image: PreparedTileArenaImage,
+                  buildings: MapTileBuildings.Made = .none) async -> ArenaImageMaterializeResult {
         var backingBuffer: MTLBuffer?
         if image.arenaByteCount > 0 {
             guard let buffer = metalDevice.makeBuffer(length: image.arenaByteCount) else {
@@ -213,7 +216,8 @@ final class MetalTileFactory: @unchecked Sendable {
         }
         return .tile(MetalTile(tile: image.tile,
                                tileBuffers: tileBuffers,
-                               glyphs: placeGlyphs(of: tileBuffers, faces: image.glyphFaces)))
+                               glyphs: placeGlyphs(of: tileBuffers, faces: image.glyphFaces),
+                               buildings: buildings))
     }
 
     /// Places the label glyphs of a tile just laid into its buffer in the

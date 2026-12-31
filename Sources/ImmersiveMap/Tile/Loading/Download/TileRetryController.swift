@@ -87,6 +87,11 @@ final class TileRetryController {
         return false
     }
 
+    // Whether the last attempt at the tile failed and none has succeeded since.
+    func hasFailed(tile: Tile) -> Bool {
+        retryStateByTile[tile] != nil
+    }
+
     // Records a successful tile download/parse and clears its retry state.
     func registerSuccess(for tile: Tile) {
         retryStateByTile.removeValue(forKey: tile)

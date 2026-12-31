@@ -4,27 +4,27 @@
 import Metal
 import simd
 
-/// One tile of the map's buildings on the GPU (`ImmersiveMapBuildingTileSource`):
-/// the extruded mesh of all its buildings, and beside it what the frame asks
-/// of them on the CPU, where the buildings a model stands in for lie and how
-/// high the roofs are. The models of the place come in the same tile
+/// The buildings of one tile on the GPU: the extruded mesh of them all, and
+/// beside it what the frame asks of them on the CPU, where the buildings a
+/// model stands in for lie. The models of the place come in the same tile
 /// (`BuildingTileModels`) and are its `models`, one mesh beside the
-/// buildings', so the two are asked for, kept, placed and let go of as one.
+/// buildings', so the two are kept, placed and let go of as one.
 ///
 /// The `Buildings` folder: everything of the buildings the map stands from
-/// zoom 11 on. They come from tiles of their own (`BuildingTileStore`),
-/// apart from the map's tiles, and neither waits for the other. `Parse/` turns a tile's bytes into this mesh,
-/// `Coverage/` says which tiles draw over which ground and what roof is over
-/// a point, `Render/` draws them and their shadows. The buildings the map's
-/// own tiles carry are not its business: the map's parser lays them flat
-/// under zoom 11 and drops them from there on (`TileMvtParser`).
+/// zoom 11 on. They come in the map's own tiles, on the GPU with the ground
+/// they stand on (`MapTileBuildings`, `MetalTile.buildings`). One addition is
+/// loaded apart, the four tiles of `closerZoom` in the map tile the camera
+/// looks at (`BuildingTileStore`). `Parse/` turns a tile's bytes into this
+/// mesh, `Coverage/` says which tiles draw over which ground, `Render/` draws
+/// them and their shadows. Under zoom 11 the map's parser lays the buildings
+/// flat into the ground (`TileMvtParser`).
 ///
 /// Immutable after creation, so it is shared between the load that makes it
 /// and the frames that draw it (`@unchecked Sendable`: Metal objects are
 /// safe to use from any thread, and nothing here changes).
 final class BuildingTile: @unchecked Sendable {
-    /// The coarsest zoom of the building tiles, the one the map's own
-    /// buildings end at.
+    /// The coarsest zoom buildings stand at, the one the footprints in the
+    /// ground end at.
     static let coarsestZoom = 11
     /// At 11 and 12 the unmarked polygons are already resolved into
     /// stacked volumes of whole blocks.
@@ -32,11 +32,14 @@ final class BuildingTile: @unchecked Sendable {
     /// The last zoom whose tiles merge buildings. In the finer ones each
     /// building is a shape of its own.
     static let deepestMergedZoom = 14
-    /// The deepest zoom the engine asks for. A closer camera draws the tiles
-    /// of this one. The hosted source has zoom 17 too, the same buildings and
-    /// models in smaller squares.
-    static let deepestZoom = 16
-    static let zooms = coarsestZoom...deepestZoom
+    /// The zoom of the closer buildings, one past the map's deepest tiles:
+    /// four of its tiles fill the map tile the camera looks at. A closer
+    /// camera draws the same ones.
+    static let closerZoom = 16
+    /// The map tiles whose models the frame draws beside its view too, as a
+    /// model reaches over its tile's edge. In the coarser ones that reach is
+    /// a few pixels at the horizon.
+    static let zoomsBesideTheView = 13...(closerZoom - 1)
 
     let tile: Tile
     let vertices: TileBufferView
@@ -55,7 +58,6 @@ final class BuildingTile: @unchecked Sendable {
     /// last, for a tile coarser than the deepest (`BuildingTileCells`), empty
     /// for one of the deepest zoom, kept whole.
     let cellIndexStarts: [Int]
-    let roofs: BuildingRoofs
     /// `ParsedBuildingTile.isFlat`.
     let isFlat: Bool
     /// The models the tile carries, nil for a tile with none.
@@ -94,7 +96,7 @@ final class BuildingTile: @unchecked Sendable {
             let view = TileBufferView(buffer: nothing, offset: 0, count: 0)
             (vertices, indices, styles, indexType) = (view, view, view, .uint16)
             (modelRanges, buildingAnchors, cellIndexStarts) = ([:], [], [])
-            (roofs, isFlat) = (.none, false)
+            isFlat = false
             costInBytes = modelBytes
             return
         }
@@ -112,7 +114,6 @@ final class BuildingTile: @unchecked Sendable {
         modelRanges = mesh.modelRanges
         buildingAnchors = mesh.buildingAnchors
         cellIndexStarts = mesh.cellIndexStarts.map(Int.init)
-        roofs = parsed.roofs
         isFlat = parsed.isFlat
         costInBytes = vertices.buffer.length + indices.buffer.length + styles.buffer.length + modelBytes
         vertices.buffer.label = "Buildings \(tile.z)/\(tile.x)/\(tile.y)"

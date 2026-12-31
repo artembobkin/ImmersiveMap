@@ -23,6 +23,16 @@ final class BuildingLook {
     /// metres.
     static let extrusionUnitsPerMetre: Float = 8
 
+    /// The flat world's units a metre of a building's height takes. A
+    /// tile's z is packed `extrusionUnitsPerMetre` units a metre at the
+    /// anchor zoom of 16 and halves with every zoom below it, and the tile's
+    /// matrix scales by the size of the map over the tiles of its zoom, so
+    /// the tile's zoom cancels and one value serves them all. A style with
+    /// an anchor zoom of its own shifts it in proportion.
+    static func worldUnitsPerMetre(renderMapSize: Double) -> Float {
+        Float(Double(extrusionUnitsPerMetre) * renderMapSize / (4096 * 65536))
+    }
+
     /// A frame's look as the drawer binds it.
     struct Frame {
         var uniform: BuildingLookUniform

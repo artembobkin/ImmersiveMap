@@ -25,14 +25,12 @@ struct ParsedTextLabel {
     /// The route signs the label draws instead of its text, nil for a
     /// plain label.
     let routeShields: RouteShieldStyle?
-    /// Whether the label rises to the roof of the building it names
-    /// (`PointLabelStyle.standsOnRoof`). The building is in a tile of its
-    /// own, so the frame finds the roof (`BuildingRoofCoverage`).
-    let standsOnRoof: Bool
-    /// The tile feature's id, nil for a feature without one. A building
-    /// and a point made from the same OSM element share it, which is how
-    /// a label is known to name the building it stands in.
-    let featureId: UInt64?
+    /// The roof the label stands on, in metres over the ground: the one of
+    /// the building it names, as the schema reads it
+    /// (`ImmersiveMapLabelFacts.roofHeightMetres`). 0 for a
+    /// label on the ground, which every label is whose style does not lift
+    /// it (`PointLabelStyle.standsOnRoof`).
+    let roofMetres: Float
     /// Local detail, shown only near the camera (`PointLabelStyle.isLocal`).
     let isLocal: Bool
 
@@ -64,8 +62,7 @@ struct ParsedTextLabel {
         self.maxCameraZoom = maxCameraZoom
         self.placement = placement
         self.routeShields = nil
-        self.standsOnRoof = false
-        self.featureId = hasFeatureId ? featureId : nil
+        self.roofMetres = 0
         self.isLocal = false
     }
 
@@ -80,8 +77,7 @@ struct ParsedTextLabel {
          maxCameraZoom: Float = .infinity,
          placement: LabelPlacement = .screen,
          routeShields: RouteShieldStyle? = nil,
-         standsOnRoof: Bool = false,
-         featureId: UInt64? = nil,
+         roofMetres: Float = 0,
          isLocal: Bool = false) {
         self.text = text
         self.position = position
@@ -94,8 +90,7 @@ struct ParsedTextLabel {
         self.maxCameraZoom = maxCameraZoom
         self.placement = placement
         self.routeShields = routeShields
-        self.standsOnRoof = standsOnRoof
-        self.featureId = featureId
+        self.roofMetres = roofMetres
         self.isLocal = isLocal
     }
 }

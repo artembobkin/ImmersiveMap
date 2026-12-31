@@ -54,7 +54,8 @@ final class TilePreparedDataBuilder {
             roadLabels: roadLabels,
             surfaceLabels: surfaceLabels,
             trees: parsedTile.trees,
-            treeQuarterStarts: parsedTile.treeQuarterStarts
+            treeQuarterStarts: parsedTile.treeQuarterStarts,
+            buildingTile: parsedTile.buildingTile
         )
         preparedTile.glyphFaces = TileGlyphFace.collect(
             from: textLabels.glyphRuns.map(\.localGlyphVertices)

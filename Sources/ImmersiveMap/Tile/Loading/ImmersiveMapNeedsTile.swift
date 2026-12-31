@@ -1082,6 +1082,12 @@ final class ImmersiveMapNeedsTile: @unchecked Sendable {
         }
     }
 
+    /// Whether the last load of the tile failed and it waits to be tried
+    /// again, or is being tried.
+    func hasFailed(tile: Tile) -> Bool {
+        stateQueue.sync { retryController.hasFailed(tile: tile) }
+    }
+
     // Fully stops the scheduler: clears wanted/pending/retry state and cancels all in-flight tasks.
     func cancelAll() {
         stateQueue.sync {

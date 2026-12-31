@@ -46,8 +46,12 @@ struct PreparedTileCacheIdentity {
     /// them, and vice versa.
     var treeMinimumSourceZoom: Int?
     var treeMaximumPerTile: Int = 0
+    /// Whether the tile carries its buildings
+    /// (`TileParseOptions.buildingsEnabled`): one prepared without them
+    /// must not answer a map that draws them, and vice versa.
+    var buildingsEnabled: Bool = true
     var namespaceComponent: String {
-        return "s\(styleRevision)-u\(String(tileSourceRevision, radix: 16))-t\(textRevision)-l\(labelLanguage.preparedTileCacheNamespaceKey)-f\(labelFallbackPolicy.rawValue)-b\(addTestBorders ? 1 : 0)-n\(labelsEnabled ? 1 : 0)-g\(groundFlatteningFromTileZoom ?? -1)x\(groundFlatteningGrid)\(groundFlatteningGridByTileZoomKey.isEmpty ? "" : "[" + groundFlatteningGridByTileZoomKey + "]")\(groundReliefEnabled ? "r" : "")-d\(deepestSourceZoom ?? -1)-o\(overviewTilesEnabled ? 1 : 0)\(overviewTilesEnabled && overviewSourceRevision != 0 ? "a" + String(overviewSourceRevision, radix: 16) : "")-w\(treeMinimumSourceZoom ?? -1)x\(treeMaximumPerTile)"
+        return "s\(styleRevision)-u\(String(tileSourceRevision, radix: 16))-t\(textRevision)-l\(labelLanguage.preparedTileCacheNamespaceKey)-f\(labelFallbackPolicy.rawValue)-b\(addTestBorders ? 1 : 0)-n\(labelsEnabled ? 1 : 0)-g\(groundFlatteningFromTileZoom ?? -1)x\(groundFlatteningGrid)\(groundFlatteningGridByTileZoomKey.isEmpty ? "" : "[" + groundFlatteningGridByTileZoomKey + "]")\(groundReliefEnabled ? "r" : "")-d\(deepestSourceZoom ?? -1)-o\(overviewTilesEnabled ? 1 : 0)\(overviewTilesEnabled && overviewSourceRevision != 0 ? "a" + String(overviewSourceRevision, radix: 16) : "")-w\(treeMinimumSourceZoom ?? -1)x\(treeMaximumPerTile)\(buildingsEnabled ? "" : "-h0")"
     }
 
     static func tileSourceRevision(for network: ImmersiveMapSettings.TileSettings.NetworkSettings) -> UInt64 {
@@ -1098,7 +1102,11 @@ final class PreparedTileDiskCaching {
     // 177: the building tiles own zoom 12 too. A v176 map tile at that
     // zoom still carries the flat footprints of those buildings.
     // 178: remove the old map tile footprints under the blocks at zoom 11.
-    static let preparedFormatVersion: UInt32 = 178
+    // 179: the entry carries the tile's buildings and models as the source
+    // sent them (`Entry.buildingTile`), a label on a roof the roof's metres
+    // (`TilePointInput.roofMetres`) where it named the building, and no tree
+    // stands under a building. A v178 tile draws none of the buildings.
+    static let preparedFormatVersion: UInt32 = 179
 
     private let cacheDirectory: URL
     private let cacheIdentity: PreparedTileCacheIdentity

@@ -3,8 +3,8 @@
 
 import Foundation
 
-/// Which tiles of a pyramid of its own, the buildings' or the models', a
-/// frame shows over the map's ground.
+/// Which tiles of a pyramid of its own, the roads', a frame shows over the
+/// map's ground, and which tiles stand next to the ones in view.
 ///
 /// The pyramid follows the map's rings (`FlatRingRules`): the ground of a
 /// target is shown by the pyramid's tiles of the target's own zoom at the
@@ -13,17 +13,16 @@ import Foundation
 /// One thing the pyramid has that the map may not: zooms deeper than the
 /// map's tileset. The targets of the frame's finest zoom then stand for the
 /// camera's zoom, which the map draws stretched, and the pyramid shows its
-/// tiles of that zoom: all of the targets' ground in them (`squares`), or
-/// that of the one target the camera looks at (`pieces`).
+/// tiles of that zoom (`squares`).
 ///
 /// The map may place a far ring's coarse tile partly under a nearer ring's
-/// finer ones, and its stencil keeps the finer. Buildings and models have no
-/// such order, so here each piece of ground is in one tile. A coarse tile with a
-/// finer one in it stays the tile of its ground, and draws the cells of its
-/// that hold nothing finer (`pieces`): the buildings and the models are
-/// kept by cells (`BuildingTileCells`) and draw so. A pyramid whose tiles are
-/// not kept so (the roads') has the squares themselves for its tiles
-/// (`squares`): there a coarse tile gives its ground to its children.
+/// finer ones, and its stencil keeps the finer. Roads and models have no
+/// such order, so here each piece of ground is in one tile. A tile of the
+/// map with a finer one in it stays the tile of its ground, and draws the
+/// cells of its models that hold nothing finer (`pieces`,
+/// `BuildingTileCells`). A pyramid whose tiles are not kept by cells (the
+/// roads') has the squares themselves for its tiles (`squares`): there a
+/// coarse tile gives its ground to its children.
 enum PyramidCoverage {
     /// A square of the ground and the tile that shows it: the square's own
     /// tile, or one over it, which shows the square by its cells.
@@ -35,30 +34,16 @@ enum PyramidCoverage {
         var cells: UInt64 { BuildingTileCells.mask(of: square.tile, in: tile.tile) }
     }
 
-    /// The ground of the frame's targets and the tiles that show it, one
-    /// tile of the pyramid to a tile of the map: the tile of each target,
-    /// whole, or by its cells where finer ones lie in it. No two pieces
-    /// share ground, and every tile is one of a target: no tile of a zoom
-    /// between two is asked for. Ground next to a finer tile that is less
-    /// than a cell of the coarse one stays bare.
-    /// Where the camera is closer than the map's deepest tiles, the target
-    /// at `lookAt`, the tile of `baseZoom` the camera looks at, is shown by
-    /// the pyramid's tiles of the camera's zoom that fill it, all of them,
-    /// and every other target stays in the map's zoom.
-    static func pieces(targets: [VisibleTile],
-                       baseZoom: Int,
-                       cameraZoom: Double,
-                       zooms: ClosedRange<Int>,
-                       lookAt: (x: Int, y: Int)) -> [Piece] {
-        let tiles = tiles(targets: targets, baseZoom: baseZoom, cameraZoom: cameraZoom, zooms: zooms) {
-            $0.x == lookAt.x && $0.y == lookAt.y
-        }
-        return pieces(squares: disjoint(tiles), of: tiles)
+    /// The ground of the frame's targets and the tiles of the map
+    /// that show it: the tile of each target, whole, or by its cells where
+    /// finer ones lie in it. No two pieces share ground. Ground next to a
+    /// finer tile that is less than a cell of the coarse one stays bare.
+    static func pieces(targets: [VisibleTile]) -> [Piece] {
+        pieces(squares: disjoint(targets), of: targets)
     }
 
     /// The pieces next to `pieces`, in tiles of the zoom of the tile each
-    /// is next to (`ring`), and none deeper than the map's: those are
-    /// for the tile the camera looks at, not beside the view.
+    /// is next to (`ring`).
     static func neighbours(of pieces: [Piece],
                            visibleContent: VisibleContentState,
                            zooms: ClosedRange<Int>) -> [Piece] {
@@ -73,13 +58,10 @@ enum PyramidCoverage {
                            baseZoom: Int,
                            center: (x: Int, y: Int),
                            reach: Int?) -> [Piece] {
-        let tiles = pieces.map { piece in
-            piece.tile.tile.findParentTile(atZoom: baseZoom).map { VisibleTile(tile: $0, worldWrap: piece.tile.worldWrap) } ?? piece.tile
-        }
-        let ring = ring(around: tiles, off: pieces.map(\.square),
-                        baseZoom: baseZoom, center: center, reach: reach)
-        let taken = Set(pieces.map(\.square))
-        return Self.pieces(squares: disjoint(pieces.map(\.square) + ring).filter { taken.contains($0) == false }, of: ring)
+        let squares = pieces.map(\.square)
+        let ring = ring(around: pieces.map(\.tile), off: squares, baseZoom: baseZoom, center: center, reach: reach)
+        let taken = Set(squares)
+        return Self.pieces(squares: disjoint(squares + ring).filter { taken.contains($0) == false }, of: ring)
     }
 
     /// Squares cut from `tiles` (`disjoint`), each with its tile: a square
@@ -111,17 +93,15 @@ enum PyramidCoverage {
     }
 
     /// The pyramid's tile of each target, coarse ones over finer ones as
-    /// the map's are. The finest targets that `goesDeeper` names are in
-    /// tiles of the camera's zoom.
+    /// the map's are. The finest targets are in tiles of the camera's zoom.
     private static func tiles(targets: [VisibleTile],
                               baseZoom: Int,
                               cameraZoom: Double,
-                              zooms: ClosedRange<Int>,
-                              goesDeeper: (VisibleTile) -> Bool = { _ in true }) -> [VisibleTile] {
+                              zooms: ClosedRange<Int>) -> [VisibleTile] {
         let deepest = min(Int(max(cameraZoom, 0)), zooms.upperBound)
         return targets.flatMap { target -> [VisibleTile] in
             guard target.z >= zooms.lowerBound else { return [] }
-            if target.z == baseZoom, target.z < deepest, goesDeeper(target) {
+            if target.z == baseZoom, target.z < deepest {
                 return descendants(of: target, atZoom: deepest)
             }
             let zoom = min(target.z, zooms.upperBound)

@@ -352,6 +352,8 @@ enum PreparedTileDiskCodec {
         let surfaceLabels: [SurfaceLabelRecordValue]
         /// The faces the label glyphs name (`PreparedTileCPU.glyphFaces`).
         let glyphFaces: [GlyphFaceValue]
+        /// The tile's buildings and models (`PreparedTileCPU.buildingTile`).
+        let buildingTile: Data
     }
 
     struct GlyphFaceValue: Codable {
@@ -589,7 +591,7 @@ enum PreparedTileDiskCodec {
         let tileY: Int32
         let tileZ: Int32
         let tileSlotIndex: UInt32
-        let buildingFeatureID: UInt64
+        let roofMetres: Float
         let key: UInt64
         let sortKey: Int32
         let collisionPriority: Int32
@@ -606,7 +608,7 @@ enum PreparedTileDiskCodec {
             tileY = input.pointInput.tile.y
             tileZ = input.pointInput.tile.z
             tileSlotIndex = input.pointInput.tileSlotIndex
-            buildingFeatureID = input.pointInput.buildingFeatureID
+            roofMetres = input.pointInput.roofMetres
             key = input.placementMeta.key
             sortKey = try encodeInt32(input.placementMeta.sortKey, field: "LabelPlacementMeta.sortKey")
             collisionPriority = try encodeInt32(input.placementMeta.collisionPriority, field: "LabelPlacementMeta.collisionPriority")
@@ -622,7 +624,7 @@ enum PreparedTileDiskCodec {
                 pointInput: TilePointInput(uv: SIMD2<Float>(uvX, uvY),
                                            tile: SIMD3<Int32>(tileX, tileY, tileZ),
                                            tileSlotIndex: tileSlotIndex,
-                                           buildingFeatureID: buildingFeatureID),
+                                           roofMetres: roofMetres),
                 placementMeta: LabelPlacementMeta(key: key,
                                                   sortKey: Int(sortKey),
                                                   collisionPriority: Int(collisionPriority),
@@ -808,7 +810,8 @@ enum PreparedTileDiskCodec {
             roadAnchorRanges: preparedTile.roadLabels.anchorRanges.map(RoadLabelAnchorRangeValue.init),
             roadAnchors: preparedTile.roadLabels.anchors.map(RoadLabelAnchorValue.init),
             surfaceLabels: preparedTile.surfaceLabels.labels.map(SurfaceLabelRecordValue.init),
-            glyphFaces: preparedTile.glyphFaces.map(GlyphFaceValue.init)
+            glyphFaces: preparedTile.glyphFaces.map(GlyphFaceValue.init),
+            buildingTile: preparedTile.buildingTile
         )
 
         let encoder = PropertyListEncoder()
@@ -927,7 +930,8 @@ enum PreparedTileDiskCodec {
             blob: blob,
             surfaceLabels: try entry.surfaceLabels.map { try $0.runtimeValue() },
             treeQuarterStarts: entry.treeQuarterStarts,
-            glyphFaces: try entry.glyphFaces.map { try $0.runtimeValue() }
+            glyphFaces: try entry.glyphFaces.map { try $0.runtimeValue() },
+            buildingTile: entry.buildingTile
         )
         return PreparedTileDiskCacheHit(image: image,
                                         sourceETag: entry.sourceETag.isEmpty ? nil : entry.sourceETag)

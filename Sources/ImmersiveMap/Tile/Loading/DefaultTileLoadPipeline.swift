@@ -176,7 +176,7 @@ final class DefaultTileLoadPipeline: TileLoadPipeline {
         }
         let isMaterialized = await tileRenderStore.materializePreparedTile(preparedTile,
                                                                            plan: plan,
-                                                                           revision: preparation?.revision)
+                                                                           preparation: preparation)
         return isMaterialized ? .materialized : .allocationOrStoreFailed
     }
 
@@ -184,6 +184,6 @@ final class DefaultTileLoadPipeline: TileLoadPipeline {
         guard let tileRenderStore else {
             return .allocationOrStoreFailed
         }
-        return await tileRenderStore.materializeArenaImage(image, revision: preparation?.revision)
+        return await tileRenderStore.materializeArenaImage(image, preparation: preparation)
     }
 }

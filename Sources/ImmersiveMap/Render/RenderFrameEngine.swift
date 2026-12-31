@@ -699,6 +699,7 @@ final class RenderFrameEngine {
                                                     diagnostics: diagnosticsOverlay,
                                                     tileLoadingStatus: tileLoadingStatus,
                                                     buildingTileStore: persistentContext.buildingTileStore,
+                                                    residentTiles: persistentContext.tileRenderStore.residentTiles,
                                                     content: content)
         #if DEBUG
         if content.contains(.stats) { settledScene?.hud = snapshot }

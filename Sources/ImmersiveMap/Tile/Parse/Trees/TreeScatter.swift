@@ -15,7 +15,7 @@ import simd
 /// of the ground by the fill's clearance (`TreeFillStyle.roadClearanceMetres`).
 ///
 /// A tree the data maps at a point (`TreePointStyle`) stands there as it
-/// is, on no lattice and kept off nothing, sized and turned by a hash of
+/// is, on no lattice and kept off the buildings alone, sized and turned by a hash of
 /// its place on the lattice's zoom, so it is the same tree in every parse.
 /// No scattered tree stands within its crown
 /// (`TreePointStyle.crownClearanceMetres`).
@@ -92,9 +92,11 @@ enum TreeScatter {
         let style: TreePointStyle
     }
 
-    /// What the trees keep off: the footprints and the roads.
+    /// What the trees keep off: the footprints and the roads. The mapped
+    /// trees keep off the buildings alone.
     struct Obstacles {
         var footprints: [Footprint] = []
+        var buildings: [Footprint] = []
         var roads: [Road] = []
     }
 
@@ -130,6 +132,7 @@ enum TreeScatter {
         let obstacleIndex = ObstacleIndex(obstacles: obstacles,
                                           roadWidthScale: Float(1 / latticePerTileUnit),
                                           maximumClearance: clearances.max() ?? 0)
+        let mapped = Self.trees(mapped, off: obstacles.buildings)
         var candidates: [Candidate] = []
         candidates.reserveCapacity(mapped.count)
         // The mapped trees first, where they stand: a hash of the lattice
@@ -238,6 +241,15 @@ enum TreeScatter {
             kept.sort(by: Candidate.byPriority)
         }
         return kept.map(\.tree)
+    }
+
+    /// The mapped trees that stand under none of the `buildings`.
+    private static func trees(_ mapped: [MappedTree], off buildings: [Footprint]) -> [MappedTree] {
+        guard mapped.isEmpty == false, buildings.isEmpty == false else { return mapped }
+        let index = ObstacleIndex(obstacles: Obstacles(buildings: buildings), roadWidthScale: 0, maximumClearance: 0)
+        return mapped.filter {
+            index.covers(TileCoordinateSpace.renderPoint($0.tilePoint), roadClearance: 0) == false
+        }
     }
 
     /// The salt of the mapped trees' hashes, apart from every fill's lattice.
@@ -362,7 +374,7 @@ enum TreeScatter {
         /// `roadWidthScale` turns a road's half width, in the lattice
         /// zoom's tile units, into the tile's own.
         init(obstacles: Obstacles, roadWidthScale: Float, maximumClearance: Float) {
-            let footprints = obstacles.footprints
+            let footprints = obstacles.footprints + obstacles.buildings
             var bounds: [(minimum: SIMD2<Float>, maximum: SIMD2<Float>)] = []
             bounds.reserveCapacity(footprints.count)
             var footprintBuckets: [[Int32]] = Array(repeating: [], count: Self.gridSize * Self.gridSize)

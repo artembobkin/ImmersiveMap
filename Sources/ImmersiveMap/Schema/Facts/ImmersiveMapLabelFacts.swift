@@ -15,12 +15,19 @@ public struct ImmersiveMapLabelFacts: Equatable, Sendable {
     /// names of its own at the coarse zooms and skips any the tile already
     /// labels; this is how it recognises those.
     public var namesWaterBody: Bool
+    /// The roof of the building the feature names, in metres over the
+    /// ground, for a label that stands on it
+    /// (``PointLabelStyle/standsOnRoof``). Nil when the source states none,
+    /// and the label is on the ground.
+    public var roofHeightMetres: Float?
 
     public init(name: String? = nil,
                 namesByLanguage: [String: String] = [:],
-                namesWaterBody: Bool = false) {
+                namesWaterBody: Bool = false,
+                roofHeightMetres: Float? = nil) {
         self.name = name
         self.namesByLanguage = namesByLanguage
         self.namesWaterBody = namesWaterBody
+        self.roofHeightMetres = roofHeightMetres
     }
 }

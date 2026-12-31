@@ -5,11 +5,10 @@ import Foundation
 import Mvt
 import simd
 
-/// A building tile parsed on the CPU: its mesh and its roofs.
+/// A building tile parsed on the CPU.
 struct ParsedBuildingTile {
     let tile: Tile
     let mesh: DrawingExtrudedBytes
-    let roofs: BuildingRoofs
     /// The style lays the buildings flat: they draw on the ground at every
     /// zoom, cast nothing and carry no label.
     let isFlat: Bool
@@ -24,7 +23,7 @@ struct ParsedBuildingTile {
 /// buildings laid flat, every footprint at one height, and any other answer
 /// leaves the building out.
 ///
-/// A tile coarser than the deepest (`BuildingTile.deepestZoom`) keeps its
+/// A tile coarser than the deepest (`BuildingTile.closerZoom`) keeps its
 /// buildings cell by cell, each cut at the cells' edges as the finer tiles of
 /// those squares cut theirs (`BuildingTileCells`).
 ///
@@ -92,7 +91,6 @@ struct BuildingTileParser: @unchecked Sendable {
         let extent = TileCoordinateSpace.tileExtent
         let cellDepth = BuildingTileCells.depth(tileZoom: tile.z)
         var candidates: [BuildingExtrusionCandidate] = []
-        var outlineIDs = Set<UInt64>()
         var styles: [UInt8: TilePolygonStyle] = [:]
         var isFlat = false
 
@@ -128,9 +126,6 @@ struct BuildingTileParser: @unchecked Sendable {
                     parts = .none
                 default:
                     continue
-                }
-                if facts.isPart == false, feature.id != 0 {
-                    outlineIDs.insert(feature.id)
                 }
                 let polygons = geometry.polygons(of: feature)
                 guard var volume = reader.extrusion(feature: feature,
@@ -172,21 +167,12 @@ struct BuildingTileParser: @unchecked Sendable {
 
         // Only once every feature is read: an outline can come after its
         // parts.
-        let (volumes, meshesByStyle) = reader.extrudedMeshes(
+        let meshesByStyle = reader.extrudedMeshes(
             resolving: candidates, cellDepth: cellDepth, layered: tile.z <= BuildingTile.deepestLayeredZoom && !isFlat)
         let mesh = BuildingMeshPacking.pack(meshesByStyle: meshesByStyle, styles: styles, cellDepth: cellDepth)
         guard mesh.indices.isEmpty == false else {
             return nil
         }
-        var tops: [UInt64: Float] = [:]
-        for candidate in candidates {
-            tops[candidate.buildingId] = max(tops[candidate.buildingId] ?? 0, candidate.topHeight)
-        }
-        return ParsedBuildingTile(tile: tile,
-                                  mesh: mesh,
-                                  roofs: BuildingRoofs(tops: tops,
-                                                       outlineIDs: outlineIDs,
-                                                       lookup: BuildingRoofLookup(candidates: volumes)),
-                                  isFlat: isFlat)
+        return ParsedBuildingTile(tile: tile, mesh: mesh, isFlat: isFlat)
     }
 }

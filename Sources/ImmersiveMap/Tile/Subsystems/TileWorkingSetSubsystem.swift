@@ -26,6 +26,10 @@ import simd
 /// stands on meanwhile, by the terrain it was placed with. The terrain
 /// lives as long as a placement rises by it or a target asks for it
 /// (`GroundReliefDemand`), and goes with the tile.
+///
+/// A tile carries the models of its place, which reach over its edge, so the
+/// tiles next to the ones in view are demanded too, after them, and draw
+/// their models alone (`TilePlacementState.besideBuildings`).
 final class TileWorkingSetSubsystem: RenderSubsystem {
     let name: String = "TileWorkingSet"
 
@@ -42,6 +46,11 @@ final class TileWorkingSetSubsystem: RenderSubsystem {
     /// trees and the terrain are planned from.
     private var plannedPlacements: [PlaceTile] = []
     private var treePlaceTilesContext: PlaceTilesContext = .empty
+    /// The ground beside the view whose tiles are demanded for their
+    /// models, empty on a map without any, and those tiles' buildings.
+    private var besidePieces: [PyramidCoverage.Piece] = []
+    private var besideBuildings: [BuildingPlacement] = []
+    private var plannedBeside: Bool?
     private var placementVersion: UInt64 = 0
     /// The coverage and the working set the last placements were planned
     /// over, nil until the first plan.
@@ -178,10 +187,14 @@ final class TileWorkingSetSubsystem: RenderSubsystem {
         let reliefActive = groundRelief?.isActive ?? false
         let reliefVersion = terrainDemand?.version
         let terrainInFlight = terrainDemand?.hasLoadsPending ?? false
+        let settings = frameContext.services.settings
+        let wantsBeside = frameContext.renderSurfaceMode == .flat
+            && settings.modelArchive.hasSource && settings.buildingTiles.source != nil
         if coverageVersion == plannedCoverageVersion,
            tileRenderStore.cacheContentVersion == plannedContentVersion,
            reliefActive == plannedReliefActive,
            reliefVersion == plannedReliefVersion,
+           wantsBeside == plannedBeside,
            latestRequestedTilesCount == 0,
            terrainInFlight == false {
             publishState(frameContext: frameContext,
@@ -198,8 +211,9 @@ final class TileWorkingSetSubsystem: RenderSubsystem {
         // the hole anyway. The globe keeps its cover as a stand-in.
         let drawsBackdrop = Self.drawsHorizonBackdrop(frameContext: frameContext)
         let backdropZoomLevel: Int? = drawsBackdrop ? TileCulling.flatBackdropZoomLevel : nil
-        // The demand is the targets, nothing else: no stand-in is asked
-        // for. What covers a loading target is what is resident already
+        // The demand is the targets and, after them, the tiles beside the
+        // view for their models: no stand-in is asked for.
+        // What covers a loading target is what is resident already
         // (the working set keeps the tiles that stand in for one, see
         // `TileWorkingSetStore`), and beneath it the pinned world cover.
         // `VisibleTile` includes `worldWrap`, so flat-mode wrapped copies
@@ -216,9 +230,18 @@ final class TileWorkingSetSubsystem: RenderSubsystem {
         let shownTiles = Set(placeTilesContext.tilePlacements.map(\.metalTile.tile))
         // A frame with the backdrop asks for the world tile too, last
         // (`horizonBackdrops`), pinned once it lands.
-        let demand = drawsBackdrop && prioritizedDemand.contains(Self.horizonBackdropTile) == false
-            ? prioritizedDemand + [Self.horizonBackdropTile]
-            : prioritizedDemand
+        if coverageVersion != plannedCoverageVersion || wantsBeside != plannedBeside {
+            besidePieces = wantsBeside ? Self.piecesBesideTheView(visibleContent) : []
+        }
+        var demand = prioritizedDemand
+        let beside = TileDemandPriorityMath.sortedByCameraProximity(besidePieces.map(\.tile),
+                                                                    centerWorldMercator: visibleContent.centerWorldMercator,
+                                                                    renderSurfaceMode: frameContext.renderSurfaceMode)
+        let demanded = Set(demand)
+        demand += Self.uniqueSourceTiles(of: beside).filter { demanded.contains($0) == false }
+        if drawsBackdrop, demanded.contains(Self.horizonBackdropTile) == false {
+            demand.append(Self.horizonBackdropTile)
+        }
         let tileRequestResult = tileRenderStore.requestTiles(demand,
                                                              shown: shownTiles,
                                                              frameIndex: frameContext.frameIndex)
@@ -231,6 +254,7 @@ final class TileWorkingSetSubsystem: RenderSubsystem {
             || contentVersion != plannedContentVersion
             || reliefVersion != plannedReliefVersion
             || reliefActive != plannedReliefActive
+            || wantsBeside != plannedBeside
         // What is resident now, read only when something is planned over it.
         let resident = placementChanged ? tileRenderStore.residentTiles() : [:]
         if placementChanged {
@@ -284,7 +308,9 @@ final class TileWorkingSetSubsystem: RenderSubsystem {
                 groundPlacements: plannedPlacements,
                 onFlatMap: frameContext.renderSurfaceMode == .flat,
                 minimumZoom: TreeCoveragePlanner.minimumSourceZoom(settings: frameContext.services.settings))
+            besideBuildings = BuildingCoveragePlanner.placements(beside: besidePieces, resident: resident)
             placementVersion &+= 1
+            plannedBeside = wantsBeside
             plannedCoverageVersion = coverageVersion
             plannedContentVersion = contentVersion
             plannedReliefVersion = reliefVersion
@@ -333,6 +359,15 @@ final class TileWorkingSetSubsystem: RenderSubsystem {
                      requestedTilesCount: requestedTilesCount)
     }
 
+    /// The ground next to the frame's targets, in the tiles that show it, of
+    /// the zooms whose models are worth it (`BuildingTile.zoomsBesideTheView`).
+    private static func piecesBesideTheView(_ visibleContent: VisibleContentState) -> [PyramidCoverage.Piece] {
+        let zooms = BuildingTile.zoomsBesideTheView
+        return PyramidCoverage.neighbours(of: PyramidCoverage.pieces(targets: visibleContent.visibleTiles),
+                                          visibleContent: visibleContent,
+                                          zooms: zooms).filter { zooms.contains($0.tile.z) }
+    }
+
     /// The content tiles of the targets, first occurrence first.
     private static func uniqueSourceTiles(of targets: [VisibleTile]) -> [Tile] {
         var seen = Set<Tile>()
@@ -353,6 +388,7 @@ final class TileWorkingSetSubsystem: RenderSubsystem {
         frameContext.state[TilePlacementState.self] = TilePlacementState(
             placeTilesContext: placeTilesContext,
             treePlaceTilesContext: treePlaceTilesContext,
+            besideBuildings: besideBuildings,
             placementVersion: placementVersion,
             visibleTilesCount: visibleTilesCount,
             readyTilesCount: readyTilesCount,

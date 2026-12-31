@@ -13,11 +13,11 @@ struct TilePointInput {
     var uv: SIMD2<Float>
     var tile: SIMD3<Int32>
     var tileSlotIndex: UInt32 = 0
-    /// The building the point's label names, by the feature id the map's
-    /// tiles and the building tiles share, for a label that stands on its
-    /// roof. 0 for a point on the ground. The flat projection asks the
-    /// frame's buildings for the roof (`BuildingRoofCoverage`).
-    var buildingFeatureID: UInt64 = 0
+    /// The roof the point stands on, in metres over the ground, 0 for a
+    /// point on the ground. The flat projection lifts the point by as much
+    /// of it as the buildings there have risen
+    /// (`BuildingFrameState.rise(over:)`).
+    var roofMetres: Float = 0
 }
 
 struct ScreenPointOutput {

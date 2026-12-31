@@ -39,6 +39,8 @@ struct ReadingStageResult {
     /// the fills no tree stands on (`FillStyle.excludesTrees`).
     var treeRoads: [TreeScatter.Road] = []
     var treeExcludedFills: [TreeScatter.Footprint] = []
+    /// The footprints of the tile's buildings, under which no tree stands.
+    var treeBuildings: [TreeScatter.Footprint] = []
     /// The trees the data maps at points (`TreePointStyle`), gathered with
     /// the fills and planted with their trees.
     var mappedTrees: [TreeScatter.MappedTree] = []
