@@ -58,7 +58,7 @@ struct PreparedTileCacheIdentity {
         var hasher = StableFNV1aHasher()
         // The source's URL is the identity, hashed whole (a key embedded in
         // its query included): the archive's, or the template of the tiles'
-        // addresses. A new planet is a new dated name, so it is a new
+        // addresses. An archive of a new name is a new
         // namespace. Header names are identity too, but header
         // values are credentials by convention, left out for the same reason
         // the bearer token is: rotating a key must not cold-start the

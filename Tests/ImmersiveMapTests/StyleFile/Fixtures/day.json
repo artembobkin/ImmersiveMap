@@ -1477,7 +1477,7 @@
     "network": {
       "maxConcurrentFetches": 5,
       "pendingRequestQueueCapacity": 50,
-      "tileURLTemplate": "https://tiles.immersivemap.dev/20261231/{z}/{x}/{y}.mvt",
+      "tileURLTemplate": "https://tiles.immersivemap.dev/map/{z}/{x}/{y}.mvt",
       "tileURLMaximumZoom": 15,
       "tileArchiveURL": null,
       "tileRequestHeaders": {}
@@ -2189,7 +2189,7 @@
     "minimumZoom": 12
   },
   "buildingTiles": {
-    "tileURLTemplate": "https://tiles.immersivemap.dev/20261231/{z}/{x}/{y}.mvt",
+    "tileURLTemplate": "https://tiles.immersivemap.dev/map/{z}/{x}/{y}.mvt",
     "archiveURL": null,
     "requestHeaders": {},
     "memoryBudgetInBytes": 67108864,

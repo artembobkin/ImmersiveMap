@@ -17,12 +17,14 @@ import Foundation
 public enum ImmersiveMapTilesService {
     /// The hosted vector tiles by address, which the style files the engine
     /// ships name: zooms 0 to 15 are the map, and zoom 16 holds buildings
-    /// and models alone (``buildingTileURLTemplate``). The planet's date is in it, so a
-    /// tile never changes under its address, and the CDN keeps it for good:
-    /// a new planet is a new template, which starts new cache namespaces.
-    public static let tileURLTemplate = "https://tiles.immersivemap.dev/20261231/{z}/{x}/{y}.mvt"
+    /// and models alone (``buildingTileURLTemplate``). The address is one for good:
+    /// a new planet comes under it, and an engine already out reads it. A
+    /// map tile the engine keeps on disk is not asked about again, so it
+    /// stays as it was until the cache lets it go (`contentRevision` drops
+    /// them all). The closer buildings are asked about once a session.
+    public static let tileURLTemplate = "https://tiles.immersivemap.dev/map/{z}/{x}/{y}.mvt"
 
-    /// The same planet as one PMTiles archive, for a map that reads it by
+    /// A planet as one PMTiles archive, for a map that reads it by
     /// byte ranges (`.tileArchive(ImmersiveMapTilesService.tileArchiveURL)`)
     /// and for an app that takes a copy of it. The file name carries the planet's date:
     /// a new planet is a new URL, which starts new cache namespaces. An
@@ -55,8 +57,9 @@ public enum ImmersiveMapTilesService {
     public static let buildingTileURLTemplate = tileURLTemplate
 
     /// Manual "invalidate every cached tile" lever: bump to force all clients
-    /// to re-fetch and re-parse. A new planet at a new URL does not need a
-    /// bump, the URL is in the cache identity already
+    /// to re-fetch and re-parse. A new planet under ``tileURLTemplate``
+    /// reaches the tiles kept on disk by it alone. An archive at a new URL
+    /// does not need a bump, the URL is in the cache identity already
     /// (`PreparedTileCacheIdentity.tileSourceRevision`).
     static let contentRevision = 4
 
