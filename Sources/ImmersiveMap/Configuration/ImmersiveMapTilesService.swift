@@ -26,16 +26,15 @@ public enum ImmersiveMapTilesService {
 
     /// A planet as one PMTiles archive, for a map that reads it by
     /// byte ranges (`.tileArchive(ImmersiveMapTilesService.tileArchiveURL)`)
-    /// and for an app that takes a copy of it. The file name carries the planet's date:
-    /// a new planet is a new URL, which starts new cache namespaces. An
-    /// archive may also be overwritten under one fixed name: the engine
-    /// tells the uploads apart by the ETag the host gives the file, and
-    /// parses again the tiles it kept from the older one.
+    /// and for an app that takes a copy of it. The address is one for good,
+    /// and a new planet comes under it: the engine tells them apart by the
+    /// ETag the host gives the file, and parses again the tiles it kept
+    /// from the older one.
     ///
     /// Its deepest zoom, 16, has no ground. The engine knows that of this
     /// address, and of an archive given as the map's and as the buildings'
     /// both. A copy given as the map's alone needs `tileMaximumZoomLevel(15)`.
-    public static let tileArchiveURL = URL(string: "https://tiles.immersivemap.dev/20261231.pmtiles")!
+    public static let tileArchiveURL = URL(string: "https://tiles.immersivemap.dev/map.pmtiles")!
 
     /// The deepest zoom the hosted tiles ship: the depth a map plans by
     /// before it has read any archive's header
