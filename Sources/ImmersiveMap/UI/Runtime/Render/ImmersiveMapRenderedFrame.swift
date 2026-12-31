@@ -42,9 +42,9 @@ public struct ImmersiveMapRenderedFrame: Equatable, Sendable {
     /// app placed itself (`ImmersiveMapSceneModelsController`). The tiles
     /// of building models are counted apart, in `pendingModelTileCount`.
     public let pendingSceneModelMeshCount: Int
-    /// Tiles of building models the frame wants (`modelArchive`): those
+    /// Tiles of building models the frame wants (`buildingModels`): those
     /// under the map tiles in view, at the level of detail the frame
-    /// shows. Zero on a map without a source of them, on the globe and below
+    /// shows. Zero on a map with the models off, on the globe and below
     /// the zoom the models appear at.
     public let modelTileCount: Int
     /// Those of `modelTileCount` that are not loaded yet. The buildings

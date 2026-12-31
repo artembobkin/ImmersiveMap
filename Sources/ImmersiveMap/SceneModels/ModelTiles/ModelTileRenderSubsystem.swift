@@ -20,7 +20,7 @@ import simd
 /// edge draws only the cells of its grid the camera may see
 /// (`ModelTileCells`), and one standing in for finer tiles the cells of the
 /// cells still its own, a draw for every run of them. A map with the models off
-/// (`ModelArchiveSettings.hasSource`) draws none: every building stands as
+/// (`BuildingModelsSettings.isEnabled`) draws none: every building stands as
 /// its box.
 ///
 /// The ids of the models of a drawn tile go into the frame
@@ -56,7 +56,7 @@ final class ModelTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPro
     /// The standing tiles whose models cast shadows of their own, inside
     /// the light's windows.
     private var casterItems: [ModelTileCasterItem] = []
-    /// The models draw from `ModelArchiveSettings.minimumZoom`, each tile
+    /// The models draw from `BuildingModelsSettings.minimumZoom`, each tile
     /// coming up out of the ground (`ExtrusionRise`) over `riseSeconds`
     /// from the frame it is first drawn in: when the camera reaches the
     /// zoom, and when the tile loads later. A tile taking over the ground
@@ -93,12 +93,12 @@ final class ModelTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPro
         riseSeconds = frameContext.services.settings.scene.extrusion.riseSeconds
         drawItems.removeAll(keepingCapacity: true)
         casterItems.removeAll(keepingCapacity: true)
-        let settings = frameContext.services.settings.modelArchive
+        let settings = frameContext.services.settings.buildingModels
         // The tiles are in the flat map's space and draw there alone, as
         // the map's buildings do. Below their zoom, and on a map with the
         // models off, they draw nothing and stand in for no building: the
         // buildings stay whole.
-        let isRaised = settings.hasSource
+        let isRaised = settings.isEnabled
             && frameContext.renderSurfaceMode == .flat
             && frameContext.planningZoom >= settings.minimumZoom
         let time = frameContext.time
@@ -377,9 +377,9 @@ final class ModelTileRenderSubsystem: RenderSubsystem, RenderPassAvailabilityPro
                                                               fallbackTexture: shadowFallbackTexture)
             GroundFogUniform.bind(GroundFogUniform.resolveForBuildings(frameContext: frameContext), encoder: encoder)
             // The bias is the frame's settings' at the camera's zoom
-            // (`ModelArchiveSettings.depthBias`), read here so the debug
+            // (`BuildingModelsSettings.depthBias`), read here so the debug
             // panel's drag applies live.
-            let depthBias = frameContext.services.settings.modelArchive.depthBias(atZoom: frameContext.planningZoom)
+            let depthBias = frameContext.services.settings.buildingModels.depthBias(atZoom: frameContext.planningZoom)
             // So is the models' hour: the app's darkness, or the style's.
             let modelLighting = frameContext.services.settings.scene.modelLighting
             let latitude = ImmersiveMapProjection.latitude(

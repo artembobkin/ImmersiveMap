@@ -1949,12 +1949,8 @@
   "controls": {
     "isHidden": false
   },
-  "modelArchive": {
-    "tileURLTemplate": null,
-    "archiveURL": null,
-    "requestHeaders": {},
-    "memoryBudgetInBytes": 134217728,
-    "diskCacheSizeInBytes": 536870912,
+  "buildingModels": {
+    "isEnabled": false,
     "depthBias": {
       "14": 0.05,
       "15.5": 0.01

@@ -115,19 +115,15 @@ enum FixtureTiles {
 
     /// Points the network settings at the given archive the same way the
     /// day's file points at the hosted tiles. The hosted terrain, on
-    /// where a test turns the relief on, and the hosted models, which the
-    /// day's file points at, go to the dead port: a test that wants them
-    /// serves its own, and its template or archive is left as it set it. The
-    /// hosted buildings, which the day's file points at too, are left out: a
+    /// where a test turns the relief on, goes to the dead port: a test that
+    /// wants it serves its own, and its template is left as it set it. The
+    /// hosted buildings, which the day's file points at, are left out: a
     /// frame then has no building tile to wait for.
     private static func sourced(_ settings: ImmersiveMapSettings, archiveURL: URL) -> ImmersiveMapSettings {
         var sourced = settings
         sourced.tiles.network.tileSource = .archive(archiveURL)
         if sourced.tiles.groundRelief.source == ImmersiveMapSettings.day.tiles.groundRelief.source {
             sourced.tiles.groundRelief.source.tileURLTemplate = deadEndTerrainTemplate
-        }
-        if sourced.modelArchive.tileURLTemplate == ImmersiveMapTilesService.modelTileURLTemplate {
-            sourced.modelArchive.tileURLTemplate = deadEndModelTemplate
         }
         if sourced.buildingTiles.source == .tileURLTemplate(ImmersiveMapTilesService.buildingTileURLTemplate) {
             sourced.buildingTiles.source = nil
@@ -137,9 +133,6 @@ enum FixtureTiles {
 
     /// The terrain tiles on the port nothing listens on.
     static let deadEndTerrainTemplate = "http://127.0.0.1:1/{z}/{x}/{y}.webp"
-
-    /// The model tiles on the same port.
-    static let deadEndModelTemplate = "http://127.0.0.1:1/models/{z}/{x}/{y}.tile"
 
     /// Both disk caches off, and downloaded regions ignored.
     ///

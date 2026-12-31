@@ -313,7 +313,7 @@ final class DebugOverlayHUDView: NSView {
     private let globeLightNightColorLabel = NSTextField(labelWithString: "")
     private let globeLightNightColorWell = NSColorWell(style: .default)
     /// The 3D buildings tab: the depth bias of the buildings' models from
-    /// the model tiles, over the zoom (`ModelArchiveSettings.depthBias`),
+    /// the model tiles, over the zoom (`BuildingModelsSettings.depthBias`),
     /// and how dark it is for them (`ModelLightingSettings.darkness`, which
     /// a darkness controller of the app's holds over), a note in their
     /// place on a map without a source of them.
@@ -559,7 +559,7 @@ final class DebugOverlayHUDView: NSView {
         fogSettings = settings.scene.fog
         atmosphereSettings = settings.scene.atmosphere
         globeLightSettings = settings.scene.globeLight
-        configuredModelDepthBias = settings.modelArchive.depthBias
+        configuredModelDepthBias = settings.buildingModels.depthBias
         modelDarkness = settings.scene.modelLighting.darkness
         plainGroundFogSettings = settings.scene.groundFog
         groundFogHorizonColor = settings.scene.fog.horizonColor
@@ -725,14 +725,14 @@ final class DebugOverlayHUDView: NSView {
         configureColorWell(globeLightNightColorWell, action: #selector(globeLightNightColorWellChanged))
         configureControlLabel(modelDepthBiasLabel, text: "")
         configureControlLabel(modelsAbsentLabel, text: "No building models on this map")
-        modelDepthBiasGraph.axes = DebugOverlayModelArchiveSettingsPlanner.depthBiasAxes
-        modelDepthBiasGraph.valueText = DebugOverlayModelArchiveSettingsPlanner.depthBiasText
+        modelDepthBiasGraph.axes = DebugOverlayBuildingModelsSettingsPlanner.depthBiasAxes
+        modelDepthBiasGraph.valueText = DebugOverlayBuildingModelsSettingsPlanner.depthBiasText
         modelDepthBiasGraph.onChange = { [weak self] curve in
             self?.publish(modelDepthBias: curve)
         }
         configureControlLabel(modelDarknessLabel, text: "")
         configureSlider(modelDarknessSlider,
-                        range: DebugOverlayModelArchiveSettingsPlanner.darknessRange,
+                        range: DebugOverlayBuildingModelsSettingsPlanner.darknessRange,
                         action: #selector(modelDarknessSliderChanged))
         configureControlLabel(atmosphereEnabledLabel, text: "Enabled")
         configureControlLabel(atmosphereColorLabel, text: "Colour")
@@ -2495,8 +2495,8 @@ final class DebugOverlayHUDView: NSView {
         modelDepthBiasGraph.cameraZoom = groundFogCameraZoom
         modelDepthBiasGraph.isEnabled = modelDepthBias != nil
         modelDarknessSlider.doubleValue = modelDarkness
-        modelDarknessLabel.stringValue = DebugOverlayModelArchiveSettingsPlanner.darknessTitle(modelDarkness)
-        modelDepthBiasLabel.stringValue = DebugOverlayModelArchiveSettingsPlanner.depthBiasTitle(depthBias,
+        modelDarknessLabel.stringValue = DebugOverlayBuildingModelsSettingsPlanner.darknessTitle(modelDarkness)
+        modelDepthBiasLabel.stringValue = DebugOverlayBuildingModelsSettingsPlanner.depthBiasTitle(depthBias,
                                                                                                cameraZoom: groundFogCameraZoom)
     }
 

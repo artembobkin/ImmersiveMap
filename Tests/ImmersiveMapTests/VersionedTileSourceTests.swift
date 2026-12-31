@@ -9,16 +9,17 @@ import ModelTileFormatTestSupport
 import PMTilesTestSupport
 import XCTest
 
-/// The model tile source: a tile comes from the archive once and from the
-/// disk after that. The archive is a file on disk here, read by the same
+/// The source of the tiles kept with a version: a tile comes from the
+/// archive once and from the disk after that. The tiles are model tiles, as
+/// a sample of bytes the source keeps as they came. The archive is a file on disk here, read by the same
 /// client that reads a remote one, so nothing reaches a network.
-final class ModelTileSourceTests: XCTestCase {
+final class VersionedTileSourceTests: XCTestCase {
     private static let tile = Tile(x: 9904, y: 5121, z: 14)
     private var directory: URL!
 
     override func setUpWithError() throws {
         directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("ModelTileSourceTests-\(UUID().uuidString)")
+            .appendingPathComponent("VersionedTileSourceTests-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     }
 
@@ -43,7 +44,7 @@ final class ModelTileSourceTests: XCTestCase {
     private func makeSource(archiveURL: URL,
                             diskCacheSizeInBytes: Int = 1 << 20,
                             clearsDiskCache: Bool = false) -> VersionedTileSource {
-        VersionedTileSource(kind: .models,
+        VersionedTileSource(kind: .sample,
                             archive: PMTilesArchiveClient(archiveURL: archiveURL,
                                                       requestHeaders: [:],
                                                       session: URLSession(configuration: .ephemeral),
@@ -156,7 +157,7 @@ final class ModelTileSourceTests: XCTestCase {
     }
 
     private func makeSource(host: ScriptedHost) -> VersionedTileSource {
-        VersionedTileSource(kind: .models,
+        VersionedTileSource(kind: .sample,
                             archive: host.client(),
                         cacheKey: "https://tiles.example.com/models.pmtiles",
                         diskCacheSizeInBytes: 1 << 20,
@@ -252,7 +253,7 @@ final class ModelTileSourceTests: XCTestCase {
 
     /// A source of tiles by address, whose archive no test may read.
     private func makeSource(addressed host: AddressedHost) -> VersionedTileSource {
-        VersionedTileSource(kind: .models,
+        VersionedTileSource(kind: .sample,
                             archive: PMTilesArchiveClient(archiveURL: URL(string: "https://tiles.example.com/models.pmtiles")!,
                                                       requestHeaders: [:],
                                                       tileType: .unknown) { _, _ in
@@ -469,25 +470,29 @@ final class ModelTileSourceTests: XCTestCase {
         try await waitUntil { FileManager.default.fileExists(atPath: old.path) == false }
     }
 
-    // MARK: - The source the settings name
+    // MARK: - The template and its headers
 
-    /// The source a map of `settings` makes, its requests over HTTP(S)
-    /// answered by `RecordingURLProtocol`.
-    private func source(of settings: ImmersiveMapSettings) -> VersionedTileSource? {
+    /// The source of a template, its requests over HTTP(S) answered by
+    /// `RecordingURLProtocol`.
+    private func source(template: String, headers: [String: String] = [:]) -> VersionedTileSource {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [RecordingURLProtocol.self]
-        return VersionedTileSource.models(of: settings,
-                                          sessionConfiguration: configuration,
-                                          baseCachesDirectory: directory.appendingPathComponent("Caches"))
+        return VersionedTileSource(kind: .sample,
+                                   archiveURL: nil,
+                                   tileURLTemplate: template,
+                                   requestHeaders: headers,
+                                   cacheKey: template,
+                                   diskCacheSizeInBytes: 1 << 20,
+                                   clearsDiskCache: false,
+                                   sessionConfiguration: configuration,
+                                   baseCachesDirectory: directory.appendingPathComponent("Caches"))
     }
 
-    /// The tiles are asked of the template the settings hold, whatever it
-    /// is, with the headers they hold.
-    func testTheTemplateOfTheSettingsIsTheOneRead() async throws {
+    /// The tiles are asked of the template given, whatever it is, with the
+    /// headers given.
+    func testTheTemplateGivenIsTheOneRead() async throws {
         RecordingURLProtocol.asked.withLock { $0 = [] }
-        let settings = ImmersiveMapSettings.day
-            .modelTileURLTemplate("https://models.example.com/own/{z}/{x}/{y}.bin?key=1", headers: ["X-Key": "secret"])
-        let source = try XCTUnwrap(source(of: settings))
+        let source = source(template: "https://models.example.com/own/{z}/{x}/{y}.bin?key=1", headers: ["X-Key": "secret"])
 
         let outcome = try await source.tileBytes(Self.tile)
         XCTAssertEqual(outcome, .missing, "HTTP 204 is a tile with no models")
@@ -496,28 +501,10 @@ final class ModelTileSourceTests: XCTestCase {
         XCTAssertEqual(asked.first?.value(forHTTPHeaderField: "X-Key"), "secret")
     }
 
-    /// Settings that hold both read the archive, and ask no address.
-    func testAnArchiveTakesThePlaceOfTheTemplate() async throws {
-        RecordingURLProtocol.asked.withLock { $0 = [] }
-        let archive = try writeArchive()
-        var settings = ImmersiveMapSettings.day
-        settings.modelArchive.archiveURL = archive.url
-        XCTAssertNotNil(settings.modelArchive.tileURLTemplate)
-        let source = try XCTUnwrap(source(of: settings))
-
-        let outcome = try await source.tileBytes(Self.tile)
-        XCTAssertEqual(outcome, .tile(archive.tileData, fileURL: nil))
-        XCTAssertTrue(RecordingURLProtocol.asked.withLock { $0.isEmpty })
-    }
-
-    func testSettingsWithNoModelsMakeNoSource() {
-        XCTAssertNil(source(of: ImmersiveMapSettings.day.modelArchive(nil)))
-    }
-
     /// The cache belongs to the template: tiles of another do not answer.
-    func testAnotherTemplateDoesNotReadThisOnesCache() throws {
-        let first = try XCTUnwrap(source(of: .day.modelTileURLTemplate("https://a.example.com/{z}/{x}/{y}.tile")))
-        let second = try XCTUnwrap(source(of: .day.modelTileURLTemplate("https://b.example.com/{z}/{x}/{y}.tile")))
+    func testAnotherTemplateDoesNotReadThisOnesCache() {
+        let first = source(template: "https://a.example.com/{z}/{x}/{y}.tile")
+        let second = source(template: "https://b.example.com/{z}/{x}/{y}.tile")
         XCTAssertNotEqual(first.cacheFileURL(for: Self.tile), second.cacheFileURL(for: Self.tile))
     }
 
@@ -528,8 +515,8 @@ final class ModelTileSourceTests: XCTestCase {
         XCTAssertEqual(VersionedTileSource.versionName(of: ""), VersionedTileSource.unversionedName)
     }
 
-    /// The map's own archive is not an archive of models: pointing the
-    /// model archive at it is an error to report, not tiles to draw.
+    /// An archive of another type of tiles than the source's is an error to
+    /// report, not tiles to draw.
     func testAnArchiveOfMapTilesIsNotRead() async throws {
         let source = makeSource(archiveURL: try writeArchive(tileType: .mvt).url)
 
@@ -562,6 +549,15 @@ final class ModelTileSourceTests: XCTestCase {
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: cache.path).count, 2,
                        "inside the quota nothing goes")
     }
+}
+
+private extension VersionedTileSource.Kind {
+    static let sample = VersionedTileSource.Kind(rootDirectoryName: "SampleTiles",
+                                                 diskCacheVersion: 1,
+                                                 pathExtension: "immt",
+                                                 zooms: Set(ModelTileContents.zooms),
+                                                 archiveTileType: .unknown,
+                                                 invalidationReason: .sceneModelAssetLoaded)
 }
 
 /// Answers every request over HTTP(S) with 204 and keeps it. A file URL is

@@ -1197,109 +1197,57 @@ public extension ImmersiveMapView {
         return view
     }
 
-    /// Loads the 3D models of the map's buildings from an archive of model
-    /// tiles, in place of model tiles by address
-    /// (`modelTileURLTemplate(_:headers:)`), which is how the engine's style
-    /// files name the hosted models:
+    /// Draws the 3D models of the map's buildings, or leaves them out:
     ///
     ///     ImmersiveMapView()
-    ///         .modelArchive(URL(string: "https://tiles.example.com/models.pmtiles")!)
+    ///         .buildingModels(false)
     ///
-    /// `modelArchive(nil)` turns the models off, those by address too.
+    /// The models come in the map's own tiles and in the closer buildings'
+    /// (``buildingTiles(_:headers:)``), so there is nothing else to load. A
+    /// model stands in for the building that names it: the building is
+    /// drawn until its model is loaded, and left out from that frame on, so
+    /// the map is never missing either. With the models off every building
+    /// is the map's own. They are on in the engine's style files.
     ///
-    /// The archive is one PMTiles v3 file whose tiles hold models
-    /// ready for the GPU (`ModelTileContents` is the format), in the
-    /// tiles of zooms 12 to 17, lighter in the coarser ones. It is read over HTTP
-    /// range requests like the map's archive, and apart from it: the models
-    /// of the tiles in view are requested as the camera moves, kept on disk
-    /// once loaded, and released from memory when the camera has left them
-    /// and the budget is passed. `headers` are added to every request, and a
-    /// file URL reads the archive from disk.
-    ///
-    /// A model stands in for the building that names it
-    /// (``buildingTiles(_:headers:)``): the building is drawn until its
-    /// model is loaded, and left out from that frame on, so the map is
-    /// never missing either. An archive of your own hides no building by
-    /// itself: name its models in the `model` tag of the buildings of
-    /// your own tiles. The models show on the flat map, lighter toward the
-    /// horizon.
-    ///
-    /// The source alone: how the models load and draw is
-    /// `modelArchiveSettings(memoryBudgetInBytes:diskCacheSizeInBytes:depthBias:minimumZoom:)`,
+    /// Applies live. How they draw is
+    /// `buildingModelsSettings(isEnabled:depthBias:minimumZoom:)`,
     /// whichever order the two are written in.
-    func modelArchive(_ archiveURL: URL?,
-                      headers: [String: String] = [:]) -> ImmersiveMapView {
+    func buildingModels(_ isEnabled: Bool) -> ImmersiveMapView {
         var view = self
-        view.settings = view.settings?.modelArchive(archiveURL, headers: headers)
+        view.settings = view.settings?.buildingModels(isEnabled)
         return view
     }
 
-    /// Loads the 3D models of the map's buildings from model tiles by
-    /// address, each at a URL of its own, in place of an archive
-    /// (`modelArchive(_:headers:)`):
+    /// Whether the building models are drawn and how, in full. See
+    /// ``ImmersiveMapSettings/BuildingModelsSettings``.
+    func buildingModelsSettings(_ buildingModels: ImmersiveMapSettings.BuildingModelsSettings) -> ImmersiveMapView {
+        var view = self
+        view.settings = view.settings?.buildingModelsSettings(buildingModels)
+        return view
+    }
+
+    /// Whether the models of the map's buildings are drawn and how. An
+    /// omitted value is left as configured:
     ///
     ///     ImmersiveMapView()
-    ///         .modelTileURLTemplate("https://tiles.example.com/models/{z}/{x}/{y}.tile")
+    ///         .buildingModelsSettings(depthBias: [14: 0.08, 15.5: 0.01])
     ///
-    /// The template is a URL with `{z}`, `{x}` and `{y}` in it, in the XYZ
-    /// scheme, asked for at zooms 12 to 17. A tile is what a tile of the
-    /// archive is (`ModelTileContents` is the format). The query string is
-    /// sent as written, so a key can live in the URL, and `headers` are
-    /// added to every request, for credentials that travel as headers. An
-    /// HTTP 204 or 404 is a tile with no models.
-    ///
-    /// The hosted models come this way in the engine's style files
-    /// (`ImmersiveMapTilesService.modelTileURLTemplate`). A tile may change
-    /// under its address: it is kept on disk with the ETag the host gave
-    /// it, and asked for with that ETag once a session.
-    ///
-    /// The source alone: how the models load and draw is
-    /// `modelArchiveSettings(memoryBudgetInBytes:diskCacheSizeInBytes:depthBias:minimumZoom:)`,
-    /// whichever order the two are written in.
-    func modelTileURLTemplate(_ template: String,
-                              headers: [String: String] = [:]) -> ImmersiveMapView {
-        var view = self
-        view.settings = view.settings?.modelTileURLTemplate(template, headers: headers)
-        return view
-    }
-
-    /// Where the models come from and how they load and draw, in full. See
-    /// ``ImmersiveMapSettings/ModelArchiveSettings``.
-    func modelArchiveSettings(_ modelArchive: ImmersiveMapSettings.ModelArchiveSettings) -> ImmersiveMapView {
-        var view = self
-        view.settings = view.settings?.modelArchiveSettings(modelArchive)
-        return view
-    }
-
-    /// How the models of the model tiles load and draw. An omitted value is
-    /// left as configured, and the values hold whichever source
-    /// `modelTileURLTemplate(_:headers:)` or `modelArchive(_:headers:)`
-    /// names, before or after it:
-    ///
-    ///     ImmersiveMapView()
-    ///         .modelTileURLTemplate(ImmersiveMapTilesService.modelTileURLTemplate)
-    ///         .modelArchiveSettings(depthBias: [14: 0.08, 15.5: 0.01])
-    ///
-    /// `memoryBudgetInBytes` is the GPU memory the loaded model tiles may
-    /// hold and `diskCacheSizeInBytes` the quota of those kept on disk.
     /// `depthBias` draws the models nearer in depth than they stand, by a
     /// share of their distance from the camera, by the camera zoom, so a
     /// model covers a building that names no model and reaches a little
     /// into it, and a building well in front of it still covers the model.
-    /// It is zero in the engine's style files, and it applies live.
+    /// It is zero in the engine's style files.
     ///
-    /// `minimumZoom` is the camera zoom the models draw from, 13 in the
-    /// engine's style files, and it applies live too. See
-    /// ``ImmersiveMapSettings/ModelArchiveSettings``.
-    func modelArchiveSettings(memoryBudgetInBytes: Int? = nil,
-                              diskCacheSizeInBytes: Int? = nil,
-                              depthBias: ImmersiveMapZoomCurve? = nil,
-                              minimumZoom: Double? = nil) -> ImmersiveMapView {
+    /// `minimumZoom` is the camera zoom the models draw from, 12 in the
+    /// engine's style files. Everything here applies live. See
+    /// ``ImmersiveMapSettings/BuildingModelsSettings``.
+    func buildingModelsSettings(isEnabled: Bool? = nil,
+                                depthBias: ImmersiveMapZoomCurve? = nil,
+                                minimumZoom: Double? = nil) -> ImmersiveMapView {
         var view = self
-        view.settings = view.settings?.modelArchiveSettings(memoryBudgetInBytes: memoryBudgetInBytes,
-                                                           diskCacheSizeInBytes: diskCacheSizeInBytes,
-                                                           depthBias: depthBias,
-                                                           minimumZoom: minimumZoom)
+        view.settings = view.settings?.buildingModelsSettings(isEnabled: isEnabled,
+                                                             depthBias: depthBias,
+                                                             minimumZoom: minimumZoom)
         return view
     }
 

@@ -82,7 +82,7 @@ struct DebugOverlaySettingsOverride: Equatable {
             overridden.tiles.groundRelief.surroundings = terrainSurroundings
         }
         if let modelDepthBias {
-            overridden.modelArchive.depthBias = modelDepthBias
+            overridden.buildingModels.depthBias = modelDepthBias
         }
         if let modelDarkness {
             overridden.scene.modelLighting.darkness = modelDarkness

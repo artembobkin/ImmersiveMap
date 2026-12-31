@@ -1807,7 +1807,7 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         /// camera reaches its zoom. Zero stands it up at once, as the
         /// engine's style files do. Leaving the zoom, the layer is gone at once. The extruded buildings grow
         /// from the ground to their height, the models of the model tiles
-        /// come up out of it whole, from `ModelArchiveSettings.minimumZoom`.
+        /// come up out of it whole, from `BuildingModelsSettings.minimumZoom`.
         public var riseSeconds: TimeInterval
         /// The colours the extruded buildings take by the height of their
         /// roofs, each a height and the colour a building of that height
@@ -1882,7 +1882,7 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
     }
 
     /// The evening and the night of the models of the model tiles
-    /// (`ModelArchiveSettings`): their walls darken evenly with `darkness`,
+    /// (`BuildingModelsSettings`): their walls darken evenly with `darkness`,
     /// and the lights in their windows and signs switch on and off at
     /// thresholds of it. Only those models: the extruded buildings, the
     /// ground, the roads and the app's own scene models take the colours
@@ -2624,54 +2624,22 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         }
     }
 
-    /// Where the 3D models of the map's buildings come from: tiles of
-    /// models, read by address (`tileURLTemplate`) or out of one archive
-    /// (`archiveURL`), tile by tile as the camera moves. With neither named
-    /// the map draws no models.
+    /// The 3D models of the map's buildings. They have no address of their
+    /// own: a map tile carries the models whose origin lies in it, and the
+    /// closer buildings' tiles carry theirs (`BuildingTilesSettings`). Each
+    /// stands in for the map's own building once it is loaded.
     ///
-    /// A tile holds models and not map data: it carries every model whose
-    /// origin lies in it, merged into one mesh ready for the GPU (the
-    /// format is `ModelTileContents`), so a tile of models is one draw. The
-    /// tiles are requested on their own, apart from the map's tiles: the models of the tiles in view
-    /// are loaded, each stands in for the building that names it
-    /// (`BuildingTilesSettings`) once it is loaded, and the models of the tiles left behind are released when
-    /// the memory budget is passed.
-    ///
-    /// There are model tiles at zooms 12 to 17, lighter in the coarser
-    /// ones. The models follow the map's rings, as the
-    /// buildings do: ground the map shows in tiles of a zoom shows the
-    /// models of the model tiles of that zoom, so they get lighter
-    /// toward the horizon and end where the rings pass zoom 12. A camera
-    /// closer than zoom 17 sees the zoom 17 tiles. No zoom shows another's
-    /// tiles: where a zoom has no tile there are no models. While a tile
-    /// is on its way, the models that stood on its ground stay.
-    public struct ModelArchiveSettings: Equatable, Sendable {
+    /// There are models at zooms 12 to 16, lighter in the coarser ones.
+    /// They follow the map's rings, as the buildings do: ground the map
+    /// shows in tiles of a zoom shows the models of those tiles, so they
+    /// get lighter toward the horizon and end where the rings pass zoom 12.
+    public struct BuildingModelsSettings: Equatable, Sendable {
         public static let maximumDepthBias: Float = 0.25
 
-        /// The tiles by address: a URL over HTTP(S) with `{z}`, `{x}` and
-        /// `{y}` in it, in the XYZ scheme, asked for at zooms 12 to 17, nil
-        /// for none. Read unless `archiveURL` names an archive. HTTP 204 is
-        /// a tile with no models. A tile may change under its address, and
-        /// its ETag changes with it. A query string is sent as written, so a
-        /// key can live there. The hosted tiles in the engine's style files
-        /// (`ImmersiveMapTilesService.modelTileURLTemplate`).
-        public var tileURLTemplate: String?
-        /// The tiles as one PMTiles v3 archive, over HTTP(S) range requests
-        /// or from disk for a file URL, in place of tiles by address. A
-        /// query string is sent as written, so a key can live there. Nil,
-        /// for none, in the engine's style files.
-        public var archiveURL: URL?
-        /// HTTP header fields added to every request, for a tile by address
-        /// or for the archive, for credentials that travel as headers.
-        public var requestHeaders: [String: String]
-        /// The GPU memory the loaded model tiles may hold. The tiles in view
-        /// stay whatever they cost. The ones left behind stay too, for a
-        /// quick return, until the total passes this budget, and then the
-        /// longest unused go first.
-        public var memoryBudgetInBytes: Int
-        /// The byte quota of the model tiles kept on disk, where a tile
-        /// seen before comes back from without the network.
-        public var diskCacheSizeInBytes: Int
+        /// Whether the models are drawn. Off, the map draws its own
+        /// buildings in their place, out of the same tiles. On in the
+        /// engine's style files. Applies live.
+        public var isEnabled: Bool
         /// How much nearer in depth than it stands a model is drawn, as a
         /// share of its distance from the camera, by the camera zoom
         /// (`ImmersiveMapZoomCurve`): 0.05 draws a model two kilometres
@@ -2693,29 +2661,16 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         /// The camera zoom the models draw from. Below it they are not
         /// drawn and stand in for no building, and reaching it they rise out
         /// of the ground (`ExtrusionSettings.riseSeconds`). There are no
-        /// model tiles below zoom 12. The bundled styles use 12, one zoom
+        /// models below zoom 12. The bundled styles use 12, one zoom
         /// above the first blocks. Applies live.
         public var minimumZoom: Double
 
-        public init(tileURLTemplate: String?,
-                    archiveURL: URL?,
-                    requestHeaders: [String: String],
-                    memoryBudgetInBytes: Int,
-                    diskCacheSizeInBytes: Int,
+        public init(isEnabled: Bool,
                     depthBias: ImmersiveMapZoomCurve,
                     minimumZoom: Double) {
-            self.tileURLTemplate = tileURLTemplate
-            self.archiveURL = archiveURL
-            self.requestHeaders = requestHeaders
-            self.memoryBudgetInBytes = memoryBudgetInBytes
-            self.diskCacheSizeInBytes = diskCacheSizeInBytes
+            self.isEnabled = isEnabled
             self.depthBias = Self.clampedDepthBias(depthBias)
             self.minimumZoom = minimumZoom
-        }
-
-        /// Whether the map has models at all: tiles by address or an archive.
-        package var hasSource: Bool {
-            tileURLTemplate != nil || archiveURL != nil
         }
 
         /// The bias at a camera zoom, within its range.
@@ -2729,18 +2684,6 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
 
         private static func clampedDepthBias(_ curve: ImmersiveMapZoomCurve) -> ImmersiveMapZoomCurve {
             curve.map { clampedDepthBias($0) }
-        }
-
-        /// The settings drawing as `other` does: its bias and its zoom,
-        /// which a frame reads from the settings. What tells a change of
-        /// those alone, applied live, from a change of the source or its
-        /// budgets, which makes the models' store again in place
-        /// (`RenderPersistentContext.applySettings`).
-        func withDrawing(of other: ModelArchiveSettings) -> ModelArchiveSettings {
-            var settings = self
-            settings.depthBias = other.depthBias
-            settings.minimumZoom = other.minimumZoom
-            return settings
         }
     }
 
@@ -3149,11 +3092,9 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
     public var debug: DebugSettings
     /// The controls drawn over the map, see `ControlsSettings`.
     public var controls: ControlsSettings
-    /// The tiles the map's building models come from, and how the models
-    /// load and draw. The hosted tiles in the engine's style files
-    /// (`ModelArchiveSettings.tileURLTemplate`). With no source named the
-    /// map draws no models. See `ModelArchiveSettings`.
-    public var modelArchive: ModelArchiveSettings
+    /// Whether the 3D models of the map's buildings are drawn, and how. See
+    /// `BuildingModelsSettings`.
+    public var buildingModels: BuildingModelsSettings
     /// The grid of tiles an app's user picks tiles on, shown while an
     /// `ImmersiveMapTileGridController` is attached. See
     /// `TileGridSettings`.
@@ -3178,7 +3119,7 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
                 viewReuse: ViewReuseSettings,
                 debug: DebugSettings,
                 controls: ControlsSettings,
-                modelArchive: ModelArchiveSettings,
+                buildingModels: BuildingModelsSettings,
                 tileGrid: TileGridSettings,
                 buildingTiles: BuildingTilesSettings,
                 roadArchive: RoadArchiveSettings) {
@@ -3196,7 +3137,7 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         self.viewReuse = viewReuse
         self.debug = debug
         self.controls = controls
-        self.modelArchive = modelArchive
+        self.buildingModels = buildingModels
         self.tileGrid = tileGrid
         self.buildingTiles = buildingTiles
     }
@@ -3421,55 +3362,33 @@ public extension ImmersiveMapSettings {
         return settings
     }
 
-    /// Points the map at an archive of model tiles, in place of tiles by
-    /// address, nil for no models at all, keeping how the models load and
-    /// draw as set. See `ModelArchiveSettings`.
-    func modelArchive(_ archiveURL: URL?,
-                      headers: [String: String] = [:]) -> ImmersiveMapSettings {
+    /// Turns the 3D models of the map's buildings on or off, keeping how
+    /// they draw as set. See `BuildingModelsSettings`.
+    func buildingModels(_ isEnabled: Bool) -> ImmersiveMapSettings {
+        buildingModelsSettings(isEnabled: isEnabled)
+    }
+
+    /// Whether the building models are drawn and how, in full.
+    func buildingModelsSettings(_ buildingModels: BuildingModelsSettings) -> ImmersiveMapSettings {
         var settings = self
-        settings.modelArchive.tileURLTemplate = nil
-        settings.modelArchive.archiveURL = archiveURL
-        settings.modelArchive.requestHeaders = headers
+        settings.buildingModels = buildingModels
         return settings
     }
 
-    /// Points the map at model tiles by address, such as
-    /// `https://tiles.example.com/models/{z}/{x}/{y}.tile`, in place of an
-    /// archive, keeping how the models load and draw as set. See
-    /// `ImmersiveMapView.modelTileURLTemplate(_:headers:)`.
-    func modelTileURLTemplate(_ template: String,
-                              headers: [String: String] = [:]) -> ImmersiveMapSettings {
+    /// Whether the building models are drawn and how, a nil leaving a value
+    /// as configured.
+    func buildingModelsSettings(isEnabled: Bool? = nil,
+                                depthBias: ImmersiveMapZoomCurve? = nil,
+                                minimumZoom: Double? = nil) -> ImmersiveMapSettings {
         var settings = self
-        settings.modelArchive.tileURLTemplate = template
-        settings.modelArchive.archiveURL = nil
-        settings.modelArchive.requestHeaders = headers
-        return settings
-    }
-
-    /// Where the models come from and how they load and draw, in full.
-    func modelArchiveSettings(_ modelArchive: ModelArchiveSettings) -> ImmersiveMapSettings {
-        var settings = self
-        settings.modelArchive = modelArchive
-        return settings
-    }
-
-    /// How the models load and draw, a nil leaving a value as configured.
-    func modelArchiveSettings(memoryBudgetInBytes: Int? = nil,
-                              diskCacheSizeInBytes: Int? = nil,
-                              depthBias: ImmersiveMapZoomCurve? = nil,
-                              minimumZoom: Double? = nil) -> ImmersiveMapSettings {
-        var settings = self
-        if let memoryBudgetInBytes {
-            settings.modelArchive.memoryBudgetInBytes = memoryBudgetInBytes
-        }
-        if let diskCacheSizeInBytes {
-            settings.modelArchive.diskCacheSizeInBytes = diskCacheSizeInBytes
+        if let isEnabled {
+            settings.buildingModels.isEnabled = isEnabled
         }
         if let depthBias {
-            settings.modelArchive.depthBias = depthBias
+            settings.buildingModels.depthBias = depthBias
         }
         if let minimumZoom {
-            settings.modelArchive.minimumZoom = minimumZoom
+            settings.buildingModels.minimumZoom = minimumZoom
         }
         return settings
     }

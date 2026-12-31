@@ -5,96 +5,30 @@
 import XCTest
 
 final class ImmersiveMapSettingsApplicationPlannerTests: XCTestCase {
-    /// Another archive or other budgets are another store of the models,
-    /// made in place. The map's own tiles do not depend on the models, so
-    /// no cache is invalidated and nothing is prepared again.
-    func testModelArchiveChangeAppliesInPlaceAndKeepsTheTiles() {
+    /// The models come in the map's own tiles, which are the same with them
+    /// on or off: no cache is invalidated and nothing is prepared again.
+    func testTurningTheBuildingModelsOffAppliesInPlaceAndKeepsTheTiles() {
         let oldSettings = ImmersiveMapSettings.day
-        let newSettings = oldSettings.modelArchive(URL(string: "https://tiles.example.com/models.pmtiles")!)
+        XCTAssertTrue(oldSettings.buildingModels.isEnabled)
+        XCTAssertTrue(ImmersiveMapSettings.night.buildingModels.isEnabled)
+        let newSettings = oldSettings.buildingModels(false)
+        XCTAssertFalse(newSettings.buildingModels.isEnabled)
 
         let plan = ImmersiveMapSettingsApplicationPlanner.makePlan(from: oldSettings, to: newSettings)
 
-        XCTAssertEqual(plan.changedDomains, [.modelArchive])
+        XCTAssertEqual(plan.changedDomains, [.buildingModels])
         XCTAssertEqual(plan.actions, [.liveApply])
-
-        var resized = newSettings
-        resized.modelArchive.memoryBudgetInBytes = 32 * 1_024 * 1_024
-        XCTAssertEqual(ImmersiveMapSettingsApplicationPlanner.makePlan(from: newSettings, to: resized).actions,
-                       [.liveApply])
         XCTAssertTrue(ImmersiveMapSettingsApplicationPlanner.makePlan(from: newSettings, to: newSettings).actions.isEmpty)
     }
 
-    /// The modifier names the source alone and keeps how the models load
-    /// and draw, set before it or after.
-    func testModelArchiveModifierKeepsTheBudgets() {
-        let settings = ImmersiveMapSettings.day
-            .modelArchiveSettings(changed(ImmersiveMapSettings.day.modelArchive) {
-                $0.tileURLTemplate = nil
-                $0.archiveURL = URL(string: "https://tiles.example.com/a.pmtiles")!
-                $0.memoryBudgetInBytes = 1_000
-                $0.diskCacheSizeInBytes = 2_000
-            })
-            .modelArchive(URL(string: "https://tiles.example.com/b.pmtiles")!, headers: ["Authorization": "Bearer x"])
-
-        XCTAssertEqual(settings.modelArchive.archiveURL?.lastPathComponent, "b.pmtiles")
-        XCTAssertEqual(settings.modelArchive.requestHeaders, ["Authorization": "Bearer x"])
-        XCTAssertEqual(settings.modelArchive.memoryBudgetInBytes, 1_000)
-        XCTAssertEqual(settings.modelArchive.diskCacheSizeInBytes, 2_000)
-        for file in [ImmersiveMapSettings.day, .night] {
-            XCTAssertEqual(file.modelArchive.tileURLTemplate, ImmersiveMapTilesService.modelTileURLTemplate,
-                           "The engine's files name the hosted models")
-            XCTAssertNil(file.modelArchive.archiveURL)
-        }
-
-        let tunedFirst = ImmersiveMapSettings.day
-            .modelArchiveSettings(depthBias: 0.02, minimumZoom: 15)
-            .modelArchive(URL(string: "https://tiles.example.com/b.pmtiles")!)
-        XCTAssertEqual(tunedFirst.modelArchive.depthBias, 0.02, "Tuned before the source is named")
-        XCTAssertEqual(tunedFirst.modelArchive.minimumZoom, 15)
-        XCTAssertEqual(ImmersiveMapSettings.day.modelArchive(nil)
-                           .modelTileURLTemplate(ImmersiveMapTilesService.modelTileURLTemplate).modelArchive,
-                       ImmersiveMapSettings.day.modelArchive,
-                       "Pointing back at the hosted tiles turns them on with the file's budgets")
-    }
-
-    /// Each modifier of the models' source leaves the one it names alone.
-    func testTheModelSourceModifiersReplaceEachOther() {
-        let template = "https://tiles.example.com/models/{z}/{x}/{y}.tile"
-        let url = URL(string: "https://tiles.example.com/models.pmtiles")!
-
-        let archived = ImmersiveMapSettings.day.modelArchive(url).modelArchive
-        XCTAssertEqual(archived.archiveURL, url)
-        XCTAssertNil(archived.tileURLTemplate)
-
-        let addressed = ImmersiveMapSettings.day.modelArchive(url)
-            .modelTileURLTemplate(template, headers: ["Authorization": "Bearer x"]).modelArchive
-        XCTAssertEqual(addressed.tileURLTemplate, template)
-        XCTAssertNil(addressed.archiveURL)
-        XCTAssertEqual(addressed.requestHeaders, ["Authorization": "Bearer x"])
-
-        for settings in [ImmersiveMapSettings.day, .day.modelArchive(url)] {
-            let none = settings.modelArchive(nil).modelArchive
-            XCTAssertNil(none.tileURLTemplate)
-            XCTAssertNil(none.archiveURL)
-            XCTAssertFalse(none.hasSource)
-        }
-    }
-
-    /// Another address, or other headers for it, is another store of the
-    /// models. A change of how they draw alone is not.
-    func testTheModelStoreFollowsTheTemplateAndTheHeaders() {
-        let old = ImmersiveMapSettings.day
-        let template = "https://tiles.example.com/models/{z}/{x}/{y}.tile"
-        let moved = old.modelTileURLTemplate(template)
-        let signed = old.modelTileURLTemplate(ImmersiveMapTilesService.modelTileURLTemplate, headers: ["X-Key": "1"])
-        for new in [moved, signed] {
-            XCTAssertNotEqual(old.modelArchive.withDrawing(of: new.modelArchive), new.modelArchive)
-            let plan = ImmersiveMapSettingsApplicationPlanner.makePlan(from: old, to: new)
-            XCTAssertEqual(plan.changedDomains, [.modelArchive])
-            XCTAssertEqual(plan.actions, [.liveApply])
-        }
-        let redrawn = old.modelArchiveSettings(depthBias: 0.02, minimumZoom: 15)
-        XCTAssertEqual(old.modelArchive.withDrawing(of: redrawn.modelArchive), redrawn.modelArchive)
+    /// The switch keeps how the models draw, set before it or after.
+    func testTheBuildingModelsSwitchKeepsHowTheyDraw() {
+        let tuned = ImmersiveMapSettings.day.buildingModelsSettings(depthBias: 0.02, minimumZoom: 15)
+        XCTAssertTrue(tuned.buildingModels.isEnabled)
+        let off = tuned.buildingModels(false)
+        XCTAssertEqual(off.buildingModels.depthBias, 0.02)
+        XCTAssertEqual(off.buildingModels.minimumZoom, 15)
+        XCTAssertEqual(off.buildingModels(true).buildingModels, tuned.buildingModels)
     }
 
     /// Hiding the controls hides views over the map: nothing is rebuilt,
@@ -264,59 +198,47 @@ final class ImmersiveMapSettingsApplicationPlannerTests: XCTestCase {
     /// stop is kept within its range, and a stop that is not a number
     /// draws the models where they stand.
     func testTheModelDepthBiasIsKeptWithinItsRange() {
-        typealias Archive = ImmersiveMapSettings.ModelArchiveSettings
-        let url = URL(string: "https://tiles.example.com/models.pmtiles")!
+        typealias Models = ImmersiveMapSettings.BuildingModelsSettings
 
-        func archive(depthBias: ImmersiveMapZoomCurve) -> Archive {
-            let day = ImmersiveMapSettings.day.modelArchive
-            return Archive(tileURLTemplate: nil,
-                           archiveURL: url,
-                           requestHeaders: day.requestHeaders,
-                           memoryBudgetInBytes: day.memoryBudgetInBytes,
-                           diskCacheSizeInBytes: day.diskCacheSizeInBytes,
-                           depthBias: depthBias,
-                           minimumZoom: day.minimumZoom)
+        func models(depthBias: ImmersiveMapZoomCurve) -> Models {
+            Models(isEnabled: true, depthBias: depthBias, minimumZoom: 12)
         }
-        XCTAssertEqual(archive(depthBias: -1).depthBias, 0)
-        XCTAssertEqual(archive(depthBias: 3).depthBias, ImmersiveMapZoomCurve(Archive.maximumDepthBias))
-        XCTAssertEqual(archive(depthBias: [12: .nan, 16: 9]).depthBias,
-                       [12: 0, 16: Archive.maximumDepthBias])
-        var archive = archive(depthBias: 0)
-        archive.depthBias = 9
-        XCTAssertEqual(archive.depthBias, ImmersiveMapZoomCurve(Archive.maximumDepthBias))
-
-        let kept = ImmersiveMapSettings.day.modelArchive(url).modelArchiveSettings(depthBias: 0.02).modelArchive(url)
-        XCTAssertEqual(kept.modelArchive.depthBias, 0.02, "pointing at an archive again keeps the bias set")
+        XCTAssertEqual(models(depthBias: -1).depthBias, 0)
+        XCTAssertEqual(models(depthBias: 3).depthBias, ImmersiveMapZoomCurve(Models.maximumDepthBias))
+        XCTAssertEqual(models(depthBias: [12: .nan, 16: 9]).depthBias,
+                       [12: 0, 16: Models.maximumDepthBias])
+        var models = models(depthBias: 0)
+        models.depthBias = 9
+        XCTAssertEqual(models.depthBias, ImmersiveMapZoomCurve(Models.maximumDepthBias))
     }
 
     /// The building a model stands in for is not drawn, so the shipped
     /// models stand at their own depth.
     func testTheStyleFilesDrawTheModelsWhereTheyStand() {
-        XCTAssertEqual(ImmersiveMapSettings.day.modelArchive.depthBias, 0)
-        XCTAssertEqual(ImmersiveMapSettings.night.modelArchive.depthBias, 0)
+        XCTAssertEqual(ImmersiveMapSettings.day.buildingModels.depthBias, 0)
+        XCTAssertEqual(ImmersiveMapSettings.night.buildingModels.depthBias, 0)
     }
 
     /// A bias that is a curve is read at the camera's zoom, held past its
     /// ends.
     func testTheModelDepthBiasIsReadAtTheCamerasZoom() {
-        var archive = ImmersiveMapSettings.day.modelArchive
-        archive.depthBias = [14: 0.05, 15.5: 0.01]
-        XCTAssertEqual(archive.depthBias(atZoom: 13), 0.05)
-        XCTAssertEqual(archive.depthBias(atZoom: 14), 0.05)
-        XCTAssertEqual(archive.depthBias(atZoom: 15.5), 0.01)
-        XCTAssertEqual(archive.depthBias(atZoom: 18), 0.01)
-        XCTAssertGreaterThan(archive.depthBias(atZoom: 14.75), 0.01)
-        XCTAssertLessThan(archive.depthBias(atZoom: 14.75), 0.05)
+        var models = ImmersiveMapSettings.day.buildingModels
+        models.depthBias = [14: 0.05, 15.5: 0.01]
+        XCTAssertEqual(models.depthBias(atZoom: 13), 0.05)
+        XCTAssertEqual(models.depthBias(atZoom: 14), 0.05)
+        XCTAssertEqual(models.depthBias(atZoom: 15.5), 0.01)
+        XCTAssertEqual(models.depthBias(atZoom: 18), 0.01)
+        XCTAssertGreaterThan(models.depthBias(atZoom: 14.75), 0.01)
+        XCTAssertLessThan(models.depthBias(atZoom: 14.75), 0.05)
     }
 
-    /// A change of the bias alone applies live: the models' source and the
-    /// caches it would rebuild the renderer for are untouched.
+    /// A change of the bias alone applies live: the caches and the
+    /// renderer are untouched.
     func testAChangeOfTheModelDepthBiasAloneAppliesLive() {
-        let url = URL(string: "https://tiles.example.com/models.pmtiles")!
-        let oldSettings = ImmersiveMapSettings.day.modelArchive(url)
-        let newSettings = oldSettings.modelArchiveSettings(depthBias: [14: 0.1, 16: 0])
+        let oldSettings = ImmersiveMapSettings.day
+        let newSettings = oldSettings.buildingModelsSettings(depthBias: [14: 0.1, 16: 0])
         let plan = ImmersiveMapSettingsApplicationPlanner.makePlan(from: oldSettings, to: newSettings)
-        XCTAssertEqual(plan.changedDomains, [.modelArchive])
+        XCTAssertEqual(plan.changedDomains, [.buildingModels])
         XCTAssertEqual(plan.actions, [.liveApply])
         XCTAssertFalse(plan.requiresRendererRecreation)
     }

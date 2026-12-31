@@ -43,8 +43,8 @@ final class StyleFileTests: XCTestCase {
         XCTAssertEqual(settings.pins.shape.anchor, CGPoint(x: 0.5, y: 1))
         XCTAssertEqual(settings.pins.shape.pictureArea, CGRect(x: 0, y: 0, width: 1, height: 1))
         XCTAssertEqual(settings.attribution.position, .topLeading)
-        XCTAssertNil(settings.modelArchive.archiveURL)
-        XCTAssertNil(settings.modelArchive.tileURLTemplate)
+        XCTAssertFalse(settings.buildingModels.isEnabled)
+        XCTAssertEqual(settings.buildingModels.minimumZoom, 14)
         XCTAssertEqual(settings.scene.modelLighting,
                        ImmersiveMapSettings.ModelLightingSettings(
                            darkness: 0.4,
@@ -160,19 +160,6 @@ final class StyleFileTests: XCTestCase {
         Self.set("tiles.network.tileArchiveURL", .string("https://example.com/a.pmtiles"), in: &values)
         let archived = try XCTUnwrap(try Self.build(values).settings)
         XCTAssertEqual(archived.tiles.network.tileSource, .archive(URL(string: "https://example.com/a.pmtiles")!))
-    }
-
-    /// The models' two sources are the file's, as written.
-    func testTheModelSourcesAreTheFilesOwn() throws {
-        var values = try Self.day()
-        Self.set("modelArchive.tileURLTemplate", .string("https://tiles.example.com/models/{z}/{x}/{y}.tile"), in: &values)
-        let address = try XCTUnwrap(try Self.build(values).settings)
-        XCTAssertEqual(address.modelArchive.tileURLTemplate, "https://tiles.example.com/models/{z}/{x}/{y}.tile")
-        XCTAssertNil(address.modelArchive.archiveURL)
-
-        Self.set("modelArchive.archiveURL", .string("https://example.com/models.pmtiles"), in: &values)
-        let archived = try XCTUnwrap(try Self.build(values).settings)
-        XCTAssertEqual(archived.modelArchive.archiveURL, URL(string: "https://example.com/models.pmtiles"))
     }
 
     /// A file that differs from another in colours alone is the same map

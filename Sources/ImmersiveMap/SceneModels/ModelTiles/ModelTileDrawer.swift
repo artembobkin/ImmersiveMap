@@ -62,7 +62,7 @@ enum ModelTileDrawer {
     /// raising the surface mask bit where they land so the horizon's haze
     /// passes them by. They are drawn nearer in depth than they stand by
     /// `depthBias`, a share of their distance from the eye
-    /// (`ModelArchiveSettings.depthBias`), and lit by `lighting`, the
+    /// (`BuildingModelsSettings.depthBias`), and lit by `lighting`, the
     /// frame's hour. A tile binds its buffer and its texture array, if it
     /// has one, once and draws a call a run: every model it holds in one
     /// for a tile whole in the view.

@@ -189,7 +189,7 @@ final class TileWorkingSetSubsystem: RenderSubsystem {
         let terrainInFlight = terrainDemand?.hasLoadsPending ?? false
         let settings = frameContext.services.settings
         let wantsBeside = frameContext.renderSurfaceMode == .flat
-            && settings.modelArchive.hasSource && settings.buildingTiles.source != nil
+            && settings.buildingModels.isEnabled && settings.buildingTiles.source != nil
         if coverageVersion == plannedCoverageVersion,
            tileRenderStore.cacheContentVersion == plannedContentVersion,
            reliefActive == plannedReliefActive,

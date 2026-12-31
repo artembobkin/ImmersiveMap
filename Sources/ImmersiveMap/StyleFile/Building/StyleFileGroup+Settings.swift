@@ -403,14 +403,10 @@ extension StyleFileGroup {
                                          contentInset: try value("contentInset"))
     }
 
-    func modelArchiveSettings() throws -> ImmersiveMapSettings.ModelArchiveSettings {
-        ImmersiveMapSettings.ModelArchiveSettings(tileURLTemplate: try nullable("tileURLTemplate"),
-                                                  archiveURL: try nullable("archiveURL"),
-                                                  requestHeaders: try value("requestHeaders"),
-                                                  memoryBudgetInBytes: try value("memoryBudgetInBytes"),
-                                                  diskCacheSizeInBytes: try value("diskCacheSizeInBytes"),
-                                                  depthBias: try value("depthBias"),
-                                                  minimumZoom: try value("minimumZoom"))
+    func buildingModelsSettings() throws -> ImmersiveMapSettings.BuildingModelsSettings {
+        ImmersiveMapSettings.BuildingModelsSettings(isEnabled: try value("isEnabled"),
+                                                    depthBias: try value("depthBias"),
+                                                    minimumZoom: try value("minimumZoom"))
     }
 
     func roadArchiveSettings() throws -> ImmersiveMapSettings.RoadArchiveSettings {
@@ -501,7 +497,7 @@ extension StyleFileGroup {
                              viewReuse: try group("viewReuse") { try $0.viewReuseSettings() },
                              debug: try group("debug") { try $0.debugSettings() },
                              controls: try group("controls") { try $0.controlsSettings() },
-                             modelArchive: try group("modelArchive") { try $0.modelArchiveSettings() },
+                             buildingModels: try group("buildingModels") { try $0.buildingModelsSettings() },
                              tileGrid: try group("tileGrid") { try $0.tileGridSettings() },
                              buildingTiles: try group("buildingTiles") { try $0.buildingTilesSettings() },
                              roadArchive: try group("roadArchive") { try $0.roadArchiveSettings() })

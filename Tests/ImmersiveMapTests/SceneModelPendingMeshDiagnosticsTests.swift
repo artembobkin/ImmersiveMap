@@ -18,7 +18,7 @@ final class SceneModelPendingMeshDiagnosticsTests: XCTestCase {
         // The counter also reports the tiles of building models on
         // their way, and the default has one: this scene is the app's own
         // models alone.
-        let settings = ImmersiveMapSettings.day.modelArchive(nil)
+        let settings = ImmersiveMapSettings.day.buildingModels(false)
         let harness = try OffscreenFrameHarness.makeOrSkip(settings: settings, size: 96)
         harness.setCameraPosition(ImmersiveMapCameraPosition(latitudeDegrees: 0,
                                                              longitudeDegrees: 0,

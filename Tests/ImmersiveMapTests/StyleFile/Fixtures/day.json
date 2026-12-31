@@ -2177,12 +2177,8 @@
   "controls": {
     "isHidden": false
   },
-  "modelArchive": {
-    "tileURLTemplate": "https://tiles.immersivemap.dev/models/{z}/{x}/{y}.tile",
-    "archiveURL": null,
-    "requestHeaders": {},
-    "memoryBudgetInBytes": 134217728,
-    "diskCacheSizeInBytes": 536870912,
+  "buildingModels": {
+    "isEnabled": true,
     "depthBias": {
       "0": 0
     },

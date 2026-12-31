@@ -14,7 +14,7 @@ public enum ImmersiveMapSettingsChangeDomain: String, CaseIterable, Equatable {
     case postProcessing
     case debug
     case controls
-    case modelArchive
+    case buildingModels
     case tileGrid
     case buildingTiles
     case roadArchive
@@ -218,12 +218,10 @@ public enum ImmersiveMapSettingsApplicationPlanner {
             }
         }
 
-        // Another archive or other budgets for it are another store of
-        // the models, made in place. The map's own tiles are untouched:
-        // they do not depend on the models. The depth bias and the zooms
-        // of the levels of detail are read per frame.
-        if oldValue.modelArchive != newValue.modelArchive {
-            mark(.modelArchive, actions: [.liveApply])
+        // Whether the models draw, their zoom and their depth bias are
+        // read per frame, out of tiles that are the same either way.
+        if oldValue.buildingModels != newValue.buildingModels {
+            mark(.buildingModels, actions: [.liveApply])
         }
 
         // The road tiles are not drawn by this engine yet: nothing is built of them.

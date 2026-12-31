@@ -6,14 +6,13 @@ import Foundation
 /// The hosted ImmersiveMap tiles: vector tiles built from OpenStreetMap
 /// data, under ODbL, each with the ground, the names, the buildings and the
 /// models of its place. The style files the engine ships name them, so a
-/// bare `ImmersiveMapView()` renders with them, `.modelArchive(nil)` leaves
+/// bare `ImmersiveMapView()` renders with them, `.buildingModels(false)` leaves
 /// the models out and `.buildingTiles(nil)` the buildings. These are the service's addresses for an app to name
 /// and for the engine to know the hosted tiles by (their credit, their
 /// cache revision): a map reads only the addresses its style file holds.
 /// Pointing the map elsewhere is one
-/// `.tileURLTemplate(_:maximumZoom:headers:)`, `.tileArchive(_:headers:)`,
-/// `.buildingTiles(_:headers:)`, `.modelTileURLTemplate(_:headers:)` or
-/// `.modelArchive(_:headers:)` call.
+/// `.tileURLTemplate(_:maximumZoom:headers:)`, `.tileArchive(_:headers:)`
+/// or `.buildingTiles(_:headers:)` call.
 public enum ImmersiveMapTilesService {
     /// The hosted vector tiles by address, which the style files the engine
     /// ships name: zooms 0 to 15 are the map, and zoom 16 holds buildings
@@ -40,14 +39,6 @@ public enum ImmersiveMapTilesService {
     /// before it has read any archive's header
     /// (`TileSettings.CoverageSettings.provisionalMaximumZoomLevel`).
     static let maximumTileZoomLevel = 15
-
-    /// The hosted building models in tiles of their own, zooms 12 to 17,
-    /// which the style files the engine ships name
-    /// (`ModelArchiveSettings.tileURLTemplate`). The engine draws the models
-    /// the map's tiles carry and asks for none of these. HTTP 204 is a tile with no
-    /// models, and each tile carries an ETag of its own that a later
-    /// request sends back.
-    public static let modelTileURLTemplate = "https://tiles.immersivemap.dev/models/{z}/{x}/{y}.tile"
 
     /// The hosted closer buildings by address, zoom 16, with their models
     /// (`ImmersiveMapBuildingTileSource`): the same tiles as
