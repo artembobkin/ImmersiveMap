@@ -371,7 +371,7 @@ final class MapGestureController: NSObject, UIGestureRecognizerDelegate {
                                                              viewHeight: mapView.bounds.height,
                                                              maximumPitch: mapView.cameraRuntime.currentMaximumPitch(),
                                                              sensitivity: settings.tiltGestureSensitivity)
-        mapView.cameraAnimationRuntime.movePitchTarget(by: pitchDelta)
+        mapView.cameraAnimationRuntime.tilt(by: pitchDelta)
     }
 
     /// Tells the arbiter where the two fingers are: the first of the three

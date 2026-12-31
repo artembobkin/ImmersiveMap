@@ -275,7 +275,7 @@ final class MapGestureController: NSObject, NSGestureRecognizerDelegate {
                                                                  viewHeight: bounds.height,
                                                                  maximumPitch: mapView.cameraRuntime.currentMaximumPitch(),
                                                                  sensitivity: settings.tiltGestureSensitivity)
-            mapView.cameraAnimationRuntime.movePitchTarget(by: pitchDelta)
+            mapView.cameraAnimationRuntime.tilt(by: pitchDelta)
         }
 
         if translation.x != 0 {
@@ -381,17 +381,9 @@ final class MapGestureController: NSObject, NSGestureRecognizerDelegate {
     private func updateInteractionState(for state: NSGestureRecognizer.State,
                                         source: ImmersiveMapInteractionRuntime.Source) {
         switch state {
-        case .began:
+        case .began, .changed:
             setInteractionActive(true,
                                  source: source)
-        case .changed:
-            // The tilt of a drag follows the mouse by a spring, itself an
-            // animation: it is stopped once, as the drag begins, and not by
-            // every movement after, which would start the spring again from
-            // where the camera has got to.
-            setInteractionActive(true,
-                                 source: source,
-                                 cancelsAnimations: source != .mapTilt)
         case .ended, .cancelled, .failed:
             setInteractionActive(false,
                                  source: source)
@@ -404,11 +396,10 @@ final class MapGestureController: NSObject, NSGestureRecognizerDelegate {
     }
 
     private func setInteractionActive(_ isActive: Bool,
-                                      source: ImmersiveMapInteractionRuntime.Source,
-                                      cancelsAnimations: Bool = true) {
+                                      source: ImmersiveMapInteractionRuntime.Source) {
         guard let mapView else { return }
 
-        if isActive, cancelsAnimations {
+        if isActive {
             mapView.cameraAnimationRuntime.cancelAnimations()
         }
 

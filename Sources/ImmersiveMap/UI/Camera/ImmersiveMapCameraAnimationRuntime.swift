@@ -78,19 +78,21 @@ package final class ImmersiveMapCameraAnimationRuntime {
         setPitchTarget(pitch, currentTime: currentTime)
     }
 
-    /// A drag tilts the camera by `delta` more. The step is added to the
-    /// pitch the camera is on its way to, not to the one it has reached:
-    /// a drag reports many times within the easing's half-life, and steps
-    /// counted from the eased pitch would each throw away what the easing
-    /// had not yet covered of the ones before. It may pass what the globe's
-    /// upright pull allows: the pull draws the target back.
-    func movePitchTarget(by delta: Float, currentTime: CFTimeInterval = CACurrentMediaTime()) {
-        guard let pitch = cameraPitchFollow.pendingTarget ?? cameraRuntime.currentPitch else {
+    /// A drag of the mouse or of two fingers tilts the camera by `delta`
+    /// more, at once, as it turns it: what holds the map directly is not
+    /// eased, or the tilt would trail behind the turn of the same drag. The
+    /// easing is the controls' that set an angle (`setPitchTarget`), and one
+    /// under way ends here. The tilt may pass what the globe's upright pull
+    /// allows: the pull draws it back.
+    func tilt(by delta: Float) {
+        if cameraPitchFollowIsActive {
+            cancelCameraPitchFollow()
+        }
+        guard let pitch = cameraRuntime.currentPitch else {
             return
         }
-        easePitch(to: pitch + delta,
-                  maximumPitch: cameraRuntime.currentMaximumPitch(),
-                  currentTime: currentTime)
+        cameraRuntime.setCameraPitch(min(max(cameraRuntime.currentMinimumPitch(), pitch + delta),
+                                         cameraRuntime.currentMaximumPitch()))
     }
 
     /// Accepts a target pitch. Instead of applying instantly, it sets a goal toward which the actual
@@ -98,13 +100,8 @@ package final class ImmersiveMapCameraAnimationRuntime {
     /// An absolute target above what the globe's upright pull allows would only be pulled back,
     /// so it stops there.
     func setPitchTarget(_ pitch: Float, currentTime: CFTimeInterval = CACurrentMediaTime()) {
-        easePitch(to: pitch,
-                  maximumPitch: min(cameraRuntime.currentMaximumPitch(),
-                                    cameraRuntime.currentGlobeUprightWindow()?.maximumPitch ?? .infinity),
-                  currentTime: currentTime)
-    }
-
-    private func easePitch(to pitch: Float, maximumPitch: Float, currentTime: CFTimeInterval) {
+        let maximumPitch = min(cameraRuntime.currentMaximumPitch(),
+                               cameraRuntime.currentGlobeUprightWindow()?.maximumPitch ?? .infinity)
         let clampedTarget = min(max(cameraRuntime.currentMinimumPitch(), pitch), maximumPitch)
         guard cameraPitchFollow.retarget(clampedTarget, currentTime: currentTime) else {
             cameraPitchFollowIsActive = false
@@ -448,8 +445,8 @@ package final class ImmersiveMapCameraAnimationRuntime {
             HalfLifeDecay.clampedDeltaTime(currentTime - $0)
         } ?? 0
         let halfLife = cameraRuntime.currentSettings.camera.globeUprightPull?.halfLife ?? 0
-        // A tilt under way is pulled by its target, and the camera eases to
-        // where the pull has drawn it: the drag's steps add up on the target.
+        // A control's tilt under way is pulled by its target, and the camera
+        // eases to where the pull has drawn it.
         let pitchTarget = cameraPitchFollow.pendingTarget
         let pulledPitch = pitchTarget ?? pitch
         let step = GlobeUprightPull.step(bearing: bearing,
