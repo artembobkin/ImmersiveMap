@@ -33,11 +33,9 @@ final class VersionedTileRefreshJoin: @unchecked Sendable {
 ///
 /// A frame names the tiles in and around its view (`contents(for:)`). The
 /// store answers with the ones already on the GPU and starts loading the
-/// rest, a few at a time, nearest first. A frame that draws a tile it did
-/// not ask for in place of one still on its way holds it
-/// (`heldContents(of:)`). A tile that arrives invalidates a frame through
-/// `eventSink`, as a map tile does, so the on-demand render loop draws it
-/// without waiting for a gesture.
+/// rest, a few at a time, nearest first. A tile that arrives invalidates a
+/// frame through `eventSink`, as a map tile does, so the on-demand render
+/// loop draws it without waiting for a gesture.
 ///
 /// The tiles a frame wants are never released. The ones the camera has left
 /// stay, so a return costs nothing, until the total passes the memory
@@ -331,25 +329,8 @@ final class VersionedTileStore<Contents: AnyObject & Sendable>: @unchecked Senda
         return (ready, pending)
     }
 
-    /// A tile the frame did not ask for, if it is on the GPU: one drawn in
-    /// place of a wanted tile still on its way. Nothing is loaded for it.
-    /// The tile is held like a wanted one until the next frame's
-    /// `contents(for:)`, so the frame that draws it does not lose it to the
-    /// budget.
-    func heldContents(of tile: Tile) -> Contents? {
-        lock.lock()
-        defer { lock.unlock() }
-        guard let contents = cache.value(forKey: tile) else {
-            return emptyTiles.contains(tile) ? nil : standIns[tile]
-        }
-        wantedTiles.insert(tile)
-        return contents
-    }
-
-    /// Every tile `heldContents(of:)` would answer with, read at once: for
-    /// a search among the held tiles that would otherwise ask tile by tile.
-    /// It holds nothing for the frame, which `heldContents(of:)` does for
-    /// the tiles the frame takes.
+    /// Every tile on the GPU, read at once: for a search among them that
+    /// would otherwise ask tile by tile. It holds nothing for the frame.
     func heldTiles() -> [Tile] {
         lock.lock()
         defer { lock.unlock() }
@@ -416,8 +397,7 @@ final class VersionedTileStore<Contents: AnyObject & Sendable>: @unchecked Senda
     // MARK: - Loading
 
     /// The stale tiles neither this frame nor the last one wants are let
-    /// go of. One the last frame held may be held again. Called under
-    /// `lock`.
+    /// go of. Called under `lock`.
     private func forgetStaleTiles(lastWantedTiles: Set<Tile>) {
         for tile in staleTiles where wantedTiles.contains(tile) == false && lastWantedTiles.contains(tile) == false {
             staleTiles.remove(tile)

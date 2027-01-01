@@ -106,8 +106,7 @@ final class FlatMapSurfaceRenderSubsystem: RenderSubsystem {
                                   part: part,
                                   isWireframeEnabled: isWireframeEnabled,
                                   groundRelief: frameContext.services.groundRelief,
-                                  pointWidthReferenceDepth: reliefCentreDepth(frameContext: frameContext),
-                                  hiddenRoads: frameContext.state[RoadTileFrameState.self].drawnTiles)
+                                  pointWidthReferenceDepth: reliefCentreDepth(frameContext: frameContext))
         encoder.setDepthStencilState(depthDisabledState)
     }
 

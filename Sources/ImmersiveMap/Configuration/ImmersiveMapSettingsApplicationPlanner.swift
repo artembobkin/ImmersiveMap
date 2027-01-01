@@ -17,7 +17,6 @@ public enum ImmersiveMapSettingsChangeDomain: String, CaseIterable, Equatable {
     case buildingModels
     case tileGrid
     case buildingTiles
-    case roadArchive
 }
 
 public enum ImmersiveMapSettingsApplyAction: String, CaseIterable, Equatable {
@@ -222,11 +221,6 @@ public enum ImmersiveMapSettingsApplicationPlanner {
         // read per frame, out of tiles that are the same either way.
         if oldValue.buildingModels != newValue.buildingModels {
             mark(.buildingModels, actions: [.liveApply])
-        }
-
-        // The road tiles are not drawn by this engine yet: nothing is built of them.
-        if oldValue.roadArchive != newValue.roadArchive {
-            mark(.roadArchive, actions: [.liveApply])
         }
 
         // The grid is rebuilt from the settings every frame.

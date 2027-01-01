@@ -116,7 +116,6 @@ let package = Package(
                 "Render/Debug/Shaders",
                 "Render/PostProcessing/Shaders",
                 "Render/Shaders",
-                "Roads/Shaders",
                 "SceneModels/Shaders",
                 "Shadows/Shaders",
                 "Starfield/Shaders",

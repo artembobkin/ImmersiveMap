@@ -44,13 +44,6 @@ constant bool kTileRoadRibbons [[function_constant(4)]];
 /// discarded. Without it a road ribbon is opaque: no blending, no discard,
 /// so the GPU resolves which road owns a pixel before it shades one.
 constant bool kTileRoadBlended [[function_constant(5)]];
-/// The roads of a frame that draws road tiles (RoadTile.metal): a road is
-/// not drawn inside the cells the draw names (LineDashUniform.hiddenRoadCells),
-/// where a road tile draws every road as a mesh. A variant of its own, so
-/// the roads of every other tile keep their early depth.
-constant bool kTileRoadsHidden [[function_constant(7)]];
-/// The roads that read their place in the tile, and the draw's uniform.
-constant bool kTileRoadTilePosition = kTileRoadBlended || kTileRoadsHidden;
 /// What each variant carries to its fragment stage: the resolved colour
 /// (the fills and the roads), the fields of the analytic coverage (every
 /// ribbon but a road), and the style index with the arc length (every
@@ -180,7 +173,7 @@ struct VertexOut {
     float2 reliefUV [[function_constant(kTileGroundReliefShade)]];
     // The point's place in its tile, in tile units: a blended road is cut
     // at its tile's square by it (tileRoadFragmentColor).
-    float2 tilePosition [[function_constant(kTileRoadTilePosition)]];
+    float2 tilePosition [[function_constant(kTileRoadBlended)]];
     // The depth of a blended road on the plane, as a function of the pixel
     // (tileRoadPlaneDepth): the same for every vertex of its rank.
     float3 planeDepth [[flat, function_constant(kTileRoadPlaneDepth)]];
@@ -202,7 +195,7 @@ struct FragmentIn {
     float deferredEdgePx [[flat, function_constant(kTileCoverageFields)]];
     float2 widthAxis [[function_constant(kTileCoverageFields)]];
     float2 reliefUV [[function_constant(kTileGroundReliefShade)]];
-    float2 tilePosition [[function_constant(kTileRoadTilePosition)]];
+    float2 tilePosition [[function_constant(kTileRoadBlended)]];
     float3 planeDepth [[flat, function_constant(kTileRoadPlaneDepth)]];
 };
 
@@ -386,7 +379,7 @@ vertex VertexOut tileVertexShader(VertexIn vertexIn [[stage_in]],
     if (kTileGroundReliefShade) {
         out.reliefUV = groundReliefShadingUV(localPosition, relief);
     }
-    if (kTileRoadTilePosition) {
+    if (kTileRoadBlended) {
         out.tilePosition = localPosition;
     }
     if (kTileRoadPlaneDepth) {
@@ -582,15 +575,6 @@ static inline half4 tileRoadFragmentColor(FragmentIn in,
     } else {
         color.a = 1.0h;
     }
-    if (kTileRoadsHidden) {
-        // After every derivative above. A road past its tile's square is of
-        // the cell at the edge. The tile's own y runs north from its south
-        // edge, and the cells are counted from the north.
-        uint2 cell = uint2(clamp(in.tilePosition / kTileExtent * 4.0, float2(0.0), float2(3.0)));
-        if (((lineDash.hiddenRoadCells >> ((3 - cell.y) * 4 + cell.x)) & 1) != 0) {
-            discard_fragment();
-        }
-    }
     color.rgb *= shadowColorMultiplier(shadow, half(shadowFactor.x)) * half(shadowFactor.y);
     return color;
 }
@@ -598,7 +582,7 @@ static inline half4 tileRoadFragmentColor(FragmentIn in,
 fragment half4 tileRoadFragmentShader(FragmentIn in [[stage_in]],
                                       constant GroundFog& groundFog [[buffer(kGroundFogBufferIndex)]],
                                       constant Shadow& shadow [[buffer(3)]],
-                                      constant LineDashUniform& lineDash [[buffer(4), function_constant(kTileRoadTilePosition)]],
+                                      constant LineDashUniform& lineDash [[buffer(4), function_constant(kTileRoadBlended)]],
                                       constant LineStyle* lineStyles [[buffer(7), function_constant(kTileRoadBlended)]],
                                       depth2d_array<float> shadowMap [[texture(0), function_constant(kSamplesShadowCascades)]],
                                       texture2d<half> groundShadowMask [[texture(1), function_constant(kGroundShadowMaskEnabled)]]) {

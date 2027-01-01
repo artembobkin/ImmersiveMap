@@ -43,38 +43,6 @@ final class TilePipeline {
     /// opaque ones draw unblended, the rest blend.
     let flatRoadOpaquePipelineState: MTLRenderPipelineState?
     let flatRoadBlendedPipelineState: MTLRenderPipelineState?
-    /// The road ribbons that draw no road in the cells their draw names
-    /// (Tile.metal, kTileRoadsHidden), made by the first frame that draws
-    /// road tiles: a map without them compiles nothing for it.
-    private let hiddenRoadStates: HiddenRoadStates?
-
-    /// Which of the hiding road pipelines: blended or opaque, on the relief
-    /// or on the plane.
-    private struct HiddenRoadKey: Hashable {
-        let blended: Bool
-        let relief: Bool
-    }
-
-    /// The hiding road pipelines, made once behind a lock: the pipeline is
-    /// shared by every renderer of the process.
-    private final class HiddenRoadStates: @unchecked Sendable {
-        private let lock = NSLock()
-        private var states: [HiddenRoadKey: MTLRenderPipelineState]?
-        private let make: () -> [HiddenRoadKey: MTLRenderPipelineState]
-
-        init(make: @escaping () -> [HiddenRoadKey: MTLRenderPipelineState]) {
-            self.make = make
-        }
-
-        func state(_ key: HiddenRoadKey) -> MTLRenderPipelineState? {
-            lock.lock()
-            defer { lock.unlock() }
-            if states == nil {
-                states = make()
-            }
-            return states?[key]
-        }
-    }
     /// Sphere surface only: the resting-sphere fills class, blended (the
     /// translucent fill layers). Carries no line fields. The morph keeps
     /// `pipelineState` (tileSphereMorphVertexShader), the only sphere
@@ -140,15 +108,12 @@ final class TilePipeline {
         // pairs.
         var flatRoadFunctions: (opaqueVertex: MTLFunction, opaqueFragment: MTLFunction,
                                 blendedVertex: MTLFunction, blendedFragment: MTLFunction)?
-        // The vertex and the fragment function of a hiding road pipeline.
-        var hiddenRoadFunctions: ((HiddenRoadKey) -> (vertex: MTLFunction, fragment: MTLFunction))?
         switch surface {
         case .flat:
             func flatFunction(_ name: String,
                               lineFields: Bool,
                               roadRibbons: Bool = false,
                               roadBlended: Bool = false,
-                              roadsHidden: Bool = false,
                               groundRelief: Bool = false) throws -> MTLFunction {
                 let values = MTLFunctionConstantValues()
                 // The mask is the plane's shadow: the relief's variants
@@ -159,8 +124,6 @@ final class TilePipeline {
                 var roadRibbonsValue = roadRibbons
                 var roadBlendedValue = roadBlended
                 var groundReliefValue = groundRelief
-                var roadsHiddenValue = roadsHidden
-                values.setConstantValue(&roadsHiddenValue, type: .bool, index: 7)
                 values.setConstantValue(&readsMask, type: .bool, index: 0)
                 values.setConstantValue(&lineFieldsValue, type: .bool, index: 1)
                 values.setConstantValue(&roadRibbonsValue, type: .bool, index: 4)
@@ -199,15 +162,6 @@ final class TilePipeline {
                 // is no plane, and the road keeps its triangle's depth.
                 blendedFragment: try roadFunction("tileRoadBlendedFragmentShader", blended: true)
             )
-            hiddenRoadFunctions = { key in
-                // As the roads' own: on the plane a blended road writes the
-                // plane's depth at its pixel.
-                let fragment = key.blended && key.relief == false ? "tileRoadBlendedFragmentShader" : "tileRoadFragmentShader"
-                return (try! flatFunction("tileVertexShader", lineFields: true, roadRibbons: true, roadBlended: key.blended,
-                                     roadsHidden: true, groundRelief: key.relief),
-                        try! flatFunction(fragment, lineFields: true, roadRibbons: true, roadBlended: key.blended,
-                                     roadsHidden: true, groundRelief: key.relief))
-            }
         case .sphere:
             func sphereFunction(_ name: String, fog: Bool, lineFields: Bool,
                                 ribbonPhase: SphereRibbonPhase = .whole) throws -> MTLFunction {
@@ -371,30 +325,9 @@ final class TilePipeline {
             let roadStates = try makeRoadStates()
             self.flatRoadOpaquePipelineState = roadStates.opaque
             self.flatRoadBlendedPipelineState = roadStates.blended
-            if let hiddenRoadFunctions, roadStates.opaque != nil {
-                // The descriptor as the roads' own pipelines were made by.
-                let descriptor = pipelineDescriptor.copy() as! MTLRenderPipelineDescriptor
-                self.hiddenRoadStates = HiddenRoadStates {
-                    var states: [HiddenRoadKey: MTLRenderPipelineState] = [:]
-                    for blended in [false, true] {
-                        for relief in [false, true] {
-                            let key = HiddenRoadKey(blended: blended, relief: relief)
-                            let functions = hiddenRoadFunctions(key)
-                            descriptor.vertexFunction = functions.vertex
-                            descriptor.fragmentFunction = functions.fragment
-                            descriptor.colorAttachments[0].isBlendingEnabled = blended
-                            states[key] = try! metalDevice.makeRenderPipelineState(descriptor: descriptor)
-                        }
-                    }
-                    return states
-                }
-            } else {
-                self.hiddenRoadStates = nil
-            }
             pipelineDescriptor.vertexFunction = vertexFunction
             pipelineDescriptor.fragmentFunction = fragmentFunction
         } else {
-            self.hiddenRoadStates = nil
             self.flatRoadOpaquePipelineState = nil
             self.flatRoadBlendedPipelineState = nil
             self.flatFillsPipelineState = nil
@@ -445,15 +378,6 @@ final class TilePipeline {
     func selectFlatRoadPipeline(renderEncoder: MTLRenderCommandEncoder, blended: Bool) -> Bool {
         let state = blended ? flatRoadBlendedPipelineState : flatRoadOpaquePipelineState
         guard let state else { return false }
-        renderEncoder.setRenderPipelineState(state)
-        return true
-    }
-
-    /// The road ribbons' pipeline that draws no road in the cells its draw
-    /// names, on the relief with `relief`. False when the pipeline has none.
-    @discardableResult
-    func selectFlatHiddenRoadPipeline(renderEncoder: MTLRenderCommandEncoder, blended: Bool, relief: Bool) -> Bool {
-        guard let state = hiddenRoadStates?.state(HiddenRoadKey(blended: blended, relief: relief)) else { return false }
         renderEncoder.setRenderPipelineState(state)
         return true
     }

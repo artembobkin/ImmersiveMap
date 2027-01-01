@@ -409,36 +409,6 @@ extension StyleFileGroup {
                                                     minimumZoom: try value("minimumZoom"))
     }
 
-    func roadArchiveSettings() throws -> ImmersiveMapSettings.RoadArchiveSettings {
-        ImmersiveMapSettings.RoadArchiveSettings(archiveURL: try nullable("archiveURL"),
-                                                 tileURLTemplate: try nullable("tileURLTemplate"),
-                                                 requestHeaders: try value("requestHeaders"),
-                                                 memoryBudgetInBytes: try value("memoryBudgetInBytes"),
-                                                 diskCacheSizeInBytes: try value("diskCacheSizeInBytes"),
-                                                 isEnabled: try value("isEnabled"),
-                                                 minimumZoom: try value("minimumZoom"),
-                                                 materials: try group("materials") { try $0.roadMaterials() },
-                                                 paints: try group("paints") { try $0.roadPaints() })
-    }
-
-    func roadMaterials() throws -> ImmersiveMapSettings.RoadArchiveSettings.Materials {
-        ImmersiveMapSettings.RoadArchiveSettings.Materials(asphalt: try value("asphalt"),
-                                                           concreteDeck: try value("concreteDeck"),
-                                                           boards: try value("boards"),
-                                                           cycleLane: try value("cycleLane"),
-                                                           body: try value("body"),
-                                                           rail: try value("rail"),
-                                                           pier: try value("pier"),
-                                                           steel: try value("steel"),
-                                                           stone: try value("stone"),
-                                                           cable: try value("cable"),
-                                                           tunnel: try value("tunnel"))
-    }
-
-    func roadPaints() throws -> ImmersiveMapSettings.RoadArchiveSettings.Paints {
-        ImmersiveMapSettings.RoadArchiveSettings.Paints(white: try value("white"), yellow: try value("yellow"))
-    }
-
     /// The schema states the source as two values (the address, and an
     /// archive that takes its place), the engine as one
     /// `ImmersiveMapBuildingTileSource`.
@@ -499,8 +469,7 @@ extension StyleFileGroup {
                              controls: try group("controls") { try $0.controlsSettings() },
                              buildingModels: try group("buildingModels") { try $0.buildingModelsSettings() },
                              tileGrid: try group("tileGrid") { try $0.tileGridSettings() },
-                             buildingTiles: try group("buildingTiles") { try $0.buildingTilesSettings() },
-                             roadArchive: try group("roadArchive") { try $0.roadArchiveSettings() })
+                             buildingTiles: try group("buildingTiles") { try $0.buildingTilesSettings() })
     }
 
     // MARK: - What the engine holds in another form

@@ -18,23 +18,23 @@ final class TileClipDistanceContractTests: XCTestCase {
         let source = try shaderSource("Tile/Shaders/Tile.metal")
         // The ground never discards: it would block hidden surface removal
         // for every ground draw. The discards are the roads', inside their
-        // own colour function. Two are the blended ribbons': the gaps of a
+        // own colour function, and the blended ribbons' alone: the gaps of a
         // dash pattern, and what lies past the road's own tile, where the
-        // neighbour draws the same road. The third is behind a function
-        // constant of its own: the cells a road tile's meshes draw instead.
+        // neighbour draws the same road.
         let roadColor = try XCTUnwrap(source.range(of: "static inline half4 tileRoadFragmentColor("))
         let roadColorEnd = try XCTUnwrap(source.range(of: "\nfragment ", range: roadColor.upperBound ..< source.endIndex))
-        XCTAssertEqual(source.components(separatedBy: "discard_fragment").count - 1, 3,
-                       "Three discards in the tile shaders: a dash's gap, a tile's seam and a hidden cell")
+        XCTAssertEqual(source.components(separatedBy: "discard_fragment").count - 1, 2,
+                       "Two discards in the tile shaders: a dash's gap and a tile's seam")
         let roadColorSource = String(source[roadColor.upperBound ..< roadColorEnd.lowerBound])
-        XCTAssertEqual(roadColorSource.components(separatedBy: "discard_fragment").count - 1, 3,
+        XCTAssertEqual(roadColorSource.components(separatedBy: "discard_fragment").count - 1, 2,
                        "The discards are the roads' alone")
         let blended = try XCTUnwrap(roadColorSource.range(of: "if (kTileRoadBlended) {"))
         XCTAssertNil(roadColorSource.range(of: "discard_fragment", range: roadColorSource.startIndex ..< blended.lowerBound),
                      "An opaque road discards nothing")
-        let hidden = try XCTUnwrap(roadColorSource.range(of: "if (kTileRoadsHidden) {"))
-        XCTAssertEqual(roadColorSource[hidden.upperBound...].components(separatedBy: "discard_fragment").count - 1, 1,
-                       "The hidden cells cost a discard only the pipelines that hide them")
+        let opaque = try XCTUnwrap(roadColorSource.range(of: "} else {\n        color.a = 1.0h;",
+                                                         range: blended.upperBound ..< roadColorSource.endIndex))
+        XCTAssertNil(roadColorSource.range(of: "discard_fragment", range: opaque.lowerBound ..< roadColorSource.endIndex),
+                     "Both discards are in the blended roads' branch")
         // The flat tiles carry NO slot clip distances any more: a retained
         // substitute draws at full extent and the tile-priority stencil
         // rejects it wherever a finer tile painted, exactly like the

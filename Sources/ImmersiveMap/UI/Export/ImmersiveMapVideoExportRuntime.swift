@@ -329,12 +329,6 @@ final class ImmersiveMapVideoExportRuntime {
         engine.currentDiagnostics?.counterValue(.pendingModelTiles) ?? 0
     }
 
-    /// Road tiles the frame wants that are not loaded yet: the map's flat
-    /// roads are drawn there until then.
-    private var pendingRoadTileCount: Int {
-        engine.currentDiagnostics?.counterValue(.pendingRoadTiles) ?? 0
-    }
-
     /// Building tiles the frame wants that are not loaded yet. They load
     /// apart from the map's tiles, so a frame written early would stand
     /// without some of its buildings. One waiting out its retry after a
@@ -357,7 +351,7 @@ final class ImmersiveMapVideoExportRuntime {
     /// terrain, of the buildings or of the model tiles: what a frame is held for before it
     /// is written.
     private var hasOutstandingTiles: Bool {
-        requestedTilesCount > 0 || pendingTerrainTileCount > 0 || pendingModelTileCount > 0 || pendingRoadTileCount > 0
+        requestedTilesCount > 0 || pendingTerrainTileCount > 0 || pendingModelTileCount > 0
             || pendingBuildingTileCount > 0
     }
 

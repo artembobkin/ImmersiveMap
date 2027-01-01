@@ -5,8 +5,8 @@
 import ModelTileFormat
 import XCTest
 
-/// The tiles a pyramid shows over the map's rings: each
-/// ground in the tile of its own zoom, and no ground in two.
+/// The tiles that show the buildings and the models over the map's rings:
+/// each ground in one tile, and no ground in two.
 final class PyramidCoverageTests: XCTestCase {
     private let cell = Tile(x: 9908, y: 5140, z: 14)
 
@@ -18,8 +18,8 @@ final class PyramidCoverageTests: XCTestCase {
         tiles.map { VisibleTile(tile: $0, worldWrap: worldWrap) }
     }
 
-    private func squares(_ targets: [VisibleTile], base: Int, camera: Double) -> [VisibleTile] {
-        PyramidCoverage.squares(targets: targets, baseZoom: base, cameraZoom: camera, zooms: 13...16)
+    private func whole(_ tile: VisibleTile) -> PyramidCoverage.Piece {
+        PyramidCoverage.Piece(square: tile, tile: tile)
     }
 
     private func assertNoSharedGround(_ squares: [VisibleTile], file: StaticString = #filePath, line: UInt = #line) {
@@ -38,39 +38,21 @@ final class PyramidCoverageTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(ModelTileContents.zooms.lowerBound, BuildingTile.coarsestZoom)
     }
 
-    func testEachTargetShowsTheTileOfItsOwnZoom() {
-        let near = Tile(x: 19900, y: 10300, z: 15)
-        let far = Tile(x: 4000, y: 2000, z: 13)
-        let farther = Tile(x: 1000, y: 1000, z: 12)
-        XCTAssertEqual(squares(visible([near, cell, far, farther]), base: 15, camera: 15.4),
-                       visible([near, cell, far]), "Nothing under zoom 13, and nothing in its place")
-        XCTAssertEqual(squares(visible([cell]) + visible([cell], worldWrap: 1), base: 14, camera: 14).count, 2)
-    }
-
-    /// The map's tiles end at zoom 15 and are stretched from there on. The
-    /// pyramid has zoom 16, and only the finest targets stand for it.
-    func testTheFinestTargetsShowTheCamerasZoom() {
-        let near = Tile(x: 19900, y: 10300, z: 15)
-        XCTAssertEqual(squares(visible([near, cell]), base: 15, camera: 16), visible(children(near) + [cell]))
-        XCTAssertEqual(squares(visible([near]), base: 15, camera: 19), visible(children(near)), "None deeper than the pyramid")
-    }
-
-    /// A tileset deeper than the pyramid: its tiles share the deepest one.
-    func testTargetsDeeperThanThePyramidShareItsDeepestTile() {
-        let deepest = Tile(x: 39616, y: 20480, z: 16)
-        XCTAssertEqual(squares(visible(children(deepest)), base: 17, camera: 17.5), visible([deepest]))
+    func testEachCopyOfTheWorldHasItsOwnTile() {
+        let targets = visible([cell]) + visible([cell], worldWrap: 1)
+        XCTAssertEqual(PyramidCoverage.pieces(targets: targets), targets.map(whole))
     }
 
     /// A far ring's tile partly under a nearer ring's: the ground left to it
     /// goes to its children.
     func testACoarseTileGivesItsGroundToItsChildrenWhereAFinerOneIs() {
         let quarters = children(cell)
-        XCTAssertEqual(Set(squares(visible([quarters[0], cell]), base: 15, camera: 15)), Set(visible(quarters)))
+        XCTAssertEqual(Set(PyramidCoverage.disjoint(visible([quarters[0], cell]))), Set(visible(quarters)))
 
         let parent = Tile(x: cell.x / 2, y: cell.y / 2, z: 13)
-        let result = squares(visible([quarters[0], parent]), base: 15, camera: 17)
+        let result = PyramidCoverage.disjoint(visible([quarters[0], parent]))
         assertNoSharedGround(result)
-        XCTAssertEqual(result.count, 4 + 3 + 3, "The near tile in zoom 16, its siblings, and the siblings of the tile over them")
+        XCTAssertEqual(result.count, 4 + 3, "The near tile with its siblings, and the siblings of the tile over them")
     }
 
     /// The buildings and the models: the far tile stays, and draws the
@@ -127,17 +109,17 @@ final class PyramidCoverageTests: XCTestCase {
                         }
                     }
                 }
-                let result = squares(targets, base: baseZoom, camera: Double(baseZoom) + 1.5)
-                assertNoSharedGround(result)
+                let result = PyramidCoverage.pieces(targets: targets)
+                assertNoSharedGround(result.map(\.square))
                 let neighbours = PyramidCoverage.neighbours(of: result, baseZoom: baseZoom, center: (x, y), reach: nil)
                 XCTAssertFalse(neighbours.isEmpty)
-                assertNoSharedGround(result + neighbours)
+                assertNoSharedGround((result + neighbours).map(\.square))
             }
         }
     }
 
     func testTheNeighboursAreTheRingAroundTheSquares() {
-        let alone = VisibleTile(tile: cell)
+        let alone = whole(VisibleTile(tile: cell))
         let ring = PyramidCoverage.neighbours(of: [alone], baseZoom: 14, center: (cell.x, cell.y), reach: nil)
         XCTAssertEqual(ring.count, 8)
         XCTAssertFalse(ring.contains(alone))
@@ -150,8 +132,8 @@ final class PyramidCoverageTests: XCTestCase {
     /// The world wraps in x and ends in y: a neighbour across the seam is the
     /// far column of the copy of the world next to this one.
     func testTheNeighboursCrossTheSeamIntoTheNextCopyAndStopAtTheEdge() {
-        let ring = PyramidCoverage.neighbours(of: [VisibleTile(x: 0, y: 0, z: 14)], baseZoom: 14, center: (0, 0), reach: 1)
-        XCTAssertEqual(Set(ring), [VisibleTile(x: 16383, y: 0, z: 14, worldWrap: -1), VisibleTile(x: 16383, y: 1, z: 14, worldWrap: -1),
-                                   VisibleTile(x: 1, y: 0, z: 14), VisibleTile(x: 0, y: 1, z: 14), VisibleTile(x: 1, y: 1, z: 14)])
+        let ring = PyramidCoverage.neighbours(of: [whole(VisibleTile(x: 0, y: 0, z: 14))], baseZoom: 14, center: (0, 0), reach: 1)
+        XCTAssertEqual(Set(ring.map(\.tile)), [VisibleTile(x: 16383, y: 0, z: 14, worldWrap: -1), VisibleTile(x: 16383, y: 1, z: 14, worldWrap: -1),
+                                              VisibleTile(x: 1, y: 0, z: 14), VisibleTile(x: 0, y: 1, z: 14), VisibleTile(x: 1, y: 1, z: 14)])
     }
 }

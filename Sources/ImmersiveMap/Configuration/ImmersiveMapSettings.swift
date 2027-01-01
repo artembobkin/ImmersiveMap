@@ -2961,123 +2961,6 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         }
     }
 
-    /// The roads drawn as meshes, with their markings, out of road tiles
-    /// (the core's `road-tile`): bridges, flyovers and the streets under
-    /// them, apart from the map's own tiles, by address or out of a PMTiles
-    /// file of their own, which takes the place of the addresses. The style
-    /// file carries these settings for every engine.
-    ///
-    /// The tiles are of zooms 13 to 16 and draw on the flat map, under the
-    /// light and the shadows the buildings draw under. While a road tile of
-    /// zooms 14 to 16 is drawn the map draws none of its own flat roads
-    /// inside its square, and a tile not loaded yet, or missing, leaves
-    /// them drawn. A tile of zoom 13 holds the bridges alone, and the flat
-    /// roads draw under it. A map with
-    /// no source here, as the engine's style files are, draws its own roads
-    /// everywhere.
-    public struct RoadArchiveSettings: Equatable, Sendable {
-        /// The colour of each material of a road tile, RGB in `0...1`.
-        public struct Materials: Equatable, Sendable {
-            public var asphalt: SIMD3<Float>
-            public var concreteDeck: SIMD3<Float>
-            public var boards: SIMD3<Float>
-            public var cycleLane: SIMD3<Float>
-            public var body: SIMD3<Float>
-            public var rail: SIMD3<Float>
-            public var pier: SIMD3<Float>
-            public var steel: SIMD3<Float>
-            public var stone: SIMD3<Float>
-            public var cable: SIMD3<Float>
-            public var tunnel: SIMD3<Float>
-
-            public init(asphalt: SIMD3<Float>,
-                        concreteDeck: SIMD3<Float>,
-                        boards: SIMD3<Float>,
-                        cycleLane: SIMD3<Float>,
-                        body: SIMD3<Float>,
-                        rail: SIMD3<Float>,
-                        pier: SIMD3<Float>,
-                        steel: SIMD3<Float>,
-                        stone: SIMD3<Float>,
-                        cable: SIMD3<Float>,
-                        tunnel: SIMD3<Float>) {
-                self.asphalt = asphalt
-                self.concreteDeck = concreteDeck
-                self.boards = boards
-                self.cycleLane = cycleLane
-                self.body = body
-                self.rail = rail
-                self.pier = pier
-                self.steel = steel
-                self.stone = stone
-                self.cable = cable
-                self.tunnel = tunnel
-            }
-        }
-
-        /// The colour of each paint of the markings, RGB in `0...1`.
-        public struct Paints: Equatable, Sendable {
-            public var white: SIMD3<Float>
-            public var yellow: SIMD3<Float>
-
-            public init(white: SIMD3<Float>, yellow: SIMD3<Float>) {
-                self.white = white
-                self.yellow = yellow
-            }
-        }
-
-        /// The archive the road tiles are read out of, nil for none.
-        public var archiveURL: URL?
-        /// The tiles by address, with `{z}`, `{x}` and `{y}` in it, nil for
-        /// none. An archive takes its place.
-        public var tileURLTemplate: String?
-        /// The headers every request for a road tile carries.
-        public var requestHeaders: [String: String]
-        /// The most bytes of road tiles held on the GPU.
-        public var memoryBudgetInBytes: Int
-        /// The most bytes of road tiles kept on disk.
-        public var diskCacheSizeInBytes: Int
-        /// Whether the road tiles draw. Off, the map draws its own roads.
-        public var isEnabled: Bool
-        /// The camera zoom the road tiles draw from.
-        public var minimumZoom: Double
-        public var materials: Materials
-        public var paints: Paints
-
-        public init(archiveURL: URL?,
-                    tileURLTemplate: String?,
-                    requestHeaders: [String: String],
-                    memoryBudgetInBytes: Int,
-                    diskCacheSizeInBytes: Int,
-                    isEnabled: Bool,
-                    minimumZoom: Double,
-                    materials: Materials,
-                    paints: Paints) {
-            self.archiveURL = archiveURL
-            self.tileURLTemplate = tileURLTemplate
-            self.requestHeaders = requestHeaders
-            self.memoryBudgetInBytes = memoryBudgetInBytes
-            self.diskCacheSizeInBytes = diskCacheSizeInBytes
-            self.isEnabled = isEnabled
-            self.minimumZoom = minimumZoom
-            self.materials = materials
-            self.paints = paints
-        }
-
-        /// The settings drawing as `other` does: its zoom and its colours,
-        /// which a frame reads from the settings. What tells a change of those alone, applied
-        /// live, from a change of the source, its budgets or whether the
-        /// roads draw at all, which makes the roads' store again in place
-        /// (`RenderPersistentContext.applySettings`).
-        func withDrawing(of other: RoadArchiveSettings) -> RoadArchiveSettings {
-            var settings = self
-            settings.minimumZoom = other.minimumZoom
-            settings.materials = other.materials
-            settings.paints = other.paints
-            return settings
-        }
-    }
-
     public var renderLoop: RenderLoopSettings
     public var camera: CameraSettings
     public var presentation: PresentationSettings
@@ -3102,9 +2985,6 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
     /// The tiles the map's buildings come from at zoom 11 and deeper, and
     /// how they load. See `BuildingTilesSettings`.
     public var buildingTiles: BuildingTilesSettings
-    /// The tiles the roads drawn as meshes come from, and their colours.
-    /// See `RoadArchiveSettings`.
-    public var roadArchive: RoadArchiveSettings
 
     public init(renderLoop: RenderLoopSettings,
                 camera: CameraSettings,
@@ -3121,9 +3001,7 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
                 controls: ControlsSettings,
                 buildingModels: BuildingModelsSettings,
                 tileGrid: TileGridSettings,
-                buildingTiles: BuildingTilesSettings,
-                roadArchive: RoadArchiveSettings) {
-        self.roadArchive = roadArchive
+                buildingTiles: BuildingTilesSettings) {
         self.renderLoop = renderLoop
         self.camera = camera
         self.presentation = presentation
@@ -3389,67 +3267,6 @@ public extension ImmersiveMapSettings {
         }
         if let minimumZoom {
             settings.buildingModels.minimumZoom = minimumZoom
-        }
-        return settings
-    }
-
-    /// Points the map at an archive of road tiles, in place of tiles by
-    /// address, nil for no road tiles at all, keeping how the roads load
-    /// and draw as set. See `RoadArchiveSettings`.
-    func roadArchive(_ archiveURL: URL?,
-                     headers: [String: String] = [:]) -> ImmersiveMapSettings {
-        var settings = self
-        settings.roadArchive.tileURLTemplate = nil
-        settings.roadArchive.archiveURL = archiveURL
-        settings.roadArchive.requestHeaders = headers
-        return settings
-    }
-
-    /// Points the map at road tiles by address, such as
-    /// `https://tiles.example.com/roads/{z}/{x}/{y}.imrd`, in place of an
-    /// archive, keeping how the roads load and draw as set.
-    func roadTileURLTemplate(_ template: String,
-                             headers: [String: String] = [:]) -> ImmersiveMapSettings {
-        var settings = self
-        settings.roadArchive.tileURLTemplate = template
-        settings.roadArchive.archiveURL = nil
-        settings.roadArchive.requestHeaders = headers
-        return settings
-    }
-
-    /// Where the road tiles come from and how they load and draw, in full.
-    func roadArchiveSettings(_ roadArchive: RoadArchiveSettings) -> ImmersiveMapSettings {
-        var settings = self
-        settings.roadArchive = roadArchive
-        return settings
-    }
-
-    /// How the road tiles load and draw, a nil leaving a value as
-    /// configured.
-    func roadArchiveSettings(isEnabled: Bool? = nil,
-                             minimumZoom: Double? = nil,
-                             memoryBudgetInBytes: Int? = nil,
-                             diskCacheSizeInBytes: Int? = nil,
-                             materials: RoadArchiveSettings.Materials? = nil,
-                             paints: RoadArchiveSettings.Paints? = nil) -> ImmersiveMapSettings {
-        var settings = self
-        if let isEnabled {
-            settings.roadArchive.isEnabled = isEnabled
-        }
-        if let minimumZoom {
-            settings.roadArchive.minimumZoom = minimumZoom
-        }
-        if let memoryBudgetInBytes {
-            settings.roadArchive.memoryBudgetInBytes = memoryBudgetInBytes
-        }
-        if let diskCacheSizeInBytes {
-            settings.roadArchive.diskCacheSizeInBytes = diskCacheSizeInBytes
-        }
-        if let materials {
-            settings.roadArchive.materials = materials
-        }
-        if let paints {
-            settings.roadArchive.paints = paints
         }
         return settings
     }

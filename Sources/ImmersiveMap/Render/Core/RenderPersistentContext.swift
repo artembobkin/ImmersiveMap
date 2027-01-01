@@ -39,11 +39,6 @@ final class RenderPersistentContext {
 
     let sceneModelSource: SceneModelRenderSource
     let sceneModelMeshStore: SceneModelMeshStore
-    /// The roads of the road tiles, nil for a map without a source of them
-    /// or with the roads off.
-    private(set) var roadTileStore: RoadTileStore?
-    /// What the store reads its tiles from, told of a refresh.
-    private var roadTileSource: VersionedTileSource?
     /// The tiles the app gave the map, read by the stores' loads.
     private let localTiles: LocalTileSources
     /// Where the frame reads the darkness the app set for them from.
@@ -175,10 +170,6 @@ final class RenderPersistentContext {
         self.modelTileDarknessSource = modelTileDarknessSource
         self.hiddenModelTileModelsSource = hiddenModelTileModelsSource
         self.localTiles = localTiles
-        let roads = RoadTileStore.make(settings: config, device: metal.device)
-        self.roadTileStore = roads?.store
-        self.roadTileSource = roads?.source
-        self.roadTileStore?.eventSink = eventSink
         let buildings = BuildingTileStore.make(settings: config, device: metal.device, localTiles: localTiles.buildings)
         self.buildingTileStore = buildings?.store
         self.buildingTileSource = buildings?.source
@@ -210,32 +201,9 @@ final class RenderPersistentContext {
 
     func applySettings(_ settings: ImmersiveMapSettings) {
         debugOverlayRenderer.apply(settings: settings.debug)
-        // The tile store works out by itself whether the tiles are
-        // prepared again, the loader alone replaced, or nothing done. It
-        // is asked only when something it is made of has changed: the
-        // settings change with every move of a slider.
-        // Another source of the roads, other budgets or the roads turned on
-        // or off is another store: the map's own tiles do not depend on
-        // them. Other headers alone ask the same source again, the tiles
-        // drawn staying meanwhile.
-        let roads = settings.roadArchive
-        var appliedRoads = appliedSettings.roadArchive.withDrawing(of: roads)
-        if appliedRoads != roads {
-            appliedRoads.requestHeaders = roads.requestHeaders
-            if appliedRoads == roads, let roadTileStore, let roadTileSource {
-                roadTileSource.refresh(requestHeaders: roads.requestHeaders)
-                roadTileStore.refresh()
-            } else {
-                let eventSink = tileRenderStore.eventSink
-                let made = RoadTileStore.make(settings: settings, device: metalContext.device)
-                roadTileStore = made?.store
-                roadTileSource = made?.source
-                roadTileStore?.eventSink = eventSink
-            }
-        }
-        // So is another source of the closer buildings, and another style
-        // for them. Of the same source, the buildings on screen stand until the
-        // new ones are in.
+        // Another source of the closer buildings, or another style for
+        // them, is another store. Of the same source, the buildings on
+        // screen stand until the new ones are in.
         if BuildingTileStore.servesAlike(appliedSettings, settings) == false {
             let eventSink = tileRenderStore.eventSink
             let keepsSource = appliedSettings.buildingTiles.source == settings.buildingTiles.source
@@ -252,6 +220,10 @@ final class RenderPersistentContext {
             buildingTileSource?.refresh(requestHeaders: settings.buildingTiles.requestHeaders)
             buildingTileStore?.refresh()
         }
+        // The tile store works out by itself whether the tiles are
+        // prepared again, the loader alone replaced, or nothing done. It
+        // is asked only when something it is made of has changed: the
+        // settings change with every move of a slider.
         if Self.preparesTilesAlike(appliedSettings, settings) == false {
             tileRenderStore.reconfigure(styleRuntime: MapStyleRuntime(settings: settings), config: settings)
         }

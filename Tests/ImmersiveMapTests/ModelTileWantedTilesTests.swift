@@ -5,7 +5,8 @@
 import simd
 import XCTest
 
-/// Which model tiles a frame asks for, and where one stands.
+/// Which tiles stand next to the ones in view, for the models that reach
+/// over their edges, and where a model tile stands.
 final class ModelTileWantedTilesTests: XCTestCase {
     private func content(_ targets: [VisibleTile], center: (x: Int, y: Int), bands: [FlatRingBand]) -> VisibleContentState {
         VisibleContentState(centerWorldMercator: SIMD2(0.5, 0.5),
@@ -16,26 +17,26 @@ final class ModelTileWantedTilesTests: XCTestCase {
                             flatRingBands: bands)
     }
 
-    /// The near ring's models in zoom 16, the far ring's in zoom 14, the ones
-    /// in view first, and none past the last ring with model tiles.
-    func testTheModelsFollowTheRings() {
+    /// The tiles next to the view are of the zoom of the tile each is next
+    /// to, and none stands past the last ring with model tiles.
+    func testTheTilesBesideTheViewFollowTheRings() {
         let zooms = BuildingTile.coarsestZoom...16
         let near = VisibleTile(x: 19808, y: 10240, z: 15)
         let far = VisibleTile(x: 9905, y: 5120, z: 14)
-        let beyond = VisibleTile(x: 620, y: 320, z: BuildingTile.coarsestZoom - 1)
-        let tiles = PyramidCoverage.wantedTiles(
-            visibleContent: content([near, far, beyond], center: (near.x, near.y),
+        let neighbours = PyramidCoverage.neighbours(
+            of: PyramidCoverage.pieces(targets: [near, far]),
+            visibleContent: content([near, far], center: (near.x, near.y),
                                     bands: [FlatRingBand(zoom: 15, distance: 1, tileCount: 1),
                                             FlatRingBand(zoom: 14, distance: 3, tileCount: 1),
-                                            FlatRingBand(zoom: beyond.z, distance: 13, tileCount: 1)]),
-            cameraZoom: 16.2,
+                                            FlatRingBand(zoom: BuildingTile.coarsestZoom - 1, distance: 13, tileCount: 1)]),
             zooms: zooms)
 
-        XCTAssertEqual(Set(tiles.prefix(4)), Set((0..<4).map { VisibleTile(tile: TileQuarters.child(of: near.tile, quarter: $0)) }))
-        XCTAssertEqual(tiles[4], far)
-        XCTAssertEqual(Set(tiles).count, tiles.count)
-        XCTAssertTrue(tiles.allSatisfy { zooms.contains($0.z) })
-        XCTAssertFalse(tiles.contains { $0.z == 14 && $0.x > 9905 }, "Past the third ring")
+        let below = VisibleTile(x: far.x, y: far.y + 1, z: far.z)
+        XCTAssertTrue(neighbours.contains(PyramidCoverage.Piece(square: below, tile: below)))
+        XCTAssertEqual(Set(neighbours).count, neighbours.count)
+        XCTAssertFalse(neighbours.contains { $0.square == near || $0.square == far }, "The view's own ground is not beside it")
+        XCTAssertTrue(neighbours.allSatisfy { zooms.contains($0.tile.z) })
+        XCTAssertFalse(neighbours.contains { $0.tile.z == far.z && $0.tile.x > far.x }, "Past the second ring")
     }
 
     /// A model tile stands in the flat world where the map's own tile of
