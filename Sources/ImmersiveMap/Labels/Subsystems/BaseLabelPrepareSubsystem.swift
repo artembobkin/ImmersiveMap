@@ -13,8 +13,9 @@ import simd
 /// The frame's label decisions on the CPU: which base and road labels show,
 /// and how far each has faded.
 ///
-/// The working set (the labels of the frame's tiles) is packed when the
-/// tiles change and reused since: the base labels as one span in tile
+/// The working set (the labels of the frame's tiles that reach into the
+/// labels' distance, `LabelTileReach`) is packed when those tiles change
+/// and reused since: the base labels as one span in tile
 /// order (`BaseLabelCache`), the road label instances as another
 /// (`RoadLabelCache`), and the per-label state of a tile that stays is
 /// carried by copying its run. A frame with a moving camera projects the
@@ -177,7 +178,14 @@ final class BaseLabelPrepareSubsystem: RenderSubsystem {
         let placeTiles = frameContext.state[TilePlacementState.self].placeTilesContext.tilePlacements
             .filter { $0.rules.drawsLabels && $0.metalTile.isTextReady }
         let projectionIndexState = frameContext.state[TileProjectionIndexState.self]
-        let sourceEntries = BaseLabelSourceEntry.build(from: placeTiles)
+        // The labels' reach is the rule's of the camera zoom
+        // (`LabelDistanceRules`), the panel's or the default.
+        let distanceScale = debugOverlayControls?.labelDistanceScale(forCameraZoom: frameContext.planningZoom)
+            ?? LabelDistanceRules.default.scale(forCameraZoom: frameContext.planningZoom)
+        let sourceEntries = entriesInReach(BaseLabelSourceEntry.build(from: placeTiles),
+                                           frameContext: frameContext,
+                                           projectionIndexState: projectionIndexState,
+                                           distanceScale: distanceScale)
         latestCameraFingerprint = makeVisibilityCameraFingerprint(frameContext: frameContext)
 
         // One source set serves the base and the road label caches alike.
@@ -218,10 +226,6 @@ final class BaseLabelPrepareSubsystem: RenderSubsystem {
         let spans = activeSpans.spans
 
         let minimumScale = debugOverlayControls?.labelPerspectiveMinimum() ?? perspectiveMinimumScale
-        // The labels' reach is the rule's of the camera zoom
-        // (`LabelDistanceRules`), the panel's or the default.
-        let distanceScale = debugOverlayControls?.labelDistanceScale(forCameraZoom: frameContext.planningZoom)
-            ?? LabelDistanceRules.default.scale(forCameraZoom: frameContext.planningZoom)
         let cameraChanged = projectedCameraFingerprint != latestCameraFingerprint
             || projectedPerspectiveMinimumScale != minimumScale
             || projectedMaximumDistanceScale != distanceScale
@@ -381,6 +385,50 @@ final class BaseLabelPrepareSubsystem: RenderSubsystem {
     }
 
     // MARK: - The working set
+
+    /// The entries whose tiles can show a label this frame, in their order
+    /// (`LabelTileReach`). On the flat map only: the globe keeps them all.
+    private func entriesInReach(_ entries: [BaseLabelSourceEntry],
+                                frameContext: FrameContext,
+                                projectionIndexState: TileProjectionIndexState,
+                                distanceScale: Float) -> [BaseLabelSourceEntry] {
+        let maximumDepth = TilePointScreenProjector.focusDepth(frameContext: frameContext) * max(distanceScale, 0)
+        guard frameContext.screenSpaceProjectionMode == .flat, maximumDepth.isFinite else {
+            return entries
+        }
+        let reach = LabelTileReach(cameraMatrix: frameContext.cameraMatrices.projectionView,
+                                   maximumDepth: maximumDepth)
+        let tileOriginData = projectionIndexState.tileOriginData
+        let roofUnitsPerMetre = BuildingLook.worldUnitsPerMetre(
+            renderMapSize: frameContext.resolvedPresentation.flatRenderState.renderMapSize)
+        let groundRelief = frameContext.services.groundRelief
+        let displacementBySource = groundRelief == nil
+            ? [:] : frameContext.state[TilePlacementState.self].placeTilesContext.displacementBySource()
+        return entries.filter { entry in
+            let ownerKey = entry.ownerKey
+            let originIndex = Int(projectionIndexState.tileIndexAllocator.tileIndex(for: ownerKey))
+            guard originIndex < tileOriginData.count else {
+                return true
+            }
+            let ground = groundRelief.flatMap { relief in
+                GroundReliefTileLift(relief: relief,
+                                     tile: ownerKey.tile,
+                                     terrain: displacementBySource[ownerKey.tile])?.worldUnitsRange
+            } ?? 0 ... 0
+            // The roofs at their full height, whatever the buildings have
+            // risen to.
+            let buffers = entry.metalTile.tileBuffers
+            let roof = max(buffers.textLabels.maximumRoofMetres * roofUnitsPerMetre, 0)
+            let nearestDepth = reach.nearestDepth(origin: tileOriginData[originIndex],
+                                                  uvBounds: buffers.roadLabels.uvBounds,
+                                                  heights: ground.lowerBound ... (ground.upperBound + roof))
+            let baseRun = baseLabelCache.run(of: ownerKey)
+            return reach.keeps(nearestDepth: nearestDepth,
+                               isInSet: baseRun != nil,
+                               hasLitLabels: baseFade.hasLitLabels(in: baseRun)
+                                   || roadFade.hasLitLabels(in: roadLabelCache?.run(of: ownerKey)))
+        }
+    }
 
     /// Sizes everything index-aligned with the new base and road sets and
     /// carries the fades to their new places, the

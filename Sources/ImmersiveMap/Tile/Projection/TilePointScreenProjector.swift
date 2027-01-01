@@ -149,7 +149,7 @@ struct TilePointScreenProjector {
     /// The view depth of the point the camera looks at: the world origin,
     /// which the pan moves the map under on the flat map, and the globe's
     /// point under the camera.
-    private static func focusDepth(frameContext: FrameContext) -> Float {
+    static func focusDepth(frameContext: FrameContext) -> Float {
         let matrix = frameContext.screenSpaceProjectionMode == .flat
             ? frameContext.cameraMatrices.projectionView
             : frameContext.cameraUniform.matrix

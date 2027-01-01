@@ -96,6 +96,25 @@ final class BaseLabelFadeState {
         return hasActiveAnimations
     }
 
+    /// Whether any label of `run` is still on screen, however faint. False
+    /// for no run.
+    func hasLitLabels(in run: Range<Int>?) -> Bool {
+        guard let run else {
+            return false
+        }
+        return currentAlphas.withUnsafeBufferPointer { alphas in
+            var index = run.lowerBound
+            let end = min(run.upperBound, alphas.count)
+            while index < end {
+                if alphas[index] > 0 {
+                    return true
+                }
+                index += 1
+            }
+            return false
+        }
+    }
+
     /// `loser` is another tile's copy of the feature `winner` is, the copy
     /// the working set keeps (`BaseLabelCache.labelCopyOf`): the winner
     /// takes the fuller alpha of the two so a change of winner shows no

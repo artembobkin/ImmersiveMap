@@ -230,6 +230,11 @@ final class RoadLabelCache {
         return change
     }
 
+    /// The label instances of a tile of the set, nil for a tile not in it.
+    func run(of ownerKey: VisibleTile) -> Range<Int>? {
+        tileRecordsByOwnerKey[ownerKey].map { $0.instanceStart..<($0.instanceStart + $0.instanceCount) }
+    }
+
     func evict() {
         tileRecordsByOwnerKey.removeAll(keepingCapacity: false)
         orderedTileRecords.removeAll(keepingCapacity: false)

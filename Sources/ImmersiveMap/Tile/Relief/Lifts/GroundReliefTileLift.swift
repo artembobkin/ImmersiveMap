@@ -32,4 +32,13 @@ struct GroundReliefTileLift {
     func worldUnits(atTileUV uv: SIMD2<Float>) -> Float {
         relief.drawnMetres(atTileUV: uv, datumMetres: datumMetres) * unitsPerMetre
     }
+
+    /// The lifts no point of the tile goes outside of, in world units: those
+    /// of the whole terrain tile over it.
+    var worldUnitsRange: ClosedRange<Float> {
+        let scale = relief.strength * unitsPerMetre
+        let first = (relief.terrain.heightRange.lowerBound - datumMetres) * scale
+        let second = (relief.terrain.heightRange.upperBound - datumMetres) * scale
+        return min(first, second) ... max(first, second)
+    }
 }

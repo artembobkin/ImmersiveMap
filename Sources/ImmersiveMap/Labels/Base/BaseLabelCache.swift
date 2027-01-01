@@ -6,6 +6,7 @@
 //  ImmersiveMap
 //
 
+import Foundation
 import Metal
 import simd
 
@@ -49,6 +50,14 @@ final class BaseLabelCache {
         let count: Int
     }
 
+    /// A label the set keeps, in the table `markCopies` finds the copies
+    /// by. Key 0 is an empty slot: a label without a key is never entered.
+    private struct KeptSlot {
+        let key: UInt64
+        let index: Int32
+        let worldWrap: Int32
+    }
+
     private let labelRuntimeMetaBufferStore: FrameSlottedDynamicMetalBuffer<LabelRuntimeMeta>
 
     private var records: [TileRecord] = []
@@ -78,6 +87,8 @@ final class BaseLabelCache {
     /// The labels that are copies, in index order: what a topology change
     /// hands the kept copies' fades over from.
     private(set) var copyIndices: [Int] = []
+    /// `markCopies`' table, reused between repacks.
+    private var keptSlots: [KeptSlot] = []
 
     init(metalDevice: MTLDevice) {
         self.labelRuntimeMetaBufferStore = FrameSlottedDynamicMetalBuffer(metalDevice: metalDevice,
@@ -123,6 +134,7 @@ final class BaseLabelCache {
         labelKeys.removeAll(keepingCapacity: false)
         labelCopyOf.removeAll(keepingCapacity: false)
         copyIndices.removeAll(keepingCapacity: false)
+        keptSlots.removeAll(keepingCapacity: false)
         labelRuntimeMetaData.removeAll(keepingCapacity: false)
         labelPresentationInputs.removeAll(keepingCapacity: false)
         labelInputsCount = 0
@@ -159,6 +171,11 @@ final class BaseLabelCache {
     /// which is what `LabelActiveSpans` searches.
     var tileRuns: [Range<Int>] {
         records.map { $0.start..<($0.start + $0.count) }
+    }
+
+    /// The labels of a tile of the set, nil for a tile not in it.
+    func run(of ownerKey: VisibleTile) -> Range<Int>? {
+        records.first { $0.ownerKey == ownerKey }.map { $0.start..<($0.start + $0.count) }
     }
 
     /// Each label's shrink for its distance, index-aligned with the set.
@@ -333,41 +350,59 @@ final class BaseLabelCache {
     /// Keeps the first copy of each feature in the set's order, the tiles
     /// being in winner order, per world wrap, and points the later copies
     /// at it. A label without a key is nobody's copy.
+    ///
+    /// The kept labels are found in a flat table probed by key: the keys
+    /// are hashes already, and a dictionary's hashing and lookups were most
+    /// of the cost of a repack.
     private func markCopies() {
-        struct Feature: Hashable {
-            let key: UInt64
-            let worldWrap: Int8
-        }
         labelCopyOf = Array(repeating: -1, count: labelInputsCount)
         copyIndices.removeAll(keepingCapacity: true)
         guard labelInputsCount > 0 else {
             return
         }
-        var kept: [Feature: Int32] = [:]
-        kept.reserveCapacity(labelInputsCount)
+        // At least twice the labels, so a probe always meets an empty slot.
+        let bits = max(1, Int.bitWidth - (labelInputsCount * 2 - 1).leadingZeroBitCount)
+        let capacity = 1 << bits
+        let mask = capacity - 1
+        let shift = UInt64(64 - bits)
+        if keptSlots.count < capacity {
+            keptSlots = Array(repeating: KeptSlot(key: 0, index: 0, worldWrap: 0), count: capacity)
+        } else {
+            keptSlots.withUnsafeMutableBytes { bytes in
+                _ = memset(bytes.baseAddress!, 0, capacity * MemoryLayout<KeptSlot>.stride)
+            }
+        }
+        keptSlots.withUnsafeMutableBufferPointer { slots in
         labelKeys.withUnsafeBufferPointer { keys in
         labelPresentationInputs.withUnsafeMutableBufferPointer { presentation in
         labelCopyOf.withUnsafeMutableBufferPointer { copyOf in
             for record in records where record.count > 0 {
-                let worldWrap = record.ownerKey.worldWrap
+                let worldWrap = Int32(record.ownerKey.worldWrap)
                 var index = record.start
                 let end = record.start + record.count
                 while index < end {
                     let key = keys[index]
                     if key != 0 {
-                        let feature = Feature(key: key, worldWrap: worldWrap)
-                        if let keptIndex = kept[feature] {
-                            copyOf[index] = keptIndex
-                            presentation[index].isCopy = true
-                            copyIndices.append(index)
-                        } else {
-                            kept[feature] = Int32(index)
+                        var slotIndex = Int(truncatingIfNeeded: (key &* 0x9E37_79B9_7F4A_7C15) &>> shift)
+                        while true {
+                            let slot = slots[slotIndex]
+                            if slot.key == 0 {
+                                slots[slotIndex] = KeptSlot(key: key, index: Int32(index), worldWrap: worldWrap)
+                                break
+                            }
+                            if slot.key == key, slot.worldWrap == worldWrap {
+                                copyOf[index] = slot.index
+                                presentation[index].isCopy = true
+                                copyIndices.append(index)
+                                break
+                            }
+                            slotIndex = (slotIndex + 1) & mask
                         }
                     }
                     index += 1
                 }
             }
-        }}}
+        }}}}
     }
 
     private func rebuildDrawBatches() {

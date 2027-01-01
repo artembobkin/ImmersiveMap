@@ -99,6 +99,9 @@ struct TileBuffers {
         /// is made, so a working set merges its tiles' orders instead of
         /// sorting every label it holds.
         let rankOrder: [Int32]
+        /// The highest roof a label of the tile draws on, 0 for none: how
+        /// much nearer than the ground its labels can be (`LabelTileReach`).
+        let maximumRoofMetres: Float
 
         init(placementInputs: [TextLabelPlacementInput],
              labelsByStyleRuns: [LabelsByStyleRun],
@@ -109,6 +112,7 @@ struct TileBuffers {
             self.poiIconRuns = poiIconRuns
             self.routeShieldRuns = routeShieldRuns
             self.rankOrder = BaseLabelRankOrder.sorted(placementInputs.map { BaseLabelRank(placementMeta: $0.placementMeta) })
+            self.maximumRoofMetres = placementInputs.reduce(0) { max($0, $1.pointInput.roofMetres) }
         }
 
         var labelsCount: Int {
@@ -127,6 +131,39 @@ struct TileBuffers {
         let sizes: [SIMD2<Float>]
         let anchorRanges: [RoadLabelAnchorRange]
         let anchors: [RoadLabelAnchor]
+        /// The uv box of the paths and the tile (lowest u and v, highest u
+        /// and v): a road runs past the tile's edge and its name with it
+        /// (`LabelTileReach`).
+        let uvBounds: SIMD4<Float>
+
+        init(pathInputs: [TilePointInput],
+             pathRanges: [RoadPathRange],
+             pathLabels: [RoadPathLabel],
+             styleRuns: [RoadLabelStyleRun],
+             localGlyphVertices: TileBufferView?,
+             glyphBounds: [SIMD4<Float>],
+             glyphBoundRanges: [LabelGlyphRange],
+             sizes: [SIMD2<Float>],
+             anchorRanges: [RoadLabelAnchorRange],
+             anchors: [RoadLabelAnchor]) {
+            self.pathInputs = pathInputs
+            self.pathRanges = pathRanges
+            self.pathLabels = pathLabels
+            self.styleRuns = styleRuns
+            self.localGlyphVertices = localGlyphVertices
+            self.glyphBounds = glyphBounds
+            self.glyphBoundRanges = glyphBoundRanges
+            self.sizes = sizes
+            self.anchorRanges = anchorRanges
+            self.anchors = anchors
+            var lower = SIMD2<Float>(0, 0)
+            var upper = SIMD2<Float>(1, 1)
+            for input in pathInputs {
+                lower = simd_min(lower, input.uv)
+                upper = simd_max(upper, input.uv)
+            }
+            self.uvBounds = SIMD4<Float>(lower.x, lower.y, upper.x, upper.y)
+        }
 
         var localGlyphVertexCount: Int {
             localGlyphVertices?.count ?? 0
