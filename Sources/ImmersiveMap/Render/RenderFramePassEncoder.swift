@@ -71,7 +71,6 @@ final class RenderFramePassEncoder {
                                                      duration: CACurrentMediaTime() - layerStart)
             }
             renderEncoder.endEncoding()
-            passNode.afterPass?(commandBuffer)
             frameContext.diagnostics.recordMetalPass(passNode.name,
                                                      duration: CACurrentMediaTime() - passStart)
             signposter.endInterval("encodePass", passSignpostState)

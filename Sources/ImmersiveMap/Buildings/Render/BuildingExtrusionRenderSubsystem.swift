@@ -248,22 +248,6 @@ final class BuildingExtrusionRenderSubsystem: RenderSubsystem {
             return
         }
 
-        if layer == .groundShadeCasters {
-            guard let shade = frameContext.shadowFrameState?.groundShade else { return }
-            // From above a building stands whatever draws in its place: the
-            // roofs of every one but those of a model the app has hidden.
-            casterIndexBuffers.update(hidingModels: frameContext.state[SceneModelFrameState.self].hiddenDrawnModelIDs)
-            BuildingExtrusionDrawer.drawGroundShadeCasters(renderEncoder: encoder,
-                                                           projectionView: shade.projectionView,
-                                                           items: items,
-                                                           indexBuffers: casterIndexBuffers,
-                                                           flatRenderState: flatRenderState,
-                                                           lift: Self.lift(frameContext),
-                                                           extrudedTilePipeline: extrudedTilePipeline,
-                                                           extrudedDepthState: extrudedDepthState)
-            return
-        }
-
         guard layer == .buildingExtrusion else { return }
         let shadowBinding = ShadowReceiverBinding.resolve(frameContext: frameContext,
                                                           shadowMapTexture: shadowMapTextureProvider(),

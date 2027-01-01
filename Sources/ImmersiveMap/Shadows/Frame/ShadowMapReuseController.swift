@@ -107,8 +107,6 @@ final class ShadowMapReuseController {
     /// The hole the far window's slice was drawn without, in the
     /// coordinates that move with the map, nil for one drawn whole.
     private var renderedHole: AnchoredHole?
-    /// What the ground shade's heights were last drawn of.
-    private var renderedGroundShade: RenderedGroundShade?
     /// Flips every frame that plans the windows: whose turn it is to wait.
     private var parity = false
 
@@ -266,41 +264,6 @@ final class ShadowMapReuseController {
         guard let inputs, hole.renderMapSize == renderMapSize else { return false }
         let nearOnly = ShadowFrameStateResolver.fadeDistances(farRadius: inputs.near.radius).start
         return simd_distance(Self.anchoredCamera(inputs), hole.center) + Double(hole.radius) <= Double(nearOnly)
-    }
-
-    /// What the ground shade's heights hold: the window they were drawn
-    /// for, the texture, and the casters, the buildings and the model tiles.
-    private struct RenderedGroundShade: Equatable {
-        let window: GroundShadeWindow.Key
-        let textureIdentity: ObjectIdentifier
-        let casterKeys: Set<CasterKey>
-        let staticModelCasters: Set<StaticModelCasterKey>
-        let drawnModelIDs: Set<String>
-    }
-
-    /// Whether the ground shade's heights are drawn again this frame: only
-    /// when the window moved, the texture is new, or a caster came, went or
-    /// rose. A frame between reads the coverage made some frames ago.
-    func planGroundShadeRender(frameContext: FrameContext,
-                               window: GroundShadeWindow,
-                               texture: MTLTexture) -> Bool {
-        let sceneModelState = frameContext.state[SceneModelFrameState.self]
-        let buildings = frameContext.state[BuildingFrameState.self]
-        let wanted = RenderedGroundShade(window: window.key,
-                                         textureIdentity: ObjectIdentifier(texture),
-                                         casterKeys: Self.casterKeys(standingPlacements: buildings.standingPlacements,
-                                                                     riseSteps: buildings.standingRiseSteps),
-                                         staticModelCasters: sceneModelState.staticShadowCasters,
-                                         drawnModelIDs: Self.casterModelIDs(drawn: sceneModelState.drawnModelIDs,
-                                                                            hidden: sceneModelState.hiddenDrawnModelIDs))
-        guard wanted != renderedGroundShade else { return false }
-        renderedGroundShade = wanted
-        return true
-    }
-
-    /// The heights are gone with their texture: the next ones are drawn anew.
-    func forgetGroundShade() {
-        renderedGroundShade = nil
     }
 
     /// Names how the buildings of the drawn models cast: the drawn models,

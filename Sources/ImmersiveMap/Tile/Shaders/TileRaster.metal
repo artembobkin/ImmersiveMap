@@ -182,17 +182,13 @@ fragment half4 tileRasterFlatFragmentShader(TileRasterFragmentIn in [[stage_in]]
     // shadow: on the relief the cascades are sampled at the raised point
     // itself, as the vector ground's relief variants do.
     float shadowFactor = 1.0;
-    half shadeLight = 1.0h;
     if (kTileRasterRelief) {
         shadowFactor = sampleShadowFactor(shadow, shadowMap, in.worldPosition, float3(0.0));
     } else if (shadow.strength > 0.0) {
         constexpr sampler maskSampler(coord::pixel, filter::linear, address::clamp_to_edge);
-        half2 mask = groundShadowMask.sample(maskSampler, in.position.xy * kTileRasterGroundShadowMaskScale).rg;
-        shadowFactor = float(mask.r);
-        // The light the ground shade leaves, 1 without it.
-        shadeLight = mask.g;
+        shadowFactor = float(groundShadowMask.sample(maskSampler, in.position.xy * kTileRasterGroundShadowMaskScale).r);
     }
-    color.rgb *= shadowColorMultiplier(shadow, half(shadowFactor)) * shadeLight;
+    color.rgb *= shadowColorMultiplier(shadow, half(shadowFactor));
     color.rgb = applyGroundFog(color.rgb, in.worldPosition, groundFog);
     return color;
 }

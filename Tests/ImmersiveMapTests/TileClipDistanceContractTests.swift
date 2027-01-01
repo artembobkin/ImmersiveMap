@@ -107,7 +107,7 @@ final class TileClipDistanceContractTests: XCTestCase {
         XCTAssertTrue(source.contains("constant float kGroundShadowMaskScale = \(GroundShadowMaskPipeline.resolutionScale);"),
                       "The shader's mask scale must mirror GroundShadowMaskPipeline.resolutionScale")
         let mask = try shaderSource("Shadows/Shaders/GroundShadowMask.metal")
-        XCTAssertTrue(mask.contains("fragment half4 groundShadowMaskFragmentShader("))
+        XCTAssertTrue(mask.contains("fragment half groundShadowMaskFragmentShader("))
         // The mask takes no screen derivatives, which is what licenses its
         // early exits: a pixel above the horizon or beyond the fade returns
         // lit without touching the map.

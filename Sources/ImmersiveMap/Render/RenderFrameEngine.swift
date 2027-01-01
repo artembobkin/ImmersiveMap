@@ -181,12 +181,6 @@ final class RenderFrameEngine {
                                                               },
                                                               groundShadowMaskTextureProvider: { [attachments] in
                                                                   attachments.currentGroundShadowMaskTexture
-                                                              },
-                                                              groundShadeHeightsTextureProvider: { [attachments] in
-                                                                  attachments.currentGroundShadeHeightsTexture
-                                                              },
-                                                              groundShadeCoverageTextureProvider: { [attachments] in
-                                                                  attachments.currentGroundShadeCoverageTexture
                                                               })
 
         self.settings = settings

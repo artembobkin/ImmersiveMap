@@ -1647,25 +1647,6 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         /// full ones, and the lit ground at a wall's foot takes a soft
         /// contact shade. 1 in the engine's style files.
         public var groundSoftness: Float
-        /// How dark the flat ground is next to what stands on it, `0...1`,
-        /// whatever the sun does: the buildings and the models around the
-        /// camera are drawn once from straight above, and the ground reads
-        /// how much of the sky their roofs block. At 0 none of it is drawn
-        /// and it costs nothing. Never over the ground relief. 0 in the
-        /// engine's style files.
-        public var groundShadeStrength: Float
-        /// The width the widest band of the ground shade is blurred to,
-        /// in metres, `1...500`. 30 in the engine's style files.
-        public var groundShadeReachMeters: Float
-        /// How much the band of the ground shade at the wall weighs,
-        /// `0...8`. 0.9 in the engine's style files.
-        public var groundShadeContact: Float
-        /// How much the close band of the ground shade weighs, `0...8`.
-        /// 1.3 in the engine's style files.
-        public var groundShadeClose: Float
-        /// How much the wide band of the ground shade weighs, `0...8`.
-        /// 1.4 in the engine's style files.
-        public var groundShadeWide: Float
 
         public init(isEnabled: Bool,
                     strength: ImmersiveMapZoomCurve,
@@ -1677,19 +1658,9 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
                     softness: ImmersiveMapZoomCurve,
                     tint: ImmersiveMapRGBCurve,
                     maximumReach: Float,
-                    groundSoftness: Float,
-                    groundShadeStrength: Float,
-                    groundShadeReachMeters: Float,
-                    groundShadeContact: Float,
-                    groundShadeClose: Float,
-                    groundShadeWide: Float) {
+                    groundSoftness: Float) {
             self.maximumReach = maximumReach
             self.groundSoftness = groundSoftness
-            self.groundShadeStrength = groundShadeStrength
-            self.groundShadeReachMeters = groundShadeReachMeters
-            self.groundShadeContact = groundShadeContact
-            self.groundShadeClose = groundShadeClose
-            self.groundShadeWide = groundShadeWide
             self.isEnabled = isEnabled
             self.strength = strength
             self.mapResolution = mapResolution
@@ -3877,19 +3848,9 @@ public extension ImmersiveMapSettings {
                  softness: ImmersiveMapZoomCurve? = nil,
                  tint: ImmersiveMapRGBCurve? = nil,
                  maximumReach: Float? = nil,
-                 groundSoftness: Float? = nil,
-                 groundShadeStrength: Float? = nil,
-                 groundShadeReachMeters: Float? = nil,
-                 groundShadeContact: Float? = nil,
-                 groundShadeClose: Float? = nil,
-                 groundShadeWide: Float? = nil) -> ImmersiveMapSettings {
+                 groundSoftness: Float? = nil) -> ImmersiveMapSettings {
         var settings = self
         settings.scene.shadows.isEnabled = isEnabled
-        if let groundShadeStrength { settings.scene.shadows.groundShadeStrength = min(max(groundShadeStrength, 0), 1) }
-        if let groundShadeReachMeters { settings.scene.shadows.groundShadeReachMeters = min(max(groundShadeReachMeters, 1), 500) }
-        if let groundShadeContact { settings.scene.shadows.groundShadeContact = min(max(groundShadeContact, 0), 8) }
-        if let groundShadeClose { settings.scene.shadows.groundShadeClose = min(max(groundShadeClose, 0), 8) }
-        if let groundShadeWide { settings.scene.shadows.groundShadeWide = min(max(groundShadeWide, 0), 8) }
         if let maximumReach { settings.scene.shadows.maximumReach = maximumReach }
         if let groundSoftness { settings.scene.shadows.groundSoftness = min(max(groundSoftness, 0), 1) }
         if let strength { settings.scene.shadows.strength = strength }

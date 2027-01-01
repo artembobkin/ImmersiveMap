@@ -236,12 +236,7 @@ extension StyleFileGroup {
                                             softness: try value("softness"),
                                             tint: try value("tint"),
                                             maximumReach: try value("maximumReach"),
-                                            groundSoftness: try value("groundSoftness"),
-                                            groundShadeStrength: try value("groundShadeStrength"),
-                                            groundShadeReachMeters: try value("groundShadeReachMeters"),
-                                            groundShadeContact: try value("groundShadeContact"),
-                                            groundShadeClose: try value("groundShadeClose"),
-                                            groundShadeWide: try value("groundShadeWide"))
+                                            groundSoftness: try value("groundSoftness"))
     }
 
     func atmosphereSettings() throws -> ImmersiveMapSettings.AtmosphereSettings {

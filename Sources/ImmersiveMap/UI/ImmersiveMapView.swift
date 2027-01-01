@@ -2052,12 +2052,7 @@ public extension ImmersiveMapView {
     /// and the coarse far window reach, in metres. `maximumReach` is the
     /// longest shadow under a low sun, in the caster's heights, and
     /// `groundSoftness` the share of the soft shadow on the flat ground.
-    /// `groundShadeStrength` is how dark the flat ground is next to what
-    /// stands on it, whatever the sun does, 0 for none of it, which costs
-    /// nothing. `groundShadeReachMeters` is the width its widest band is
-    /// blurred to, and `groundShadeContact`, `groundShadeClose` and
-    /// `groundShadeWide` how much the band at the wall, the close one and
-    /// the wide one weigh. Applies live.
+    /// Applies live.
     func shadows(isEnabled: Bool = true,
                  strength: ImmersiveMapZoomCurve? = nil,
                  mapResolution: Int? = nil,
@@ -2068,12 +2063,7 @@ public extension ImmersiveMapView {
                  softness: ImmersiveMapZoomCurve? = nil,
                  tint: ImmersiveMapRGBCurve? = nil,
                  maximumReach: Float? = nil,
-                 groundSoftness: Float? = nil,
-                 groundShadeStrength: Float? = nil,
-                 groundShadeReachMeters: Float? = nil,
-                 groundShadeContact: Float? = nil,
-                 groundShadeClose: Float? = nil,
-                 groundShadeWide: Float? = nil) -> ImmersiveMapView {
+                 groundSoftness: Float? = nil) -> ImmersiveMapView {
         var view = self
         view.settings = view.settings?.shadows(isEnabled: isEnabled,
                                               strength: strength,
@@ -2085,12 +2075,7 @@ public extension ImmersiveMapView {
                                               softness: softness,
                                               tint: tint,
                                               maximumReach: maximumReach,
-                                              groundSoftness: groundSoftness,
-                                              groundShadeStrength: groundShadeStrength,
-                                              groundShadeReachMeters: groundShadeReachMeters,
-                                              groundShadeContact: groundShadeContact,
-                                              groundShadeClose: groundShadeClose,
-                                              groundShadeWide: groundShadeWide)
+                                              groundSoftness: groundSoftness)
         return view
     }
 

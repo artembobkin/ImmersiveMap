@@ -34,14 +34,11 @@ final class ShadowUniformLayoutTests: XCTestCase {
     }
 
     func testGroundShadowMaskUniformMatchesMetalLayout() {
-        XCTAssertEqual(MemoryLayout<GroundShadowMaskUniform>.stride, 128)
+        XCTAssertEqual(MemoryLayout<GroundShadowMaskUniform>.stride, 80)
         XCTAssertEqual(MemoryLayout<GroundShadowMaskUniform>.offset(of: \.inverseProjectionView), 0)
         XCTAssertEqual(MemoryLayout<GroundShadowMaskUniform>.offset(of: \.viewportSize), 64)
         XCTAssertEqual(MemoryLayout<GroundShadowMaskUniform>.offset(of: \.unitsPerMeter), 72)
         XCTAssertEqual(MemoryLayout<GroundShadowMaskUniform>.offset(of: \.softness), 76)
-        XCTAssertEqual(MemoryLayout<GroundShadowMaskUniform>.offset(of: \.shadeWindow), 80)
-        XCTAssertEqual(MemoryLayout<GroundShadowMaskUniform>.offset(of: \.shadeFilter), 96)
-        XCTAssertEqual(MemoryLayout<GroundShadowMaskUniform>.offset(of: \.shadeWeights), 112)
     }
 
     func testGroundShadowMaskUniformInvertsTheProjectionView() {

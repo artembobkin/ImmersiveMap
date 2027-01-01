@@ -51,9 +51,7 @@ enum RenderGraphFactory {
                                  settings: ImmersiveMapSettings,
                                  debugOverlayControls: DebugOverlayControlState,
                                  shadowMapTextureProvider: @escaping () -> MTLTexture?,
-                                 groundShadowMaskTextureProvider: @escaping () -> MTLTexture?,
-                                 groundShadeHeightsTextureProvider: @escaping () -> MTLTexture?,
-                                 groundShadeCoverageTextureProvider: @escaping () -> MTLTexture?) -> RenderGraph {
+                                 groundShadowMaskTextureProvider: @escaping () -> MTLTexture?) -> RenderGraph {
         // The sets of the process, each read once and handed to the
         // subsystems that draw by it.
         let shared = context.shared
@@ -123,10 +121,7 @@ enum RenderGraphFactory {
                                                                     groundFlatteningFromTileZoom: settings.tiles.resolvedGroundFlatteningFromTileZoom)
         let groundShadowMaskSubsystem = GroundShadowMaskRenderSubsystem(pipeline: shadows.groundMaskPipeline,
                                                                         depthDisabledState: depth.disabled,
-                                                                        shadowMapTextureProvider: shadowMapTextureProvider,
-                                                                        shadeHeightsTextureProvider: groundShadeHeightsTextureProvider,
-                                                                        shadeCoverageTextureProvider: groundShadeCoverageTextureProvider,
-                                                                        shadeFallbackTexture: shadows.groundMaskFallbackTexture)
+                                                                        shadowMapTextureProvider: shadowMapTextureProvider)
         let placementStencilSubsystem = PlacementStencilRenderSubsystem(device: context.metalContext.device,
                                                                         pipeline: placement.pipeline,
                                                                         placementStencilWriteState: placement.stencilWrite,

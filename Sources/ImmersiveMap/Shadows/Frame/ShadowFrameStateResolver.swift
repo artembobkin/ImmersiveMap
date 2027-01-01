@@ -280,8 +280,6 @@ package enum ShadowFrameStateResolver {
         let tint: SIMD3<Float>
         /// `ShadowSettings.groundSoftness`, held to `0...1`.
         let groundSoftness: Float
-        /// The ground shade's window, nil without the shade.
-        var groundShade: GroundShadeWindow?
 
         /// A window's inputs, nil for a far window the frame has not got.
         func cascade(_ slot: ShadowCascadeSlot) -> CascadeInputs? {
@@ -398,16 +396,7 @@ package enum ShadowFrameStateResolver {
                          strength: strength * contrast,
                          // The tint darkens a surface itself, so it eases out with the strength.
                          tint: SIMD3<Float>(repeating: 1) - contrast * (SIMD3<Float>(repeating: 1) - tint),
-                         groundSoftness: groundSoftness.isFinite ? min(max(groundSoftness, 0), 1) : 0,
-                         // The shade is the plane's: none over a relief.
-                         groundShade: groundHeights == nil
-                             ? GroundShadeWindow.resolve(shadows: scene.shadows,
-                                                         cameraEye: cameraEye,
-                                                         flatRenderPan: flatRenderPan,
-                                                         renderMapSize: renderMapSize,
-                                                         unitsPerMeter: unitsPerMeter,
-                                                         resolution: mapResolution)
-                             : nil)
+                         groundSoftness: groundSoftness.isFinite ? min(max(groundSoftness, 0), 1) : 0)
     }
 
     static func resolve(renderSurfaceMode: ViewMode,
@@ -812,8 +801,7 @@ package enum ShadowFrameStateResolver {
                                 projectionDirection: inputs.lightDirection,
                                 unitsPerMeter: Float(inputs.unitsPerMeter),
                                 groundSoftness: inputs.groundSoftness,
-                                mapResolution: nearFit.mapResolution,
-                                groundShade: inputs.groundShade)
+                                mapResolution: nearFit.mapResolution)
     }
 
     /// One window materialized: its light matrix for the caster pass and

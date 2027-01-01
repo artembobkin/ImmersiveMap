@@ -10,8 +10,13 @@ import XCTest
 /// built into settings with nothing left unread and nothing refused. A
 /// setting added to the core's schema fails here until the engine reads it
 /// (`StyleFileGroup+Settings`, `StyleFileGroup+Theme`), so the one file
-/// means one map in every engine.
+/// means one map in every engine. The settings of a feature this engine has
+/// not got are named in `untaken`.
 final class StyleFileSettingsCoverageTests: XCTestCase {
+    /// The ground shade is the schema's and not this engine's: a file states
+    /// it and the engine leaves it unread.
+    private static let untaken = ["Close", "Contact", "ReachMeters", "Strength", "Wide"].map { "scene.shadows.groundShade\($0)" }
+
     func testEverySettingOfTheSchemaIsReadByTheEngine() throws {
         let schema = try StyleFileSchema.shared()
         let settings = schema.message("Settings")
@@ -30,7 +35,7 @@ final class StyleFileSettingsCoverageTests: XCTestCase {
             XCTAssertNotNil(built.settings, "variant \(variant)")
             unread.formUnion(built.unread)
         }
-        XCTAssertEqual(unread.sorted(), [], "Settings of the schema this engine does not read")
+        XCTAssertEqual(unread.sorted(), Self.untaken, "Settings of the schema this engine does not read")
     }
 
     /// A file's settings: every setting of a message with a value it may

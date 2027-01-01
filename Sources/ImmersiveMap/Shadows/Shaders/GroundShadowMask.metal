@@ -7,8 +7,6 @@ using namespace metal;
 
 // The ground shadow mask: the shadow factor of the flat ground plane (z = 0),
 // one value per screen pixel, computed once per frame by a fullscreen pass.
-// The mask's red is that factor. Its green is the light the ground shade
-// leaves (1 without it), which is not the sun's and so not the shadow's.
 //
 // The ground of the flat presentation is a stack of blended layers (the
 // landuse fill, then the roads in several roles, then the overlays), all on
@@ -36,14 +34,6 @@ struct GroundShadowMaskUniform {
     // The share of the soft shadow in the mask (ShadowSettings.groundSoftness):
     // 0 is the windows' plain compare.
     float softness;
-    // The ground shade's window (GroundShadeWindow.swift): its middle in the
-    // world, one over its side, and the shade's strength, 0 without it.
-    float4 shadeWindow;
-    // The levels of the coverage the band at the wall, the close one and the
-    // wide one are read at, and one over the radius the shade fades at.
-    float4 shadeFilter;
-    // How much each of the three weighs.
-    float4 shadeWeights;
 };
 
 // The soft shadow of the ground near the eye, a port of the core's
@@ -140,33 +130,6 @@ static inline float groundVisibility(constant GroundShadowMaskUniform& mask,
     return mix(visible, soft, saturate(mask.softness));
 }
 
-// How much of the light the roofs around a place take, a port of the core's
-// groundShade: the area covered by nearby and distant roofs at the same
-// ground point. A small building then casts one continuous shade, even when
-// the reach is much larger than its footprint.
-static inline float groundShade(constant GroundShadowMaskUniform& mask,
-                                texture2d<float> shadeCoverage,
-                                float2 world) {
-    float strength = mask.shadeWindow.w;
-    if (strength <= 0.0) {
-        return 0.0;
-    }
-    float2 place = (world - mask.shadeWindow.xy) * mask.shadeWindow.z;
-    // The fade stays centred on the view when the window snaps or halves.
-    float edge = length(world) * mask.shadeFilter.w;
-    if (edge >= 1.0) {
-        return 0.0;
-    }
-    constexpr sampler shadeSampler(coord::normalized, address::clamp_to_edge, filter::linear, mip_filter::linear);
-    float2 uv = float2(0.5 + place.x, 0.5 - place.y);
-    float contact = shadeCoverage.sample(shadeSampler, uv, level(mask.shadeFilter.x)).r;
-    float close = shadeCoverage.sample(shadeSampler, uv, level(mask.shadeFilter.y)).r;
-    float wide = shadeCoverage.sample(shadeSampler, uv, level(mask.shadeFilter.z)).g;
-    // Some sky stays visible even in a street enclosed on all sides.
-    float shade = 1.0 - exp2(-dot(mask.shadeWeights.xyz, float3(contact, close, wide)));
-    return strength * shade * (1.0 - smoothstep(0.75, 1.0, edge));
-}
-
 struct GroundShadowMaskVertexOut {
     float4 position [[position]];
 };
@@ -192,11 +155,10 @@ vertex GroundShadowMaskVertexOut groundShadowMaskVertexShader(uint vertexID [[ve
 // itself) and no receiver-plane gradient; the constant depthBias alone
 // carries the contact zone at the base of a building, which is the only
 // place the ground's own depth is compared against a caster's.
-fragment half4 groundShadowMaskFragmentShader(GroundShadowMaskVertexOut in [[stage_in]],
-                                              constant GroundShadowMaskUniform& mask [[buffer(0)]],
-                                              constant Shadow& shadow [[buffer(1)]],
-                                              depth2d_array<float> shadowMap [[texture(0)]],
-                                              texture2d<float> shadeCoverage [[texture(1)]]) {
+fragment half groundShadowMaskFragmentShader(GroundShadowMaskVertexOut in [[stage_in]],
+                                             constant GroundShadowMaskUniform& mask [[buffer(0)]],
+                                             constant Shadow& shadow [[buffer(1)]],
+                                             depth2d_array<float> shadowMap [[texture(0)]]) {
     float2 ndc = float2(2.0 * in.position.x / mask.viewportSize.x - 1.0,
                         1.0 - 2.0 * in.position.y / mask.viewportSize.y);
     float4 nearPoint = mask.inverseProjectionView * float4(ndc, 0.0, 1.0);
@@ -204,29 +166,27 @@ fragment half4 groundShadowMaskFragmentShader(GroundShadowMaskVertexOut in [[sta
     float3 rayStart = nearPoint.xyz / nearPoint.w;
     float3 rayEnd = farPoint.xyz / farPoint.w;
     float3 rayDirection = rayEnd - rayStart;
-    const half4 lit = half4(1.0h);
     // Where along the ray the plane lies; negative or past the far plane
     // means the ray never reaches the ground within the view volume.
     float denominator = rayDirection.z;
     if (abs(denominator) <= 1e-12) {
-        return lit;
+        return 1.0h;
     }
     float t = -rayStart.z / denominator;
     if (t < 0.0 || t > 1.0) {
-        return lit;
+        return 1.0h;
     }
     float3 worldPosition = rayStart + rayDirection * t;
     worldPosition.z = 0.0;
 
-    half light = half(1.0 - groundShade(mask, shadeCoverage, worldPosition.xy));
     if (shadow.strength <= 0.0) {
-        return half4(1.0h, light, 1.0h, 1.0h);
+        return 1.0h;
     }
     ShadowCascadeBlend blend = shadowCascadeBlend(shadow, worldPosition.xy);
     if (blend.fade <= 0.0) {
-        return half4(1.0h, light, 1.0h, 1.0h);
+        return 1.0h;
     }
 
     float mapVisibility = groundVisibility(mask, shadow, shadowMap, worldPosition, blend);
-    return half4(half(1.0 - (1.0 - mapVisibility) * shadow.strength * blend.fade), light, 1.0h, 1.0h);
+    return half(1.0 - (1.0 - mapVisibility) * shadow.strength * blend.fade);
 }

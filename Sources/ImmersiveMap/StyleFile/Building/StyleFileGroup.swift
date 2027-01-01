@@ -13,8 +13,8 @@ import Foundation
 /// written out setting by setting (`StyleFileGroup+Settings`,
 /// `StyleFileGroup+Theme`): the one place the schema meets the Swift
 /// settings. A setting of the schema this engine does not take is left in
-/// `unread`, which `StyleFileSettingsCoverageTests` keeps empty for every
-/// setting of the schema.
+/// `unread`, which `StyleFileSettingsCoverageTests` holds to the settings of
+/// the features this engine has not got.
 struct StyleFileSettingsBuilder {
     let schema: StyleFileSchema
     let glyphs: [ImmersiveMapTextGlyphs]

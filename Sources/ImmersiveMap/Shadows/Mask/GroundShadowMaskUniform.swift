@@ -20,35 +20,11 @@ struct GroundShadowMaskUniform {
     /// The share of the soft shadow in the mask
     /// (`ShadowSettings.groundSoftness`): 0 is the windows' plain compare.
     var softness: Float
-    /// The ground shade's window: its middle in the world, one over its
-    /// side, and the shade's strength, 0 without it.
-    var shadeWindow: SIMD4<Float>
-    /// The levels of the coverage the band at the wall, the close one and
-    /// the wide one are read at, and one over the radius the shade fades at.
-    var shadeFilter: SIMD4<Float>
-    /// How much each of the three weighs.
-    var shadeWeights: SIMD4<Float>
 
-    init(projectionView: matrix_float4x4,
-         viewportSize: SIMD2<Float>,
-         unitsPerMeter: Float,
-         softness: Float,
-         groundShade: GroundShadeWindow? = nil) {
+    init(projectionView: matrix_float4x4, viewportSize: SIMD2<Float>, unitsPerMeter: Float, softness: Float) {
         self.inverseProjectionView = simd_inverse(projectionView)
         self.viewportSize = viewportSize
         self.unitsPerMeter = unitsPerMeter
         self.softness = softness
-        if let groundShade {
-            shadeWindow = SIMD4<Float>(Float(groundShade.center.x),
-                                       Float(groundShade.center.y),
-                                       Float(1 / (2 * groundShade.half)),
-                                       groundShade.strength)
-            shadeFilter = SIMD4<Float>(groundShade.levels, groundShade.inverseFadeRadius)
-            shadeWeights = SIMD4<Float>(groundShade.weights, 0)
-        } else {
-            shadeWindow = .zero
-            shadeFilter = .zero
-            shadeWeights = .zero
-        }
     }
 }

@@ -220,39 +220,6 @@ enum BuildingExtrusionDrawer {
         renderEncoder.setDepthClipMode(.clip)
     }
 
-    /// The buildings from straight above into the ground shade's heights
-    /// (`GroundShadeWindow`), by the casters' depth-only pipeline and both
-    /// faces of every triangle, so the roofs are drawn however they wind.
-    static func drawGroundShadeCasters(renderEncoder: MTLRenderCommandEncoder,
-                                       projectionView: matrix_float4x4,
-                                       items: [Item],
-                                       indexBuffers: HiddenBuildingIndexBuffers,
-                                       flatRenderState: FlatRenderState,
-                                       lift: ReliefLift,
-                                       extrudedTilePipeline: ExtrudedTilePipeline,
-                                       extrudedDepthState: MTLDepthStencilState) {
-        renderEncoder.setCullMode(.none)
-        renderEncoder.setDepthStencilState(extrudedDepthState)
-        renderEncoder.setDepthClipMode(.clamp)
-        var castersValue = ShadowCasterUniform(lightProjectionView: projectionView)
-        renderEncoder.setVertexBytes(&castersValue, length: MemoryLayout<ShadowCasterUniform>.stride, index: 1)
-        var selectedRelief: Bool?
-        for item in items where item.shadowHeightScale > 0 {
-            if (item.liftBuffer != nil) != selectedRelief {
-                selectedRelief = item.liftBuffer != nil
-                extrudedTilePipeline.selectShadowPipeline(renderEncoder: renderEncoder, relief: item.liftBuffer != nil)
-            }
-            drawGeometry(of: item,
-                         heightScale: item.shadowHeightScale,
-                         indexBuffers: indexBuffers,
-                         cullingBy: projectionView,
-                         flatRenderState: flatRenderState,
-                         lift: lift,
-                         renderEncoder: renderEncoder)
-        }
-        renderEncoder.setDepthClipMode(.clip)
-    }
-
     /// What the world pass and the casters draw of a placement alike: its
     /// buildings in their square at `heightScale`, less the ones
     /// `indexBuffers` leaves out.
