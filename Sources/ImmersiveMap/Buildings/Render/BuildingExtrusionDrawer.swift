@@ -91,33 +91,35 @@ enum BuildingExtrusionDrawer {
         renderEncoder.setFragmentBytes(&shadowUniformValue, length: MemoryLayout<ShadowUniform>.stride, index: 5)
         renderEncoder.setFragmentTexture(shadowBinding.texture, index: 0)
 
-        // World-units-per-meter along z for the depth-cue vertical gradient.
-        let metersToWorldZ = BuildingLook.worldUnitsPerMetre(renderMapSize: flatRenderState.renderMapSize)
-
         var selectedRelief = false
-        var boundFlat: Bool?
+        var boundMetres: Float?
         for item in items where item.heightScale > 0 {
             if (item.liftBuffer != nil) != selectedRelief {
                 selectedRelief = item.liftBuffer != nil
                 extrudedTilePipeline.selectPipeline(renderEncoder: renderEncoder, relief: selectedRelief, look: hasLook)
             }
+            // World units a metre of the tile's heights, by which the shader
+            // reads them back in metres. The gradient darkens toward the
+            // ground, and a building lying on it is no wall's foot: with no
+            // scale any height is past the gradient's end (the shader
+            // guards the division).
+            var metersToWorldZ = item.isFlat
+                ? 0
+                : BuildingLook.worldUnitsPerMetre(tile: item.placement.buildingTile.tile,
+                                                  renderMapSize: flatRenderState.renderMapSize)
             if let look {
                 // The look's draw says its metres and its height colours'
                 // scale together, each building's by how far it has risen:
                 // a rising building is the colour of its finished height.
                 var draw = BuildingLookDrawUniform(
-                    metersToWorldZ: item.isFlat ? 0 : metersToWorldZ,
+                    metersToWorldZ: metersToWorldZ,
                     heightColorScale: item.isFlat
                         ? 0
                         : look.heightColorScale / item.heightScale)
                 renderEncoder.setFragmentBytes(&draw, length: MemoryLayout<BuildingLookDrawUniform>.stride, index: 6)
-            } else if boundFlat != item.isFlat {
-                boundFlat = item.isFlat
-                // The gradient darkens toward the ground, and a building
-                // lying on it is no wall's foot: with no scale any height is
-                // past the gradient's end (the shader guards the division).
-                var metres = item.isFlat ? 0 : metersToWorldZ
-                renderEncoder.setFragmentBytes(&metres, length: MemoryLayout<Float>.stride, index: 6)
+            } else if boundMetres != metersToWorldZ {
+                boundMetres = metersToWorldZ
+                renderEncoder.setFragmentBytes(&metersToWorldZ, length: MemoryLayout<Float>.stride, index: 6)
             }
             let buildingTile = item.placement.buildingTile
             renderEncoder.setVertexBuffer(buildingTile.styles.buffer, offset: buildingTile.styles.offset, index: 2)
@@ -305,15 +307,23 @@ enum BuildingExtrusionDrawer {
             renderEncoder.setVertexBuffer(liftBuffer, offset: 0, index: 4)
             renderEncoder.setVertexBytes(&uniform, length: MemoryLayout<BuildingLiftUniform>.stride, index: 5)
         }
-        let scale = originAndSize.z / TileCoordinateSpace.tileExtent
         renderEncoder.setVertexBuffer(buildingTile.vertices.buffer, offset: buildingTile.vertices.offset, index: 0)
-        var modelMatrix = Matrix.translationMatrix(x: originAndSize.x, y: originAndSize.y, z: 0)
-            * Matrix.scaleMatrix(sx: scale, sy: scale, sz: scale * heightScale)
+        var modelMatrix = Self.modelMatrix(tile: tile, originAndSize: originAndSize, heightScale: heightScale)
         renderEncoder.setVertexBytes(&modelMatrix, length: MemoryLayout<matrix_float4x4>.stride, index: 3)
         drawIndices(of: buildingTile,
                     cells: item.placement.cells & BuildingTileCells.mask(ofQuarters: quarters),
                     indexBuffers: indexBuffers,
                     renderEncoder: renderEncoder)
+    }
+
+    /// A tile's packed buildings into the flat world: its square at
+    /// `originAndSize`, and its heights at true metres
+    /// (`BuildingLook.heightCorrection`), `heightScale` of them. The relief's
+    /// lift is added after it, in world units, so nothing here scales it.
+    static func modelMatrix(tile: Tile, originAndSize: SIMD3<Float>, heightScale: Float) -> matrix_float4x4 {
+        let scale = originAndSize.z / TileCoordinateSpace.tileExtent
+        return Matrix.translationMatrix(x: originAndSize.x, y: originAndSize.y, z: 0)
+            * Matrix.scaleMatrix(sx: scale, sy: scale, sz: scale * heightScale * BuildingLook.heightCorrection(tile: tile))
     }
 
     /// The tile's buildings in the cells the placement draws

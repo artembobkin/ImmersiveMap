@@ -18,19 +18,39 @@ final class BuildingLook {
     static let heightColorCount = 256
     /// The tile units of z the basemap's style packs a metre of a
     /// building's height into at its anchor zoom
-    /// (`ExtrusionStyle.heightScale`): `BuildingExtrusionDrawer`'s metres
-    /// count them, so a wall's shade and the height colours are by true
-    /// metres.
+    /// (`ExtrusionStyle.heightScale`), whatever the latitude.
+    /// `heightCorrection(tile:)` makes true metres of them.
     static let extrusionUnitsPerMetre: Float = 8
 
-    /// The flat world's units a metre of a building's height takes. A
+    /// The flat world's units a metre of the height of a building of `tile`
+    /// is drawn at: a metre of the ground at the latitude of the tile's
+    /// centre, so a building keeps its proportions at every latitude, as the
+    /// trees and the models do. The tile's latitude and not the camera's, so
+    /// a building and its kept shadow stay as they are while the camera
+    /// moves. The walls, the casters, the shader's metres and the labels on
+    /// the roofs all go by it.
+    static func worldUnitsPerMetre(tile: Tile, renderMapSize: Double) -> Float {
+        Float(groundUnitsPerMetre(tile: tile, renderMapSize: renderMapSize))
+    }
+
+    /// What the packed heights of `tile` are scaled by, over the tile's own
+    /// scale, to stand at `worldUnitsPerMetre(tile:renderMapSize:)`. A
     /// tile's z is packed `extrusionUnitsPerMetre` units a metre at the
     /// anchor zoom of 16 and halves with every zoom below it, and the tile's
     /// matrix scales by the size of the map over the tiles of its zoom, so
-    /// the tile's zoom cancels and one value serves them all. A style with
-    /// an anchor zoom of its own shifts it in proportion.
-    static func worldUnitsPerMetre(renderMapSize: Double) -> Float {
-        Float(Double(extrusionUnitsPerMetre) * renderMapSize / (4096 * 65536))
+    /// the tile's zoom cancels and the packed metre is one length the world
+    /// over, while Mercator stretches the ground by 1 / cos(latitude). A
+    /// style with a scale or an anchor zoom of its own keeps its proportion
+    /// to the built-in one.
+    static func heightCorrection(tile: Tile) -> Float {
+        let packedUnitsPerMetre = Double(extrusionUnitsPerMetre) / (TileCoordinateSpace.tileExtentDouble * 65536)
+        return Float(groundUnitsPerMetre(tile: tile, renderMapSize: 1) / packedUnitsPerMetre)
+    }
+
+    private static func groundUnitsPerMetre(tile: Tile, renderMapSize: Double) -> Double {
+        let latitude = ImmersiveMapProjection.latitude(
+            fromNormalizedWorldY: (Double(tile.y) + 0.5) / Double(1 << tile.z))
+        return ImmersiveMapProjection.worldUnitsPerMeter(latitudeRadians: latitude, renderMapSize: renderMapSize)
     }
 
     /// A frame's look as the drawer binds it.

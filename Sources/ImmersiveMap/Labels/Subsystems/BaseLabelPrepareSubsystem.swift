@@ -401,8 +401,7 @@ final class BaseLabelPrepareSubsystem: RenderSubsystem {
         let reach = LabelTileReach(cameraMatrix: frameContext.cameraMatrices.projectionView,
                                    maximumDepth: maximumDepth)
         let tileOriginData = projectionIndexState.tileOriginData
-        let roofUnitsPerMetre = BuildingLook.worldUnitsPerMetre(
-            renderMapSize: frameContext.resolvedPresentation.flatRenderState.renderMapSize)
+        let renderMapSize = frameContext.resolvedPresentation.flatRenderState.renderMapSize
         let groundRelief = frameContext.services.groundRelief
         let displacementBySource = groundRelief == nil
             ? [:] : frameContext.state[TilePlacementState.self].placeTilesContext.displacementBySource()
@@ -420,7 +419,10 @@ final class BaseLabelPrepareSubsystem: RenderSubsystem {
             // The roofs at their full height, whatever the buildings have
             // risen to.
             let buffers = entry.metalTile.tileBuffers
-            let roof = max(buffers.textLabels.maximumRoofMetres * roofUnitsPerMetre, 0)
+            let roofMetres = max(buffers.textLabels.maximumRoofMetres, 0)
+            let roof = roofMetres > 0
+                ? roofMetres * BuildingLook.worldUnitsPerMetre(tile: ownerKey.tile, renderMapSize: renderMapSize)
+                : 0
             let nearestDepth = reach.nearestDepth(origin: tileOriginData[originIndex],
                                                   uvBounds: buffers.roadLabels.uvBounds,
                                                   heights: ground.lowerBound ... (ground.upperBound + roof))

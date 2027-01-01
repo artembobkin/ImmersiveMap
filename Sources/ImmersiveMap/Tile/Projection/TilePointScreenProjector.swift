@@ -230,16 +230,17 @@ struct TilePointScreenProjector {
         let count = snapshot.pointInputs.count
         let halfViewport = viewport * 0.5
         // The roofs stand as high as the buildings drawn over the label's
-        // tile have risen (`BuildingFrameState.rise(over:)`), looked up once
-        // per tile: on the ground where no buildings stand.
+        // tile have risen (`BuildingFrameState.rise(over:)`), at the world
+        // units a metre of them is drawn at there, both looked up once per
+        // tile: on the ground where no buildings stand.
         let buildings = frameContext.state[BuildingFrameState.self]
-        let roofUnitsPerMetre = BuildingLook.worldUnitsPerMetre(
-            renderMapSize: frameContext.resolvedPresentation.flatRenderState.renderMapSize)
-        var riseByTile: [Tile: Float] = [:]
+        let renderMapSize = frameContext.resolvedPresentation.flatRenderState.renderMapSize
+        var roofUnitsByTile: [Tile: Float] = [:]
         func roof(metres: Float, tile: Tile) -> Float {
-            let rise = riseByTile[tile] ?? buildings.rise(over: tile)
-            riseByTile[tile] = rise
-            return metres * roofUnitsPerMetre * rise
+            if let units = roofUnitsByTile[tile] { return metres * units }
+            let units = BuildingLook.worldUnitsPerMetre(tile: tile, renderMapSize: renderMapSize) * buildings.rise(over: tile)
+            roofUnitsByTile[tile] = units
+            return metres * units
         }
         // The ground relief under each label, by its tile: the relief and
         // the world units a metre of it rises by, looked up once per tile
