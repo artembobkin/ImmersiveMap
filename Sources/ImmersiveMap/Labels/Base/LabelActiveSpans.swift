@@ -7,10 +7,11 @@
 /// left their zoom. The rest of the run waits for a deeper zoom and costs
 /// the frame nothing: no projection, no collision, no fade.
 ///
-/// A tile at the deepest zoom carries every label down to the street (the
-/// cafés, the shops, a number on every house), and a tilted camera brings
-/// the nine labelled tiles into the frame at once, so the run is long
-/// while the head the camera's zoom shows is a fraction of it. A tile's
+/// The set takes the labels of a zoom a little ahead of the camera
+/// (`LabelZoomHead`), and a tile at the deepest zoom carries every label
+/// down to the street (the cafés, the shops, a number on every house), so
+/// the run can be long while the head the camera's zoom shows is a fraction
+/// of it. A tile's
 /// labels are ordered by the zoom they show from (`TileTextLabelsBuilder`),
 /// which is what makes the labels a zoom shows a head of the run, found by
 /// a binary search.

@@ -14,7 +14,8 @@ import simd
 /// and how far each has faded.
 ///
 /// The working set (the labels of the frame's tiles that reach into the
-/// labels' distance, `LabelTileReach`) is packed when those tiles change
+/// labels' distance, `LabelTileReach`, each with the labels the camera's
+/// zoom needs, `LabelZoomHead`) is packed when those change
 /// and reused since: the base labels as one span in tile
 /// order (`BaseLabelCache`), the road label instances as another
 /// (`RoadLabelCache`), and the per-label state of a tile that stays is
@@ -182,10 +183,11 @@ final class BaseLabelPrepareSubsystem: RenderSubsystem {
         // (`LabelDistanceRules`), the panel's or the default.
         let distanceScale = debugOverlayControls?.labelDistanceScale(forCameraZoom: frameContext.planningZoom)
             ?? LabelDistanceRules.default.scale(forCameraZoom: frameContext.planningZoom)
-        let sourceEntries = entriesInReach(BaseLabelSourceEntry.build(from: placeTiles),
-                                           frameContext: frameContext,
-                                           projectionIndexState: projectionIndexState,
-                                           distanceScale: distanceScale)
+        let sourceEntries = entriesCutToZoom(entriesInReach(BaseLabelSourceEntry.build(from: placeTiles),
+                                                            frameContext: frameContext,
+                                                            projectionIndexState: projectionIndexState,
+                                                            distanceScale: distanceScale),
+                                             cameraZoom: Float(frameContext.planningZoom))
         latestCameraFingerprint = makeVisibilityCameraFingerprint(frameContext: frameContext)
 
         // One source set serves the base and the road label caches alike.
@@ -427,6 +429,22 @@ final class BaseLabelPrepareSubsystem: RenderSubsystem {
                                isInSet: baseRun != nil,
                                hasLitLabels: baseFade.hasLitLabels(in: baseRun)
                                    || roadFade.hasLitLabels(in: roadLabelCache?.run(of: ownerKey)))
+        }
+    }
+
+    /// The entries with the base labels the camera's zoom needs of each
+    /// (`LabelZoomHead`). The road names have no zoom of their own.
+    private func entriesCutToZoom(_ entries: [BaseLabelSourceEntry], cameraZoom: Float) -> [BaseLabelSourceEntry] {
+        let head = LabelZoomHead(cameraZoom: cameraZoom)
+        return entries.map { entry in
+            let run = baseLabelCache.run(of: entry) ?? 0..<0
+            var cut = entry
+            cut.labelCount = head.count(of: entry.metalTile.tileBuffers.textLabels,
+                                        heldCount: run.count,
+                                        hasLitLabels: { labels in
+                baseFade.hasLitLabels(in: (run.lowerBound + labels.lowerBound)..<(run.lowerBound + labels.upperBound))
+            })
+            return cut
         }
     }
 

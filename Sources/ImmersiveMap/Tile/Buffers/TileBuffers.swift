@@ -10,6 +10,32 @@ struct LabelsByStyleRun {
     var localGlyphVertexCount: Int {
         localGlyphVertices?.count ?? 0
     }
+
+    /// The run with the vertices of the tile's first `labelCount` labels alone.
+    func head(labelCount: Int) -> LabelsByStyleRun {
+        LabelsByStyleRun(style: style, localGlyphVertices: localGlyphVertices?.labelHead(labelCount: labelCount))
+    }
+}
+
+extension TileBufferView {
+    /// The view of label vertices (`LabelVertex`) cut after the tile's first
+    /// `labelCount` labels. A run holds its labels in the tile's order
+    /// (`TileTextLabelsBuilder.makeTextLabels`), so they are its head,
+    /// found by a binary search. The tile's buffer is read on the CPU.
+    func labelHead(labelCount: Int) -> TileBufferView {
+        let vertices = (buffer.contents() + offset).assumingMemoryBound(to: LabelVertex.self)
+        var low = 0
+        var high = count
+        while low < high {
+            let middle = (low + high) / 2
+            if Int(vertices[middle].labelIndex) < labelCount {
+                low = middle + 1
+            } else {
+                high = middle
+            }
+        }
+        return TileBufferView(buffer: buffer, offset: offset, count: low)
+    }
 }
 
 struct PoiIconRunBuffer {
@@ -19,6 +45,11 @@ struct PoiIconRunBuffer {
     var localVertexCount: Int {
         localVertices?.count ?? 0
     }
+
+    /// See `LabelsByStyleRun.head`.
+    func head(labelCount: Int) -> PoiIconRunBuffer {
+        PoiIconRunBuffer(style: style, localVertices: localVertices?.labelHead(labelCount: labelCount))
+    }
 }
 
 struct RouteShieldRunBuffer {
@@ -27,6 +58,11 @@ struct RouteShieldRunBuffer {
 
     var localVertexCount: Int {
         localVertices?.count ?? 0
+    }
+
+    /// See `LabelsByStyleRun.head`.
+    func head(labelCount: Int) -> RouteShieldRunBuffer {
+        RouteShieldRunBuffer(style: style, localVertices: localVertices?.labelHead(labelCount: labelCount))
     }
 }
 
@@ -117,6 +153,25 @@ struct TileBuffers {
 
         var labelsCount: Int {
             placementInputs.count
+        }
+
+        /// How many labels show from `zoom` or before it: the head of the
+        /// set, its labels being ordered by that zoom
+        /// (`TileTextLabelsBuilder`).
+        func count(throughZoom zoom: Float) -> Int {
+            placementInputs.withUnsafeBufferPointer { inputs in
+                var low = 0
+                var high = inputs.count
+                while low < high {
+                    let middle = (low + high) / 2
+                    if inputs[middle].placementMeta.minCameraZoom <= zoom {
+                        low = middle + 1
+                    } else {
+                        high = middle
+                    }
+                }
+                return low
+            }
         }
     }
 

@@ -20,7 +20,9 @@ import simd
 ///
 /// The base labels of the frame's tiles as one packed working set: the
 /// tiles in winner order (`BaseLabelSourceEntry`), each tile's labels one
-/// run in tile-local order, the runs laid end to end. A label's global
+/// run in tile-local order, the runs laid end to end. A run is the head of
+/// the tile's labels the camera's zoom needs (`LabelZoomHead`), its length
+/// the entry's. A label's global
 /// index is its tile's start plus its index in the tile, the number the
 /// tile's vertices carry and the shaders add the tile's start to.
 ///
@@ -178,6 +180,13 @@ final class BaseLabelCache {
         records.first { $0.ownerKey == ownerKey }.map { $0.start..<($0.start + $0.count) }
     }
 
+    /// The labels of an entry's tile, nil when the set holds no such tile or
+    /// another payload of it.
+    func run(of entry: BaseLabelSourceEntry) -> Range<Int>? {
+        records.first { $0.ownerKey == entry.ownerKey && $0.metalTileIdentity == entry.metalTileIdentity }
+            .map { $0.start..<($0.start + $0.count) }
+    }
+
     /// Each label's shrink for its distance, index-aligned with the set.
     /// Only the labels of `spans` are written (`LabelActiveSpans`). Nil
     /// writes every label.
@@ -223,7 +232,9 @@ final class BaseLabelCache {
     /// per-label array from the tiles' label sets. A tile that stays with
     /// the same payload is a run that survived: its old and new place go
     /// into the change. A tile whose payload was replaced counts as new,
-    /// so its labels fade in like a fresh tile's.
+    /// so its labels fade in like a fresh tile's. A tile that stays with
+    /// more labels than it had brings the rest as arrived, and one with
+    /// fewer leaves the rest as departed.
     private func repack(_ sourceEntries: [BaseLabelSourceEntry]) -> LabelWorkingSetChange {
         let previousRecords = records
         var previousIndexByOwnerKey: [VisibleTile: Int] = [:]
@@ -236,19 +247,26 @@ final class BaseLabelCache {
         nextRecords.reserveCapacity(sourceEntries.count)
         var moves: [LabelBlockMove] = []
         var arrivedRuns: [Range<Int>] = []
+        var departedRuns: [Range<Int>] = []
         var survived = [Bool](repeating: false, count: previousRecords.count)
         var start = 0
         for entry in sourceEntries {
             let labelSet = entry.metalTile.tileBuffers.textLabels
-            let count = labelSet.labelsCount
+            let count = min(max(entry.labelCount, 0), labelSet.labelsCount)
             let identity = entry.metalTileIdentity
             if let previousIndex = previousIndexByOwnerKey[entry.ownerKey],
                previousRecords[previousIndex].metalTileIdentity == identity {
                 survived[previousIndex] = true
-                if count > 0 {
-                    moves.append(LabelBlockMove(oldStart: previousRecords[previousIndex].start,
-                                                newStart: start,
-                                                count: count))
+                let previous = previousRecords[previousIndex]
+                let kept = min(count, previous.count)
+                if kept > 0 {
+                    moves.append(LabelBlockMove(oldStart: previous.start, newStart: start, count: kept))
+                }
+                if count > kept {
+                    arrivedRuns.append((start + kept)..<(start + count))
+                }
+                if previous.count > kept {
+                    departedRuns.append((previous.start + kept)..<(previous.start + previous.count))
                 }
             } else if count > 0 {
                 arrivedRuns.append(start..<(start + count))
@@ -260,7 +278,6 @@ final class BaseLabelCache {
                                           count: count))
             start += count
         }
-        var departedRuns: [Range<Int>] = []
         for (index, record) in previousRecords.enumerated() where survived[index] == false && record.count > 0 {
             departedRuns.append(record.start..<(record.start + record.count))
         }
@@ -327,18 +344,24 @@ final class BaseLabelCache {
         }}}}}}
     }
 
-    /// The tiles' rank orders laid end to end in the set's indices, then
-    /// merged into one.
+    /// The tiles' rank orders laid end to end in the set's indices, the
+    /// labels the set does not take left out, then merged into one.
     private func mergeRankOrder() {
         rankOrder = Array(repeating: 0, count: labelInputsCount)
         rankOrder.withUnsafeMutableBufferPointer { order in
             for record in records where record.count > 0 {
                 record.labelSet.rankOrder.withUnsafeBufferPointer { tileOrder in
-                    let count = min(record.count, tileOrder.count)
+                    let count = Int32(record.count)
                     let start = Int32(record.start)
+                    let end = record.start + record.count
+                    var next = record.start
                     var offset = 0
-                    while offset < count {
-                        order[record.start + offset] = start + tileOrder[offset]
+                    while offset < tileOrder.count, next < end {
+                        let label = tileOrder[offset]
+                        if label < count {
+                            order[next] = start + label
+                            next += 1
+                        }
                         offset += 1
                     }
                 }
@@ -409,9 +432,20 @@ final class BaseLabelCache {
         baseLabelsDrawBatches.removeAll(keepingCapacity: true)
         baseLabelsDrawBatches.reserveCapacity(records.count)
         for record in records where record.count > 0 {
-            baseLabelsDrawBatches.append(BaseLabelDrawBatch(labelsByStyleRuns: record.labelSet.labelsByStyleRuns,
-                                                            poiIconRuns: record.labelSet.poiIconRuns,
-                                                            routeShieldRuns: record.labelSet.routeShieldRuns,
+            // A vertex of a label the set does not hold would read the
+            // next tile's: the runs are cut to the labels taken.
+            let labelSet = record.labelSet
+            let isWhole = record.count == labelSet.labelsCount
+            let count = record.count
+            baseLabelsDrawBatches.append(BaseLabelDrawBatch(labelsByStyleRuns: isWhole
+                                                                ? labelSet.labelsByStyleRuns
+                                                                : labelSet.labelsByStyleRuns.map { $0.head(labelCount: count) },
+                                                            poiIconRuns: isWhole
+                                                                ? labelSet.poiIconRuns
+                                                                : labelSet.poiIconRuns.map { $0.head(labelCount: count) },
+                                                            routeShieldRuns: isWhole
+                                                                ? labelSet.routeShieldRuns
+                                                                : labelSet.routeShieldRuns.map { $0.head(labelCount: count) },
                                                             globalLabelStart: record.start,
                                                             labelInstanceCount: record.count))
         }

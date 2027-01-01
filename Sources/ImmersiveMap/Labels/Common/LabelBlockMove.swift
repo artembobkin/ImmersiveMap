@@ -29,9 +29,11 @@ struct LabelBlockMove: Equatable {
 struct LabelWorkingSetChange {
     let count: Int
     let moves: [LabelBlockMove]
-    /// The runs of the old span whose tiles left (or were replaced).
+    /// The runs of the old span whose tiles left (or were replaced), and
+    /// the tails of the surviving tiles that gave up labels.
     let departedRuns: [Range<Int>]
-    /// The runs of the new span whose tiles arrived (or were replaced).
+    /// The runs of the new span whose tiles arrived (or were replaced), and
+    /// the tails of the surviving tiles that took more labels.
     let arrivedRuns: [Range<Int>]
     /// Each label's key in the old span and in the new one.
     let previousKeys: [UInt64]

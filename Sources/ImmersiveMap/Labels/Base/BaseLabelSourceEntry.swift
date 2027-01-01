@@ -13,6 +13,17 @@ struct BaseLabelSourceEntry {
     let metalTile: MetalTile
     /// The source is drawn in its own slot somewhere on screen.
     let inOwnSlot: Bool
+    /// How many of the tile's labels the working set takes, from the first
+    /// (`LabelZoomHead`).
+    var labelCount: Int
+
+    /// `labelCount` nil takes every label of the tile.
+    init(ownerKey: VisibleTile, metalTile: MetalTile, inOwnSlot: Bool, labelCount: Int? = nil) {
+        self.ownerKey = ownerKey
+        self.metalTile = metalTile
+        self.inOwnSlot = inOwnSlot
+        self.labelCount = labelCount ?? metalTile.tileBuffers.textLabels.labelsCount
+    }
 
     var metalTileIdentity: ObjectIdentifier {
         ObjectIdentifier(metalTile)
@@ -54,6 +65,7 @@ struct BaseLabelSourceEntry {
             hasher.combine(entry.metalTile.tile.y)
             hasher.combine(entry.metalTile.tile.z)
             hasher.combine(entry.metalTileIdentity)
+            hasher.combine(entry.labelCount)
         }
         return hasher.finalize()
     }
