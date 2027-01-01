@@ -1626,12 +1626,7 @@
         1
       ],
       "maximumReach": 1,
-      "groundSoftness": 1,
-      "groundShadeStrength": 0.6,
-      "groundShadeReachMeters": 30,
-      "groundShadeContact": 0.2,
-      "groundShadeClose": 0.3,
-      "groundShadeWide": 2.4
+      "groundSoftness": 1
     },
     "atmosphere": {
       "isEnabled": true,
