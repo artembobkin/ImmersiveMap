@@ -54,6 +54,19 @@ final class TileTextLabelsBuilderTests: XCTestCase {
         XCTAssertEqual(thinRun.style.fillColor, ImmersiveMapColorID(index: 3))
     }
 
+    func testAnIconReadsItsAtlasCellUprightAndNotMirrored() {
+        let quad = TileTextLabelsBuilder.makeIconQuad(iconSize: 10,
+                                                      iconYOffset: 2,
+                                                      labelIndex: 0,
+                                                      uvRect: SIMD4<Float>(0.25, 0.5, 0.375, 0.625))
+
+        XCTAssertEqual(quad.count, 6)
+        for vertex in quad {
+            XCTAssertEqual(vertex.uv.x, vertex.position.x == 0 ? 0.25 : 0.375, "The cell's left is the icon's left")
+            XCTAssertEqual(vertex.uv.y, vertex.position.y == 2 ? 0.625 : 0.5, "The cell's top is the icon's top")
+        }
+    }
+
     private func makeBuiltLabel(index: Int,
                                 key: Int,
                                 weight: LabelFontWeight = .thin,

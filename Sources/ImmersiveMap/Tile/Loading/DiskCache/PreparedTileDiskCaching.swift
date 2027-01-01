@@ -1106,7 +1106,9 @@ final class PreparedTileDiskCaching {
     // sent them (`Entry.buildingTile`), a label on a roof the roof's metres
     // (`TilePointInput.roofMetres`) where it named the building, and no tree
     // stands under a building. A v178 tile draws none of the buildings.
-    static let preparedFormatVersion: UInt32 = 179
+    // 180: a label's icon reads its atlas cell left to right. A v179 tile's
+    // icons are mirrored.
+    static let preparedFormatVersion: UInt32 = 180
 
     private let cacheDirectory: URL
     private let cacheIdentity: PreparedTileCacheIdentity

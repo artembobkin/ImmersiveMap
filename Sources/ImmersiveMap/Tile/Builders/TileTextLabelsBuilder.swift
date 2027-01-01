@@ -353,33 +353,35 @@ final class TileTextLabelsBuilder {
                                                                      uvRect: uvRect))
     }
 
-    private static func makeIconQuad(iconSize: Float,
+    /// The icon's two triangles, y up, with the atlas cell upright in them:
+    /// `uvRect` is the cell's left, top, right and bottom.
+    static func makeIconQuad(iconSize: Float,
                                      iconYOffset: Float,
                                      labelIndex: simd_int1,
                                      uvRect: SIMD4<Float>) -> [LabelVertex] {
         [
             LabelVertex(position: SIMD2<Float>(0.0, iconYOffset),
-                        uv: SIMD2<Float>(uvRect.z, uvRect.w),
+                        uv: SIMD2<Float>(uvRect.x, uvRect.w),
                         labelIndex: labelIndex,
                         spriteUV: SIMD2<Float>(0.0, 0.0)),
             LabelVertex(position: SIMD2<Float>(iconSize, iconYOffset),
-                        uv: SIMD2<Float>(uvRect.x, uvRect.w),
+                        uv: SIMD2<Float>(uvRect.z, uvRect.w),
                         labelIndex: labelIndex,
                         spriteUV: SIMD2<Float>(1.0, 0.0)),
             LabelVertex(position: SIMD2<Float>(0.0, iconYOffset + iconSize),
-                        uv: SIMD2<Float>(uvRect.z, uvRect.y),
+                        uv: SIMD2<Float>(uvRect.x, uvRect.y),
                         labelIndex: labelIndex,
                         spriteUV: SIMD2<Float>(0.0, 1.0)),
             LabelVertex(position: SIMD2<Float>(iconSize, iconYOffset),
-                        uv: SIMD2<Float>(uvRect.x, uvRect.w),
+                        uv: SIMD2<Float>(uvRect.z, uvRect.w),
                         labelIndex: labelIndex,
                         spriteUV: SIMD2<Float>(1.0, 0.0)),
             LabelVertex(position: SIMD2<Float>(iconSize, iconYOffset + iconSize),
-                        uv: SIMD2<Float>(uvRect.x, uvRect.y),
+                        uv: SIMD2<Float>(uvRect.z, uvRect.y),
                         labelIndex: labelIndex,
                         spriteUV: SIMD2<Float>(1.0, 1.0)),
             LabelVertex(position: SIMD2<Float>(0.0, iconYOffset + iconSize),
-                        uv: SIMD2<Float>(uvRect.z, uvRect.y),
+                        uv: SIMD2<Float>(uvRect.x, uvRect.y),
                         labelIndex: labelIndex,
                         spriteUV: SIMD2<Float>(0.0, 1.0))
         ]
