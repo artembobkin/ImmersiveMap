@@ -216,6 +216,7 @@ final class MapGestureController: NSObject, UIGestureRecognizerDelegate {
     }
 
     @objc private func handleRotation(_ gesture: UIRotationGestureRecognizer) {
+        defer { mapView?.updateTouchDownRendering() }
         guard let mapView,
               mapView.cameraRuntime.currentCameraState() != nil else {
             return
@@ -274,6 +275,7 @@ final class MapGestureController: NSObject, UIGestureRecognizerDelegate {
     }
 
     @objc private func handlePinch(_ gesture: UIPinchGestureRecognizer) {
+        defer { mapView?.updateTouchDownRendering() }
         guard let mapView,
               mapView.cameraRuntime.currentCameraState() != nil else {
             return
@@ -323,6 +325,7 @@ final class MapGestureController: NSObject, UIGestureRecognizerDelegate {
     /// before they spread or turn, and then it neither zooms nor rotates until
     /// the fingers lift (`TwoFingerGestureArbiter`).
     @objc private func handleTilt(_ gesture: UIPanGestureRecognizer) {
+        defer { mapView?.updateTouchDownRendering() }
         guard let mapView,
               mapView.cameraRuntime.currentCameraState() != nil else {
             return
@@ -401,14 +404,21 @@ final class MapGestureController: NSObject, UIGestureRecognizerDelegate {
                              gestureKind: kind)
     }
 
+    /// Whether a two-finger recognizer has taken the touch, its meaning
+    /// settled or not (`TwoFingerGestureArbiter.Mode.undecided`). The
+    /// recognizer cancels the view's touches as it begins, and the fingers
+    /// still lie on the map.
+    var isTwoFingerTouchUnderWay: Bool {
+        [pinchGesture, rotationGesture, tiltGesture as UIGestureRecognizer].contains {
+            $0.state == .began || $0.state == .changed
+        }
+    }
+
     /// A two-finger gesture ended. The touch's meaning is kept until none of
     /// the three is under way, that is until the fingers lift.
     private func endTwoFingerGesture(_ kind: InteractionGestureKind) {
         endTwoFingerInteraction(kind)
-        let isAnyUnderWay = [pinchGesture, rotationGesture, tiltGesture as UIGestureRecognizer].contains {
-            $0.state == .began || $0.state == .changed
-        }
-        if isAnyUnderWay == false {
+        if isTwoFingerTouchUnderWay == false {
             twoFingers.end()
             isTiltSpent = false
         }

@@ -150,7 +150,7 @@ public class ImmersiveMapUIView: UIView {
     }
 
     /// A recognizer that takes the touch cancels it here, and the gesture
-    /// keeps the frames coming from then on.
+    /// keeps the frames coming from then on (`updateTouchDownRendering`).
     public override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
         trackTouches(touches, areDown: false)
         super.touchesCancelled(touches, with: event)
@@ -164,7 +164,16 @@ public class ImmersiveMapUIView: UIView {
                 touchesDown.remove(ObjectIdentifier(touch))
             }
         }
-        renderRuntime.setTouchDownRenderingActive(touchesDown.isEmpty == false)
+        updateTouchDownRendering()
+    }
+
+    /// Keeps the frames coming while fingers lie on the map: the touches the
+    /// view still has, or two fingers a recognizer took from it. Those move
+    /// the camera only once they show what they do, and a display link
+    /// paused for that wait would lose the first frame of the movement.
+    func updateTouchDownRendering() {
+        renderRuntime.setTouchDownRenderingActive(touchesDown.isEmpty == false
+            || gestureController.isTwoFingerTouchUnderWay)
     }
 
     public override func layoutSubviews() {
