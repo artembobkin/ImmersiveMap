@@ -1238,7 +1238,7 @@ public extension ImmersiveMapView {
     /// into it, and a building well in front of it still covers the model.
     /// It is zero in the engine's style files.
     ///
-    /// `minimumZoom` is the camera zoom the models draw from, 12 in the
+    /// `minimumZoom` is the camera zoom the models draw from, 11 in the
     /// engine's style files. Everything here applies live. See
     /// ``ImmersiveMapSettings/BuildingModelsSettings``.
     func buildingModelsSettings(isEnabled: Bool? = nil,

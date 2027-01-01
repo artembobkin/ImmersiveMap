@@ -2600,10 +2600,10 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
     /// closer buildings' tiles carry theirs (`BuildingTilesSettings`). Each
     /// stands in for the map's own building once it is loaded.
     ///
-    /// There are models at zooms 12 to 16, lighter in the coarser ones.
+    /// There are models at zooms 11 to 16, lighter in the coarser ones.
     /// They follow the map's rings, as the buildings do: ground the map
     /// shows in tiles of a zoom shows the models of those tiles, so they
-    /// get lighter toward the horizon and end where the rings pass zoom 12.
+    /// get lighter toward the horizon and end where the rings pass zoom 11.
     public struct BuildingModelsSettings: Equatable, Sendable {
         public static let maximumDepthBias: Float = 0.25
 
@@ -2632,8 +2632,8 @@ public struct ImmersiveMapSettings: Equatable, Sendable {
         /// The camera zoom the models draw from. Below it they are not
         /// drawn and stand in for no building, and reaching it they rise out
         /// of the ground (`ExtrusionSettings.riseSeconds`). There are no
-        /// models below zoom 12. The bundled styles use 12, one zoom
-        /// above the first blocks. Applies live.
+        /// models below zoom 11. The bundled styles use 11, the first
+        /// blocks' zoom. Applies live.
         public var minimumZoom: Double
 
         public init(isEnabled: Bool,

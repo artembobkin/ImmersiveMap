@@ -201,7 +201,7 @@ final class ImmersiveMapSettingsApplicationPlannerTests: XCTestCase {
         typealias Models = ImmersiveMapSettings.BuildingModelsSettings
 
         func models(depthBias: ImmersiveMapZoomCurve) -> Models {
-            Models(isEnabled: true, depthBias: depthBias, minimumZoom: 12)
+            Models(isEnabled: true, depthBias: depthBias, minimumZoom: 11)
         }
         XCTAssertEqual(models(depthBias: -1).depthBias, 0)
         XCTAssertEqual(models(depthBias: 3).depthBias, ImmersiveMapZoomCurve(Models.maximumDepthBias))

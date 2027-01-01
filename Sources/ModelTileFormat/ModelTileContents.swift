@@ -150,7 +150,7 @@ public struct ModelTileContents: Equatable, Sendable {
     /// map shows over its ground the tile of that ground's own zoom and no
     /// other's, so a zoom a model is not in shows none of it. A camera closer
     /// than the deepest zoom sees the deepest zoom's tiles.
-    public static let zooms = 12...17
+    public static let zooms = 11...17
     /// The bits of a replaced building entry the element's kind sits above.
     public static let replacedBuildingKindShift: UInt64 = 60
     public static let modelRecordByteCount = 84
