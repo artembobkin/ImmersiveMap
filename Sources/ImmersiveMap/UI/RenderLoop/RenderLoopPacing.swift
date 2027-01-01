@@ -93,6 +93,10 @@ final class RenderLoopPacing {
     private var configuration: ImmersiveMapSettings.RenderLoopSettings
     private var powerConstraints: PowerConstraintState = .unconstrained
     private var requestedFrameReason: RenderInvalidationReason?
+    /// Whether the pending frame is to show a state changed from outside, a
+    /// camera a gesture moved among them. Kept apart from the reason, which
+    /// a tile arriving before the frame would replace.
+    private var pendingFrameShowsExternalState = false
     private(set) var requestGeneration: UInt64 = 0
     private var activeRenderingActivities: Set<Activity> = []
     private var externalCameraDriveDeadline: CFTimeInterval?
@@ -146,10 +150,7 @@ final class RenderLoopPacing {
     }
 
     var targetFramesPerSecond: Int {
-        if configuration.forceContinuousRendering {
-            return powerConstrained(configuration.interactionFramesPerSecond)
-        }
-        if activeRenderingActivities.contains(where: \.usesInteractionFrameRate) {
+        if usesInteractionFrameRate {
             return powerConstrained(configuration.interactionFramesPerSecond)
         }
         if activeRenderingActivities.contains(.labelFade) || activeRenderingActivities.contains(.postProcessing) {
@@ -158,8 +159,18 @@ final class RenderLoopPacing {
         return 0
     }
 
-    /// True when the current target rate comes from an interaction-class
-    /// activity (or forced continuous rendering): the configured rate is a
+    /// Whether the loop runs at the interaction rate. A gesture that ends
+    /// over fading labels leaves its last camera position to a frame not
+    /// drawn yet: the rate drops to the fades' only once that frame is, or
+    /// the last step of the gesture would reach the screen a slow frame late.
+    private var usesInteractionFrameRate: Bool {
+        configuration.forceContinuousRendering
+            || activeRenderingActivities.contains(where: \.usesInteractionFrameRate)
+            || (pendingFrameShowsExternalState && activeRenderingActivities.isEmpty == false)
+    }
+
+    /// True when the current target rate is the interaction rate
+    /// (`usesInteractionFrameRate`): the configured rate is a
     /// floor there and the display link may ride up to the display's maximum
     /// on ProMotion hardware. Label fades and animated post-processing
     /// keep the lower cadence. Power constraints can revoke headroom globally.
@@ -167,8 +178,7 @@ final class RenderLoopPacing {
         guard powerConstraints.allowsProMotionHeadroom else {
             return false
         }
-        return configuration.forceContinuousRendering
-            || activeRenderingActivities.contains(where: \.usesInteractionFrameRate)
+        return usesInteractionFrameRate
     }
 
     private func powerConstrained(_ framesPerSecond: Int) -> Int {
@@ -181,6 +191,9 @@ final class RenderLoopPacing {
     func requestOneFrame(reason: RenderInvalidationReason) {
         requestGeneration &+= 1
         requestedFrameReason = reason
+        if case .externalStateChanged = reason {
+            pendingFrameShowsExternalState = true
+        }
     }
 
     func setRenderingActivity(_ activity: Activity,
@@ -194,6 +207,7 @@ final class RenderLoopPacing {
 
     func consumeOneFrameRequest() {
         requestedFrameReason = nil
+        pendingFrameShowsExternalState = false
     }
 
     /// A camera position was set from outside at `now`: holds the
